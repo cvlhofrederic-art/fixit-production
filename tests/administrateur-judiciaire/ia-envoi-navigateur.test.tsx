@@ -1919,4 +1919,39 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     }
     expect(issues).toEqual(['MARTIN, Jean-Louis : refusé', 'LEGOFF, Paul : refusé', 'KERBRAT, Yann : Copropriétaire 1 a appelé pour le lot 12.'])
   })
+
+  // Même classe : « Maître », « Docteur » et « Veuve » sont des civilités, que le contrôle lit comme des mots neutres. Portés
+  // comme nom de famille, ils partaient à côté du pseudonyme (« Copropriétaire 1 a appelé hier. Maître doit 300 €. »).
+  // En tête d'une fiche qui porte un nom (« Maître Lesneven »), la civilité ne compte pas. De même un nom de famille fait
+  // d'un mot neutre, suivi d'une mention (« Minh Lê - LOT 12 » ; « Minh Lê » seul : R2). 3325928e2 refusait ces textes.
+  it('décision du 25/12/2026 : civilité portée comme nom de famille (« Anne-Sophie Maître »), nom de famille neutre devant une mention (« Minh Lê - LOT 12 ») — il ne part pas à côté du pseudonyme', async () => {
+    const { appels } = espionnerFetch()
+    const envoi = async (nom: string, message: string) => {
+      await viderBaseLocale()
+      await coproprietaire('cp18', nom)
+      oublierNomsConnus()
+      const avant = appels.length
+      const erreur = await echec(posterIA('agent', { agent: 'lea', message }, { confirmer: trancher('nom') }))
+      if (erreur !== null && !(erreur instanceof ErreurPreparationLocale)) throw erreur
+      return appels.length > avant ? String(appels.at(-1)?.corps.message) : 'refusé'
+    }
+    const issues: string[] = []
+    for (const [nom, message] of [
+      ['Anne-Sophie Maître', 'Anne-Sophie a appelé hier. Maître doit 300 €.'],
+      ['Anne-Sophie Maître', 'MAÎTRE, Anne-Sophie a appelé ; Maître rappellera.'],
+      ['Paul Maitre', 'MAITRE, Paul a appelé ; Maitre rappellera.'],
+      ['Gwendal Maitre', 'Gwendal a appelé hier. Maitre doit 300 €.'],
+      ['Paul Docteur', 'DOCTEUR, Paul a appelé ; Docteur rappellera.'],
+      ['M. et Mme Marie-Claire Veuve', 'Marie-Claire a appelé hier. Veuve doit 300 €.'],
+      ['Minh Lê - LOT 12', 'Minh a appelé hier. Lê rappellera demain.'],
+      ['Awen Le Dû (locataire)', 'Awen a appelé hier. Le Dû rappellera demain.'],
+      ['Paul Fils - LOT 12', 'Paul a appelé hier. Fils doit 300 €.'],
+      ['Jean-Louis Fils - LOT 12', 'Jean-Louis a appelé hier. Fils doit 300 €.'],
+    ] as const) {
+      issues.push(await envoi(nom, message))
+    }
+    expect(issues).toEqual(issues.map(() => 'refusé'))
+    expect(await envoi('Maître Lesneven', 'Lesneven a écrit. Maître Kerbrat répondra.')).toBe('Copropriétaire 1 a écrit. Personne 1 répondra.')
+    expect(await envoi('Minh Lê - LOT 12', 'Minh a appelé hier pour le devis.')).toBe('Copropriétaire 1 a appelé hier pour le devis.')
+  })
 })

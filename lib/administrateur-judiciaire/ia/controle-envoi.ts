@@ -460,6 +460,7 @@ interface Index {
   /**
    * Mots de métier d'un nom qui n'est pas celui d'une société (source « nom complet seulement » : « MME NOTAIRE ANNE
    * SOPHIE ») : pas des mots pleins, mais des mots du nom à ne plus lire après « C'est un nom » (`motsDesSuites`).
+   * Décision du 25/12/2026 : de même une civilité qui n'est pas en tête du nom (`CIVILITES_NOMS_DE_FAMILLE`).
    */
   metiersDuNom: string[][]
   /** Premier mot d'un nom → ce nom en entier, mot à mot (deux mots au moins). */
@@ -520,6 +521,9 @@ const enCapitales = (ecrit: string) => ecrit.length >= 2 && ecrit === ecrit.toUp
 
 /** Civilités en tête d'une fiche de personne (repliées, sans point) : elles ne disent rien de l'ordre du nom. */
 const CIVILITES_LUES: ReadonlySet<string> = new Set('m mm mr monsieur mme mmes madame mlle melle mle mademoiselle me maitre dr docteur vve veuve'.split(' '))
+
+/** Civilités qui sont aussi des noms de famille (« Anne-Sophie Maître », « Paul Docteur »), repliées. */
+const CIVILITES_NOMS_DE_FAMILLE: ReadonlySet<string> = new Set(['maitre', 'docteur', 'veuve'])
 
 /** Particules et articles d'un nom de famille (« de Kerlan », « Le Goffic », « Da Silva ») : ni une mention, ni une conjonction. */
 const PARTICULES_LUES: ReadonlySet<string> = new Set('de du des d la le les l van von der den da di do dos das del'.split(' '))
@@ -778,6 +782,20 @@ function mentionsHorsDuNom(nom: string, poids: (mot: string) => Poids): Set<stri
   return horsNom
 }
 
+/**
+ * Décision du 25/12/2026 : nom de famille neutre qu'une mention suit dans la fiche d'une personne (« Lê » de « Minh Lê -
+ * LOT 12 », « Le Dû » d'« Awen Le Dû (locataire) », « Fils » de « Jean-Louis Fils - LOT 12 »). Lu comme si la fiche
+ * s'arrêtait à la mention ; pas « et sa » de « LANVAUX GWENDAL ET SA FILLE ».
+ */
+function neutresDevantMention(ecrits: readonly MotEcrit[], poids: (mot: string) => Poids): string[][] {
+  return ecrits.flatMap(({ mot: mention }, i) => {
+    if (i < 2 || !MENTIONS_SANS_NOM.has(mention) || ['et', 'ou', 'son', 'sa', 'ses'].includes(ecrits[i - 1].mot)) return []
+    const devant = ecrits.slice(0, i)
+    const faitDeNeutres = nomDeFamilleFaitDeNeutres(devant, poids)
+    return faitDeNeutres.length > 0 ? [faitDeNeutres.map(({ mot }) => mot)] : nomsDeFamilleNeutres(devant, poids).map(({ mot }) => [mot])
+  })
+}
+
 /** Mot replié d'une fiche, et sa place dans la fiche. */
 interface MotDeFiche {
   mot: string
@@ -823,10 +841,13 @@ function construire(repertoire: RepertoireNoms): Index {
     const faitDeNeutres = societe ? [] : nomDeFamilleFaitDeNeutres(ecrits, poids)
     const candidatsNeutres = societe ? [] : nomsDeFamilleNeutres(ecrits, poids)
     index.neutresDuNom[numero] = faitDeNeutres.length > 0 ? [faitDeNeutres.map(({ mot }) => mot)] : candidatsNeutres.map(({ mot }) => [mot])
+    // Décision du 25/12/2026 : le nom de famille neutre écrit devant une mention aussi (« Minh Lê - LOT 12 »).
+    if (personne) index.neutresDuNom[numero].push(...neutresDevantMention(ecrits, poids))
     index.nomsEnregistres[numero] = nom.trim()
     index.ecritsDuNom[numero] = [...new Set((nom.normalize('NFKC').match(/\p{L}+/gu) ?? []).flatMap((ecrit) => motsDe(ecrit).slice(0, 1)))]
     index.mentionsHorsNom[numero] = personne ? mentionsHorsDuNom(nom, poids) : new Set()
-    index.metiersDuNom[numero] = societe ? [] : mots.filter(({ mot }) => poids(mot) === 'métier').map(({ mot }) => mot)
+    const civilitesDuNom = sansTeteDeFiche(nom).flatMap(motsDe).filter((mot) => CIVILITES_NOMS_DE_FAMILLE.has(mot))
+    index.metiersDuNom[numero] = societe ? [] : [...mots.filter(({ mot }) => poids(mot) === 'métier').map(({ mot }) => mot), ...civilitesDuNom]
     const entier = lectures(nom)[0].mots
     if (entier.length >= 2 && pleins.length > 0) index.entiers.set(entier[0], [...(index.entiers.get(entier[0]) ?? []), { mots: entier, affiche: nom.trim() }])
     // Mots qui bloquent seuls pour ce nom (cf. en-tête).
@@ -1306,7 +1327,8 @@ export interface MotsDUnNom {
  * « ANNE Personne 1 GALLOUDEC » (R3) partaient. R4 : une mention écrite à la place d'une mention dans une fiche de
  * personne n'en est pas (`mentionsHorsDuNom`). Reprise n° 4 du contrôle adverse : une mention qui tient la place du nom
  * de famille en est toujours (« Lot » de « MME LOT ANNE SOPHIE », « Mineur » de « Paul Mineur ») ; les mots de métier
- * d'un nom qui n'est pas celui d'une société aussi (« Notaire » de « MME NOTAIRE ANNE SOPHIE »).
+ * d'un nom qui n'est pas celui d'une société aussi (« Notaire » de « MME NOTAIRE ANNE SOPHIE »). Décision du 25/12/2026 :
+ * une civilité qui n'est pas en tête du nom aussi (« Maître » d'« Anne-Sophie Maître »).
  */
 export function motsDesSuites(repertoire: RepertoireNoms, valeur: unknown, ecrits: ReadonlySet<string>, options: OptionsControle = {}): MotsDUnNom {
   const index = indexDe(repertoire)
