@@ -124,7 +124,8 @@ describe('execSearchDossier — terme cherché à la lettre dans les filtres .or
     expect(lectures.map(l => l.table)).toEqual(Object.keys(COLONNES))
     for (const lecture of lectures) {
       expect(lecture.eq).toEqual([['cabinet_id', CABINET]])
-      expect(lecture.limite).toBe(10)
+      // Missions : 50 lignes lues, 10 rendues, une fois les ordres du module judiciaire écartés (décision du 18/12/2026).
+      expect(lecture.limite).toBe(lecture.table === 'syndic_missions' ? 50 : 10)
       expect(lecture.or).toHaveLength(1)
       const conditions = lireFiltreOr(lecture.or[0])
       expect(conditions.map(c => c.champ)).toEqual(COLONNES[lecture.table])
