@@ -78,6 +78,7 @@ import { phrasePhotosAnnexePt, traducteurDevisBtp } from '@/lib/devis-btp-traduc
 import { supabase } from '@/lib/supabase'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import { syncDocumentSafe } from '@/lib/document-sync'
+import { aNumeroDefinitif, estDocumentEmis } from '@/lib/documents/liste-effective'
 import { lireCatalogueBTPNavigateur } from '@/lib/btp/catalogue-prestations'
 import RentabiliteDevisModal from '@/components/dashboard/btp/RentabiliteDevisModal'
 
@@ -285,6 +286,28 @@ export default function DevisFactureFormBTP({
   // `fetchDocNumber()`. Évite : doublons localStorage entre devices, trous dans
   // la séquence (art. 242 nonies A I 2° CGI), préfixes mélangés DEV/FACT.
   const [docNumber, setDocNumber] = useState<string>(initialData?.docNumber || '')
+  // Document émis, ou déjà au numéro d'une série (DEV, FACT…) : son type ne change plus (25/12/2026). L'onglet faisait
+  // d'un devis validé une facture à son numéro, à sa date et à sa place. Statut lu sur le document ouvert : choisir le
+  // sous-type « Acompte » vide le numéro.
+  const typeFige = estDocumentEmis(initialData) || aNumeroDefinitif({ docNumber })
+  /** Onglet de l'autre type quand celui du document est figé : grisé, la raison au survol. Un ancien avoir (type « avoir ») vaut facture. */
+  const ongletFige = (type: 'devis' | 'facture') => (typeFige && (docType === 'devis') !== (type === 'devis')
+    ? { disabled: true, title: tx('Document déjà numéroté ou envoyé : son type ne change plus. Pour facturer un devis, utilisez « Facturer » dans la liste.') }
+    : {})
+  /**
+   * Onglets : l'autre type a son propre identifiant, et le brouillon laissé reste le sien. Avec un seul, le brouillon de
+   * devis enregistré remplaçait celui de la facture au rechargement (la liste réunit devis et factures par identifiant).
+   */
+  const changerDeType = (type: 'devis' | 'facture') => {
+    if ((docType === 'devis') !== (type === 'devis')) {
+      const id = docIdRef.current
+      docIdRef.current = autreTypeIdRef.current
+      autreTypeIdRef.current = id
+      // Brouillon de devis d'un autre jour : la facture se date du jour (antidatage interdit, initialBtpDocDate).
+      if (type === 'facture') setDocDate(today)
+    }
+    setDocType(type)
+  }
   /**
    * Chantier auquel ce document est rattaché (colonne `chantier_id`, migration 060).
    *
@@ -306,6 +329,7 @@ export default function DevisFactureFormBTP({
   // Identité stable de la ligne (UUID). initialData.id prime (doc existant, ou
   // adopté depuis le cloud au hydrate) ; sinon nouvel UUID = nouveau document.
   const docIdRef = React.useRef<string>((initialData as { id?: string } | undefined)?.id || stableDocId())
+  const autreTypeIdRef = React.useRef<string>(stableDocId())
   const [docTitle, setDocTitle] = useState(initialData?.docTitle || '')
 
   // Entreprise
@@ -2249,6 +2273,7 @@ export default function DevisFactureFormBTP({
         .dv-doc-type-switch button { border: none; background: none; padding: 5px 12px; font-size: 11px; font-weight: 600; color: #888; cursor: pointer; border-radius: 4px; font-family: inherit; transition: all .15s; }
         .dv-doc-type-switch button.active { background: #fff; color: var(--primary-yellow-dark); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
         .dv-doc-type-switch button:not(.active):hover { color: #555; }
+        .dv-doc-type-switch button:disabled { opacity: .5; cursor: not-allowed; }
 
         /* Layout */
         .devis-layout { display: grid; grid-template-columns: 1fr 320px; gap: 1.25rem; align-items: start; }
@@ -2430,8 +2455,8 @@ export default function DevisFactureFormBTP({
         </div>
         <div className="devis-top-right">
           <span className="dv-doc-type-switch" role="tablist">
-            <button type="button" className={docType === 'devis' ? 'active' : ''} onClick={() => setDocType('devis')}>{tx('Devis')}</button>
-            <button type="button" className={docType === 'facture' ? 'active' : ''} onClick={() => setDocType('facture')}>{tx('Facture proforma')}</button>
+            <button type="button" className={docType === 'devis' ? 'active' : ''} onClick={() => changerDeType('devis')} {...ongletFige('devis')}>{tx('Devis')}</button>
+            <button type="button" className={docType === 'facture' ? 'active' : ''} onClick={() => changerDeType('facture')} {...ongletFige('facture')}>{tx('Facture proforma')}</button>
           </span>
         </div>
       </div>
