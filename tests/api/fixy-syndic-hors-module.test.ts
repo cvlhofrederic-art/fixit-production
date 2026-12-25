@@ -147,7 +147,7 @@ describe('outil search_dossier — execSearchDossier', () => {
     const client = clientSansFiltre({ syndic_missions: missionsLues() })
     await execSearchDossier(client, CABINET, 'minuterie')
     const lecture = client.recus.find((r) => r.table === 'syndic_missions')
-    expect(lecture?.ou).toEqual(['immeuble.ilike.%minuterie%,description.ilike.%minuterie%,type.ilike.%minuterie%'])
+    expect(lecture?.ou).toEqual(['immeuble.ilike."%minuterie%",description.ilike."%minuterie%",type.ilike."%minuterie%"'])
     expect(lecture?.colonnes.split(',').map((c) => c.trim())).toContain('demandeur_role')
     expect(lecture?.limite).toBe(50)
   })
