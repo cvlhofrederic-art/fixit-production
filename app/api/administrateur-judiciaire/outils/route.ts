@@ -21,7 +21,6 @@ import { NIVEAU_IA_PAR_FONCTION } from '@/lib/administrateur-judiciaire/autorisa
 import { niveauxIAOuverts, refusIANonActivee } from '@/lib/administrateur-judiciaire/autorisation-ia-serveur'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
-import { getSecret } from '@/lib/env'
 import { callClaudeWithRetry, ErreurClaude, hasAnthropicKey, type ClaudeCallConfig } from '@/lib/claude'
 import type { GroqCallOptions } from '@/lib/groq'
 import { traceAgent } from '@/lib/langfuse'
@@ -41,6 +40,9 @@ import {
   construirePromptRedactionPv,
   construirePromptSaisieFacture,
 } from '@/lib/administrateur-judiciaire/ia/prompts-outils'
+
+// Décision du 18/12/2026 : aucun secours hors Anthropic (ni Groq, ni Cerebras) pour le module.
+const SANS_SECOURS = { disableGroqFallback: true, disableCerebrasFallback: true } as const
 
 /** Corps de requête maximal (octets) : facture de 4 Mo encodée en base64 (≈ 5,6 Mo) et le reste de la demande. */
 const TAILLE_MAX_CORPS = 6_000_000
@@ -140,11 +142,8 @@ export async function POST(req: NextRequest) {
   const demande = construireDemande(corps)
   if (demande instanceof NextResponse) return demande
 
-  // La lecture d'un fichier n'a pas de secours possible (les modèles de production de Groq ne lisent ni image ni PDF).
-  const claudeDisponible = await hasAnthropicKey()
-  if (!claudeDisponible && (corps.tache === 'saisie-facture' || !(await getSecret('GROQ_API_KEY')))) {
-    return erreur('ia_indisponible', 503)
-  }
+  // Décision du 18/12/2026 : aucun secours hors Anthropic (ni Groq, ni Cerebras) pour le module.
+  if (!(await hasAnthropicKey())) return erreur('ia_indisponible', 503)
 
   try {
     // Trace Langfuse sans aucun texte (devis, PV, facture, réponse, message d'erreur) : seulement des métadonnées.
@@ -202,7 +201,7 @@ function construireDemande(corps: Corps): Demande | NextResponse {
           ],
           max_tokens: MAX_TOKENS['analyse-devis'],
         },
-        config: { effort: 'medium' },
+        config: { effort: 'medium', ...SANS_SECOURS },
         tokenMap,
         trace: { longueurTexte: corps.texte.length },
       }
@@ -224,7 +223,7 @@ function construireDemande(corps: Corps): Demande | NextResponse {
           ],
           max_tokens: MAX_TOKENS['redaction-pv'],
         },
-        config: { effort: 'medium' },
+        config: { effort: 'medium', ...SANS_SECOURS },
         tokenMap,
         trace: { resolutions: corps.resolutions.length, tailleContexte },
       }
@@ -254,7 +253,7 @@ function construireDemande(corps: Corps): Demande | NextResponse {
           max_tokens: MAX_TOKENS['saisie-facture'],
           response_format: { type: 'json_object' },
         },
-        config: { effort: 'low', disableGroqFallback: true },
+        config: { effort: 'low', ...SANS_SECOURS },
         tokenMap,
         trace: { typeFichier: fichier.type, octets: fichier.octets, coproprietes: corps.coproprietes.length },
       }
