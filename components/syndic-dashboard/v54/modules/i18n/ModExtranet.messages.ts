@@ -16,17 +16,17 @@ interface ExtranetTextes {
   colonnes: { nom: string; email: string; telephone: string; lot: string; solde: string; acces: string }
   actif: string
   inactif: string
-  /** Ouverture de l'accès au portail (syndic connecté) : compte créé par invitation ou rattaché. */
+  /** Accès au portail (syndic connecté) : invitation par e-mail, puis accès actif quand le résident a ouvert son espace. */
   acces: {
     activer: string
+    invite: string
+    renvoyer: string
     deja: string
     emailManquant: string
-    active: string
     invitationEnvoyee: (email: string) => string
-    compteRattache: (email: string) => string
     erreur: string
     /** Messages par code d'erreur de l'API (les autres codes tombent sur `toasts.reessayerPlusTard`). */
-    erreurs: Record<'email_manquant' | 'compte_autre_role' | 'migration_requise' | 'not_found' | 'unauthorized', string>
+    erreurs: Record<'email_manquant' | 'email_invalide' | 'compte_autre_role' | 'email_non_envoye' | 'deja_actif' | 'migration_requise' | 'not_found' | 'unauthorized', string>
   }
   /** `sansImmeuble` : syndic connecté sans immeuble actif, la page des résidents refuserait toute demande. */
   portail: { titre: string; texte: string; sansImmeuble: string; urlAria: string; copier: string }
@@ -75,15 +75,18 @@ export const EXTRANET_MESSAGES = defineMessages<ExtranetTextes>({
     inactif: 'Inativo',
     acces: {
       activer: 'Ativar acesso',
+      invite: 'Convite enviado',
+      renvoyer: 'Reenviar',
       deja: 'Acesso ativado',
       emailManquant: 'Indique primeiro o email do condómino',
-      active: 'Acesso ao portal ativado',
-      invitationEnvoyee: (email) => `Convite enviado para ${email}`,
-      compteRattache: (email) => `Conta existente associada: ${email}`,
+      invitationEnvoyee: (email) => `Link pessoal enviado para ${email}, válido por 7 dias`,
       erreur: 'Não foi possível ativar o acesso',
       erreurs: {
         email_manquant: 'Indique primeiro o email do condómino.',
-        compte_autre_role: 'Este email já tem uma conta Vitfix de outro tipo (síndico, profissional…).',
+        email_invalide: 'O email deste condómino não é válido.',
+        compte_autre_role: 'Este email já tem uma conta Vitfix de outro tipo (cliente, profissional…). Peça outro email ao condómino.',
+        email_non_envoye: 'O email não foi enviado. Tente novamente dentro de alguns minutos.',
+        deja_actif: 'Este condómino já abriu o seu espaço.',
         migration_requise: 'Portal ainda não ativado nesta base de dados.',
         not_found: 'Condómino não encontrado.',
         unauthorized: 'Sessão expirada. Inicie sessão novamente.',
@@ -138,15 +141,18 @@ export const EXTRANET_MESSAGES = defineMessages<ExtranetTextes>({
     inactif: 'Inactif',
     acces: {
       activer: "Activer l'accès",
+      invite: 'Invitation envoyée',
+      renvoyer: 'Renvoyer',
       deja: 'Accès activé',
       emailManquant: "Renseignez d'abord l'e-mail du copropriétaire",
-      active: 'Accès au portail activé',
-      invitationEnvoyee: (email) => `Invitation envoyée à ${email}`,
-      compteRattache: (email) => `Compte existant rattaché : ${email}`,
+      invitationEnvoyee: (email) => `Lien personnel envoyé à ${email}, valable 7 jours`,
       erreur: "Impossible d'activer l'accès",
       erreurs: {
         email_manquant: "Renseignez d'abord l'e-mail du copropriétaire.",
-        compte_autre_role: "Cet e-mail a déjà un compte Vitfix d'un autre type (syndic, prestataire…).",
+        email_invalide: "L'e-mail de ce copropriétaire n'est pas valide.",
+        compte_autre_role: "Cet e-mail a déjà un compte Vitfix d'un autre type (client, professionnel…). Demandez une autre adresse au copropriétaire.",
+        email_non_envoye: "L'e-mail n'est pas parti. Réessayez dans quelques minutes.",
+        deja_actif: 'Ce copropriétaire a déjà ouvert son espace.',
         migration_requise: 'Portail pas encore activé sur cette base de données.',
         not_found: 'Copropriétaire introuvable.',
         unauthorized: 'Session expirée. Veuillez vous reconnecter.',

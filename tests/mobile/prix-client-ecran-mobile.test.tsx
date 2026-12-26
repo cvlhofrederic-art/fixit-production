@@ -29,9 +29,13 @@ function SectionReduite(props: { setMotifModal?: (ouvert: boolean) => void; setS
 
 const banc = creerBancEcranMobile()
 const FICHE = banc.fiche
-for (const [chemin, fabrique] of Object.entries(simulationsEcranMobile(banc, SectionReduite))) vi.doMock(chemin, fabrique)
 let reservations: object[] = []
-vi.doMock('@/lib/bookings-fetch', () => ({ fetchAllBookings: async () => ({ data: reservations }) }))
+// Une seule simulation par module : Vitest les résout en parallèle, et la liste vide du banc l'emportait parfois sur celle-ci.
+const simulations = {
+  ...simulationsEcranMobile(banc, SectionReduite),
+  '@/lib/bookings-fetch': () => ({ fetchAllBookings: async () => ({ data: reservations }) }),
+}
+for (const [chemin, fabrique] of Object.entries(simulations)) vi.doMock(chemin, fabrique)
 
 async function ouvrir(langue: string, forme: object, bouton: string): Promise<void> {
   banc.locale = langue
