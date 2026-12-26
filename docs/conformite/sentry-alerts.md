@@ -163,9 +163,9 @@ lui-même — demande reçue par e-mail (page publique, « Ou par e-mail »), co
 compte existe encore) —, il efface ses données et ses fichiers **dans les 30 jours** qui suivent la demande (promesse de
 la page publique), sauf ce que la page dit conservé : devis et factures, leur numérotation et leurs brouillons, le
 profil professionnel qu'ils désignent réduit aux mentions de l'émetteur que portent ces documents (cas B), les autres
-pièces comptables d'une société (dépenses, situations de travaux, retenues de garantie) et, pour une société, les
-chantiers auxquels ces documents se rattachent, réduits aux colonnes que garde la requête 7 (cas B), 10 ans ; et le
-journal de sécurité, sans lien avec le compte, 1 an. Un compte syndic ou
+pièces comptables d'une société (dépenses saisies dans les chantiers, situations de travaux, retenues de garantie) et,
+pour une société, les chantiers auxquels ces documents se rattachent, réduits aux colonnes que garde la requête 7
+(cas B), 10 ans ; et le journal de sécurité, sans lien avec le compte, 1 an. Un compte syndic ou
 super admin (403
 `suppression_en_ligne_fermee`, décision C16) est hors de cette procédure : la comptabilité des copropriétés n'y est pas
 couverte, Frédéric le traite à part.
@@ -196,7 +196,14 @@ Société (le compte du gérant) : ses dossiers et ceux de sa fiche, jamais ceux
 clique lui-même Run)
 1. Vérifier que la demande vient de l'adresse e-mail du compte (demande par e-mail), puis relever ses identifiants par la
    requête de départ ci-dessous (lecture seule), avec cette adresse : `<compte>`, `<fiche>` et `<societe>` de toutes les
-   autres requêtes. Après un signalement de la route (alerte 8), ils sont dans l'e-mail.
+   autres requêtes. Après un signalement de la route (alerte 8), ils sont dans l'e-mail. À une société BTP qui demande à
+   supprimer son compte (rôle `pro_societe`, `societe` vide), répondre de télécharger d'abord, sur vitfix.io (l'appli
+   n'a pas les archives ZIP), ce qui partira avec lui : les documents de ses salariés et de l'entreprise (écran
+   Équipes ; ceux d'un salarié inactif ne s'ouvrent qu'une fois sa fiche réactivée), ses notes de frais et leurs
+   justificatifs (écran Notes de frais, un mois à la fois) et les documents pour l'équipe (écran Chantiers) ; en
+   portugais, Equipas, Contas et Obras. Attendre sa réponse, sans dépasser les 30 jours que promet la page : ensuite,
+   plus rien ne pourra lui être rendu. Les relevés de l'étape 2 viennent après : d'ici là, son compte reste ouvert et
+   peut changer.
 2. **Avant toute suppression** (la requête 3, ou la cascade du compte, effacent la fiche et ses colonnes), relever et
    garder le résultat des requêtes 0, 1 et 2 ci-dessous (lecture seule).
 3. **Cas A — rien à conserver** (la requête 0 ne compte rien) :
@@ -247,7 +254,13 @@ clique lui-même Run)
       hors des tables conservées et des lignes qu'elles désignent ; dans `user_storage`, elle garde seulement les clés
       `fixit_documents_*` et `fixit_drafts_*` ; `dc4_btp`, `pointages_btp`, `charges_fixes` (requête 3) et les
       candidatures de la Bourse aux Marchés s'effacent, une offre publiée après avoir vu ce qui en dépend (Table Editor
-      de Supabase). Puis la requête 6 (lecture) : pour toute autre ligne qu'elle compte hors des tables conservées et
+      de Supabase). Les documents des salariés et de l'entreprise (`documents_salaries_btp`), les notes de frais et
+      leurs justificatifs (`contas_btp`, et `contas_btp_fichiers` en cascade) et les documents pour l'équipe
+      (`documents_obra_btp`) s'effacent aussi, comme en ligne : Vitfix les traite pour la société, qui les télécharge
+      avant (étape 1 ; décision de Frédéric du 19/12/2026, que dit la page publique) ; la requête 5 efface les
+      documents des salariés avant les fiches des employés (`membres_btp`, que donne l'inventaire), que
+      `documents_salaries_btp.membre_id` désigne sans action.
+      Puis la requête 6 (lecture) : pour toute autre ligne qu'elle compte hors des tables conservées et
       des lignes qu'elles désignent, faire à la main ce que la suppression aurait fait : effacer les lignes (cascade,
       `restrict`, aucune action) ou vider la colonne (`set null`) ;
    3. requête 7 (écriture) : garder la fiche, dépubliée (`active` à false) et vidée de ce que les documents conservés
@@ -402,6 +415,12 @@ delete from public.conversations where artisan_id = '<compte>' or contact_id = '
 update public.conversation_messages set sender_id = null where sender_id = '<compte>';
 delete from public.pointages_btp where owner_id = '<compte>';
 delete from public.dc4_btp where owner_id = '<compte>';
+-- documents des salariés et de l'entreprise (migration 20261204) et notes de frais (migration 20261204c ; leurs
+-- justificatifs, contas_btp_fichiers, partent en cascade) : effacés avec la société, comme en ligne (décision du
+-- 19/12/2026), les documents avant les fiches des employés (membres_btp), que membre_id désigne sans action ; leurs
+-- fichiers (seaux documents-salaries et contas-btp, dossier <compte>/) : relevés par la requête 1, effacés à l'étape 5
+delete from public.documents_salaries_btp where owner_id = '<compte>';
+delete from public.contas_btp where owner_id = '<compte>';
 -- documents d'obra pour l'équipe (migration 20261218) : ils retiennent leur obra ; leurs fichiers (seau
 -- documents-obra, dossier <compte>/) sont relevés par la requête 1 et effacés à l'étape 5
 delete from public.documents_obra_btp where owner_id = '<compte>';
@@ -810,10 +829,21 @@ order by o.bucket_id, o.name;
   que la requête 7 ne touche pas ; forme juridique et capital) ; le compte qui n'a que la numérotation (`doc_sequences`)
   ou que des brouillons (`fixit_drafts_*`), mené au cas B par la requête 0 ; la conservation des brouillons avec les
   documents ; les colonnes gardées des chantiers que désignent les documents conservés (requête 7) ; la forme de la
-  fermeture du compte (étape 4 du cas B). La page annonce l'état d'aujourd'hui (lignes « Devis et factures »,
-  « Profil professionnel… » et « Pour une société, les chantiers… », brouillons et mentions d'assurance et du médiateur
-  compris) : la
-  réaligner, avec la requête 7 et `tests/components/suppression-compte-page-publique.test.tsx`, sur la décision
+  fermeture du compte (étape 4 du cas B) ; l'effacement des notes de frais et de leurs justificatifs, pièces
+  comptables de la société (`contas_btp`, `contas_btp_fichiers` : décision du 19/12/2026, case suivante), alors que ses
+  dépenses saisies dans les chantiers (`depenses_btp`) restent 10 ans. La page annonce l'état d'aujourd'hui (lignes
+  « Devis et factures », « Profil professionnel… », « Pour une société, les chantiers… » et « Pour une société : la
+  liste de son équipe… », brouillons et mentions d'assurance et du médiateur compris) : la réaligner, avec les
+  requêtes 5 et 7 et `tests/components/suppression-compte-page-publique.test.tsx`, sur la décision
+- [x] Documents tenus pour une société BTP, décidé le 19/12/2026 (Frédéric : effacer avec le compte de la société, au
+  cas A comme au cas B, jamais avec celui d'un salarié) : documents des salariés et de l'entreprise
+  (`documents_salaries_btp`, seau `documents-salaries`), notes de frais et leurs justificatifs (`contas_btp`,
+  `contas_btp_fichiers`, seau `contas-btp`), documents pour l'équipe (`documents_obra_btp`, seau `documents-obra`).
+  Vitfix les traite pour la société, responsable du traitement, qui choisit leur effacement en supprimant son compte
+  (RGPD, art. 28.3.g) ; leur conservation légale (bulletins de paie, pièces justificatives) reste son obligation. La
+  page publique les dit effacés avec le compte et invite à les télécharger avant ; la requête 5 les efface au cas B ;
+  le registre RGPD (traitements pour le compte des sociétés BTP) et la politique de conservation les décrivent. À
+  confirmer avec le comptable en même temps que le cas B
 - [ ] Avant de donner l'adresse de la page publique à Google Play : appliquer en production
   `supabase/migrations/20261128c_suppression_compte_avis_rapports_messages.sql` (Frédéric clique Run ; le plus simple,
   juste après la 20261128b ; elle ne dépend d'aucune version du site, aucun retour arrière n'est nécessaire). Relevé du
