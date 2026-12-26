@@ -21,7 +21,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import NextImage from 'next/image'
 import { toast } from 'sonner'
 import type { ProductLine, DevisAcompte, DevisEtape, DevisFactureFormProps, ServiceBasic } from '@/lib/devis-types'
-import { titleCaseAddress, stableDocId, isStableDocId } from '@/lib/devis-utils'
+import { titleCaseAddress, isStableDocId } from '@/lib/devis-utils'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
 import {
   codeStatutJuridiqueBtp, couvertureAssuranceBtp, documentExistant, mentionIdentificationBtp,
@@ -35,10 +35,7 @@ import { montantAnnonce, prestationAuPrixClient } from '@/lib/prix-client'
 import { descriptionAvecFourchette } from '@/lib/service-utils'
 import { fmtQty, fmtN, fmtN4 } from '@/lib/devis-format'
 import { svgToImageDataUrl } from '@/lib/signature-canvas'
-import {
-  messageEmissionArretee, NumerotationIndisponibleError, placePourEmettre, StockageNavigateurPleinError,
-} from '@/lib/emission-hors-serveur'
-import { refusDeNumerotation } from '@/lib/doc-number'
+import { messageEmissionArretee, placePourEmettre, StockageNavigateurPleinError } from '@/lib/emission-hors-serveur'
 import { DecimalInput } from '@/components/common/DecimalInput'
 import { ChampRemiseGlobale, ChampRemiseLigne } from '@/components/devis/RemiseCommerciale'
 import {
@@ -48,32 +45,32 @@ import {
 import { buildDocumentLines } from '@/lib/devis-totals'
 import { generateDevisPdfV3, type PdfV3Photo } from '@/lib/pdf/devis-pdf-v3'
 import { modeleDocumentSociete } from '@/lib/pdf/modeles-societes'
-import { dateDuJourLocale } from '@/lib/documents/date-paiement'
-import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
+import { idFicheDocuments } from '@/lib/documents/identite-documents'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import { sumMoney, round2, parseDecimalInput, parseDecimalInput4, assertInvoiceInvariant } from '@/lib/money'
 import { champsDocumentBtp, formatDelaiExecution } from '@/lib/devis-btp-libelles'
 import {
-  computeTva, validateRegime, REGIME_ERROR_MESSAGES, localeTva, tauxTvaParDefaut, tauxTvaSelecteur, type TvaRegime,
+  computeTva, validateRegime, REGIME_ERROR_MESSAGES, tauxTvaSelecteur, type TvaRegime,
 } from '@/lib/tva-calculator'
 import * as Sentry from '@sentry/nextjs'
-import { useTranslation, useLocale, traducteurPour } from '@/lib/i18n/context'
-import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
+import { traducteurPour } from '@/lib/i18n/context'
 import { ChantierSelect } from '@/components/dashboard/btp/ChantierSelect'
-import { phrasePhotosAnnexePt, traducteurDevisBtp } from '@/lib/devis-btp-traduction'
+import { phrasePhotosAnnexePt } from '@/lib/devis-btp-traduction'
 import { supabase } from '@/lib/supabase'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import { syncDocumentSafe } from '@/lib/document-sync'
-import { aNumeroDefinitif, estDocumentEmis } from '@/lib/documents/liste-effective'
 import { avecListes } from '@/lib/rapports-listes'
 import { lireCatalogueBTPNavigateur } from '@/lib/btp/catalogue-prestations'
 import { ribAffiche, ribDuDocument, type InfosPaiement } from '@/lib/rib-profil'
-import { dateDuDocument, factureEmise } from '@/lib/documents/date-facture'
+import { factureEmise } from '@/lib/documents/date-facture'
 import RentabiliteDevisModal from '@/components/dashboard/btp/RentabiliteDevisModal'
 import {
   UNITES_TABLEAU, mapCatalogueUnit, type ElementCatalogueFormulaire, DECLENCHEURS_ACOMPTE, MODES_PAIEMENT,
   DELAIS_PAIEMENT, ESCOMPTES, TYPES_ASSURANCE, fmt, nomEtPrixCatalogue,
 } from '@/lib/btp/editeur-devis'
+import { useLanguesDevis } from '@/hooks/dashboard/devis-btp/useLanguesDevis'
+import { useDocumentDevis } from '@/hooks/dashboard/devis-btp/useDocumentDevis'
+import { useNumeroDevis } from '@/hooks/dashboard/devis-btp/useNumeroDevis'
 
 /**
  * Largeurs des colonnes des tableaux de lignes (Désignation, Qté, Unité, Prix, [Remise], TVA,
@@ -104,15 +101,6 @@ const scaleLinesBy = (arr: ProductLine[], r: number): ProductLine[] => lignesALE
 // le formulaire artisan, audit 2026-06-10). Gagne au passage le select() au
 // focus (saisie par-dessus sans effacer) — harmonisation UX autorisée par Frédéric.
 
-// Numéro légal : du serveur seulement (route /api/doc-number, puis fonction next_doc_number). Le compteur du
-// navigateur (localFallbackDocNumber), que le serveur ignore, n'est plus utilisé ici : il pouvait donner le même
-// numéro à deux factures (audit du 11/11/2026, constat documents-cycle-1). Sans numéro du serveur, le document reste
-// un brouillon (lib/emission-hors-serveur.ts).
-
-// Identité document : UUID stable via stableDocId() (lib/devis-utils). Un
-// brouillon n'a PAS de numéro (numéro légal tiré à la validation seulement) ;
-// l'identité de la ligne EST l'id, donc deux brouillons ne s'écrasent jamais.
-
 /* ─────────────────────────────────────────────────────────────────
    COMPOSANT
    ───────────────────────────────────────────────────────────────── */
@@ -126,80 +114,16 @@ export default function DevisFactureFormBTP({
   onBack,
   onSave,
 }: DevisFactureFormProps) {
-  const today = dateDuJourLocale()
-  const { t } = useTranslation()
-  const locale = useLocale()
-  // Textes de l'écran en portugais sur /pt (lib/devis-btp-traduction.ts) ; en français, rendu identique à avant.
-  // Les valeurs enregistrées (mode et délai de paiement, escompte, déclencheur d'acompte…) restent en français :
-  // les PDF et le calcul de l'échéance les lisent ainsi.
-  const tx = useMemo(() => traducteurDevisBtp(locale), [locale])
-  // Langue du DOCUMENT : celle de la fiche de la société, pas celle de l'écran (lib/btp/langue-documents.ts). Pays de
-  // TVA, valeurs par défaut, mentions légales et PDF la suivent ; libellés, aides et messages restent dans la langue de
-  // l'écran (tx, locale). Une société française ouverte sur /pt garde des devis et factures français (constat du
-  // 27/11/2026), une société portugaise ouverte sur /fr des orçamentos et faturas portugais.
-  const langueDoc = langueDocumentsBtp(artisan, locale)
-  const txDoc = useMemo(() => traducteurDevisBtp(langueDoc), [langueDoc])
-  // Taux de TVA du pays (lib/tva-calculator.ts) : une ligne neuve part à 23 % pour une société portugaise et propose
-  // 23, 13, 6 et 0 % ; en France, 20 % et 20, 10, 5,5 et 0 % comme avant. Une ligne enregistrée garde son taux.
-  const paysTva = localeTva(langueDoc)
-  const tauxTvaDefaut = tauxTvaParDefaut(paysTva)
-  // Première ligne d'une table ajoutée : 10 % en France (comportement antérieur), le taux normal au Portugal.
-  const tauxTvaTableAjoutee = paysTva === 'pt' ? tauxTvaDefaut : 10
+  const {
+    today, t, locale, tx, langueDoc, txDoc, paysTva, tauxTvaDefaut, tauxTvaTableAjoutee,
+  } = useLanguesDevis(artisan)
 
-  /* ──────── State ──────── */
-  const [docType, setDocType] = useState<'devis' | 'facture'>(
-    (initialData?.docType as 'devis' | 'facture') || initialDocType
-  )
-  // Numéro de document : initialement vide ou hérité de initialData. La séquence
-  // continue (RPC `next_doc_number`) est appelée à la première sauvegarde via
-  // `fetchDocNumber()`. Évite : doublons localStorage entre devices, trous dans
-  // la séquence (art. 242 nonies A I 2° CGI), préfixes mélangés DEV/FACT.
-  const [docNumber, setDocNumber] = useState<string>(initialData?.docNumber || '')
-  // Document émis, ou déjà au numéro d'une série (DEV, FACT…) : son type ne change plus (25/12/2026). L'onglet faisait
-  // d'un devis validé une facture à son numéro, à sa date et à sa place. Statut lu sur le document ouvert : choisir le
-  // sous-type « Acompte » vide le numéro.
-  const typeFige = estDocumentEmis(initialData) || aNumeroDefinitif({ docNumber })
-  /** Onglet de l'autre type quand celui du document est figé : grisé, la raison au survol. Un ancien avoir (type « avoir ») vaut facture. */
-  const ongletFige = (type: 'devis' | 'facture') => (typeFige && (docType === 'devis') !== (type === 'devis')
-    ? { disabled: true, title: tx('Document déjà numéroté ou envoyé : son type ne change plus. Pour facturer un devis, utilisez « Facturer » dans la liste.') }
-    : {})
-  /**
-   * Onglets : l'autre type est un autre document, avec son identifiant et sa date. Avec un seul identifiant, le brouillon
-   * de devis enregistré remplaçait celui de la facture au rechargement (la liste réunit devis et factures par identifiant).
-   */
-  const changerDeType = (type: 'devis' | 'facture') => {
-    if ((docType === 'devis') !== (type === 'devis')) {
-      setDocId(autreDoc.id)
-      // Brouillon de devis d'un autre jour : la facture se date du jour (antidatage interdit, initialBtpDocDate).
-      setDocDate(autreDoc.date ?? (type === 'facture' ? today : docDate))
-      setAutreDoc({ id: docId, date: docDate })
-    }
-    setDocType(type)
-  }
-  /**
-   * Chantier auquel ce document est rattaché (colonne `chantier_id`, migration 060).
-   *
-   * Jusqu'au 26/11/2026 ce formulaire ignorait entièrement ce champ. Or `buildPayload` est une liste explicite :
-   * tout champ absent est perdu à l'enregistrement, et l'upsert de `/api/devis/sync` écrit la ligne ENTIÈRE. Un
-   * devis rattaché depuis l'écran Chantiers était donc DÉLIÉ en silence à la première retouche — et le CA par
-   * chantier de l'écran Rentabilité, qui n'impute que les documents rattachés, restait à 0 €.
-   */
-  const [chantierId, setChantierId] = useState<string>((initialData as { chantierId?: string } | undefined)?.chantierId || '')
-  /**
-   * Le sélecteur de chantier a été touché pendant cette saisie. Sans cela, un document dont la copie ne connaît pas
-   * son chantier envoyait « aucun chantier » (chaîne vide) et la synchronisation le DÉLIAIT : copie en mémoire lue
-   * avant un rattachement fait dans l'écran Obras (« Associar orçamento », obra créée depuis ce devis), puis rouvert
-   * ici, l'enregistrement automatique d'un brouillon suffisait (relecture adverse du 28/11/2026). Le vide ne part
-   * plus que s'il a été choisi.
-   */
-  const chantierChoisiRef = React.useRef(false)
-  const docNumberRef = React.useRef<string>(initialData?.docNumber || '')
-  // Identité stable de la ligne (UUID). initialData.id prime (doc existant, ou
-  // adopté depuis le cloud au hydrate) ; sinon nouvel UUID = nouveau document.
-  const [docId, setDocId] = useState<string>(() => (initialData as { id?: string } | undefined)?.id || stableDocId())
-  // Document de l'autre onglet : son identifiant, et sa date s'il a déjà été affiché (voir changerDeType).
-  const [autreDoc, setAutreDoc] = useState<{ id: string; date?: string }>(() => ({ id: stableDocId() }))
-  const [docTitle, setDocTitle] = useState(initialData?.docTitle || '')
+  const {
+    docType, docNumber, setDocNumber, docNumberRef, ongletFige, changerDeType, chantierId, setChantierId,
+    chantierChoisiRef, docId, docTitle, setDocTitle, docDate, setDocDate, docValidity, setDocValidity,
+    executionDelayDays, setExecutionDelayDays, executionDelayType, setExecutionDelayType, prestationDate,
+    setPrestationDate, debutChantierAffiche,
+  } = useDocumentDevis({ initialData, initialDocType, today, tx })
 
   // Entreprise
   // Champ verrouillé, « défini à l'inscription » : forme du profil, sauf document déjà enregistré (figée avec lui ;
@@ -458,16 +382,6 @@ export default function DevisFactureFormBTP({
   const [interventionExterieur, setInterventionExterieur] = useState(initialData?.interventionExterieur || '')
   const [ordreDeService, setOrdreDeService] = useState(initialData?.ordreDeService || '')
 
-  // Document
-  // Antidatage interdit (art. 1737-II CGI, pénalité jusqu'à 50 %) : une facture
-  // brouillon (issue d'une conversion devis → facture) ne peut hériter du
-  // docDate du devis. Date d'émission = today (art. 289 CGI + pratique Henrri/
-  // EBP/Pennylane/Sage). Préserve la date d'origine pour les factures déjà
-  // émises — historisation comptable (arrêté 22 mars 2017).
-  const [docDate, setDocDate] = useState(() => dateDuDocument(initialData ?? {}, today))
-  const [docValidity, setDocValidity] = useState<number>(initialData?.docValidity || 30)
-  const [executionDelayDays, setExecutionDelayDays] = useState<number>(initialData?.executionDelayDays || 0)
-  const [executionDelayType, setExecutionDelayType] = useState<string>(initialData?.executionDelayType || 'ouvres')
   // Sous-type facture (méthode pro 2026, cf. lib/devis-types.ts).
   // 'standard'  = après prestation (cas général)
   // 'acompte'   = versement avant prestation (TVA exigible à l'encaissement)
@@ -512,13 +426,6 @@ export default function DevisFactureFormBTP({
     () => (v: string | number) => parseDecimalInput4(v, undefined, { allowNegative: true }),
     [],
   )
-  // Date de prestation (différente de la date d'émission, date de rédaction du document). Sur un devis, c'est le
-  // début du chantier (libellé « Début du chantier » / « Início da obra » depuis le 01/12/2026), repris par Obras
-  // comme début de l'obra importée ; sur une facture, la date de la prestation. Optionnelle : si vide, le PDF par
-  // défaut affiche "À convenir" (même logique que executionDelay vide).
-  const [prestationDate, setPrestationDate] = useState<string>(initialData?.prestationDate || '')
-  // Début du chantier lu par l'aperçu des mentions (jj/mm/aaaa, comme le PDF) ; '' si aucune date valide.
-  const debutChantierAffiche = /^\d{4}-\d{2}-\d{2}$/.test(prestationDate) ? prestationDate.split('-').reverse().join('/') : ''
 
   // RIB & coordonnées bancaires — chargés depuis le profil paramètres entreprise
   // (/api/artisan-payment-info) puis injectés dans le PDF V3 (au pied du document
@@ -788,102 +695,7 @@ export default function DevisFactureFormBTP({
     </>
   )
 
-  /**
-   * Récupère le prochain numéro de document via la séquence atomique serveur
-   * (art. 242 nonies A I 2° CGI : numérotation continue, sans rupture).
-   *
-   * Deux sources, toutes deux sur le serveur :
-   * 1. API HTTP /api/doc-number (avec rate limit + auth Bearer)
-   * 2. RPC Supabase `next_doc_number` (SECURITY DEFINER)
-   * Sans numéro de l'une ou de l'autre : NumerotationIndisponibleError. Plus de compteur du navigateur (il pouvait
-   * diverger entre appareils et donner le même numéro à deux factures) : le document reste un brouillon.
-   *
-   * Préfixes selon docType : DEV-/FACT-/AV-. La séquence est PAR docType,
-   * pas partagée — devis et factures ont leur compteur indépendant.
-   */
-  const fetchDocNumber = useCallback(async (): Promise<string> => {
-    if (docNumberRef.current) return docNumberRef.current
-    const year = new Date().getFullYear()
-    // Sous-type 'avoir' (méthode pro BTP 2026) → préfixe AV-YYYY-NNN même si
-    // docType reste 'facture' côté form. Sinon préfixe FACT-/DEV- selon docType.
-    // Série de numérotation dédiée selon le sous-type (méthode pro) :
-    //   facture + avoir   → 'avoir'   (AV-)
-    //   facture + acompte → 'acompte' (AC-)  ← ne consomme plus la séquence FACT-
-    //   sinon             → docType   (DEV-/FACT-)
-    const rpcDocType: 'devis' | 'facture' | 'avoir' | 'acompte' =
-      docType === 'facture' && factureSubType === 'avoir' ? 'avoir'
-      : docType === 'facture' && factureSubType === 'acompte' ? 'acompte'
-      : docType
-
-    // 1) API HTTP avec Bearer token. Un refus de la route (rôle, société non résolue, droits momentanément illisibles)
-    // est définitif pour ce document, comme dans lib/doc-number.ts : retenu ici et relancé après le `try`, sans RPC
-    // (une exception levée dedans serait avalée par son `catch`).
-    let refuseParLeServeur = false
-    try {
-      const { data: { session } } = await supabase.auth.getSession()
-      const authHeader: Record<string, string> = session?.access_token
-        ? { 'Authorization': `Bearer ${session.access_token}` }
-        : {}
-      const res = await fetch('/api/doc-number', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeader },
-        body: JSON.stringify({ docType: rpcDocType, year }),
-      })
-      if (res.ok) {
-        const { number } = await res.json()
-        if (number) {
-          docNumberRef.current = String(number)
-          setDocNumber(String(number))
-          return String(number)
-        }
-      }
-      refuseParLeServeur = await refusDeNumerotation(res)
-      console.warn(refuseParLeServeur
-        ? '[DevisBTP] /api/doc-number a refusé le numéro : le document reste un brouillon'
-        : '[DevisBTP] /api/doc-number sans numéro, appel direct de next_doc_number', res.status)
-    } catch (err) {
-      console.warn('[DevisBTP] /api/doc-number injoignable, appel direct de next_doc_number', err)
-    }
-    if (refuseParLeServeur) throw new NumerotationIndisponibleError()
-
-    // 2) RPC Supabase direct
-    // ⚠️ next_doc_number exige auth.uid() = p_artisan_user_id → UID D'AUTH
-    // (artisan.user_id), pas l'id PROFIL (artisan.id, réservé au fallback local).
-    // Ancien bug : artisan.id ici → 'unauthorized' → fallback → collisions
-    // cross-device. Cf. lib/doc-number.ts + DevisFactureForm.tsx (alignés).
-    //
-    // JAMAIS pour un salarié invité : la fonction SQL accepte tout membre actif de la société SANS regarder son
-    // rôle. Un conducteur de travaux (factures en lecture) ou un comptable (devis en lecture) y obtiendrait un
-    // numéro refusé par la route juste au-dessus, et le compteur de la société serait incrémenté pour rien.
-    try {
-      if (artisan?.user_id && !estSousCompteSociete(artisan)) {
-        const { data, error } = await supabase.rpc('next_doc_number', {
-          p_artisan_user_id: artisan.user_id,
-          p_doc_type: rpcDocType,
-          p_year: year,
-        })
-        if (!error && data) {
-          const number = String(data)
-          docNumberRef.current = number
-          setDocNumber(number)
-          return number
-        }
-        console.warn('[DevisBTP] next_doc_number sans numéro', error?.message)
-      }
-    } catch (err) {
-      console.warn('[DevisBTP] next_doc_number injoignable', err)
-    }
-
-    // 3) Aucun numéro du serveur : pas de numéro tiré du navigateur, le document reste un brouillon (saveAndSend).
-    throw new NumerotationIndisponibleError()
-  }, [artisan, docType, factureSubType])
-
-  // Méthode pro (modèle Stripe) : un brouillon n'a PAS de numéro. docNumber reste
-  // vide tant que le document n'est pas validé ; le numéro légal (DEV-/FACT-/AV-/
-  // AC-) est tiré de next_doc_number UNIQUEMENT à l'émission (saveAndSend).
-  // L'identité de la ligne est portée par docId (UUID stable) → aucun numéro
-  // provisoire nécessaire. L'affichage « Brouillon » (docNumber vide) est géré
-  // par les listes V5 (DevisSection / FacturesSection).
+  const { fetchDocNumber } = useNumeroDevis({ artisan, docType, factureSubType, docNumberRef, setDocNumber })
 
   const totaux = useMemo(() => {
     // Source unique de vérité : `buildDocumentLines` (lib/devis-totals.ts)
