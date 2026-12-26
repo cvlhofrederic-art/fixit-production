@@ -719,24 +719,31 @@ const MENTIONS_SANS_NOM: ReadonlySet<string> = new Set(
 /** Mentions et conjonctions d'une fiche (« et son épouse », « née », « & Fils ») : jamais un mot d'un nom de famille. */
 const MENTIONS_LUES: ReadonlySet<string> = new Set('et ou epouse epoux ep nee cts heritiers famille cie fils freres associes'.split(' '))
 
+/** Particules qui font un nom de famille du mot-outil qui les suit (« Le Bien », « Van Son »), pas « de son », « du tout ». */
+const PARTICULES_DE_NOM: ReadonlySet<string> = new Set([...PARTICULES_LUES].filter((mot) => !['de', 'du', 'des', 'd'].includes(mot)))
+
 /**
- * Nom de famille d'une personne fait de mots neutres seulement (« Paul Le Dû », « Erwan Le Bien », « LE DU Paul ») : la
- * suite d'au moins deux mots neutres qui finit le nom, devant une mention ou non (« Awen Le Dû - LOT 12 », « M. et Mme Le
- * Dû »), ou qui l'ouvre devant un prénom. Jamais une mention (« et son épouse »), ni les particules d'un mot propre (« De
- * La Fontaine Jean »).
+ * Noms de famille d'une fiche de personne faits de mots neutres seulement (« Paul Le Dû », « Erwan Le Bien », « LE DU
+ * Paul ») : chaque suite de mots neutres qui finit le nom, l'ouvre devant un prénom, ou précède une mention (« Awen Le Dû
+ * - LOT 12 », « M. Le Dû et Mme Le Bien »). Devant une mention, sans les mots qui sont à elle : « Le Dû » d'« Awen Le Dû
+ * par son fils », rien d'« Indivision de la famille Kerbrat » (relecture du 26/12/2026 : « DE LA TOITURE » était récrit).
+ * Jamais les particules d'un mot propre (« De La Fontaine Jean »). Une suite d'un seul mot ne compte pas (l'appelant).
  */
-function nomDeFamilleFaitDeNeutres(ecrits: readonly MotEcrit[], poids: (mot: string) => Poids): MotEcrit[] {
+function nomsDeFamilleFaitsDeNeutres(ecrits: readonly MotEcrit[], poids: (mot: string) => Poids): MotEcrit[][] {
   const mots = ecrits.filter(({ mot }) => mot.length >= 2 && !TITRES_LUS.has(mot))
-  const admis = ({ mot }: MotEcrit) => poids(mot) === 'neutre' && !MENTIONS_LUES.has(mot)
+  const mention = (rang: number) => MENTIONS_LUES.has(mots[rang].mot) || MENTIONS_SANS_NOM.has(mots[rang].mot)
+  const admis = (rang: number) => poids(mots[rang].mot) === 'neutre' && !MENTIONS_LUES.has(mots[rang].mot)
+  const deMention = (rang: number) =>
+    mots[rang].mot === 'de' ? ARTICLES.has(mots[rang + 1]?.mot) : MOTS_OUTILS.has(mots[rang].mot) && !PARTICULES_DE_NOM.has(mots[rang - 1]?.mot)
   const ouvre = (debut: number) => debut === 0 || ['et', 'ou'].includes(mots[debut - 1].mot)
-  let debut = 0
-  for (const [fin, suivant] of [...mots, undefined].entries()) {
-    if (suivant && admis(suivant)) continue
-    const finit = !suivant || MENTIONS_LUES.has(suivant.mot) || MENTIONS_SANS_NOM.has(suivant.mot)
-    if (fin - debut >= 2 && (finit || (ouvre(debut) && poids(suivant.mot) === 'prénom'))) return mots.slice(debut, fin)
-    debut = fin + 1
+  /** Suites entre deux mots que `borne` désigne : rang de leur premier mot, et de la borne qui les suit. */
+  const suites = (borne: (rang: number) => boolean) => {
+    const bornes = [...mots.keys()].filter(borne)
+    return [...bornes, mots.length].map((fin, i) => [i === 0 ? 0 : bornes[i - 1] + 1, fin] as const)
   }
-  return []
+  const entieres = suites((rang) => !admis(rang)).filter(([debut, fin]) => fin === mots.length || (ouvre(debut) && poids(mots[fin].mot) === 'prénom'))
+  const devantMention = suites((rang) => !admis(rang) || deMention(rang)).filter(([, fin]) => fin < mots.length && (mention(fin) || deMention(fin)))
+  return [...entieres, ...devantMention].map(([debut, fin]) => mots.slice(debut, fin))
 }
 
 /**
@@ -1052,8 +1059,9 @@ function construire(repertoire: RepertoireNoms): Index {
       }
     }
     if (!personne) continue
-    const neutres = nomDeFamilleFaitDeNeutres(ecrits, poids)
-    for (let i = 1; i < neutres.length; i++) index.suitesNeutres.set(`${neutres[i - 1].mot} ${neutres[i].mot}`, `${neutres[i - 1].affiche} ${neutres[i].affiche}`)
+    for (const neutres of nomsDeFamilleFaitsDeNeutres(ecrits, poids)) {
+      for (let i = 1; i < neutres.length; i++) index.suitesNeutres.set(`${neutres[i - 1].mot} ${neutres[i].mot}`, `${neutres[i - 1].affiche} ${neutres[i].affiche}`)
+    }
   }
   for (const protege of source.proteges) {
     const suite = lectures(protege)[0].mots

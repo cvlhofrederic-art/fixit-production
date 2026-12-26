@@ -670,7 +670,7 @@ function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms,
   // « Martin » déjà tranché ne refuse pas « Paul Martin (locataire) », qui le couvre et a sa ligne.
   const lignes = doutesDe(final.corps, signales)
   if (final.resteUnNom || restes.length > 0 || lignes.doutes.some(({ ecrit }) => choix.has(ecrit))) return { refus: refusDe(enCause), signalees: new Set(signales.map(({ ecrit }) => ecrit)) }
-  return { ...lignes, refus: refusDe(enCause) }
+  return { ...lignes, refus: refusDe([...neutresNommes(essai, final, choix, admis), ...enCause]) }
 }
 
 /**

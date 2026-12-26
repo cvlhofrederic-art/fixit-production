@@ -2556,6 +2556,48 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       },
     )
 
+    // Relecture du 26/12/2026 (a70099695) : la première suite de petits mots de la fiche cachait les autres (« de la »,
+    // puis « Le Dû »), et une mention passait pour un nom de famille.
+    it.each([
+      ['Indivision de la famille Le Dû', 'Le Dû'],
+      ['Mme Marie Le Bien née Le Dû', 'Le Dû'],
+      ['Mme Marie Le Bien née Le Dû', 'Le Bien'],
+      ['M. Le Dû et Mme Le Bien', 'Le Bien'],
+      ['Paul Le Dû et Linh Le Van', 'Le Van'],
+      ['Mme KERBRAT Anne représentée par son fils Awen Le Dû', 'Le Dû'],
+      ['Gérante de la boutique Awen Le Dû', 'Le Dû'],
+      ['Awen Le Dû par son fils', 'Le Dû'],
+      ['Awen Le Dû, son fils', 'Le Dû'],
+      ['AWEN LE DÛ EN VENTE', 'Le Dû'],
+    ])('fiche « %s » : « %s » n’est jamais envoyé sans question', async (nom, cite) => {
+      for (const message of [`Relancer ${cite} pour le solde.`, `Voir la pièce ${cite.replace(' ', '')}.pdf.`]) {
+        const { lignes, parti } = await demander([nom], message, 'nom')
+        expect({ lignes, parti }, message).toEqual({ lignes: [message.includes(cite) ? cite : cite.replace(' ', '')], parti: message.replace(/Le ?(?:Dû|Bien|Van)/, 'Copropriétaire 1') })
+      }
+    })
+
+    it.each([
+      ['Indivision de la famille Kerbrat', 'RÉFECTION DE LA TOITURE : prépare un courrier.'],
+      ['Mme Kerbrat, gérante de la boutique', 'Le courrier de La Poste est revenu.'],
+      ['Awen Le Dû, gérant de la boutique', 'ENTRETIEN DE LA TOITURE'],
+      ['Mme Kerbrat sous la tutelle de son fils', 'FUITE SOUS LA TOITURE'],
+      ['Awen Le Dû sous tutelle', 'Nettoyage du Sous-Sol à prévoir.'],
+      ['Mme Anne Kerbrat pour le lot 12', 'DEVIS POUR LE HALL'],
+      ['MME KERBRAT ANNE PAR SON FILS', 'TRAVAUX PAR SON PLOMBIER'],
+    ])('mention de la fiche « %s » : « %s » part tel quel, sans question', async (nom, message) => {
+      expect(await demander([nom], message, 'nom')).toEqual({ lignes: null, parti: message, retabli: message })
+    })
+
+    it('refus : cite aussi le mot gardé « C’est un nom » écrit collé, pas seulement l’autre', async () => {
+      await viderBaseLocale()
+      await coproprietaire('cc0', 'Yann Fils')
+      await coproprietaire('cc1', 'Awen Kerbrat')
+      oublierNomsConnus()
+      espionnerFetch()
+      const erreur = await echec(posterIA('agent', { agent: 'lea', message: 'Voir dossierFils.pdf et relancer Kerbrat.' }, { confirmer: vi.fn<Confirmer>(), memoire: new Map([['Fils', 'nom']]) }))
+      expect((erreur as ErreurPreparationLocale).motsEnCause).toEqual(['Fils', 'Kerbrat'])
+    })
+
     it('« Le Dû » gardé « C’est un nom » : « Awen Le Dû a rappelé. » garde sa question au tour suivant', async () => {
       for (const nom of ['Awen Le Dû et son épouse', 'LE DÛ Awen et son fils']) {
         const memoire = new Map<string, ChoixNom>([['Le Dû', 'nom']])
