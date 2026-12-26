@@ -147,7 +147,7 @@ function Editeur({ genre, ouvert = null, garder, ouvrirEditeur, documents, modif
   // Dépliée d'office quand il y manque quelque chose à saisir, comme la maquette ; ensuite, le choix de la personne.
   const ouverte = (cle: CleDeSection) => depliees[cle] ?? (etats[cle] === false && !lecture)
   const cadre: Cadre = {
-    ed, artisan, documents, lecture, etats, ouverte,
+    ed, artisan, droits, documents, lecture, etats, ouverte,
     basculer: (cle) => setDepliees((avant) => ({ ...avant, [cle]: !ouverte(cle) })),
     allerA: (cle) => {
       // Dépliée tout de suite : le défilement vise sa place définitive.

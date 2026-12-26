@@ -2,6 +2,7 @@
 import { createContext, useContext } from 'react'
 import type { EditeurDevisBtp } from '@/hooks/dashboard/devis-btp/useEditeurDevisBtp'
 import type { Artisan, SavedDocument } from '@/lib/types'
+import type { DroitsDuCompte } from '../commun/droits'
 
 /** Sections de la colonne de gauche, dans l'ordre de la page. */
 export type CleDeSection =
@@ -15,6 +16,8 @@ export interface Cadre {
   /** Saisie, calculs, brouillon automatique, numéro et PDF, partagés avec le formulaire actuel. */
   ed: EditeurDevisBtp
   artisan: Artisan
+  /** Une section ne montre d'un autre écran (chantiers, clients, factures) que ce que ce compte peut y lire. */
+  droits: DroitsDuCompte
   /** Devis et factures de la société : clients récents, facture d'origine d'un avoir. */
   documents: readonly SavedDocument[]
   /** Document émis ou compte sans droit d'écriture : tout se lit, rien ne se remplit. */

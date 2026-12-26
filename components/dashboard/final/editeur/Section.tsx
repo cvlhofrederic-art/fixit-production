@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import {
   BadgeCheck, Banknote, Building2, CalendarDays, Camera, ChevronDown, MessageCircle, Pencil, Receipt, Recycle, ShieldCheck, User,
   Wallet, type LucideIcon,
@@ -8,6 +8,7 @@ import {
 import { useLocale } from '@/lib/i18n/context'
 import { classes } from '../commun/classes'
 import { Statut, Tuile, type TeinteTuile } from '../commun/Etiquettes'
+import { animer } from '../commun/mouvement'
 import { useCadre, type CleDeSection, type EtatDeSection } from './cadre'
 
 /** Icône, couleur, et repli : une section facultative ou d'ordinaire déjà remplie se montre repliée. */
@@ -39,14 +40,39 @@ interface SectionProps {
   titre: string
   /** Section repliable : ce qu'elle contient, en une ligne. */
   resume?: ReactNode
+  /** Facultative, mais remplie en partie : elle se lit quand même sur un document émis. */
+  entamee?: boolean
   children: ReactNode
 }
 
-/** Section de la colonne de gauche : onglet jaune, état, et repli quand elle est repliable. */
-export function Section({ cle, titre, resume, children }: Readonly<SectionProps>) {
+/** Le contenu d'une section qui se déplie descend à sa place ; à l'ouverture de l'éditeur, il y est déjà. */
+function useDepliage(depliee: boolean) {
+  const corps = useRef<HTMLDivElement>(null)
+  const avant = useRef(depliee)
+  useLayoutEffect(() => {
+    if (depliee && !avant.current) {
+      animer(corps.current, [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 260 })
+    }
+    avant.current = depliee
+  }, [depliee])
+  return corps
+}
+
+const rienDeRempli = (lecture: boolean, isPt: boolean): string => {
+  if (lecture) return isPt ? 'Por indicar' : 'Non renseigné'
+  return isPt ? 'Por preencher' : 'À remplir'
+}
+
+/**
+ * Section de la colonne de gauche : onglet jaune, état, et repli quand elle est repliable. Sur un document émis, une section
+ * repliable, facultative et vide ne s'affiche pas : il n'y a rien à lire.
+ */
+export function Section({ cle, titre, resume, entamee = false, children }: Readonly<SectionProps>) {
   const isPt = useLocale() === 'pt'
   const { etats, lecture, ouverte, basculer } = useCadre()
   const [Icone, teinte, repliable] = REPERES[cle]
+  const depliee = !repliable || ouverte(cle)
+  const corps = useDepliage(depliee)
   const etat = etats[cle]
   const onglet = <h2 className="oc-h"><Icone className="i" aria-hidden="true" />{titre}</h2>
   if (!repliable) {
@@ -58,7 +84,7 @@ export function Section({ cle, titre, resume, children }: Readonly<SectionProps>
       </section>
     )
   }
-  const depliee = ouverte(cle)
+  if (lecture && etat === null && !entamee) return null
   return (
     <section className={classes('card oc-sec', `tom-${teinte}`, 'dobra', !depliee && 'fechada')} data-sec={cle}>
       {onglet}
@@ -67,15 +93,16 @@ export function Section({ cle, titre, resume, children }: Readonly<SectionProps>
         onKeyDown={(e) => {
           if (e.key !== 'Enter' && e.key !== ' ') return
           e.preventDefault()
-          basculer(cle)
+          // Touche restée enfoncée : la section s'ouvrirait et se fermerait sans fin.
+          if (!e.repeat) basculer(cle)
         }}
       >
         <Tuile icone={Icone} teinte={teinte} />
-        <span className="oc-dr">{resume ?? <span>{isPt ? 'Por preencher' : 'À remplir'}</span>}</span>
+        <span className="oc-dr">{resume || <span>{rienDeRempli(lecture, isPt)}</span>}</span>
         {!lecture && <span><EtatSection etat={etat} /></span>}
         <ChevronDown className="i chv" aria-hidden="true" />
       </div>
-      <div className="oc-corpo">{children}</div>
+      <div className="oc-corpo" ref={corps}>{children}</div>
     </section>
   )
 }
