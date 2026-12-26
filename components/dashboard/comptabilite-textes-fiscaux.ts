@@ -56,6 +56,37 @@ export const TEXTES_DECLARATION: ParPays<TextesDeclaration> = {
   },
 }
 
+/** Catégorie d'une dépense saisie dans la Comptabilité : clé enregistrée, et ses mots. */
+interface CategorieDeDepense {
+  key: string
+  icon: string
+  /** Absents : le poste cite une assurance ou un métier du pays (`TEXTES_DECLARATION`). */
+  fr?: string
+  pt?: string
+}
+
+export const CATEGORIES_DE_DEPENSE: readonly CategorieDeDepense[] = [
+  { key: 'materiel', icon: '🔧', fr: 'Matériaux & fournitures chantier', pt: 'Materiais & fornecimentos de obra' },
+  { key: 'mainoeuvre', icon: '👷', fr: 'Main d\'œuvre & sous-traitance', pt: 'Mão de obra & subempreiteiros' },
+  { key: 'transport', icon: '🚗', fr: 'Transport & carburant', pt: 'Transporte & combustível' },
+  { key: 'outillage', icon: '🛠️', fr: 'Outillage & machines', pt: 'Ferramentas & equipamentos' },
+  { key: 'assurance', icon: '🛡️' },
+  { key: 'formation', icon: '📚', fr: 'Formation & certifications', pt: 'Formação & certificações' },
+  { key: 'logiciel', icon: '💻', fr: 'Logiciels & abonnements', pt: 'Software & subscrições' },
+  { key: 'telephone', icon: '📱', fr: 'Téléphone & internet', pt: 'Telefone & internet' },
+  { key: 'comptable', icon: '🧮' },
+  { key: 'publicite', icon: '📣', fr: 'Publicité & marketing', pt: 'Publicidade & marketing' },
+  { key: 'bureau', icon: '🏢', fr: 'Frais de bureau', pt: 'Despesas de escritório' },
+  { key: 'autre', icon: '📦', fr: 'Autres charges', pt: 'Outras despesas' },
+]
+
+/** Nom d'une catégorie ; une clé que le logiciel ne connaît pas est rangée dans « Autres charges ». */
+export function nomDeCategorie(cle: string, isPt: boolean, textesPays: Pick<TextesDeclaration, 'assurance' | 'comptable'>): string {
+  if (cle === 'assurance' || cle === 'comptable') return textesPays[cle]
+  const categorie = CATEGORIES_DE_DEPENSE.find(({ key }) => key === cle) ?? CATEGORIES_DE_DEPENSE[CATEGORIES_DE_DEPENSE.length - 1]
+  return (isPt ? categorie.pt : categorie.fr) ?? ''
+}
+
 /** Impôt et échéances d'une société (IS en France, IRC au Portugal) pour l'année affichée. */
 export interface TextesSociete {
   /** Titre de la carte « Assujetti à la TVA », avec son émoji (le nouveau design le masque). */

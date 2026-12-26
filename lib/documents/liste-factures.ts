@@ -11,7 +11,7 @@ import { dateDuJourLocale } from '@/lib/documents/date-paiement'
 import { MESSAGES_REFUS_DOCUMENTS, messageRefusDocuments } from '@/lib/documents/messages-refus'
 import type { OrgRole } from '@/lib/hooks/useOrgRoleContext'
 import { totauxDocumentComplet } from '@/lib/totaux-artisan'
-import { computeTva, type TvaRegime } from '@/lib/tva-calculator'
+import { computeTva, type TvaComputation, type TvaRegime } from '@/lib/tva-calculator'
 import type { Artisan } from '@/lib/types'
 import { renduComplet } from '@/lib/version-rendu'
 
@@ -85,6 +85,11 @@ export function totalTtcListe(doc: PersistedDocument, orgRole: OrgRole | undefin
   if (orgRole !== 'pro_societe' && renduComplet(doc)) {
     return totauxDocumentComplet(doc as unknown as Record<string, unknown>).totalTTC
   }
+  return tvaDuDocument(doc, orgRole).totalTTC
+}
+
+/** Hors taxes, TVA par taux et TTC d'un document, selon son régime : le détail de `totalTtcListe`. */
+export function tvaDuDocument(doc: PersistedDocument, orgRole: OrgRole | undefined): TvaComputation {
   const docRec = doc as {
     regimeTva?: TvaRegime
     regime_tva?: TvaRegime
@@ -110,7 +115,7 @@ export function totalTtcListe(doc: PersistedDocument, orgRole: OrgRole | undefin
   const allLines: unknown[] = orgRole === 'pro_societe'
     ? buildDocumentLines(doc as unknown as Parameters<typeof buildDocumentLines>[0])
     : [...flatLines, ...tableLines]
-  const tva = computeTva({
+  return computeTva({
     regime: effectiveRegime,
     lines: allLines
       .filter((l): l is { totalHT?: number; tvaRate?: number; horsRemise?: boolean } => l !== null && typeof l === 'object')
@@ -122,7 +127,6 @@ export function totalTtcListe(doc: PersistedDocument, orgRole: OrgRole | undefin
     // Remise globale (lib/remise-commerciale.ts) : absente → total inchangé.
     remiseGlobale: (doc as unknown as Record<string, unknown>).remiseGlobale,
   })
-  return tva.totalTTC
 }
 
 /**
