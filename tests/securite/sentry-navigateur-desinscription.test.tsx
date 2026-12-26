@@ -126,6 +126,20 @@ describe('Sentry du navigateur : jamais un jeton de désinscription dans un envo
     expect(texte).toContain(`/${ID}/desinscription/`)
   })
 
+  // Une vraie transaction porte des objets internes du SDK (portées, client), en partie en lecture seule : l'effacement
+  // échouait dessus, et aucune transaction du navigateur n'arrivait chez Sentry (relecture du 26/12/2026).
+  it('vraie transaction (chargement d’une page de suivi) : elle part, jeton effacé', async () => {
+    const Sentry = await sentry()
+    Sentry.continueTrace({ sentryTrace: `${'1'.repeat(32)}-${'2'.repeat(16)}-1`, baggage: undefined }, () => {
+      Sentry.startSpan({ name: `/fr/tracking/TRK-${'e'.repeat(32)}/`, op: 'pageload', forceTransaction: true }, () => undefined)
+    })
+    await Sentry.flush(2000)
+    const tout = enveloppes.join('\n')
+    expect(tout).toContain('"type":"transaction"')
+    expect(tout).toContain('/fr/tracking/[jeton]/')
+    expect(tout).not.toContain('e'.repeat(32))
+  })
+
   // Le SDK envoie la mesure d'une interaction (INP) seule, chemin de la page compris : ni beforeSend ni
   // beforeSendTransaction ne la voient. Même fonction publique et même attribut que lui (relecture du 26/12/2026).
   it('mesure d’interaction (envoyée seule, hors transaction) : jeton d’une offre ou d’un suivi effacé du chemin', async () => {

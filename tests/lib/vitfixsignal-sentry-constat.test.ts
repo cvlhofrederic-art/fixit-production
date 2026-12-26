@@ -252,6 +252,31 @@ describe('configurations Sentry du serveur et de l’edge : beforeSend et before
     expect(renduTransaction.transaction).toBe(`GET ${API_EFFACEE}`)
   })
 
+  // Une vraie transaction porte des objets internes du SDK (portées, client), en partie en lecture seule : l'effacement
+  // échouait dessus, et aucune transaction du serveur n'arrivait chez Sentry (relecture du 26/12/2026).
+  it.each(['sentry.server.config', 'sentry.edge.config'] as const)('%s : une vraie transaction part, sans jeton, en-têtes de l’envoi compris', async (fichier) => {
+    const { transaction } = await crochets(fichier)
+    const { ServerRuntimeClient, createTransport, setCurrentClient, startSpan } = await import('@sentry/core')
+    const enveloppes: string[] = []
+    const client = new ServerRuntimeClient({
+      // DSN d'exemple (aucun envoi : transport local).
+      dsn: `https://${'1'.repeat(32)}@o0.ingest.sentry.io/0`,
+      integrations: [], stackParser: () => [], tracesSampleRate: 1, beforeSendTransaction: transaction as never,
+      transport: (o) => createTransport(o, async ({ body }) => {
+        enveloppes.push(typeof body === 'string' ? body : new TextDecoder().decode(body))
+        return { statusCode: 200 }
+      }),
+    })
+    setCurrentClient(client)
+    client.init()
+    startSpan({ name: `GET ${API}`, forceTransaction: true }, () => undefined)
+    await client.flush(2000)
+    const tout = enveloppes.join('\n')
+    expect(tout).toContain('"type":"transaction"')
+    expect(tout).toContain(`GET ${API_EFFACEE}`)
+    expectSansJeton(tout)
+  })
+
   it.each(['sentry.server.config', 'sentry.edge.config'] as const)('%s : corps de la route de réponse retiré (erreur et transaction) ; témoin : celui d’une autre route gardé', async (fichier) => {
     const { erreur, transaction } = await crochets(fichier)
     for (const crochet of [erreur, transaction]) {
