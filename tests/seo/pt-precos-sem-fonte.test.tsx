@@ -111,7 +111,7 @@ describe('détecteur de montants', () => {
 
   it('repère les comparaisons de prix chiffrées, pas les taux d’IVA, les économies d’énergie ni les seuils de prudence', () => {
     for (const f of ['A mão de obra é tipicamente 10% a 20% mais económica.', 'O EPS é mais económico (custo 15-20% inferior).', 'O seu custo é 15-25% superior ao EPS.', 'Em preço, o PVC é geralmente 10-20% mais económico.', 'com um acréscimo de 30% a 50%']) expect(COMPARACAO_DE_PRECOS.test(f), f).toBe(true)
-    for (const f of ['a diferença entre 23% e 6% de IVA representa cerca de 3 400€', 'pode reduzir os custos de aquecimento entre 25% e 40%', 'até 70% do custo do isolamento', 'Preço 30%+ abaixo mercado']) expect(COMPARACAO_DE_PRECOS.test(f), f).toBe(false)
+    for (const f of ['a diferença entre 23% e 6% de IVA representa cerca de 3 400€', 'pode reduzir os custos de aquecimento entre 25% e 40%', 'até 70% do custo do isolamento', 'Preço mais de 30% abaixo do mercado']) expect(COMPARACAO_DE_PRECOS.test(f), f).toBe(false)
   })
 })
 
@@ -134,7 +134,7 @@ describe('simulador de /pt/simulador-orcamento/ (TDD)', () => {
     const { container } = render(<SimuladorOrcamentoClient />)
     fireEvent.change(container.querySelector('textarea') as HTMLTextAreaElement, { target: { value: pedido } })
     const antes = container.textContent ?? ''
-    expect(antes).toContain(`${servico} detetado`)
+    expect(antes).toContain(`Serviço detetado: ${servico}`)
     expect(comMontante(antes)).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: /Procurar/ }))
     const depois = container.textContent ?? ''
@@ -149,7 +149,7 @@ describe('simulador de /pt/simulador-orcamento/ (TDD)', () => {
 
   it('en-tête : le simulateur détecte le serviço et la cidade, plus « os preços em tempo real »', () => {
     const { container } = render(<SimuladorOrcamentoClient />)
-    expect(container.textContent).toContain('Escreva o que precisa em linguagem natural. Detetamos o serviço e a cidade.')
+    expect(container.textContent).toContain('Escreva aquilo de que precisa, em linguagem natural. Detetamos o serviço e a cidade.')
     expect(container.textContent).not.toMatch(/pre[çc]os em tempo real/i)
   })
 

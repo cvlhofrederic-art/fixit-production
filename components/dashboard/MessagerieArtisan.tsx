@@ -282,7 +282,8 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
           metadata: { cote: 'artisan' },
         }),
       })
-      if (!res.ok) toast.error(t('proDash.messagerie.erreurEnvoiMessage'))
+      // 409 : client particulier sans rendez-vous, donc sans endroit où lire la réponse (lib/messagerie-rendez-vous.ts).
+      if (!res.ok) toast.error(t(res.status === 409 ? 'proDash.messagerie.clientSansRendezVous' : 'proDash.messagerie.erreurEnvoiMessage'))
       // Sans spinner (le message temporaire reste affiché) ; la liste reprend l'aperçu du message.
       await loadMessages(activeConv.id, true)
       loadConversations()
