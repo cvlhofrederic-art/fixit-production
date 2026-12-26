@@ -2,6 +2,7 @@
 //
 // ConditionalLayout : les espaces qui ont leur propre coquille (tableaux de bord, succursale AJ, espace Vitfix Signal)
 // ne reçoivent ni l'en-tête ni le pied marketing, ni SiteProtection, ni le décalage pt-[68px] de l'en-tête.
+// Plus bas (19/12/2026) : la landing de pub EN de Porto et le bouton WhatsApp flottant des pages SEO.
 
 import React from 'react'
 import { render, screen } from '@testing-library/react'
@@ -75,4 +76,68 @@ describe('ConditionalLayout — espace d’un cabinet', () => {
       expect(screen.getByTestId('entete-marketing')).toBeInTheDocument()
     },
   )
+})
+
+// usePathname peut rendre le chemin avec ou sans barre finale (trailingSlash) : chaque chemin est testé sous ses deux formes.
+const deuxFormes = (chemins: string[]): string[] => chemins.flatMap((c) => [c, c.replace(/\/$/, '')])
+
+// Landing de pub EN /en/emergency-home-repair-porto/ : son propre en-tête remplace celui du site et son décalage ; le pied
+// du site reste, avec ses liens légaux. Son ancienne entrée dans AUTH_BOOKING_PATH_PREFIXES, écrite avec sa langue, ne
+// correspondait jamais : la page avait deux en-têtes (relevé le 19/12/2026).
+describe('ConditionalLayout — landing de pub EN de Porto', () => {
+  it.each(deuxFormes(['/en/emergency-home-repair-porto/']))('%s : sans l’en-tête du site ni son décalage, avec le pied', (chemin) => {
+    const { container } = rendre(chemin)
+    expect(screen.getByText('contenu')).toBeInTheDocument()
+    expect(screen.queryByTestId('entete-marketing')).toBeNull()
+    expect(container.querySelector('.pt-\\[68px\\]')).toBeNull()
+    expect(screen.getByTestId('pied-marketing')).toBeInTheDocument()
+    expect(screen.getByTestId('site-protection')).toBeInTheDocument()
+  })
+
+  it.each(deuxFormes([
+    '/en/plumber-porto/', '/en/privacy/',
+    // Même adresse dans une autre langue, et sous-chemin : la landing est reconnue par égalité exacte.
+    '/fr/emergency-home-repair-porto/', '/en/emergency-home-repair-porto/x/',
+  ]))('%s : en-tête, décalage et pied du site inchangés', (chemin) => {
+    const { container } = rendre(chemin)
+    expect(screen.getByTestId('entete-marketing')).toBeInTheDocument()
+    expect(container.querySelector('.pt-\\[68px\\]')).not.toBeNull()
+    expect(screen.getByTestId('pied-marketing')).toBeInTheDocument()
+  })
+})
+
+// Bouton WhatsApp flottant des pages SEO (21ae560ef, 16/04/2026) : les préfixes à barre finale ('/servicos/', '/services/',
+// '/ville/', '/pres-de-chez-moi/') étaient testés avec « p + '/' », donc avec « // » : aucune de leurs sous-pages
+// (/pt/servicos/{metier}-{ville}/ et les pages FR équivalentes) n'avait le bouton.
+describe('ConditionalLayout — bouton WhatsApp flottant des pages SEO', () => {
+  it.each(deuxFormes([
+    // PT : grille métier x ville et page d'un service de district
+    '/pt/servicos/canalizador-porto/', '/pt/servicos/limpeza-de-telhados/',
+    // FR
+    '/fr/services/plombier-marseille/', '/fr/ville/marseille/',
+    '/fr/pres-de-chez-moi/plombier/', '/fr/pres-de-chez-moi/plombier-marseille/',
+  ]))('%s : bouton présent, avec l’en-tête et le pied', (chemin) => {
+    rendre(chemin)
+    expect(screen.getByTestId('whatsapp')).toBeInTheDocument()
+    expect(screen.getByTestId('entete-marketing')).toBeInTheDocument()
+    expect(screen.getByTestId('pied-marketing')).toBeInTheDocument()
+  })
+
+  it.each(deuxFormes(['/pt/servicos/', '/fr/services/', '/pt/perto-de-mim/canalizador/', '/fr/urgence/']))(
+    '%s : bouton déjà présent, inchangé',
+    (chemin) => {
+      rendre(chemin)
+      expect(screen.getByTestId('whatsapp')).toBeInTheDocument()
+    },
+  )
+
+  it.each(deuxFormes([
+    '/pt/pesquisar/', '/fr/recherche/', '/pt/blog/fuga-agua-como-agir/', '/pt/cidade/porto/', '/fr/a-propos/',
+    '/en/plumber-porto/', '/en/emergency-home-repair-porto/',
+    // Frontière de préfixe : '/servicos/' ne couvre pas '/servicos-x/', ni '/ville/' '/villes/'
+    '/pt/servicos-x/', '/fr/villes/',
+  ]))('%s : pas de bouton (hors des pages SEO retenues)', (chemin) => {
+    rendre(chemin)
+    expect(screen.queryByTestId('whatsapp')).toBeNull()
+  })
 })

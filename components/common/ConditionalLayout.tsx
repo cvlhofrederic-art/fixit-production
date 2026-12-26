@@ -66,8 +66,6 @@ const AUTH_BOOKING_PATH_PREFIXES = [
   '/artisan/',
   '/reserver',
   '/confirmation',
-  // SEO-specific landing (Porto emergency) — header custom
-  '/en/emergency-home-repair-porto',
 ] as const
 
 function isAuthOrBookingRoute(pathname: string | null | undefined): boolean {
@@ -101,9 +99,12 @@ const SEO_PATH_PREFIXES = [
 
 function isSeoPage(pathname: string | null | undefined): boolean {
   if (!pathname) return false
-  return SEO_PATH_PREFIXES.some(
-    (p) => pathname === p || pathname.startsWith(p + '/') || pathname === p.replace(/\/$/, ''),
-  )
+  // Préfixe pris sans sa barre finale : '/servicos/' couvre le hub et /servicos/{metier}-{ville}/ (« p + '/' »
+  // testait '/servicos//').
+  return SEO_PATH_PREFIXES.some((p) => {
+    const racine = p.replace(/\/$/, '')
+    return pathname === racine || pathname.startsWith(racine + '/')
+  })
 }
 
 export default function ConditionalLayout({ children }: { children: React.ReactNode }) {
@@ -119,13 +120,17 @@ export default function ConditionalLayout({ children }: { children: React.ReactN
   }
 
   const showWhatsApp = isSeoPage(pathname)
+  // Landing de pub EN (Porto emergency) : son propre en-tête remplace celui du site et son décalage. Le pied du site
+  // reste, avec ses liens légaux (mentions, conditions, confidentialité, cookies). Chemin brut (avec sa langue) : la
+  // page n'existe qu'en anglais.
+  const isPortoAdsLanding = rawPathname?.replace(/\/$/, '') === '/en/emergency-home-repair-porto'
 
   return (
     <>
       <SiteProtection />
-      <Header />
+      {!isPortoAdsLanding && <Header />}
       {/* pt-[68px] = hauteur exacte du header (h-[68px]) */}
-      <div className="pt-[68px]">{children}</div>
+      <div className={isPortoAdsLanding ? undefined : 'pt-[68px]'}>{children}</div>
       <Footer />
       {showWhatsApp && <WhatsAppFloatingButton />}
     </>

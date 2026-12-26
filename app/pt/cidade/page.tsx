@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title: `Cidades: ${zonaGrelhaCurta()}`,
   description: `Escolha a sua cidade e veja os ${SERVICES.length} serviços em ${concelhosDaGrelha('curta')}: eletricista, canalizador, pintor. Orçamento grátis.`,
   openGraph: {
-    title: 'Cidades VITFIX : Profissionais na Sua Zona',
+    title: 'Cidades VITFIX: Profissionais na Sua Zona',
     description: `Serviços para casa em ${concelhosDaGrelha()}.`,
     siteName: 'VITFIX',
     locale: 'pt_PT',
