@@ -7,6 +7,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
+import { LEMBRETE_OBRAS_PT } from '@/lib/droit-travaux-pt'
 import type { FauxBase } from '../helpers/faux-supabase-btp'
 
 const h = vi.hoisted(() => ({
@@ -94,6 +95,16 @@ describe('comptable IA', () => {
     expect(consignes()).toMatch(FISCALITE.FR)
     expect(consignes()).not.toMatch(FISCALITE.PT)
     expect(consignes()).toMatch(/réponds en português europeu/)
+  })
+
+  it('le rappel des règles portugaises ne suit que la question d’une société portugaise', async () => {
+    const question = () => h.appelerIA.mock.lastCall?.[0].messages.at(-1).content
+    societe('fr')
+    await demander('pt')
+    expect(question()).toBe('Quel est mon résultat ?')
+    societe('pt')
+    await demander('pt')
+    expect(question()).toBe(`Quel est mon résultat ?\n\n${LEMBRETE_OBRAS_PT}`)
   })
 
   it('le pays annoncé par le navigateur est ignoré ; fiche illisible : la langue', async () => {

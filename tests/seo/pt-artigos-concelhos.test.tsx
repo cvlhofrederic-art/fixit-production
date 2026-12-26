@@ -75,7 +75,7 @@ describe('« no Porto », « na Maia » sur les pages rendues (audit SEO de déc
     expect(noms.filter((n) => n === 'Canalizador e picheleiro no Porto')).toHaveLength(2)
     expect(noms).not.toContain('Canalizador no Porto')
     expect(porto.texte).toContain('Serviços/Canalizador e picheleiro no Porto')
-    expect(porto.texte).toContain('Perguntas frequentes, Canalizador e picheleiro no Porto')
+    expect(porto.texte).toContain('Perguntas frequentes: Canalizador e picheleiro no Porto')
     expect((await renderPage(ServiceCityPage(params('canalizador-braga')))).h1).toEqual(['Canalizador e picheleiro em Braga'])
     expect((await renderPage(ServiceCityPage(params('canalizador-ovar')))).h1).toEqual(['Canalizador em Ovar'])
     expect((await renderPage(ServiceCityPage(params('eletricista-maia')))).h1).toEqual(['Eletricista na Maia'])

@@ -75,6 +75,11 @@ describe('documents datés du jour du poste, en France juste après minuit', () 
         })
       }
 
+      // Une facture émise puis réenregistrée avant le 26/12/2026 a perdu le moment de son envoi (sentAt).
+      it('PDF d’une facture émise dont l’envoi a été effacé par un réenregistrement (société BTP) : sa date reste', async () => {
+        expect(await dateImprimee({ ...FACTURE, docNumber: 'FACT-2026-090', status: 'envoye' }, true)).toBe('2026-12-10')
+      })
+
       it('Factur-X d’un document sans date exploitable', () => {
         const xml = generateFacturXML({
           docType: 'facture', docNumber: 'FACT-2027-001', docDate: '', companyName: 'Entreprise Exemple', companySiret: '', companyAddress: '', companyEmail: '',

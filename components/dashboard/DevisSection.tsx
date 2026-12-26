@@ -598,7 +598,7 @@ function DevisSectionV5({
     const tid = toast.loading(isPt ? 'A emitir a fatura…' : 'Émission de la facture…')
     try {
       // RIB, forme juridique et adresse du siège du profil au jour de l'émission, pas ceux figés dans le devis.
-      const rib = await chargerRibProfil()
+      const rib = await chargerRibProfil('facture')
       const emitted = await emitDocument({
         payload: appliquerAdresseSiegeCourante(
           appliquerFormeProfil(appliquerRibCourant(resultat.payload, rib), (artisan as { legal_form?: string } | null)?.legal_form),
@@ -1059,7 +1059,7 @@ function DevisSectionV5({
                           dejaFacture: acomptesDejaFacturesPourDevis(parentDoc, factures as unknown as Record<string, unknown>[]),
                         }),
                         // RIB du profil au jour de l'émission, pas celui figé dans le devis.
-                        await chargerRibProfil(),
+                        await chargerRibProfil('facture'),
                       ),
                       // Forme juridique du profil, de même (le champ du formulaire BTP est verrouillé).
                       (artisan as { legal_form?: string } | null)?.legal_form,
