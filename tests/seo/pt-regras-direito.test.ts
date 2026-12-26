@@ -50,6 +50,15 @@
 //   Safety First) ; ne pas toucher les appareils mouillés (Notting Hill Genesis). Choix de prudence, pas règles lues :
 //   l'électricité avant l'eau, et sortir sous un plafond gonflé, comme le dit la page pladur, là où Notting Hill Genesis et
 //   Swindon Borough Council le font percer au-dessus d'un seau ;
+// - tableau électrique : ne pas y toucher s'il est mouillé, abîmé ou surchauffé (Electrical Safety First), ni les pieds dans
+//   l'eau (FEMA). Choix de prudence : aucune consigne officielle portugaise trouvée, et l'IET et Legrand font au contraire
+//   couper un tableau qui sent le brûlé ;
+// - Lei n.º 15/2015, de 16 de fevereiro, art. 2.º n.º 1 et 5, et 4.º n.º 1 : une installation de gaz se répare par une
+//   « entidade instaladora de gás » autorisée par la DGEG. Gestes devant une odeur de gaz : distributeurs Floene et Portgás,
+//   dépliant de l'ERSE sur le gaz en bouteille ;
+// - Lei n.º 41/2015, art. 26.º : contrat écrit au-dessus de 10 % du plafond de la classe 1 (200 000 €, Portaria n.º 212/2022),
+//   avec l'alvará ou le certificado de l'entreprise (n.º 1 b). La loi ne dit pas si ces 20 000 € s'entendent hors TVA : la
+//   page non plus ;
 // - avis : ce que fait app/api/reviews/route.ts (client connecté qui a réservé, une fois, intervention terminée). Aucun
 //   paiement n'y est contrôlé ; l'invitation n'est ni affirmée ni niée (propriétaire interrogé le 26/12/2026, sans oui ni non).
 
@@ -113,6 +122,7 @@ const REGRAS_FALSAS: ReadonlyArray<[string, RegExp]> = [
   ['devis détaillé imposé par la loi', /é obrigado a apresentar orçamento/i],
   ['copropriété qui ouvrirait l’appartement d’un voisin', /condomínio pode autorizar[^.\n]*(?:acesso|entrada)[^.\n]*(?:apartamento|fração)/i],
   ['prises à ouvrir soi-même', /desapert\w+ as tomadas/i],
+  ['fuite de gaz à réparer par un plombier', /gás[^.\n]*canalizador[^.\n]*reparar/i],
   ['avis soumis à un paiement, que rien ne contrôle', /reserva paga\b/i],
   ['clients invités à laisser un avis, ou avis sur invitation refusés', /convidamos o cliente|invitons le client|avaliações[^.\n]*convidadas/i],
 ]
@@ -264,6 +274,12 @@ describe('garantie légale des travaux et droits du client', () => {
     expect(seccao(ARTIGO_EMPREITEIRO, 'O contrato de empreitada')).toContain('5 anos para os defeitos da obra e de pelo menos 3 anos para os equipamentos novos')
   })
 
+  it('entrepreneur : contrat écrit conseillé au-dessus de 5 000 €, obligatoire au-dessus de 10 % du plafond de la classe 1 ; il porte le titre de l’entreprise', () => {
+    const contrato = seccao(ARTIGO_EMPREITEIRO, 'O contrato de empreitada')
+    expect(contrato).toContain('(nome, NIF, morada), o número do alvará ou certificado do empreiteiro, a descrição detalhada dos trabalhos')
+    expect(contrato).toMatch(/^Para obras acima de 5 000€, um contrato escrito é altamente recomendado; acima de 20 000€, é obrigatório \(Lei n\.º 41\/2015, artigo 26\.º\)\./)
+  })
+
   it('entrepreneur : défauts visibles signalés avant d’accepter ; les autres dans l’année et dans les cinq ans ; pour tous, un an pour agir', () => {
     const garantias = seccao(ARTIGO_EMPREITEIRO, 'Garantias e direitos do consumidor')
     expect(garantias).toContain('Antes de aceitar a obra, verifique-a e comunique por escrito os defeitos visíveis: quem a aceita sem reserva pode perder a garantia quanto a eles (artigo 1219.º do Código Civil)')
@@ -279,9 +295,16 @@ describe('garantie légale des travaux et droits du client', () => {
 })
 
 describe('sécurité, appartement du voisin, TVA d’une copropriété, zone servie, avis', () => {
-  it('disjoncteur : regarder sans rien ouvrir avant de réenclencher ; s’il saute sans appareil, le laisser coupé, ne pas ouvrir les prises, appeler un électricien', () => {
+  it('odeur de gaz : ni interrupteur ni flamme, aérer, fermer le gaz, sortir, appeler du dehors ; la réparation n’est pas pour un plombier ; eau sur l’installation électrique : couper seulement si le tableau est sec et atteint à pied sec', () => {
+    const urgencias = seccao(ARTIGO_CANALIZADOR, 'Situações de urgência real: chame imediatamente')
+    expect(urgencias).toContain('Se sentir cheiro a gás, não acione interruptores nem aparelhos elétricos, não acenda chamas, abra portas e janelas, feche a torneira do gás, saia de casa e ligue de fora para o 112 e para a empresa de gás; a reparação cabe a uma entidade instaladora de gás autorizada pela DGEG (Lei n.º 15/2015, artigos 2.º e 4.º).')
+    expect(urgencias).toContain('deve desligar a eletricidade (só se o quadro estiver seco e se conseguir lá chegar sem pisar água) e chamar canalizador e eletricista')
+  })
+
+  it('disjoncteur : regarder sans rien ouvrir avant de réenclencher ; fumée ou étincelles, sortir d’abord ; s’il saute sans appareil, le laisser coupé, ne pas ouvrir les prises, appeler un électricien', () => {
     const diagnostico = seccao(ARTIGO_DISJUNTOR, 'Como testar e diagnosticar')
-    expect(diagnostico).toMatch(/Antes de o religar, verifique, sem abrir nada, se há cheiro a queimado, fumo, marcas escuras ou humidade nas tomadas, nos interruptores ou no quadro: se houver, não religue nada, desligue o disjuntor geral \(só se o quadro estiver seco\) e chame um eletricista\. Se houver fumo ou faíscas, saia de casa e ligue 112\..*Religue o disjuntor\./)
+    expect(diagnostico).toMatch(/Antes de o religar, verifique, sem abrir nada, as tomadas, os interruptores e o quadro\. Se houver fumo ou faíscas, não toque em nada, saia de casa e ligue 112\. Se houver cheiro a queimado, marcas escuras ou humidade, não religue nada, desligue o disjuntor geral \(só se o quadro estiver seco e sem sinais de queimado\) e chame um eletricista\..*Religue o disjuntor\./)
+    expect(seccao(ARTIGO_DISJUNTOR, 'Curto-circuito: disparo imediato')).toContain('religue o disjuntor, mas só se não houver fumo, faíscas, cheiro a queimado, marcas escuras nem humidade (veja "Como testar e diagnosticar").')
     expect(diagnostico).toContain('não abra as tomadas: deixe o disjuntor desligado e chame um eletricista, porque o defeito pode estar na cablagem, numa tomada ou no próprio disjuntor')
     expect(diagnostico).toContain('tem uma fuga de corrente à terra: deixe-o desligado e chame um eletricista')
   })

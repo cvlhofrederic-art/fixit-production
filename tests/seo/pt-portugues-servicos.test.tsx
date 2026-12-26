@@ -178,6 +178,14 @@ describe('pages fixes : mêmes règles, titres de partage et JSON-LD compris', (
     expect(exemplos).toContain('betonilha')
     expect(exemplos.filter((exemplo) => searchServices(exemplo, 'pt').length === 0)).toEqual([])
   })
+
+  it('accueil : « telhadista » et « ducha », que des visiteurs tapent, trouvent le service sans jamais s’afficher', () => {
+    expect(searchServices('Telhadista', 'pt')).toEqual([{ slug: 'toiture', label: 'Telhado', match: 'telhador' }])
+    expect(searchServices('ducha', 'pt')).toEqual([{ slug: 'debouchage', label: 'Desentupimento', match: 'duche entupido' }])
+    expect(searchServices('telhadis', 'pt')).toEqual(searchServices('Telhadista', 'pt'))
+    expect(searchServices('ducha entupida', 'pt')).toEqual(searchServices('ducha', 'pt'))
+    expect(searchServices('ducha', 'fr')).toEqual([])
+  })
 })
 
 describe('gabarits : deux-points entre une annonce et son sujet, « 7 dias por semana »', () => {

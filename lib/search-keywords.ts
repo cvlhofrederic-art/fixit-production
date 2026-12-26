@@ -176,7 +176,8 @@ export function searchServices(query: string, locale: 'fr' | 'pt', limit = 10): 
     return out.slice(0, limit)
   }
 
-  const q = norm(raw)
+  // « telhadista » est absent de Priberam et « ducha » est brésilien : des visiteurs les tapent, la page ne les affiche jamais.
+  const q = norm(raw).replace(/^telhadi.*/, 'telhador').replace(/^ducha.*/, 'duche')
   for (const cat of SERVICE_KEYWORDS) {
     const list = locale === 'pt' ? cat.pt : cat.fr
     if (!list.length) continue
