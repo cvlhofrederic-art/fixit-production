@@ -27,8 +27,8 @@ beforeEach(() => {
     if (!u.startsWith('/api/pro/messagerie')) return reponse({ notifications: [] })
     if (h.enErreur) return reponse({ error: 'rate' }, 429)
     return u.includes('contact_type=pro')
-      ? reponse({ conversations: [{ unread_count: 2 }] })
-      : reponse({ conversations: [{ unread_count: 1 }] })
+      ? reponse({ conversations: [{ unread_count: 2, contact_name: 'Condomínio Exemplo' }, { unread_count: 0, contact_name: 'Déjà lu' }] })
+      : reponse({ conversations: [{ unread_count: 1, contact_name: 'Ana Dias' }] })
   })
 })
 afterEach(() => { vi.restoreAllMocks() })
@@ -47,5 +47,13 @@ describe('useNotifications — compteur de messages non lus', () => {
     h.enErreur = false
     await act(async () => { await result.current.refreshUnreadMsgCount() })
     expect(result.current.unreadMsgCount).toBe(3)
+  })
+
+  it('noms des conversations non lues, clients d’abord ; même liste au sondage suivant, sans nouveau rendu', async () => {
+    const { result } = renderHook(() => useNotifications('compte-1', 'profil-1', rappels))
+    await waitFor(() => expect(result.current.unreadMsgSenders).toEqual(['Ana Dias', 'Condomínio Exemplo']))
+    const noms = result.current.unreadMsgSenders
+    await act(async () => { await result.current.refreshUnreadMsgCount() })
+    expect(result.current.unreadMsgSenders).toBe(noms)
   })
 })

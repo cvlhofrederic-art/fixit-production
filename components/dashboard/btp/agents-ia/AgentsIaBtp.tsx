@@ -18,10 +18,11 @@ import { ToastProvider } from '@/components/syndic-dashboard/v54/primitives/toas
 import { V54LocaleProvider } from '@/lib/syndic/v54/i18n/context'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
 import type { AgentBtp, LangueAgentBtp } from '@/lib/btp/agents/agents'
+import type { Country } from '@/lib/config/companyTypes'
 import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
 import { confirmationChantierCree, decrireActionFixyBtp } from '@/lib/btp/agents/actions-fixy'
 import { demanderAgentBtp } from './demander-agent'
-import { TEXTES_AGENTS_BTP } from './agents-btp.messages'
+import { textesAgentBtp } from './agents-btp.messages'
 import styles from './AgentsIaBtp.module.css'
 
 export interface AgentsIaBtpProps {
@@ -30,11 +31,13 @@ export interface AgentsIaBtpProps {
   /** Fiche de la société et compte titulaire : clé du cache des chantiers, comme l'écran Chantiers. */
   artisanId: string
   userId: string
+  /** Pays de la fiche de la société : sujets proposés par Max Expert. Le serveur le relit pour ses réponses. */
+  pays?: Country
 }
 
-export default function AgentsIaBtp({ agent, isPt, artisanId, userId }: Readonly<AgentsIaBtpProps>) {
+export default function AgentsIaBtp({ agent, isPt, artisanId, userId, pays }: Readonly<AgentsIaBtpProps>) {
   const langue: LangueAgentBtp = isPt ? 'pt' : 'fr'
-  const textes = TEXTES_AGENTS_BTP[langue][agent]
+  const textes = textesAgentBtp(agent, langue, pays)
   // Création d'un chantier proposée par Fixy : même hook que l'écran Chantiers (POST /api/btp, cache, relecture).
   // Ni reprise des anciennes données du navigateur ni message de chargement : cette page n'affiche pas la liste.
   const { add } = useBTPData({ table: 'chantiers', artisanId, userId, autoImport: false, annoncerEchecs: false })

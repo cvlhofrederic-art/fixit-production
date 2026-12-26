@@ -3,7 +3,7 @@
 import { toast } from 'sonner'
 import { useDesignPro } from '@/hooks/useDesignPro'
 import { useLibelleRaccourciRecherche } from '@/components/dashboard/menu-pro/raccourci-recherche'
-import type { DesignPro } from '@/lib/design-pro/preference'
+import { designAffiche, type DesignPro } from '@/lib/design-pro/preference'
 
 interface ChoixDesign {
   valeur: DesignPro
@@ -22,12 +22,18 @@ const CHOIX: ReadonlyArray<ChoixDesign> = [
     fr: { nom: 'Rétro', description: 'Le design d’avant : menu clair, en-tête simple.' },
     pt: { nom: 'Retro', description: 'O design anterior: menu claro, cabeçalho simples.' },
   },
+  // Proposé au super admin seul, dans l'espace société (designFinalPermis, décidé par la page).
+  {
+    valeur: 'final',
+    fr: { nom: 'Final', description: 'Visible de vous seul. Les écrans pas encore refaits gardent le design Nouveau.' },
+    pt: { nom: 'Final', description: 'Visível só para si. Os ecrãs ainda por refazer mantêm o design Novo.' },
+  },
 ]
 
-/** Aperçu dessiné de chaque design (menu, carte, accent), pour choisir sans essayer. */
+/** Aperçu dessiné de chaque design (menu, carte, accent), pour choisir sans essayer. Final reprend celui de Nouveau. */
 function Apercu({ valeur }: Readonly<{ valeur: DesignPro }>) {
   return (
-    <span className={`choix-design-apercu ${valeur}`} aria-hidden="true">
+    <span className={`choix-design-apercu ${valeur === 'final' ? 'nouveau' : valeur}`} aria-hidden="true">
       <span className="cda-menu"><i /><i className="on" /><i /><i /></span>
       <span className="cda-page"><i className="cda-barre" /><i className="cda-carte" /><i className="cda-carte" /></span>
     </span>
@@ -37,10 +43,11 @@ function Apercu({ valeur }: Readonly<{ valeur: DesignPro }>) {
 /**
  * Carte « Design » de Mon profil (artisan et société BTP, 06/12/2026) : le nouveau design (maquette « Vitfix Pro
  * Painel ») ou le design Rétro (V5). Le choix vaut pour le compte connecté, sur tous ses appareils, et s'applique tout
- * de suite.
+ * de suite. Le super admin y a en plus le design final, dans l'espace société (23/12/2026).
  */
-export default function CarteDesign({ isPt }: Readonly<{ isPt: boolean }>) {
-  const [design, choisirDesign] = useDesignPro()
+export default function CarteDesign({ isPt, finalPermis = false }: Readonly<{ isPt: boolean; finalPermis?: boolean }>) {
+  const [choixDuCompte, choisirDesign] = useDesignPro()
+  const design = designAffiche(choixDuCompte, finalPermis)
   // ⌘K sur Mac, Ctrl K ailleurs : le raccourci que la barre du haut du nouveau design accepte.
   const raccourci = useLibelleRaccourciRecherche()
 
@@ -64,7 +71,7 @@ export default function CarteDesign({ isPt }: Readonly<{ isPt: boolean }>) {
           <legend className="choix-design-legende">
             {isPt ? 'Escolha o aspeto do painel.' : 'Choisissez l’apparence du tableau de bord.'}
           </legend>
-          {CHOIX.map(choix => {
+          {CHOIX.filter(choix => choix.valeur !== 'final' || finalPermis).map(choix => {
             const textes = isPt ? choix.pt : choix.fr
             const actif = design === choix.valeur
             return (

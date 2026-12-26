@@ -1,0 +1,36 @@
+import { PRECHARGEMENT_SOCIETE, type CartePrechargement } from '@/components/dashboard/menu-pro/prechargement'
+
+/**
+ * Écrans du design final déjà refaits d'après la maquette, et leur code. Les autres gardent leur écran actuel.
+ *
+ * Vide côté serveur : ce design ne s'active qu'une fois le compte connu, dans le navigateur, et la taille du Worker est
+ * limitée. `page.tsx` les charge avec `ssr: false` pour la même raison (tests/pro-dashboard/ecrans-finaux-hors-serveur).
+ */
+const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
+  home: () => import('./tableau-de-bord/TableauDeBordFinal'),
+  revenus: () => import('./recettes/RecettesFinal'),
+  stats: () => import('./statistiques/StatistiquesFinal'),
+  garanties: () => import('./retenues/RetenuesFinal'),
+  contrats: () => import('./contrats/ContratsFinal'),
+  motifs: () => import('./prestations/PrestationsFinal'),
+  prestations: () => import('./prestations/PrestationsFinal'),
+  bibliotheque: () => import('./prestations/PrestationsFinal'),
+  rapports: () => import('./rapports/RapportsFinal'),
+  clients: () => import('./clients/ClientsFinal'),
+  chantiers: () => import('./chantiers/ChantiersFinal'),
+  equipes: () => import('./equipes/EquipesFinal'),
+  photos_chantier: () => import('./photos/PhotosFinal'),
+  calendar: () => import('./agenda/AgendaFinal'),
+  outillage: () => import('./outillage/OutillageFinal'),
+  gantt: () => import('./gantt/GanttFinal'),
+  pointage: () => import('./pointage/PointageFinal'),
+  horaires: () => import('./horaires/HorairesFinal'),
+  gestion_comptes: () => import('./comptes/ComptesFinal'),
+  meteo: () => import('./meteo/MeteoFinal'),
+}
+
+/** Un écran refait a son propre en-tête, avec son fil « Tableau de bord › rubrique ». */
+export const estUnEcranFinal = (ecran: string): boolean => Object.hasOwn(ECRANS_FINAUX, ecran)
+
+/** Code chargé dès le survol d'une entrée du menu. */
+export const PRECHARGEMENT_FINAL: CartePrechargement = { ...PRECHARGEMENT_SOCIETE, ...ECRANS_FINAUX }

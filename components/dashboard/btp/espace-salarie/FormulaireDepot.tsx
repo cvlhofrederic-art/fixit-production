@@ -1,20 +1,12 @@
 'use client'
 
-import { useId, useRef, useState, type FormEvent } from 'react'
-import { toast } from 'sonner'
+import { useId, useRef, type FormEvent } from 'react'
 import { Upload } from 'lucide-react'
-import { LIBELLES_CATEGORIE, TAILLE_MAX_DOCUMENT, TYPES_DOCUMENT, type CategorieDocument, type DocumentSalarieEcran } from '@/lib/btp/documents-salaries'
-import { messageDocumentsSalaries } from '@/lib/btp/espace-salarie'
-import { deposerDocument } from './api-documents'
+import { useDepotDocument } from '@/hooks/dashboard/useDocumentsSalarie'
+import { LIBELLES_CATEGORIE, TYPES_DOCUMENT, type CategorieDocument, type DocumentSalarieEcran } from '@/lib/btp/documents-salaries'
 
 // Formulaire de dépôt d'un document dans la fiche d'un salarié. La gestion choisit la catégorie (fiche de paie par défaut,
 // mois précédent proposé) ; le salarié n'envoie qu'un justificatif. Le serveur refait tous les contrôles.
-
-/** Mois précédent celui de `date`, « AAAA-MM » : la fiche de paie qu'on dépose au début d'un mois est celle du mois écoulé. */
-export function moisPrecedent(date: Date = new Date()): string {
-  const d = new Date(date.getFullYear(), date.getMonth() - 1, 1)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-}
 
 const ACCEPTES = Object.keys(TYPES_DOCUMENT).join(',')
 
@@ -28,31 +20,17 @@ interface Props {
 
 export function FormulaireDepot({ membreId, isPt, categories, onDepose, libelleBouton }: Props) {
   const id = useId()
-  const [categorie, setCategorie] = useState<CategorieDocument>(categories[0])
-  const [mois, setMois] = useState(moisPrecedent)
-  const [titre, setTitre] = useState('')
-  const [fichier, setFichier] = useState<File | null>(null)
-  const [envoi, setEnvoi] = useState(false)
+  const { categorie, setCategorie, mois, setMois, titre, setTitre, fichier, setFichier, enEnvoi, envoyer } = useDepotDocument({ membreId, categories, isPt, onDepose })
   const champFichier = useRef<HTMLInputElement>(null)
 
-  const envoyer = async (e: FormEvent) => {
+  const soumettre = async (e: FormEvent) => {
     e.preventDefault()
-    if (!fichier) { toast.error(messageDocumentsSalaries('fichier_manquant', isPt)); return }
-    if (fichier.size > TAILLE_MAX_DOCUMENT) { toast.error(messageDocumentsSalaries('fichier_trop_lourd', isPt)); return }
-    if (categorie === 'fiche_paie' && !mois) { toast.error(messageDocumentsSalaries('mois_requis', isPt)); return }
-    setEnvoi(true)
-    const resultat = await deposerDocument({ membreId, categorie, fichier, titre, mois: categorie === 'fiche_paie' ? mois : undefined, isPt })
-    setEnvoi(false)
-    if (!resultat.ok) { toast.error(messageDocumentsSalaries(resultat.code, isPt)); return }
-    toast.success(isPt ? 'Documento enviado.' : 'Document envoyé.')
-    setTitre('')
-    setFichier(null)
-    if (champFichier.current) champFichier.current.value = ''
-    onDepose(resultat.document)
+    const { ok } = await envoyer()
+    if (ok && champFichier.current) champFichier.current.value = ''
   }
 
   return (
-    <form onSubmit={(e) => { void envoyer(e) }} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <form onSubmit={(e) => { void soumettre(e) }} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
         {categories.length > 1 && (
           <div>
@@ -80,8 +58,8 @@ export function FormulaireDepot({ membreId, isPt, categories, onDepose, libelleB
           onChange={e => setFichier(e.target.files?.[0] ?? null)} />
       </div>
       <div>
-        <button type="submit" className="v5-btn v5-btn-p" disabled={envoi || !fichier} aria-busy={envoi}>
-          <Upload size={13} /> {envoi ? (isPt ? 'A enviar…' : 'Envoi…') : libelleBouton}
+        <button type="submit" className="v5-btn v5-btn-p" disabled={enEnvoi || !fichier} aria-busy={enEnvoi}>
+          <Upload size={13} /> {enEnvoi ? (isPt ? 'A enviar…' : 'Envoi…') : libelleBouton}
         </button>
       </div>
     </form>
