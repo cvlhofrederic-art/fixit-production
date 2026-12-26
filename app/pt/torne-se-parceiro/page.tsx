@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   title: 'Torne-se parceiro: mais clientes para o seu negócio',
   description: `Registe o seu perfil na VITFIX e receba pedidos de clientes em ${concelhosDaGrelha('curta')}. Grátis, sem comissões.`,
   openGraph: {
-    title: 'Torne-se Parceiro VITFIX : Mais clientes para o seu negócio',
+    title: 'Torne-se Parceiro VITFIX: Mais clientes para o seu negócio',
     description: 'Registe o seu perfil de profissional no VITFIX e receba pedidos de clientes verificados na sua zona. Grátis para começar.',
     siteName: 'VITFIX',
     locale: 'pt_PT',
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Torne-se Parceiro VITFIX : Profissional em Portugal',
+    title: 'Torne-se Parceiro VITFIX: Profissional em Portugal',
     description: 'Mais clientes, sem comissões por reserva. Registe-se gratuitamente.',
   },
   alternates: {
@@ -59,7 +59,7 @@ const benefits = [
   {
     icon: '🔒',
     title: 'Badge verificado',
-    description: 'Após verificação do seu seguro RC Pro e identidade, obtém o badge "Verificado VITFIX", sinal de confiança para os clientes.',
+    description: 'Após verificação do seu seguro RC Pro e da sua identidade, obtém o badge "Verificado VITFIX", sinal de confiança para os clientes.',
   },
 ]
 
@@ -103,7 +103,7 @@ const faqs = [
     answer: 'Não. O VITFIX não cobra comissão sobre os trabalhos realizados. Paga apenas a subscrição mensal, sem surpresas na fatura.',
   },
   {
-    question: 'Que documentos preciso para me registar?',
+    question: 'De que documentos preciso para me registar?',
     answer: 'Para o registo básico basta o seu e-mail e número de telefone. Para obter o badge "Verificado VITFIX" (recomendado para mais confiança), precisamos do seu seguro RC Pro e documento de identificação.',
   },
   {
@@ -128,7 +128,7 @@ const jsonLd = {
   '@graph': [
     {
       '@type': 'WebPage',
-      name: 'Torne-se Parceiro VITFIX : Profissional em Portugal',
+      name: 'Torne-se Parceiro VITFIX: Profissional em Portugal',
       description: 'Registe-se na plataforma VITFIX e receba mais clientes em Portugal. Grátis para começar.',
       url: 'https://vitfix.io/pt/torne-se-parceiro/',
       inLanguage: 'pt-PT',
@@ -301,7 +301,7 @@ export default function TorneSeParceiroPage() {
       <section className="py-16 md:py-20">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2.2rem)] font-extrabold tracking-tight mb-4">
-            Comece hoje, é gratuito
+            Comece hoje: é gratuito
           </h2>
           <p className="text-text-muted mb-8 max-w-md mx-auto">
             Crie o seu perfil em 5 minutos e comece a receber pedidos de clientes na sua zona.
