@@ -467,6 +467,7 @@
     "confirmDeletePlaceholder": "Type DELETE",
     "exportSuccess": "Your data has been downloaded successfully.",
     "exportError": "Error exporting your data.",
+    "exportInApp": "This export is not possible in the app. Sign in to vitfix.io, in your phone's browser or on a computer, then open vitfix.io/en/privacy/my-data to download your data.",
     "deleteError": "Error deleting your account.",
     "storedData": "Stored data",
     "accountType": "Account type",

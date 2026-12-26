@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
+import { estAppMobile } from '@/lib/app-mobile'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { MOT_CONFIRMATION_SUPPRESSION, suppressionEnLigneOuverte } from '@/lib/suppression-compte'
 
@@ -324,15 +325,24 @@ export default function MesDonneesRgpd({ variante = 'fr' }: Readonly<{ variante?
           <p className="text-sm text-gray-500 mb-4">
             {t('rgpd.exportDesc', 'T\u00e9l\u00e9chargez toutes vos donn\u00e9es personnelles au format JSON (RGPD Art. 20 \u2014 Droit \u00e0 la portabilit\u00e9).')}
           </p>
-          <button
-            onClick={handleExport}
-            disabled={exporting}
-            className="bg-yellow hover:bg-yellow-light text-gray-900 py-2.5 px-6 rounded-xl font-bold transition-all disabled:opacity-60 disabled:cursor-not-allowed text-sm shadow-sm hover:shadow-md"
-          >
-            {exporting
-              ? t('common.loading', 'Chargement...')
-              : t('rgpd.exportButton', 'T\u00e9l\u00e9charger mes donn\u00e9es')}
-          </button>
+          {/* L'appli n'enregistre pas un fichier produit dans la page (Capacitor n'a aucun gestionnaire de téléchargement) :
+              elle renvoie vers le site, au lieu d'annoncer un téléchargement qui n'a pas eu lieu. L'adresse est écrite en
+              toutes lettres : un lien s'ouvrirait dans l'appli. */}
+          {estAppMobile() ? (
+            <p className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-700 break-words">
+              {t('rgpd.exportInApp', 'Cet export n\'est pas possible dans l\'application. Connectez-vous sur vitfix.io, dans le navigateur de votre téléphone ou sur un ordinateur, puis ouvrez vitfix.io/fr/confidentialite/mes-donnees pour télécharger vos données.')}
+            </p>
+          ) : (
+            <button
+              onClick={handleExport}
+              disabled={exporting}
+              className="bg-yellow hover:bg-yellow-light text-gray-900 py-2.5 px-6 rounded-xl font-bold transition-all disabled:opacity-60 disabled:cursor-not-allowed text-sm shadow-sm hover:shadow-md"
+            >
+              {exporting
+                ? t('common.loading', 'Chargement...')
+                : t('rgpd.exportButton', 'T\u00e9l\u00e9charger mes donn\u00e9es')}
+            </button>
+          )}
         </div>
 
         {/* Section 3: Account Deletion (Art. 17) */}
