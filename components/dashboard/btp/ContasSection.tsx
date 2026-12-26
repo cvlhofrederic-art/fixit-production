@@ -19,6 +19,7 @@ import {
   type FichierContaEcran,
   type FiltresContas,
 } from '@/lib/btp/contas'
+import type { Country } from '@/lib/config/companyTypes'
 import {
   chargerAnnee,
   chargerMois,
@@ -32,7 +33,7 @@ import {
 import { FormulaireConta, type OptionNommee } from './contas/FormulaireConta'
 import { ListeContas } from './contas/ListeContas'
 import { BandeauAnnee, ResumeMois } from './contas/ResumeMois'
-import { TEXTES_CONTAS, messageContas } from './contas/textes'
+import { textesContas, messageContas } from './contas/textes'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONTAS (société BTP), 04/12/2026 — demande de Frédéric : « tous les tickets de péage, factures : quand mes employés
@@ -61,11 +62,13 @@ interface Props {
   /** Fiche société (clés du navigateur) et compte connecté : liste des obras, comme les autres écrans BTP. */
   userId: string
   authUserId?: string
+  /** Pays de la fiche de la société (NIF ou facture à son nom) ; absent : celui de la langue. */
+  pays?: Country
 }
 
-export function ContasSection({ userId, authUserId }: Readonly<Props>) {
+export function ContasSection({ userId, authUserId, pays }: Readonly<Props>) {
   const isPt = useLocale() === 'pt'
-  const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
+  const T = textesContas(isPt, pays)
   const [mois, setMois] = useState(() => moisDe(dateDuJour()))
   const [donnees, setDonnees] = useState<MoisContas | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
@@ -171,7 +174,7 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
 
   const archiver = async () => {
     setProgression({ faits: 0, total: 0 })
-    const reponse = await telechargerArchiveMois(mois, isPt, (faits, total) => setProgression({ faits, total }))
+    const reponse = await telechargerArchiveMois(mois, isPt, pays, (faits, total) => setProgression({ faits, total }))
     setProgression(null)
     if (!reponse.ok) { toast.error(messageContas(reponse.code, isPt)); return }
     if (reponse.echecs > 0) toast.warning(messageContas('telechargement_impossible', isPt))
@@ -219,11 +222,11 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
     else if (visibles.length === 0) vide = T.videFiltre
     contenu = (
       <>
-        {contas.length > 0 && <ResumeMois resume={resume} isPt={isPt} gestion={gestion} filtres={filtres} onFiltres={setFiltres} />}
+        {contas.length > 0 && <ResumeMois resume={resume} isPt={isPt} pays={pays} gestion={gestion} filtres={filtres} onFiltres={setFiltres} />}
         {donnees.plafondAtteint && <div className="v5-al info" style={{ marginBottom: 12 }}>{T.plafond}</div>}
         {vide
           ? <div className="v5-card etat-vide etat-vide-t" style={{ padding: 24, textAlign: 'center', color: '#888', fontSize: 13 }}>{vide}</div>
-          : <ListeContas contas={visibles} isPt={isPt} gestion={gestion} onModifier={setFormulaire} onSupprimer={demanderSuppression}
+          : <ListeContas contas={visibles} isPt={isPt} pays={pays} gestion={gestion} onModifier={setFormulaire} onSupprimer={demanderSuppression}
               onRembourser={demanderRemboursement} />}
       </>
     )
@@ -249,7 +252,7 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
         </div>
         {gestion && contas.length > 0 && telechargementsDisponibles() && (
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <button type="button" className="v5-btn v5-btn-sm" onClick={() => telechargerCsv(contas, mois, isPt)}>{T.exportCsv}</button>
+            <button type="button" className="v5-btn v5-btn-sm" onClick={() => telechargerCsv(contas, mois, isPt, pays)}>{T.exportCsv}</button>
             <button type="button" className="v5-btn v5-btn-sm" disabled={progression !== null} aria-busy={progression !== null} onClick={() => { void archiver() }}>
               <Download size={13} /> {progression ? T.telechargementEnCours(progression.faits, progression.total) : T.telechargerMois}
             </button>
@@ -264,7 +267,7 @@ export function ContasSection({ userId, authUserId }: Readonly<Props>) {
       {contenu}
 
       {formulaire !== null && (
-        <FormulaireConta isPt={isPt} conta={formulaire === 'nouvelle' ? null : formulaire} gestion={gestion}
+        <FormulaireConta isPt={isPt} pays={pays} conta={formulaire === 'nouvelle' ? null : formulaire} gestion={gestion}
           membres={donnees?.membres ?? []} chantiers={donnees?.chantiers ?? chantiersDuCompte}
           onFermer={() => setFormulaire(null)}
           dateParDefaut={dateParDefautConta(mois, dateDuJour())}

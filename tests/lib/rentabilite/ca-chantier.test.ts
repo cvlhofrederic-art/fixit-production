@@ -8,7 +8,7 @@
 // Le cas qui compte le plus ici est « deux chantiers pour un même client » : c'est lui qui a fait retirer une
 // première version de ce correctif, où la même facture était imputée en entier à chacun des deux chantiers.
 import { describe, it, expect } from 'vitest'
-import { caParChantier, type DocumentDeChantier } from '@/lib/rentabilite/ca-chantier'
+import { caParChantier, rattachementAuxChantiers, type DocumentDeChantier } from '@/lib/rentabilite/ca-chantier'
 
 const CH_A = { id: 'ch-a', client: 'SCI Les Tilleuls' }
 const CH_B = { id: 'ch-b', client: 'SCI Les Tilleuls' }
@@ -159,5 +159,22 @@ describe('caParChantier — ce qui entre dans le CA, et ce qui n\'y entre pas', 
     // `totalHT` sans conserver `total_ht_cents`, et ce document pesait 0 € bien qu'il porte son total.
     const sommaire = doc({ totalHT: 4200 })
     expect(ca([sommaire], [CH_A]).parChantier.get('ch-a')).toBe(4200)
+  })
+})
+
+// Règle de rattachement seule, partagée avec les acomptes du Tableau de bord final.
+describe('rattachementAuxChantiers', () => {
+  const rattacher = rattachementAuxChantiers([CH_A, CH_B, CH_AUTRE])
+
+  it('identifiant du document d\'abord, sinon le client quand il n\'a qu\'un chantier', () => {
+    expect(rattacher({ chantierId: ' ch-b ', clientName: 'EURL Martin' })).toEqual({ chantierId: 'ch-b', clientAmbigu: null })
+    expect(rattacher({ clientName: ' eurl MARTIN ' })).toEqual({ chantierId: 'ch-c', clientAmbigu: null })
+  })
+
+  it('client à deux chantiers, inconnu ou absent, chantier disparu : à aucun', () => {
+    expect(rattacher({ clientName: 'SCI Les Tilleuls' })).toEqual({ chantierId: null, clientAmbigu: 'sci les tilleuls' })
+    expect(rattacher({ clientName: 'Inconnu' })).toEqual({ chantierId: null, clientAmbigu: null })
+    expect(rattacher({})).toEqual({ chantierId: null, clientAmbigu: null })
+    expect(rattacher({ chantierId: 'ch-disparu', clientName: 'EURL Martin' })).toEqual({ chantierId: null, clientAmbigu: null })
   })
 })

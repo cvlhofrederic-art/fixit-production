@@ -260,7 +260,8 @@ describe('formeMoteurRentabilite', () => {
 describe('les modules BTP passent la fiche de la société au hook des réglages', () => {
   it.each([
     'components/dashboard/ComptaBTPSection.tsx',
-    'components/dashboard/ChantiersBTPV2.tsx',
+    // Écran Chantiers : sa logique est dans ce hook depuis le 26/12/2026.
+    'hooks/dashboard/useChantiers.ts',
     'components/dashboard/EquipesBTPV2.tsx',
     'components/dashboard/RentabiliteChantierSection.tsx',
   ])('%s : useBTPSettings(fiche) pour une société BTP seulement (règle n° 1)', (fichier) => {

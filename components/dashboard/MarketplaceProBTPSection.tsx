@@ -16,6 +16,7 @@ import {
 import { PlusCircle, Pencil, Trash2, Search, ShoppingCart, Package, BarChart3, Tag, Eye, MapPin, Phone, Mail, AlertTriangle, ChevronDown, Camera, Check, Send, Clock, Pause, Play, X, Lock, DollarSign, Calendar, Euro } from 'lucide-react'
 import { useThemeVars } from './useThemeVars'
 import { texteCorrespond } from '@/lib/recherche/texte-correspond'
+import type { Country } from '@/lib/config/companyTypes'
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 function fmtEur(v: number, locale: string) {
@@ -211,8 +212,8 @@ function DemandeModal({ listing, isPt, onClose, onSubmit, isV5 }: {
 }
 
 // ─── FORMULAIRE ANNONCE ────────────────────────────────────────────────────────
-function AnnonceForm({ isPt, artisan, initial, onSave, onCancel, isV5 }: {
-  isPt: boolean; artisan: import('@/lib/types').Artisan; initial?: MarketplaceListing; onSave: (data: CreateListingPayload) => void; onCancel: () => void; isV5?: boolean
+function AnnonceForm({ isPt, artisan, paysAnnonce, initial, onSave, onCancel, isV5 }: {
+  isPt: boolean; artisan: import('@/lib/types').Artisan; paysAnnonce: string; initial?: MarketplaceListing; onSave: (data: CreateListingPayload) => void; onCancel: () => void; isV5?: boolean
 }) {
   const tv = useThemeVars(isV5 ?? false)
   const [title, setTitle] = useState(initial?.title || '')
@@ -244,7 +245,7 @@ function AnnonceForm({ isPt, artisan, initial, onSave, onCancel, isV5 }: {
       prix_location_mois: prixMois ? parseFloat(prixMois) : undefined,
       disponible_de: dispo_de || undefined, disponible_jusqu: dispo_jusqu || undefined,
       localisation: localisation.trim() || undefined,
-      country: (artisan as unknown as { country?: string })?.country ?? 'FR',
+      country: paysAnnonce,
       marque: marque.trim() || undefined, modele: modele.trim() || undefined,
       annee: annee ? parseInt(annee) : undefined,
       vendeur_nom: vendeurNom.trim() || undefined,
@@ -387,7 +388,12 @@ function AnnonceForm({ isPt, artisan, initial, onSave, onCancel, isV5 }: {
 }
 
 // ─── MAIN COMPONENT ───────────────────────────────────────────────────────────
-export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan: import('@/lib/types').Artisan; orgRole: string }) {
+export default function MarketplaceProBTPSection({ artisan, orgRole, pays }: {
+  artisan: import('@/lib/types').Artisan
+  orgRole: string
+  /** Pays de la fiche d'une société BTP, porté par ses annonces. Absent pour l'artisan : règle d'avant. */
+  pays?: Country
+}) {
   const locale = useLocale()
   const isPt = locale === 'pt'
   const isProSociete = orgRole === 'pro_societe' || orgRole === 'artisan'
@@ -429,6 +435,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
   }, [])
 
   // ── Charger annonces publiques ────────────────────────────────────────────
+  // Le pays de la fiche ne filtre pas cette liste : les annonces d'avant sont toutes marquées « FR » et disparaîtraient.
   const artisanCountry = (artisan as unknown as { country?: string })?.country
   const loadListings = useCallback(async () => {
     setLoading(true)
@@ -758,7 +765,7 @@ export default function MarketplaceProBTPSection({ artisan, orgRole }: { artisan
       {/* ── NOUVELLE ANNONCE ──────────────────────────────────────────── */}
       {tab === 'nouvelle_annonce' && (
         <AnnonceForm
-          isPt={isPt} artisan={artisan} initial={editListing ?? undefined}
+          isPt={isPt} artisan={artisan} paysAnnonce={pays ?? artisanCountry ?? 'FR'} initial={editListing ?? undefined}
           onSave={handleSaveAnnonce}
           onCancel={() => { setEditListing(null); setTab('mes_annonces') }}
           isV5={isV5}

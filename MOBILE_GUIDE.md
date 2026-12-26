@@ -22,7 +22,7 @@ est injecté dans les pages de vitfix.io ; `estAppMobile()` (`lib/app-mobile.ts`
   tableau de bord. Même décision pour les deux chemins d'entrée : le middleware pour une session déjà ouverte au
   démarrage, la table des destinations pour une connexion au formulaire ou par Google. Aucun autre rôle de compte
   n'est touché. Le module du pointage sait déjà qu'il tourne dans l'appli (`appliNative()`,
-  `components/dashboard/btp/pointage/arrierePlan.ts`, lu par `useArrierePlan` depuis `OngletPointer`) : c'est là
+  `components/dashboard/btp/pointage/arrierePlan.ts`, lu par `useArrierePlan` depuis `usePointer`) : c'est là
   que s'affiche le pointage « téléphone en poche » (géorepérage du système, `@capgo/background-geolocation`), sur
   iPhone seulement depuis le 26/11/2026 (voir « Téléphone en poche retiré de l'appli Android » plus bas).
 - **Portée exacte de cette règle** : le middleware ne peut pas distinguer l'appli d'un navigateur (`estAppMobile()`

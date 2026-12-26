@@ -476,6 +476,15 @@ export function categoryToWalletKey(category: string | undefined | null): string
   return null
 }
 
+/** Nom français d'un document, à partir de l'identifiant enregistré ; null s'il est inconnu (nomDocumentPt pour le portugais). */
+export function nomDocumentFr(id: string): string | null {
+  for (const documents of [DOCUMENTS_COMMUNS, ...Object.values(WALLET_PAR_METIER).map(metier => metier.documents)]) {
+    const document = documents.find(d => d.id === id)
+    if (document) return document.nom
+  }
+  return null
+}
+
 // ── Obtenir les documents pour un artisan ───────────────────
 // categories peut être un tableau de slugs (artisan.categories) ou un string (legacy)
 export function getWalletDocuments(

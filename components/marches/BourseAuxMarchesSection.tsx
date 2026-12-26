@@ -15,6 +15,8 @@ import { METIER_CPV_MAP, resolveMetierKeys } from '@/lib/marches-cpv-mapping'
 import { isSmallBusinessStatus } from '@/lib/devis-utils'
 import { getDefaultCategoriesFromNaf } from '@/lib/naf-to-categories'
 import { useLocale } from '@/lib/i18n/context'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
+import type { Country } from '@/lib/config/companyTypes'
 
 const BrowseTabView = dynamic(() => import('./views/BrowseTabView'), { ssr: false })
 const MyBidsTabView = dynamic(() => import('./views/MyBidsTabView'), { ssr: false })
@@ -28,6 +30,8 @@ interface Props {
   artisan: any
   orgRole?: OrgRole
   navigateTo: (page: string) => void
+  /** Pays de la fiche d'une société BTP : marchés proposés et recherchés. Absent pour l'artisan, qui suit la langue. */
+  pays?: Country
 }
 
 // titlePt : intitulé affiché en portugais (aperçu flouté de l'accès Pro).
@@ -37,7 +41,7 @@ const FAKE_MARCHES = [
   { title: 'Ravalement façade bâtiment B', titlePt: 'Reabilitação da fachada do edifício B', category: 'construcao', budget_min: 20000, budget_max: 45000, city: 'Marseille', urgency: 'normal' },
 ]
 
-export default function BourseAuxMarchesSection({ artisan, orgRole = 'artisan', navigateTo }: Props) {
+export default function BourseAuxMarchesSection({ artisan, orgRole = 'artisan', navigateTo, pays }: Props) {
   const isSociete = orgRole === 'pro_societe'
   // Langue de l'interface dès le premier rendu (avant : cookie lu après un premier rendu en français, d'où un premier
   // chargement « pays=FR » et un message français pour un utilisateur portugais).
@@ -78,7 +82,7 @@ export default function BourseAuxMarchesSection({ artisan, orgRole = 'artisan', 
   type MarcheTypeFilter = 'tous' | 'publics' | 'prives' | 'sous_traitance' | 'client_direct'
   const [filterMarcheType, setFilterMarcheType] = useState<MarcheTypeFilter>('tous')
   const [prefsSaved, setPrefsSaved] = useState(false)
-  const artisanPays = isPt ? 'PT' : 'FR'
+  const artisanPays = paysOuLangue(pays, isPt)
 
   // ─── Détection auto-entrepreneur (franchise 293 B / Art. 53 CIVA) ───
   // Conservé pour afficher le bandeau d'info AE expliquant le modèle d'opportunités.
@@ -272,13 +276,13 @@ export default function BourseAuxMarchesSection({ artisan, orgRole = 'artisan', 
       const { data: sess } = await supabase.auth.getSession()
       const token = sess?.session?.access_token
       if (!token) { setScanError(isPt ? 'Sessão expirada' : 'Session expirée'); return }
-      const loc = artisan?.city || (isPt ? 'Porto' : 'Marseille')
-      console.log('[scan] Envoi:', { metiers, location: loc, country: isPt ? 'PT' : 'FR' })
+      const loc = artisan?.city || (artisanPays === 'PT' ? 'Porto' : 'Marseille')
+      console.log('[scan] Envoi:', { metiers, location: loc, country: artisanPays })
       const res = await fetch('/api/marches/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
-          country: isPt ? 'PT' : 'FR',
+          country: artisanPays,
           daysBack: 30,
           metiers,
           location: loc,
@@ -300,7 +304,7 @@ export default function BourseAuxMarchesSection({ artisan, orgRole = 'artisan', 
     } finally {
       setScanning(false)
     }
-  }, [isPt, artisan, resolvedMetiers, filterRegion, filterDepartments])
+  }, [isPt, artisanPays, artisan, resolvedMetiers, filterRegion, filterDepartments])
 
   // Fetch my bids
   const fetchMyBids = useCallback(async () => {
@@ -758,6 +762,7 @@ export default function BourseAuxMarchesSection({ artisan, orgRole = 'artisan', 
       {activeTab === 'browse' && (
         <BrowseTabView
           isPt={isPt}
+          pays={artisanPays}
           locale={locale}
           marches={marches}
           loading={loading}

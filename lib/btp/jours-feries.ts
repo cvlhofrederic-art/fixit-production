@@ -122,9 +122,8 @@ export function paysDuCodePostal(codePostal: unknown): PaysObra | null {
 }
 
 /**
- * Pays de la société quand le code postal de l'obra ne dit rien : celui de la langue de l'écran (cookie « locale »,
- * le même signal que les réglages BTP par défaut, lib/hooks/use-btp-data.ts). L'écran et la route (qui fige le passé
- * pour l'onglet Affectations) appliquent ainsi le même calendrier.
+ * Pays de la langue de l'écran (cookie « locale », le même signal que les réglages BTP par défaut,
+ * lib/hooks/use-btp-data.ts) : dernier repli, quand ni le code postal de l'obra ni la fiche de la société ne le disent.
  */
 export function paysDeLaLangue(locale: unknown): PaysObra | null {
   if (locale === 'pt') return 'PT'

@@ -9,7 +9,9 @@ import { useThemeVars } from './useThemeVars'
 import { getWalletDocuments, type WalletDocConfig, type WalletDocObtenir } from '@/lib/walletConformite'
 import { resolveCategoriesWithNafFallback } from '@/lib/naf-to-categories'
 import { useLiensFrais } from '@/hooks/useLiensFrais'
-import { getWalletDocumentsPt, caseDocumentDejaDepose } from '@/lib/wallet-conformite-pt'
+import { getWalletDocumentsPt, caseDocumentDejaDepose, documentPtEnFrancais, nomDocumentPt } from '@/lib/wallet-conformite-pt'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
+import type { Country } from '@/lib/config/companyTypes'
 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
 
@@ -334,7 +336,8 @@ function DocumentRow({
 }
 
 // ── Composant principal ──────────────────────────────────────
-export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }: { artisan: import('@/lib/types').Artisan; orgRole?: OrgRole }) {
+/** `pays` : pays de la fiche d'une société BTP, dont il donne les documents ; absent pour l'artisan, qui suit la langue. */
+export default function WalletConformiteSection({ artisan, orgRole = 'artisan', pays }: { artisan: import('@/lib/types').Artisan; orgRole?: OrgRole; pays?: Country }) {
   const isSociete = orgRole === 'pro_societe' || orgRole === 'artisan'
   const isV5 = isSociete
   const tv = useThemeVars(isV5)
@@ -354,11 +357,11 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
   const legalForm = ((artisan as unknown as { legal_form?: string })?.legal_form) || null
   // Portugal : jeu de documents portugais (lib/wallet-conformite-pt.ts), le même pour l'artisan et la société BTP,
   // plus l'habilitation IMPIC et le plan de sécurité pour le bâtiment, et le pacte social pour la société BTP.
-  const jeuPortugais = isPt
+  const jeuPortugais = paysOuLangue(pays, isPt) === 'PT'
     ? getWalletDocumentsPt({ categories: resolvedCategories, legalForm, societeBtp: orgRole === 'pro_societe' })
     : null
   const { docs: baseDocs, metierLabel, fallback } = jeuPortugais
-    ? { docs: jeuPortugais.docs, metierLabel: null, fallback: jeuPortugais.fallback }
+    ? { docs: isPt ? jeuPortugais.docs : jeuPortugais.docs.map(documentPtEnFrancais), metierLabel: null, fallback: jeuPortugais.fallback }
     : getWalletDocuments(resolvedCategories.length > 0 ? resolvedCategories : undefined)
 
   // Pour pro_societe : ajouter les docs société extra non déjà présents (Statuts + Attestation fiscale)
@@ -386,15 +389,15 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan' }
       return migrated
     } catch { return {} }
   })
-  // En portugais, un document déjà déposé dans une case absente de la liste portugaise (case française) reste affiché.
-  const WALLET_DOCS = jeuPortugais
-    ? [
-        ...listeDocuments,
-        ...Object.entries(docs)
-          .filter(([id, doc]) => !!doc?.url && !listeDocuments.some(d => d.id === id))
-          .map(([id, doc]) => caseDocumentDejaDepose(id, doc.name)),
-      ]
-    : listeDocuments
+  // Un document déjà déposé dans une case absente de la liste reste affiché : avec la liste portugaise, et, pour une
+  // société française, s'il a été déposé (ou s'affiche) en portugais, où elle voyait cette liste avant le 24/12/2026.
+  const resteAffiche = (id: string) => !!jeuPortugais || (!!pays && (isPt || nomDocumentPt(id) !== null))
+  const WALLET_DOCS = [
+    ...listeDocuments,
+    ...Object.entries(docs)
+      .filter(([id, doc]) => !!doc?.url && resteAffiche(id) && !listeDocuments.some(d => d.id === id))
+      .map(([id, doc]) => caseDocumentDejaDepose(id, doc.name, isPt)),
+  ]
   const [uploading, setUploading] = useState<Record<string, boolean>>({})
   const [removing, setRemoving] = useState<Record<string, boolean>>({})
   const [savingExpiry, setSavingExpiry] = useState<Record<string, boolean>>({})
