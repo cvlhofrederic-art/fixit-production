@@ -12,3 +12,15 @@ export function rendreLeFocus(depart: Element | null, options?: FocusOptions): v
     ecran.focus({ preventScroll: true })
   })
 }
+
+/** Le bouton qui vient de changer d'onglet a disparu avec son contenu : le focus va à l'onglet ouvert, et l'écran repart du haut. */
+export function suivreLOnglet(): void {
+  requestAnimationFrame(() => {
+    if (document.activeElement !== document.body) return
+    const onglet = document.querySelector<HTMLElement>('.vfx-main .se-tabs .on')
+    onglet?.focus({ preventScroll: true })
+    // Seule la zone de l'écran défile : la page derrière elle ne bouge pas.
+    const zone = onglet?.closest('.v5-ct')
+    if (zone) zone.scrollTop = 0
+  })
+}

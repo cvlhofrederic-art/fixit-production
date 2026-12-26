@@ -3,22 +3,34 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 
-/** Téléphones que des entreprises montrent sur leur fiche publique. Une fiche fermée, ou sans numéro, n'y est pas. */
-export function useTelephonesPublics(fiches: readonly string[]): ReadonlyMap<string, string> {
-  const [numeros, setNumeros] = useState<ReadonlyMap<string, string>>(new Map())
-  const cle = [...new Set(fiches)].filter(Boolean).join(',')
+/** Chaque lecture écrit ses colonnes en toutes lettres : un essai les compare à celles qu'un compte connecté peut lire. */
+const LECTURES = {
+  telephoneParFiche: { cle: 'id', donnee: 'phone', lire: (fiches: string[]) => supabase.from('profiles_artisan').select('id, phone, active').in('id', fiches).eq('active', true) },
+  telephoneParCompte: { cle: 'user_id', donnee: 'phone', lire: (comptes: string[]) => supabase.from('profiles_artisan').select('user_id, phone, active').in('user_id', comptes).eq('active', true) },
+  nomParCompte: { cle: 'user_id', donnee: 'company_name', lire: (comptes: string[]) => supabase.from('profiles_artisan').select('user_id, company_name, active').in('user_id', comptes).eq('active', true) },
+} as const
+
+/** Ce que des entreprises montrent sur leur fiche publique. Une fiche fermée, ou qui ne le donne pas, n'y est pas. */
+export function useFichesPubliques(lecture: keyof typeof LECTURES, valeurs: readonly string[]): ReadonlyMap<string, string> {
+  const [lus, setLus] = useState<ReadonlyMap<string, string>>(new Map())
+  const demandees = [...new Set(valeurs)].filter(Boolean).join(',')
   useEffect(() => {
-    if (!cle) return
+    if (!demandees) return
     let quittee = false
     const lire = async () => {
-      const { data, error } = await supabase.from('profiles_artisan').select('id, phone, active').in('id', cle.split(',')).eq('active', true)
-      // Sans numéro, il n'y a pas de bouton « Contacter » : rien d'autre ne manque à l'écran.
-      if (error) console.warn('[recrutement] téléphones non lus :', error.message)
+      const { cle, donnee, lire: interroger } = LECTURES[lecture]
+      const { data, error } = await interroger(demandees.split(','))
+      // Sans numéro ni nom, l'écran s'en passe : rien d'autre n'y manque.
+      if (error) console.warn(`[fiches publiques] ${lecture} non lu :`, error.message)
       if (quittee || !data) return
-      setNumeros(new Map(data.flatMap(({ id, phone }) => (typeof phone === 'string' && phone.trim() ? [[id, phone.trim()] as const] : []))))
+      const lignes: Record<string, unknown>[] = data
+      setLus(new Map(lignes.flatMap(({ [cle]: fiche, [donnee]: valeur }) => (typeof fiche === 'string' && typeof valeur === 'string' && valeur.trim() ? [[fiche, valeur.trim()] as const] : []))))
     }
     void lire()
     return () => { quittee = true }
-  }, [cle])
-  return numeros
+  }, [lecture, demandees])
+  return lus
 }
+
+/** Téléphones que des entreprises montrent sur leur fiche publique. */
+export const useTelephonesPublics = (fiches: readonly string[]): ReadonlyMap<string, string> => useFichesPubliques('telephoneParFiche', fiches)

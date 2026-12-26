@@ -11,8 +11,10 @@ import { useLocale } from '@/lib/i18n/context'
 import { avecCandidatures, bilanDesCandidats, bilanDesOffres, lireCandidats, lireOffres, type BilanCandidats, type CandidatLu, type OffreLue } from '@/lib/marches/offres-publiees'
 import { EcranFinal, EnLecture, EnTeteEcran, type EntreeEcran } from '../commun/EcranFinal'
 import { EtatVide } from '../commun/EtatVide'
+import { suivreLOnglet } from '../commun/focus'
 import { estManque, phraseDuManque, type Manque } from '../commun/manque'
 import { Onglets, type Choix } from '../commun/Onglets'
+import { useEnvois } from '../commun/useEnvois'
 import { usePatienceEpuisee } from '../commun/useFacturation'
 import { useUneFoisVrai } from '../commun/useUneFoisVrai'
 import { CandidaturesDeLOffre } from './CandidaturesDeLOffre'
@@ -21,7 +23,6 @@ import { FormulaireOffre } from './FormulaireOffre'
 import { IndicateursRecrutement } from './IndicateursRecrutement'
 import { offreVide, type OffreEnSaisie } from './saisie'
 import { nomDeLEcran, publierUneOffre } from './textes'
-import { useEnvois } from './useEnvois'
 
 type Onglet = 'annonces' | 'publier' | 'candidatures'
 
@@ -96,18 +97,6 @@ export default function RecrutarFinal({ artisan, droits, rubrique, aller }: Read
       {pret ? contenu() : <EnLecture />}
     </EcranFinal>
   )
-}
-
-/** Le bouton qui vient de changer d'onglet a disparu avec son contenu : le focus va à l'onglet ouvert, et l'écran repart du haut. */
-function suivreLOnglet(): void {
-  requestAnimationFrame(() => {
-    if (document.activeElement !== document.body) return
-    const onglet = document.querySelector<HTMLElement>('.vfx-main .se-tabs .on')
-    onglet?.focus({ preventScroll: true })
-    // Seule la zone de l'écran défile : la page derrière elle ne bouge pas.
-    const zone = onglet?.closest('.v5-ct')
-    if (zone) zone.scrollTop = 0
-  })
 }
 
 /** Au-delà, le titre de l'annonce est coupé dans son onglet. */
