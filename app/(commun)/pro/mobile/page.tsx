@@ -7,12 +7,14 @@ import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { fetchAllBookings } from '@/lib/bookings-fetch'
 import { subscribeWithReconnect } from '@/lib/realtime-reconnect'
-import { formatPrice } from '@/lib/utils'
+import { formatPrice, montantLisible } from '@/lib/utils'
 import { useTranslation } from '@/lib/i18n/context'
 import { estAppMobile } from '@/lib/app-mobile'
+import { cleDate, dateDeCle } from '@/lib/agenda/dates'
 import { enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { SELECT_PROPRE_FICHE } from '@/lib/fiche-publique'
+import { mentionTaxe, notePrixSaisi, prestationAuPrixClient, recetteHorsTaxe } from '@/lib/prix-client'
 import { genererJetonSuivi } from '@/lib/security/tracking-token'
 import dynamic from 'next/dynamic'
 import type { User } from '@supabase/supabase-js'
@@ -67,7 +69,7 @@ const getStatusLabel = (status: string, t: (k: string) => string) => {
 
 const formatDateLocale = (dateStr: string, locale: string) => {
   if (!dateStr) return ''
-  const d = new Date(dateStr)
+  const d = dateDeCle(dateStr)
   const loc = locale === 'pt' ? 'pt-PT' : 'fr-FR'
   return d.toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' })
 }
@@ -599,7 +601,7 @@ function BookingCard({ booking, onProof, onStatusChange, onMessages, trackingTok
           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getStatusColor(booking.status)}`}>
             {getStatusLabel(booking.status, t)}
           </span>
-          {booking.price_ttc && <span className="text-xs font-bold text-green-600">{formatPrice(booking.price_ttc)}</span>}
+          {!!booking.price_ttc && <span className="text-xs font-bold text-green-600">{formatPrice(booking.price_ttc)}</span>}
           <span className="text-gray-500 text-sm">{expanded ? '▲' : '▼'}</span>
         </div>
       </div>
@@ -830,7 +832,7 @@ export default function MobileDashboard() {
   const [msgList, setMsgList] = useState<ChatMessage[]>([])
   const [msgText, setMsgText] = useState('')
   const [msgSending, setMsgSending] = useState(false)
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0])
+  const [selectedDate, setSelectedDate] = useState(() => cleDate(new Date()))
   const [motifModal, setMotifModal] = useState(false)
   const [motifForm, setMotifForm] = useState({ name: '', duration_estimate: '', price_min: '', price_max: '', pricing_unit: 'forfait' })
   const [savingMotif, setSavingMotif] = useState(false)
@@ -1001,10 +1003,10 @@ export default function MobileDashboard() {
   const pendingBookings = bookings.filter(b => b.status === 'pending')
   const confirmedBookings = bookings.filter(b => b.status === 'confirmed')
   const completedBookings = bookings.filter(b => b.status === 'completed')
-  const totalRevenue = completedBookings.reduce((s, b) => s + (b.price_ttc || 0), 0)
+  const totalRevenue = completedBookings.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
 
-  const todayBookings = bookings.filter(b => b.booking_date === new Date().toISOString().split('T')[0])
-  const tomorrowStr = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().split('T')[0] })()
+  const todayBookings = bookings.filter(b => b.booking_date === cleDate(new Date()))
+  const tomorrowStr = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return cleDate(d) })()
   const tomorrowBookings = bookings.filter(b => b.booking_date === tomorrowStr)
   const selectedDateBookings = bookings.filter(b => b.booking_date === selectedDate)
 
@@ -1129,7 +1131,7 @@ export default function MobileDashboard() {
       if (typeInfo && typeInfo.renewYears > 0) {
         const suggestedDate = new Date()
         suggestedDate.setFullYear(suggestedDate.getFullYear() + typeInfo.renewYears)
-        result.suggestedExpiration = suggestedDate.toISOString().split('T')[0]
+        result.suggestedExpiration = cleDate(suggestedDate)
       }
 
       setOcrResult(result)
@@ -1293,10 +1295,19 @@ export default function MobileDashboard() {
     })
   }
 
+  // Prix d'une prestation au menu d'un nouveau rendez-vous : celui que paie le client, comme le rendez-vous l'enregistre.
+  const prixAuClient = (s: Service) => {
+    const plage = serviceRanges[s.id]
+    if (!plage) return formatPrice(prestationAuPrixClient(s, artisan).price_ttc ?? 0)
+    const { price_ht: min, price_ttc: max } = prestationAuPrixClient({ price_ht: plage.priceMin, price_ttc: plage.priceMax }, artisan)
+    return `${montantLisible(min, dateFmtLocale)}€ - ${montantLisible(max, dateFmtLocale)}€`
+  }
+
   const createRdv = async () => {
     if (!artisan || !newRdv.date || !newRdv.time || !newRdv.service_id) return
     setSavingRdv(true)
     const service = services.find(s => s.id === newRdv.service_id)
+    const prixClient = service && prestationAuPrixClient(service, artisan)
     const status = autoAccept ? 'confirmed' : 'pending'
     const { data, error } = await supabase.from('bookings').insert({
       artisan_id: artisan.id,
@@ -1307,8 +1318,8 @@ export default function MobileDashboard() {
       duration_minutes: service?.duration_minutes || 60,
       address: newRdv.address || 'À définir',
       notes: newRdv.client_name ? `Client: ${newRdv.client_name}. ${newRdv.notes || ''}` : newRdv.notes,
-      price_ht: service?.price_ht,
-      price_ttc: service?.price_ttc,
+      price_ht: prixClient?.price_ht,
+      price_ttc: prixClient?.price_ttc,
     }).select('*, services(name)').single()
     setSavingRdv(false)
     if (!error && data) {
@@ -1346,15 +1357,17 @@ export default function MobileDashboard() {
     setSavingSettings(false)
   }
 
+  // Prix de la nouvelle prestation, enregistrés et dits sous leur saisie. Un seul prix saisi (zéro et négatif ne comptent
+  // pas) : prix unique, minimum = maximum ; aucun : « sur devis » (0 et 0) ; bornes inversées remises dans l'ordre.
+  const prixSaisis = [motifForm.price_min, motifForm.price_max].map(prix => Number.parseFloat(prix)).filter(prix => prix > 0)
+  const pMin = prixSaisis.length ? Math.min(...prixSaisis) : 0
+  const pMax = prixSaisis.length ? Math.max(...prixSaisis) : 0
+
   const saveMotif = async () => {
     if (!artisan || !motifForm.name) return
     setSavingMotif(true)
     // Format du tableau de bord (hooks/dashboard/useServices.ts), lu par lib/service-utils.ts : étiquette dans la
-    // description, minimum dans price_ht, maximum dans price_ttc. Un seul prix saisi (zéro et négatif ne comptent pas) :
-    // prix unique, minimum = maximum ; aucun : « sur devis » (0 et 0) ; bornes inversées remises dans l'ordre.
-    const prixSaisis = [motifForm.price_min, motifForm.price_max].map(prix => Number.parseFloat(prix)).filter(prix => prix > 0)
-    const pMin = prixSaisis.length ? Math.min(...prixSaisis) : 0
-    const pMax = prixSaisis.length ? Math.max(...prixSaisis) : 0
+    // description, minimum dans price_ht, maximum dans price_ttc.
     const { data } = await supabase.from('services').insert({
       artisan_id: artisan.id,
       name: motifForm.name,
@@ -1615,7 +1628,7 @@ export default function MobileDashboard() {
                   className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]">
                   <option value="">{t('mob.chooseMotif')}</option>
                   {services.filter(s => s.active).map(s => (
-                    <option key={s.id} value={s.id}>{s.name} — {serviceRanges[s.id] ? `${serviceRanges[s.id].priceMin}€ - ${serviceRanges[s.id].priceMax}€` : formatPrice(s.price_ttc ?? 0)}</option>
+                    <option key={s.id} value={s.id}>{s.name} — {prixAuClient(s)}{mentionTaxe(artisan, 'ttc', locale)}</option>
                   ))}
                 </select>
               </div>
@@ -1671,7 +1684,7 @@ export default function MobileDashboard() {
                 <p className="text-[10px] text-gray-500 mt-1">Libre — visible par le client uniquement si rempli.</p>
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Fourchette de prix (€)</label>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">Fourchette de prix{mentionTaxe(artisan, 'ht', 'fr')} (€)</label>
                 <div className="flex items-center gap-2">
                   <input type="number" value={motifForm.price_min} onChange={e => setMotifForm(p => ({ ...p, price_min: e.target.value }))}
                     placeholder="Min" className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
@@ -1681,6 +1694,7 @@ export default function MobileDashboard() {
                   <span className="text-xs text-gray-500 flex-shrink-0">€</span>
                 </div>
                 <p className="text-[10px] text-gray-500 mt-1">Fourchette tarifaire. Le prix exact sera ajusté selon le devis.</p>
+                <p className="text-[10px] text-gray-500 mt-1">{notePrixSaisi(artisan, { unit: motifForm.pricing_unit, min: pMin, max: pMax }, 'fr')}</p>
               </div>
               <div>
                 <label className="text-xs font-semibold text-gray-600 block mb-1">Unité de facturation</label>
@@ -1746,15 +1760,15 @@ export default function MobileDashboard() {
             <div className="rounded-2xl overflow-hidden border border-gray-100">
               <div className="flex items-center justify-between bg-gray-50 px-4 py-2">
                 <button onClick={() => {
-                  const d = new Date(selectedDate); d.setMonth(d.getMonth() - 1)
-                  setSelectedDate(d.toISOString().split('T')[0])
+                  const d = dateDeCle(selectedDate); d.setMonth(d.getMonth() - 1)
+                  setSelectedDate(cleDate(d))
                 }} className="text-gray-500 text-lg p-1">◀</button>
                 <span className="text-sm font-semibold text-gray-700 capitalize">
-                  {new Date(selectedDate).toLocaleDateString(dateFmtLocale, { month: 'long', year: 'numeric' })}
+                  {dateDeCle(selectedDate).toLocaleDateString(dateFmtLocale, { month: 'long', year: 'numeric' })}
                 </span>
                 <button onClick={() => {
-                  const d = new Date(selectedDate); d.setMonth(d.getMonth() + 1)
-                  setSelectedDate(d.toISOString().split('T')[0])
+                  const d = dateDeCle(selectedDate); d.setMonth(d.getMonth() + 1)
+                  setSelectedDate(cleDate(d))
                 }} className="text-gray-500 text-lg p-1">▶</button>
               </div>
 
@@ -1766,8 +1780,8 @@ export default function MobileDashboard() {
 
               <div className="grid grid-cols-7 bg-white p-1">
                 {getMonthDays().days.map((day, i) => {
-                  const ds = day.toISOString().split('T')[0]
-                  const isToday = ds === new Date().toISOString().split('T')[0]
+                  const ds = cleDate(day)
+                  const isToday = ds === cleDate(new Date())
                   const isSelected = ds === selectedDate
                   const isCurrentMonth = ds.substring(0, 7) === selectedDate.substring(0, 7)
                   const hasBookings = bookings.filter(b => b.booking_date === ds).length > 0
@@ -1793,7 +1807,7 @@ export default function MobileDashboard() {
           <div className="p-4">
             <div className="flex items-center justify-between mb-3">
               <div className="text-sm font-bold text-gray-700 capitalize">
-                {new Date(selectedDate).toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long' })}
+                {dateDeCle(selectedDate).toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long' })}
               </div>
               <button onClick={() => setShowNewRdv(true)} className="bg-[#FFC107] text-gray-900 text-xs font-bold px-3 py-1.5 rounded-xl">
                 + RDV

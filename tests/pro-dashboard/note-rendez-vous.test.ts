@@ -2,7 +2,8 @@
 // défaut dans la langue du DOCUMENT, avec une date lisible (03/12/2026). Société BTP : langue de ses documents (option
 // `langueDocument`, passée par la page) ; artisan : langue de l'écran, celle de son formulaire et de ses taux.
 // Avant : « Demande du 2026-12-16 à 09:30 » en français même sur /pt, et « Prestation » + TVA 10 % pour une société
-// portugaise ouverte sur /fr. Données fictives.
+// portugaise ouverte sur /fr. Depuis le 23/12/2026, taux normal en France aussi (20 %) : celui du prix que le client a lu
+// (lib/prix-client.ts) ; un taux réduit se choisit ensuite sur le devis. Données fictives.
 import { describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 
@@ -42,7 +43,7 @@ describe('devis prérempli depuis un rendez-vous : langue du document', () => {
 
   it('artisan sur /fr : note, intitulé et TVA français ; date du rendez-vous reprise', () => {
     expect(devisDepuis(false, { dateDuRendezVous: true })).toEqual({
-      notes: 'Demande du 16/12/2026 à 09:30', titre: 'Prestation', ligne: 'Prestation', taux: 10, debut: '2026-12-16',
+      notes: 'Demande du 16/12/2026 à 09:30', titre: 'Prestation', ligne: 'Prestation', taux: 20, debut: '2026-12-16',
     })
   })
 
@@ -54,7 +55,7 @@ describe('devis prérempli depuis un rendez-vous : langue du document', () => {
 
   it('société BTP française sur /pt : documents en français', () => {
     expect(devisDepuis(true, { dateDuRendezVous: false, langueDocument: 'fr' })).toEqual({
-      notes: 'Demande du 16/12/2026 à 09:30', titre: 'Prestation', ligne: 'Prestation', taux: 10, debut: '',
+      notes: 'Demande du 16/12/2026 à 09:30', titre: 'Prestation', ligne: 'Prestation', taux: 20, debut: '',
     })
   })
 })

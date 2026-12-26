@@ -35,12 +35,15 @@ export async function GET(request: NextRequest) {
     || (await accesSousCompteAFiche(user, supabaseAdmin, artisanId, MODULE_AGENDA, 'lecture', 'aucun_droit_agenda')) === 'autorise'
   )
 
-  const { data, error } = await supabaseAdmin
+  const avecJeton = request.headers.has('Authorization')
+  let lecture = supabaseAdmin
     .from('artisan_absences')
     .select(estProprietaire ? COLONNES_PROPRIETAIRE : COLONNES_PUBLIQUES)
     .eq('artisan_id', artisanId)
-    .order('start_date')
-    .limit(100)
+  // Lecture publique : seules servent les absences à venir. Cent absences passées cachaient les prochaines, et la fiche
+  // laissait réserver ces jours. Depuis la veille en UTC : la journée n'est peut-être pas finie chez le client.
+  if (!avecJeton) lecture = lecture.gte('end_date', new Date(Date.now() - 86_400_000).toISOString().slice(0, 10))
+  const { data, error } = await lecture.order('start_date').limit(100)
 
   if (error) {
     logger.error('Error fetching absences:', error)
@@ -51,7 +54,6 @@ export async function GET(request: NextRequest) {
   // Une réponse à une requête qui présente un jeton (propriétaire reconnu ou non) n'est jamais gardée par un cache :
   // une réponse « dates seules » ne doit pas être resservie au propriétaire une fois sa session reconnue.
   // Sans jeton, la réponse publique reste mise en cache comme avant.
-  const avecJeton = request.headers.has('Authorization')
   response.headers.set('Cache-Control', avecJeton ? 'private, no-store' : 'public, s-maxage=300, stale-while-revalidate=600')
   response.headers.set('Vary', 'Authorization')
   return response

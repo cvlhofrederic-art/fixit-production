@@ -7,7 +7,7 @@ import { naviguerVers } from '@/components/administrateur-judiciaire/shell/navig
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { DetailModal, type ChampDetail } from '@/components/administrateur-judiciaire/ui/DetailModal'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
-import { IndicateursMandat } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
+import { IndicateursMandat, teinteStatutMandat } from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
 import { Kpis } from '@/components/administrateur-judiciaire/ui/Kpis'
 import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
 import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
@@ -22,7 +22,6 @@ import {
   texteAlerteMissionsExpirees,
   ventilationMissionsExpirees,
 } from '@/lib/administrateur-judiciaire/domain/prorogation-mission'
-import { dateDemandeProrogationFr } from '@/lib/administrateur-judiciaire/domain/saisie-mandat'
 import { filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
 import { estStatutArchive, indicateursDeLaVue } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
 import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
@@ -79,8 +78,9 @@ const estProrogationDemandee = (copro: CoproprieteAffichee): boolean =>
 /**
  * Mission suivie : tout mandat sauf « Archivé » (décision du 07/12/2026, réponses du référent métier, #960 · c2 C). Un
  * mandat archivé est terminé : il sort du filtre « Échéance / prorogation » et de son nombre, des chiffres « Échéance la
- * plus proche » et « Mission expirée » et de l'alerte, et ses boutons « Demander la prorogation » et « Convoquer l'AG »
- * ne s'affichent plus. Il reste dans « Toutes », dans le filtre de son article et dans le nombre de mandats par article.
+ * plus proche » et « Mission expirée » et de l'alerte, et son bouton « Convoquer l'AG » ne s'affiche plus (« Demander la
+ * prorogation » est retiré de l'écran pour tous les mandats : réponses du référent métier du 14/12/2026, #986 · d1 A). Il
+ * reste dans « Toutes », dans le filtre de son article et dans le nombre de mandats par article.
  * Seule la valeur « Archivé » compte : un mandat « Prospect » reste suivi.
  */
 const estMissionSuivie = (copro: CoproprieteAffichee): boolean => !estStatutArchive(copro.statut)
@@ -145,8 +145,10 @@ const ficheMission = (copro: CoproprieteAffichee): FicheMission => {
 
 /**
  * Ordonnances & missions : mandats judiciaires de la base locale (repli démo selon le mode), filtrables par
- * fondement ou par urgence, avec échéances, requête en prorogation (document figé), convocation de l'AG élective,
- * fiche dossier et assistant d'enregistrement d'une ordonnance. Seule la mission de la copropriété choisie est
+ * fondement ou par urgence, avec échéances, convocation de l'AG élective, fiche dossier et assistant d'enregistrement
+ * d'une ordonnance. Le bouton « Demander la prorogation », qui ne s'affichait que sur une mission expirée sans requête
+ * datée, est retiré : il poussait à faire ce que l'alerte déconseille, avec un document figé, le même pour tous les
+ * régimes (réponses du référent métier du 14/12/2026, #986 · d1 A). Seule la mission de la copropriété choisie est
  * affichée (puces et indicateurs comptés sur elle) ; sans sélection (écran rendu seul), toutes les missions.
  */
 export function OrdonnancesMissionsModule() {
@@ -211,51 +213,55 @@ export function OrdonnancesMissionsModule() {
           </>
         }
       />
-      <Kpis
-        items={[
-          {
-            icon: 'scale',
-            num: compterRegime('sj') + compterRegime('ap47'),
-            lbl: 'Mandats art. 46 et 47',
-            sub: `${compterRegime('sj')} syndic judiciaire · ${compterRegime('ap47')} administrateur provisoire`,
-            accent: 'sage',
-          },
-          {
-            icon: 'shield',
-            num: compterRegime('ap291'),
-            lbl: `Mandat${compterRegime('ap291') > 1 ? 's' : ''} art. 29-1`,
-            sub: 'Copropriété en difficulté',
-            accent: 'amber',
-          },
-          {
-            icon: 'clock',
-            num: echeanceLaPlusProche ? `${joursAvantDateFr(echeanceLaPlusProche.echeance)} j` : '·',
-            lbl: 'Échéance la plus proche',
-            sub: echeanceLaPlusProche ? echeanceLaPlusProche.nom : 'aucune',
-            accent: 'amber',
-            trend:
-              echeanceLaPlusProche && regimeDepuisFondement(echeanceLaPlusProche.fondement) === 'sj'
+      {/* Tuiles de cet écran : leur icône garde sa taille quand la mention est longue (aj-correctifs.css ; réponses du
+          référent métier du 14/12/2026, #986 · d4 A). */}
+      <div className="vfx-tuiles-missions">
+        <Kpis
+          items={[
+            {
+              icon: 'scale',
+              num: compterRegime('sj') + compterRegime('ap47'),
+              lbl: 'Mandats art. 46 et 47',
+              sub: `${compterRegime('sj')} syndic judiciaire · ${compterRegime('ap47')} administrateur provisoire`,
+              accent: 'sage',
+            },
+            {
+              icon: 'shield',
+              num: compterRegime('ap291'),
+              lbl: `Mandat${compterRegime('ap291') > 1 ? 's' : ''} art. 29-1`,
+              sub: 'Copropriété en difficulté',
+              accent: 'amber',
+            },
+            {
+              icon: 'clock',
+              num: echeanceLaPlusProche ? `${joursAvantDateFr(echeanceLaPlusProche.echeance)} j` : '·',
+              lbl: 'Échéance la plus proche',
+              sub: echeanceLaPlusProche ? echeanceLaPlusProche.nom : 'aucune',
+              accent: 'amber',
+              trend:
+                echeanceLaPlusProche && regimeDepuisFondement(echeanceLaPlusProche.fondement) === 'sj'
+                  ? {
+                      kind: 'warn',
+                      label: 'AG à convoquer',
+                    }
+                  : undefined,
+            },
+            {
+              icon: 'alert',
+              num: missionsExpirees.length,
+              lbl: `Mission${pluriel} expirée${pluriel}`,
+              sub: missionsExpirees.length ? `${nomsExpirees}${suffixeVentilation}` : 'aucune',
+              accent: 'rust',
+              trend: etiquetteExpirees
                 ? {
-                    kind: 'warn',
-                    label: 'AG à convoquer',
+                    kind: 'bad',
+                    label: etiquetteExpirees,
                   }
                 : undefined,
-          },
-          {
-            icon: 'alert',
-            num: missionsExpirees.length,
-            lbl: `Mission${pluriel} expirée${pluriel}`,
-            sub: missionsExpirees.length ? `${nomsExpirees}${suffixeVentilation}` : 'aucune',
-            accent: 'rust',
-            trend: etiquetteExpirees
-              ? {
-                  kind: 'bad',
-                  label: etiquetteExpirees,
-                }
-              : undefined,
-          },
-        ]}
-      />
+            },
+          ]}
+        />
+      </div>
       {missionsExpirees.length > 0 && (
         <Alert
           kind="warn"
@@ -297,11 +303,7 @@ export function OrdonnancesMissionsModule() {
           const jours = joursAvantDateFr(copro.echeance),
             expiree = jours != null && jours < 0,
             echeanceProche = jours != null && jours >= 0 && jours <= 90,
-            suivie = estMissionSuivie(copro),
-            // Décision du 02/12/2026 (#927 · 5 A) : une demande datée (date lisible, quel que soit le statut du mandat)
-            // masque « Demander la prorogation », pour tous les mandats. Mandat archivé : jamais de bouton (décision du
-            // 07/12/2026, #960 · c2 C, estMissionSuivie).
-            prorogationADemander = expiree && suivie && dateDemandeProrogationFr(copro) === null
+            suivie = estMissionSuivie(copro)
           return (
             <div
               style={{
@@ -320,7 +322,7 @@ export function OrdonnancesMissionsModule() {
                 }}
               >
                 <Pill noDot>{copro.fondement}</Pill>
-                <Pill kind={copro.pill} noDot>
+                <Pill kind={teinteStatutMandat(copro)} noDot>
                   {copro.statut}
                 </Pill>
                 <IndicateursMandat copro={copro} />
@@ -339,40 +341,7 @@ export function OrdonnancesMissionsModule() {
                     flex: 1,
                   }}
                 />
-                {prorogationADemander && (
-                  <button
-                    className="btn sm"
-                    style={{
-                      background: 'var(--rust-500)',
-                      color: '#fff',
-                      border: 'none',
-                    }}
-                    onClick={() =>
-                      push({
-                        kind: 'doc',
-                        icon: 'scale',
-                        title: 'Requête en prorogation de mission',
-                        eyebrow: 'Syndic judiciaire · Cabinet Delaunay',
-                        docTitle: 'Requête en prorogation',
-                        meta: 'Tribunal judiciaire · art. 29-1',
-                        lines: [
-                          "L'administrateur sollicite la prorogation de sa mission pour douze mois.",
-                          {
-                            h: 'Motifs',
-                          },
-                          {
-                            li: 'Redressement en cours, dette ramenée à 34\u00A0800\u00A0€',
-                          },
-                          {
-                            li: 'Travaux non achevés',
-                          },
-                        ],
-                      })
-                    }
-                  >
-                    Demander la prorogation
-                  </button>
-                )}
+                {/* « Demander la prorogation » retiré (#986 · d1 A, 14/12/2026) : voir l'en-tête du module. */}
                 {echeanceProche && !expiree && suivie && (
                   <button
                     className="btn sm"

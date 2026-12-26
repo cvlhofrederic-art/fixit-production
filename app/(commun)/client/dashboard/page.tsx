@@ -5,7 +5,9 @@ import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { verifierSessionNavigateur } from '@/lib/auth/session-navigateur'
 import { jetonAcces } from '@/lib/auth/jeton-acces'
+import { messageEchecEnregistrement } from '@/lib/agenda/echec-enregistrement'
 import { formatPrice } from '@/lib/utils'
+import { cleDate } from '@/lib/agenda/dates'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import LocaleLink from '@/components/common/LocaleLink'
 import Image from 'next/image'
@@ -235,6 +237,8 @@ export default function ClientDashboardPage() {
   // ── Soumettre une notation via API ──
   const submitRating = async () => {
     if (!ratingModal || !user) return
+    const isPt = locale === 'pt'
+    const echec = { fr: 'Impossible d\'envoyer la notation. Veuillez réessayer.', pt: 'Não foi possível enviar a avaliação. Tente novamente.' }
     setRatingSubmitting(true)
     try {
       const { data: { session } } = await supabase.auth.getSession()
@@ -255,15 +259,19 @@ export default function ClientDashboardPage() {
         const newRatings = { ...ratings, [ratingModal.id]: { stars: ratingVal, comment: ratingComment } }
         setRatings(newRatings)
         try { localStorage.setItem(`fixit_client_ratings_${user.id}`, JSON.stringify(newRatings)) } catch (e) { console.warn('[client/dashboard] ratings localStorage write failed:', e) }
+        // Un autre avis a pu s'ouvrir pendant l'envoi : sa fenêtre et son texte restent.
+        setRatingModal((ouverte) => (ouverte?.id === ratingModal.id ? null : ouverte))
+      } else if (res.status === 409) {
+        toast.error(isPt ? 'Já deixou a sua avaliação sobre este serviço.' : 'Vous avez déjà donné votre avis sur cette intervention.')
+      } else {
+        // La fenêtre et le texte restent : un refus passait pour un avis envoyé.
+        toast.error(messageEchecEnregistrement(res.status, await res.json().catch(() => ({})), isPt, echec))
       }
     } catch (e) {
       console.warn('[client/dashboard] submitRating failed:', e)
-      toast.error('Impossible d\'envoyer la notation. Veuillez réessayer.')
+      toast.error(messageEchecEnregistrement(null, {}, isPt, echec))
     }
     setRatingSubmitting(false)
-    setRatingModal(null)
-    setRatingComment('')
-    setRatingVal(5)
   }
 
   // ── Télécharger devis en PDF ──
@@ -676,7 +684,7 @@ export default function ClientDashboardPage() {
       lines.push(`   ${t('clientDash.export.category')} : ${catInfo.label}`)
       lines.push(`   ${t('clientDash.export.artisan')} : ${e.artisanName}`)
       lines.push(`   ${t('clientDash.export.address')} : ${e.address || t('clientDash.export.notProvided')}`)
-      lines.push(`   ${t('clientDash.export.amountTTC')} : ${formatPrice(e.priceTTC, locale)}`)
+      lines.push(`   ${t('clientDash.export.amountTTC')} : ${e.priceTTC > 0 ? formatPrice(e.priceTTC, locale) : t('proDash.onQuote')}`)
       lines.push(`   ${t('clientDash.export.proofOfWork')} : ${e.hasProof ? t('clientDash.export.proofYes') : t('clientDash.export.proofNo')} | ${t('clientDash.export.proofPhotos')} : ${e.proofPhotosCount} | ${t('clientDash.export.proofSignature')} : ${e.hasSignature ? t('clientDash.export.proofYes') : t('clientDash.export.proofNo')} | ${t('clientDash.export.proofGPS')} : ${e.hasGPS ? t('clientDash.export.proofYes') : t('clientDash.export.proofNo')}`)
       if (e.warranty) lines.push(`   ${t('clientDash.export.warranty')} : ${e.warranty.type} (${t('clientDash.export.warrantyUntil')} ${new Date(e.warranty.endDate).toLocaleDateString(intlLocale)})`)
       if (e.nextMaintenance) lines.push(`   ${t('clientDash.export.nextMaintenance')} : ${new Date(e.nextMaintenance).toLocaleDateString(intlLocale)}`)
@@ -687,9 +695,11 @@ export default function ClientDashboardPage() {
     alert(t('clientDash.export.copiedToClipboard'))
   }
 
-  const today = new Date().toISOString().split('T')[0]
-  const upcomingBookings = bookings.filter(b => b.booking_date >= today && b.status !== 'cancelled')
-  const pastBookings = bookings.filter(b => b.booking_date < today || b.status === 'cancelled')
+  const today = cleDate(new Date())
+  // Une intervention terminée passe dans l'historique le jour même : c'est là que le client laisse son avis.
+  const estPassee = (b: Booking) => b.booking_date < today || b.status === 'cancelled' || b.status === 'completed'
+  const upcomingBookings = bookings.filter(b => !estPassee(b))
+  const pastBookings = bookings.filter(estPassee)
 
   // ── Score de ponctualité — extracted to lib/cil-utils.ts ──
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- local Booking type compatible with lib/types.Booking
@@ -1051,6 +1061,8 @@ export default function ClientDashboardPage() {
               loadTracking={loadTracking}
               setCancelConfirm={setCancelConfirm}
               setRatingModal={setRatingModal}
+              setRatingVal={setRatingVal}
+              setRatingComment={setRatingComment}
               getStatusBadge={getStatusBadge}
               formatPrice={formatPrice}
               formatDateLocal={formatDateLocal}
@@ -1081,7 +1093,7 @@ export default function ClientDashboardPage() {
             >
               {item.icon}
               <span style={{ fontSize: 10, fontWeight: isActive ? 600 : 400 }}>{item.label}</span>
-              {item.badge && item.badge > 0 && (
+              {(item.badge ?? 0) > 0 && (
                 <span className="absolute flex items-center justify-center" style={{ top: 2, right: '50%', marginRight: -16, width: 16, height: 16, borderRadius: '50%', background: '#EF4444', color: 'white', fontSize: 9, fontWeight: 700 }}>
                   {item.badge}
                 </span>
@@ -1145,6 +1157,7 @@ export default function ClientDashboardPage() {
                   value={ratingComment}
                   onChange={e => setRatingComment(e.target.value)}
                   rows={3}
+                  maxLength={2000}
                   placeholder={t('clientDash.rating.commentPlaceholder')}
                   className="w-full border border-[#E0E0E0] rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107] resize-none"
                 />

@@ -835,7 +835,7 @@ function FacturesSectionV5({
       status: 'brouillon',
       savedAt: undefined,
       sentAt: undefined,
-      docDate: new Date().toISOString().slice(0, 10),
+      docDate: dateDuJourLocale(),
       docTitle: redaction.docTitle,
       factureSubType: 'avoir',
       parentInvoiceNumber: parent.docNumber,

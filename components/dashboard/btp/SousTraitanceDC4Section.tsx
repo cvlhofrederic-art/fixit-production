@@ -5,6 +5,7 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { HardHat, FileText, BarChart3, Check, Minus, Search, FileEdit, Handshake, Loader, Brain, Lightbulb, CheckSquare } from 'lucide-react'
 import { useThemeVars } from '../useThemeVars'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
+import { cleDate } from '@/lib/agenda/dates'
 import { ChantierSelect } from './ChantierSelect'
 
 interface DCEResult {
@@ -114,7 +115,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole }: { userI
     if (!cree) return
     setShowForm(false); setForm({ chantier_id: '', entreprise: '', siret: '', responsable: '', email: '', telephone: '', adresse: '', chantier: '', lot: '', montantMarche: 0, tauxTVA: tauxTvaDefaut })
   }
-  const agreer = async (id: string) => { await updateDC4(id, { statut: 'agréé', dateAgrement: new Date().toISOString().split('T')[0] }) }
+  const agreer = async (id: string) => { await updateDC4(id, { statut: 'agréé', dateAgrement: cleDate(new Date()) }) }
   const genererDC4 = (st: SousTraitant) => {
     const ttc = st.montantMarche * (1 + st.tauxTVA / 100)
     const content = (isFR ? [

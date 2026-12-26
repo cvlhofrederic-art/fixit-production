@@ -4,6 +4,7 @@
  */
 
 import type { Booking } from '@/lib/types'
+import { cleDate, dateDeCle } from '@/lib/agenda/dates'
 
 export interface CILEntry {
   id: string
@@ -61,12 +62,12 @@ export function generateCILEntries(
       const proof = proofs.find((p: ProofEntry) => p.bookingId === b.id)
       const category = detectCategory(b.services?.name || '')
       const isStructural = ['plomberie', 'electricite', 'chauffage'].includes(category)
-      const bookingDate = b.booking_date || new Date().toISOString().split('T')[0]
+      const bookingDate = b.booking_date || cleDate(new Date())
 
-      const warrantyEnd = new Date(bookingDate)
+      const warrantyEnd = dateDeCle(bookingDate)
       warrantyEnd.setFullYear(warrantyEnd.getFullYear() + (isStructural ? 2 : 1))
 
-      const nextMaint = new Date(bookingDate)
+      const nextMaint = dateDeCle(bookingDate)
       nextMaint.setFullYear(nextMaint.getFullYear() + 1)
 
       return {
@@ -86,9 +87,9 @@ export function generateCILEntries(
         hasGPS: !!(proof?.gpsLat && proof?.gpsLng),
         warranty: {
           type: isStructural ? labels.warrantyBiennial : labels.warrantyAnnual,
-          endDate: warrantyEnd.toISOString().split('T')[0],
+          endDate: cleDate(warrantyEnd),
         },
-        nextMaintenance: nextMaint.toISOString().split('T')[0],
+        nextMaintenance: cleDate(nextMaint),
       }
     })
 }

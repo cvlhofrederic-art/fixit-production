@@ -14,6 +14,7 @@ import {
   LienFiche,
 } from '@/components/administrateur-judiciaire/modules/patrimoine/FicheCompteCoproprietaire'
 import { FicheLotDetail } from '@/components/administrateur-judiciaire/modules/patrimoine/FicheLotDetail'
+import { LotsReel } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/LotsReel'
 import { DataTable } from '@/components/administrateur-judiciaire/ui/DataTable'
 import { EmptyState } from '@/components/administrateur-judiciaire/ui/EmptyState'
 import { FormModal, type ChampFormModal, type ValeursFormModal } from '@/components/administrateur-judiciaire/ui/FormModal'
@@ -26,6 +27,7 @@ import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { formatEurosCentimes, formatTantiemesTexte } from '@/lib/administrateur-judiciaire/domain/format'
 import { champCoproprieteChoisie, titreListeVide, useCoproChoisie } from '@/components/administrateur-judiciaire/ui/copro-choisie'
 import { codeDeNomCopro, filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
+import { MODE_ACTIF } from '@/lib/administrateur-judiciaire/mode'
 import { useCoproCourante } from '@/lib/administrateur-judiciaire/selection'
 
 /** Champs du locataire, communs à l'ajout d'un copropriétaire et à la modification de la fiche. */
@@ -123,7 +125,7 @@ function champsModification(coproprietaire: CoproprietaireDemo): ChampFormModal[
  * ouvre un récapitulatif simulé ; « Ajouter un copropriétaire » ouvre une FormModal sans validation suivie d'un toast
  * « Simulation ».
  */
-export function LotsCoproprietairesModule() {
+function LotsCoproprietairesDemo() {
   const { push } = useToast()
   const [ajoutOuvert, setAjoutOuvert] = useState(false)
   const [modifies, setModifies] = useState<Record<string, CoproprietaireDemo>>({})
@@ -393,4 +395,12 @@ export function LotsCoproprietairesModule() {
       />
     </>
   )
+}
+
+/**
+ * Écran « Lots & copropriétaires » : en données réelles, l'écran branché sur la base locale (lots/LotsReel.tsx, décision du
+ * 18/12/2026) ; en démonstration, l'écran d'origine ci-dessus, simulé, inchangé.
+ */
+export function LotsCoproprietairesModule() {
+  return MODE_ACTIF === 'reel' ? <LotsReel /> : <LotsCoproprietairesDemo />
 }

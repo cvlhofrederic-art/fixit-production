@@ -15,6 +15,7 @@ import { carteDocumentsLies } from '@/components/dashboard/rapports/document-lie
 import { useThemeVars } from './useThemeVars'
 import type { Artisan, Service, Booking } from '@/lib/types'
 import { idFicheDocuments } from '@/lib/documents/identite-documents'
+import { cleDate } from '@/lib/agenda/dates'
 
 interface CompanyData {
   name?: string
@@ -634,7 +635,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
       clientPhone: '',
       clientEmail: '',
       clientAddress: '',
-      interventionDate: new Date().toISOString().split('T')[0],
+      interventionDate: cleDate(new Date()),
       startTime: '09:00',
       endTime: '',
       siteAddress: '',

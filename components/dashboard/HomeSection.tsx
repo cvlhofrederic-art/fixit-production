@@ -6,6 +6,7 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import type { Artisan, Booking, Service, SavedDocument } from '@/lib/types'
 import { useThemeVars } from './useThemeVars'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
+import { cleDate, joursEntre, lireDateLocale } from '@/lib/agenda/dates'
 import { avancementSelonStatut, calendrierDeLaFiche } from '@/lib/btp/calendrier-obra'
 import { surActivationClavier } from '@/lib/a11y/activation-clavier'
 import {
@@ -67,13 +68,12 @@ function getWeekNumber(d: Date): number {
 
 function formatRelativeTime(dateStr: string, locale: string): string {
   if (!dateStr) return ''
-  const now = new Date()
-  const date = new Date(dateStr)
-  const diffMs = now.getTime() - date.getTime()
-  const diffDays = Math.floor(diffMs / 86400000)
-  // Un écart NÉGATIF arrive pour de bon : la date d'un document est saisie à la main (elle peut être à venir),
-  // et `new Date('2026-11-26')` vaut minuit UTC, donc un document du jour consulté avant 1 h du matin en France
-  // donne un écart négatif. Sans cette garde, l'alerte affichait « il y a -1j ».
+  const date = lireDateLocale(dateStr)
+  // Jours du calendrier local, pas tranches de 24 h : en France avant 1 h (2 h l'été), un document de la veille se disait
+  // d'« Aujourd'hui ».
+  const diffDays = joursEntre(cleDate(date), cleDate(new Date()))
+  // Un écart NÉGATIF arrive pour de bon : la date d'un document est saisie à la main (elle peut être à venir).
+  // Sans cette garde, l'alerte affichait « il y a -1j ».
   if (diffDays < 0) return date.toLocaleDateString(locale === 'pt' ? 'pt-PT' : 'fr-FR', { day: '2-digit', month: '2-digit' })
   if (diffDays === 0) return locale === 'pt' ? 'Hoje' : "Aujourd'hui"
   if (diffDays === 1) return locale === 'pt' ? 'Ontem' : 'Hier'
@@ -111,7 +111,7 @@ export default function HomeSection({
   const monthYear = now.toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })
 
   // Today's bookings for agenda
-  const todayStr = now.toISOString().split('T')[0]
+  const todayStr = jourLocal(now)
   const todayBookings = bookings.filter(b => b.booking_date === todayStr)
 
   // Conversion rate
@@ -510,7 +510,7 @@ export default function HomeSection({
                       // Même règle que l'alerte de retard : un jour de travail perdu après la fin (ni le dernier jour, ni un
                       // week-end chômé).
                       const isRetard = chantierEnRetard(c, now, paysEcran)
-                      const deadlineLabel = c.dateFin ? new Date(c.dateFin).toLocaleDateString(dateLocale, { day: '2-digit', month: 'short' }) : '—'
+                      const deadlineLabel = c.dateFin ? lireDateLocale(c.dateFin).toLocaleDateString(dateLocale, { day: '2-digit', month: 'short' }) : '—'
                       return (
                         <tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => navigateTo('chantiers')}>
                           <td style={{ fontWeight: 600, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: isRetard ? 'var(--tv-red, #C62828)' : undefined }}>
@@ -577,17 +577,17 @@ export default function HomeSection({
               const items: Milestone[] = []
               btpChantiers.forEach(c => {
                 if (c.dateDebut) {
-                  const d = new Date(c.dateDebut); d.setHours(0, 0, 0, 0)
+                  const d = lireDateLocale(c.dateDebut); d.setHours(0, 0, 0, 0)
                   if (d >= today && d < weekEnd) items.push({ date: d, day: d.getDay(), label: DAY_LABELS[d.getDay()], text: locale === 'pt' ? `Arranque: ${c.titre}` : `Démarrage — ${c.titre}` })
                 }
                 if (c.dateFin) {
-                  const d = new Date(c.dateFin); d.setHours(0, 0, 0, 0)
+                  const d = lireDateLocale(c.dateFin); d.setHours(0, 0, 0, 0)
                   if (d >= today && d < weekEnd) items.push({ date: d, day: d.getDay(), label: DAY_LABELS[d.getDay()], text: locale === 'pt' ? `Entrega: ${c.titre}` : `Livraison — ${c.titre}` })
                 }
               })
               bookings.forEach(b => {
                 if (!b.booking_date) return
-                const d = new Date(b.booking_date); d.setHours(0, 0, 0, 0)
+                const d = lireDateLocale(b.booking_date); d.setHours(0, 0, 0, 0)
                 if (d >= today && d < weekEnd) {
                   items.push({ date: d, day: d.getDay(), label: DAY_LABELS[d.getDay()], text: locale === 'pt' ? `${b.services?.name || 'Marcação'} · ${extractClientName(b)}` : `${b.services?.name || 'RDV'} — ${extractClientName(b)}` })
                 }
@@ -614,7 +614,7 @@ export default function HomeSection({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {todayBookings.slice(0, 5).map(b => {
                     const clientName = extractClientName(b)
-                    const dayName = new Date(b.booking_date || '').toLocaleDateString(dateLocale, { weekday: 'short' })
+                    const dayName = lireDateLocale(b.booking_date || '').toLocaleDateString(dateLocale, { weekday: 'short' })
                     return (
                       <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }} onClick={() => navigateTo('calendar')}>
                         <div className="accueil-jour" style={{ background: '#E3F2FD', color: '#1565C0', padding: '3px 7px', borderRadius: 4, fontSize: 10, fontWeight: 600, textTransform: 'capitalize' as const }}>{dayName}</div>

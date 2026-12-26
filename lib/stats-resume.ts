@@ -4,6 +4,7 @@
 // ══════════════════════════════════════════════════════════════════════════════
 
 import { supabaseAdmin } from '@/lib/supabase-server'
+import { cleDate, dateDeCle, joursEntre } from '@/lib/agenda/dates'
 
 export interface ResumeActivite {
   mois_en_cours: {
@@ -47,21 +48,19 @@ function endOfMonth(d: Date): string {
   return `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}-${String(last.getDate()).padStart(2, '0')}`
 }
 
-function toDateStr(d: Date): string {
-  return d.toISOString().split('T')[0]
-}
-
 function getMondayOfWeek(d: Date): Date {
   const day = d.getDay()
   const diff = d.getDate() - day + (day === 0 ? -6 : 1)
   return new Date(d.getFullYear(), d.getMonth(), diff)
 }
 
+/** `aujourdhui` : jour de l'utilisateur, « AAAA-MM-JJ » (le serveur est à l'heure UTC). */
 export async function getResumeActivite(
   artisanId: string,
-  periode: 'mois_en_cours' | 'mois_precedent' | 'annee_en_cours' = 'mois_en_cours'
+  periode: 'mois_en_cours' | 'mois_precedent' | 'annee_en_cours',
+  aujourdhui: string,
 ): Promise<ResumeActivite> {
-  const now = new Date()
+  const now = dateDeCle(aujourdhui)
 
   // Calculer les bornes selon la période
   let debutPeriode: string
@@ -75,11 +74,11 @@ export async function getResumeActivite(
     moisLabel = mp.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
   } else if (periode === 'annee_en_cours') {
     debutPeriode = `${now.getFullYear()}-01-01`
-    finPeriode = toDateStr(now)
+    finPeriode = aujourdhui
     moisLabel = `année ${now.getFullYear()}`
   } else {
     debutPeriode = startOfMonth(now)
-    finPeriode = toDateStr(now)
+    finPeriode = aujourdhui
     moisLabel = now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
   }
 
@@ -89,13 +88,13 @@ export async function getResumeActivite(
   const finMoisPrec = endOfMonth(new Date(now.getFullYear(), now.getMonth() - 1, 1))
   const debutAnnee = `${now.getFullYear()}-01-01`
 
-  const il7jours = toDateStr(new Date(now.getTime() - 7 * 86400000))
-  const il3jours = toDateStr(new Date(now.getTime() - 3 * 86400000))
+  const il7jours = cleDate(new Date(now.getTime() - 7 * 86400000))
+  const il3jours = cleDate(new Date(now.getTime() - 3 * 86400000))
 
   const lundi = getMondayOfWeek(now)
   const dimanche = new Date(lundi.getTime() + 6 * 86400000)
-  const lundiStr = toDateStr(lundi)
-  const dimancheStr = toDateStr(dimanche)
+  const lundiStr = cleDate(lundi)
+  const dimancheStr = cleDate(dimanche)
 
   // Toutes les requêtes en parallèle
   const [
@@ -186,7 +185,7 @@ export async function getResumeActivite(
       .eq('artisan_id', artisanId)
       .eq('status', 'completed')
       .gte('booking_date', debutMoisCourant)
-      .lte('booking_date', toDateStr(now)),
+      .lte('booking_date', aujourdhui),
 
     // Revenus mois précédent
     supabaseAdmin
@@ -228,7 +227,7 @@ export async function getResumeActivite(
       .select('booking_date')
       .eq('artisan_id', artisanId)
       .in('status', ['confirmed', 'pending'])
-      .gte('booking_date', toDateStr(now))
+      .gte('booking_date', aujourdhui)
       .order('booking_date', { ascending: true })
       .limit(1)
       .maybeSingle(),
@@ -289,12 +288,9 @@ export async function getResumeActivite(
     : null
 
   // Prochain chantier
-  let joursProchain: number | null = null
-  if (prochainChantier.data?.booking_date) {
-    const dateProchain = new Date(prochainChantier.data.booking_date + 'T12:00:00')
-    joursProchain = Math.ceil((dateProchain.getTime() - now.getTime()) / 86400000)
-    if (joursProchain < 0) joursProchain = 0
-  }
+  const joursProchain = prochainChantier.data?.booking_date
+    ? joursEntre(aujourdhui, prochainChantier.data.booking_date)
+    : null
 
   return {
     mois_en_cours: {
@@ -325,7 +321,7 @@ export async function getResumeActivite(
       chantiers_cette_semaine: chantiersSemaine.count || 0,
       prochain_chantier_dans_jours: joursProchain,
     },
-    calcule_le: now.toISOString(),
+    calcule_le: new Date().toISOString(),
     artisan_id: artisanId,
   }
 }

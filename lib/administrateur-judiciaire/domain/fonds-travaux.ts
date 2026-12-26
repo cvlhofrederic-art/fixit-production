@@ -1017,7 +1017,9 @@ export function obligationFondsTravaux(saisie: SaisieObligationFondsTravaux, dat
       obligatoire: null,
       depuis: null,
       aConfirmer: true,
-      motif: "Destination de l'immeuble à renseigner : le fonds n'est obligatoire que si l'immeuble est, même en partie, à usage d'habitation.",
+      // Motif affiché par le panneau « Comptes bancaires du mandat » : apostrophes courbes (réponses du référent métier du
+      // 14/12/2026, #997 · c1, choix B).
+      motif: 'Destination de l’immeuble à renseigner : le fonds n’est obligatoire que si l’immeuble est, même en partie, à usage d’habitation.',
     })
   const ctx = contexteObligation(saisie, date)
   if (ctx === null)
