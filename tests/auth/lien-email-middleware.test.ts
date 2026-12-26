@@ -42,9 +42,10 @@ describe('middleware et lien des e-mails Supabase', () => {
   })
 })
 
-// Les pages communes (app/(commun)/) n'existent que sous /fr/ et /pt/. Une adresse sans langue suivie par un visiteur EN, NL
-// ou ES répondait 404 : l'invitation d'une équipe (/pro/invite, /syndic/invite), la connexion, un bouton d'e-mail.
-describe('middleware et adresse sans langue vers une page commune', () => {
+// Des pages n'existent que sous /fr/ et /pt/. Une adresse sans langue suivie par un visiteur EN, NL ou ES répondait 404 :
+// l'invitation d'une équipe (/pro/invite, /syndic/invite), la connexion, un bouton d'e-mail, le lien de gestion d'une
+// annonce de travaux (seul moyen de la gérer sans compte). /artisan/… part vers /fr/ avant le middleware (next.config.ts).
+describe('middleware et adresse sans langue vers une page qui n’existe qu’en français et en portugais', () => {
   const arrivee = async (chemin: string, langue: string) => {
     const reponse = await middleware(new NextRequest(`https://vitfix.io${chemin}`, { headers: { cookie: `locale=${langue}` } }))
     expect(reponse.status).toBe(302)
@@ -54,19 +55,19 @@ describe('middleware et adresse sans langue vers une page commune', () => {
   it.each(['en', 'nl', 'es'])('visiteur %s : sous /pt/, requête gardée', async (langue) => {
     for (const chemin of [
       '/pro/invite?token=essai', '/syndic/invite?token=essai', '/auth/login', '/auth/update-password?code=essai', '/pro/register',
-      '/pro/dashboard', '/pro/mobile/', '/client/dashboard', '/artisan/dashboard', '/syndic/login', '/coproprietaire/dashboard/',
-      '/administrateur-judiciaire/', '/vitfixsignal/',
+      '/pro/dashboard', '/pro/mobile/', '/client/dashboard', '/syndic/login', '/coproprietaire/dashboard/',
+      '/administrateur-judiciaire/', '/vitfixsignal/', '/confirmation?id=essai', '/marches/gerer?id=essai&token=essai',
     ]) expect(await arrivee(chemin, langue)).toBe(`/pt${chemin}`)
   })
 
   it.each(['fr', 'pt'])('visiteur %s : sa langue, comme avant', async (langue) => {
-    for (const chemin of ['/pro/invite?token=essai', '/syndic/invite?token=essai', '/auth/login']) {
+    for (const chemin of ['/pro/invite?token=essai', '/syndic/invite?token=essai', '/auth/login', '/marches/gerer?id=essai&token=essai']) {
       expect(await arrivee(chemin, langue)).toBe(`/${langue}${chemin}`)
     }
   })
 
   it('une page qui existe en anglais, ou dont le nom commence pareil, garde la langue du visiteur', async () => {
-    for (const chemin of ['/rejoindre?ref=ESSAI', '/tracking/essai', '/artisan/dupont/', '/artisan/dashboard-plomberie/', '/professionnels/essai/', '/clients/essai/']) {
+    for (const chemin of ['/rejoindre?ref=ESSAI', '/tracking/essai', '/professionnels/essai/', '/clients/essai/']) {
       expect(await arrivee(chemin, 'en')).toBe(`/en${chemin}`)
     }
   })

@@ -242,8 +242,8 @@ describe('procédure du support : données et compte', () => {
   it('requête 3 ter : l’accès d’un copropriétaire ou d’un locataire refermé par son adresse, comme dans la phase 3 de la route', () => {
     expect(route).toContain('await fermerAccesDuCompteSupprime(supabaseAdmin, role, user.email)')
     const sql = blocSql('Requête 3 ter —')
-    expect(sql).toContain("set acces_portail = false where lower(email_proprietaire) = lower('<adresse>'); -- coproprio")
-    expect(sql).toContain("set acces_portail_locataire = false where lower(email_locataire) = lower('<adresse>'); -- locataire")
+    expect(sql).toContain("set acces_portail = false where lower(trim(email_proprietaire)) = lower('<adresse>');")
+    expect(sql).toContain("set acces_portail_locataire = false where lower(trim(email_locataire)) = lower('<adresse>');")
     expect(passage('- `tables` : tables restées en échec', '- `fichiersRestants`')).toContain('`syndic_coproprios.acces_portail`')
   })
 

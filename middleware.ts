@@ -23,9 +23,10 @@ const SUPPORTED_LOCALES = ['fr', 'pt', 'en', 'nl', 'es']
 const DEFAULT_LOCALE = 'fr'
 // Langues sous lesquelles next.config.ts réécrit les pages communes de app/(commun)/ (connexion, tableaux de bord,
 // espaces syndic et copropriétaire). EN, NL et ES n'en ont pas : leurs redirections vers ces pages visent /pt/, comme
-// une adresse sans langue (invitation d'une équipe, bouton d'un e-mail), qui répondait 404 sous /en/, /nl/ et /es/.
+// une adresse sans langue (invitation d'une équipe, bouton d'un e-mail, lien de gestion d'une annonce de travaux :
+// /marches/, en FR et PT aussi), qui répondait 404 sous /en/, /nl/ et /es/.
 const LANGUES_PAGES_COMMUNES = ['fr', 'pt']
-const PAGE_COMMUNE = /^\/(?:auth|pro|client|syndic|coproprietaire|administrateur-judiciaire|vitfixsignal|artisan\/dashboard)(?:\/|$)/
+const PAGE_COMMUNE = /^\/(?:auth|pro|client|syndic|coproprietaire|administrateur-judiciaire|vitfixsignal|confirmation|marches)(?:\/|$)/
 const langueDePageCommune = (locale: string) => (LANGUES_PAGES_COMMUNES.includes(locale) ? locale : 'pt')
 
 function getLocaleFromPath(pathname: string): string | null {

@@ -1270,7 +1270,7 @@ describe('signalement au support : un e-mail, envoyé avant la réponse, dès qu
 // Sans cela, l'écran du syndic annonçait « Accès activé » pour un compte disparu, sans moyen de l'inviter de nouveau.
 
 describe('résident : son compte part, la fiche de son lot reste au syndic, accès refermé', () => {
-  const EMAIL = 'resident_1@exemple.test'
+  const EMAIL = 'resident@exemple.test'
   const lot = (id: string, champs: Record<string, unknown>) => ({
     id, cabinet_id: 'cabinet-exemple', immeuble: 'Résidence Exemple', nom_proprietaire: 'Exemple', email_proprietaire: null,
     email_locataire: null, acces_portail: false, acces_portail_locataire: false, ...champs,
@@ -1287,19 +1287,17 @@ describe('résident : son compte part, la fiche de son lot reste au syndic, acc�
     baseQr.etat.tables.profiles_artisan = []
     baseQr.etat.tables.syndic_coproprios = [
       lot('deux-occupants', { email_proprietaire: EMAIL, acces_portail: true, email_locataire: EMAIL, acces_portail_locataire: true }),
-      lot('autre-lot', { cabinet_id: 'autre-cabinet', email_proprietaire: 'Resident_1@Exemple.test', acces_portail: true }),
-      lot('voisin', { email_proprietaire: 'residentx1@exemple.test', acces_portail: true, acces_portail_locataire: true }),
+      lot('autre-lot', { cabinet_id: 'autre-cabinet', email_proprietaire: 'Resident@Exemple.test', acces_portail: true }),
+      lot('voisin', { email_proprietaire: 'voisin@exemple.test', acces_portail: true, acces_portail_locataire: true }),
     ]
   })
 
-  it.each([
-    ['coproprio', { 'deux-occupants': [false, true], 'autre-lot': [false, false], voisin: [true, true] }],
-    ['locataire', { 'deux-occupants': [true, false], 'autre-lot': [true, false], voisin: [true, true] }],
-  ])('%s : seul son accès est refermé, sur chacun de ses lots ; les fiches restent entières (200)', async (role, attendu) => {
+  // Un copropriétaire invité aussi comme locataire d'un autre lot garde son rôle : ses deux accès sont ouverts.
+  it.each(['coproprio', 'locataire'])('%s : tout accès de son adresse est refermé, propriétaire et locataire ; les fiches restent entières (200)', async (role) => {
     connecterResident(role)
     const avant = structuredClone(baseQr.table('syndic_coproprios'))
     expect((await supprimer()).status).toBe(200)
-    expect(acces()).toEqual(attendu)
+    expect(acces()).toEqual({ 'deux-occupants': [false, false], 'autre-lot': [false, false], voisin: [true, true] })
     const sansAcces = (l: Record<string, unknown>) => ({ ...l, acces_portail: null, acces_portail_locataire: null })
     expect(baseQr.table('syndic_coproprios').map(sansAcces)).toEqual(avant.map(sansAcces))
   })
@@ -1313,11 +1311,25 @@ describe('résident : son compte part, la fiche de son lot reste au syndic, acc�
     expect(baseQr.ecrituresDe('syndic_coproprios', 'update')).toEqual([])
   })
 
-  it.each([['lecture', 1], ['écriture', 2]])('%s des fiches en panne : 207, le support est prévenu', async (_cas, rang) => {
+  it.each([['lecture', 1], ['écriture', 2]])('%s des lots du propriétaire en panne : son accès de locataire est refermé quand même ; 207, le support est prévenu', async (_cas, rang) => {
     connecterResident('coproprio')
     echecALaRequete('syndic_coproprios', rang)
     expect((await supprimer()).status).toBe(207)
+    expect(acces()).toMatchObject({ 'deux-occupants': [true, false], 'autre-lot': [true, false] })
     expect(contexteAlerte()).toMatchObject({ tables: ['syndic_coproprios.acces_portail'] })
+  })
+
+  it('exception inattendue : 207 aussi, et la suite de la suppression n’est pas interrompue', async () => {
+    connecterResident('coproprio')
+    const lire = baseQr.client.from
+    const espion = vi.spyOn(baseQr.client, 'from').mockImplementation((table, rappel) => {
+      if (table === 'syndic_coproprios') throw new Error('panne inattendue')
+      return lire(table, rappel)
+    })
+    onTestFinished(() => { espion.mockRestore() })
+    expect((await supprimer()).status).toBe(207)
+    expect(contexteAlerte()).toMatchObject({ tables: ['syndic_coproprios.acces_portail'] })
+    expect(baseQr.ecrituresDe('syndic_emails_analysed', 'delete')).toHaveLength(1)
   })
 })
 

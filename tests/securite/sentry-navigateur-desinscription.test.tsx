@@ -126,6 +126,24 @@ describe('Sentry du navigateur : jamais un jeton de désinscription dans un envo
     expect(texte).toContain(`/${ID}/desinscription/`)
   })
 
+  // Le SDK envoie la mesure d'une interaction (INP) seule, chemin de la page compris : ni beforeSend ni
+  // beforeSendTransaction ne la voient. Même fonction publique et même attribut que lui (relecture du 26/12/2026).
+  it('mesure d’interaction (envoyée seule, hors transaction) : jeton d’une offre ou d’un suivi effacé du chemin', async () => {
+    const Sentry = await sentry()
+    const jeton = 'e'.repeat(64)
+    Sentry.continueTrace({ sentryTrace: `${'1'.repeat(32)}-${'2'.repeat(16)}-1`, baggage: undefined }, () => {
+      for (const chemin of [`/pt/rfq/repondre/${jeton}/`, `/fr/tracking/TRK-${'e'.repeat(32)}/`]) {
+        Sentry.startInactiveSpan({ name: 'main > button', op: 'ui.interaction.click', attributes: { transaction: chemin }, experimental: { standalone: true } }).end()
+      }
+    })
+    await Sentry.flush(2000)
+    const tout = enveloppes.join('\n')
+    expect(tout).toContain('"type":"span"')
+    expect(tout).toContain('/pt/rfq/repondre/[jeton]/')
+    expect(tout).toContain('/fr/tracking/[jeton]/')
+    expect(tout).not.toContain('e'.repeat(32))
+  })
+
   it('réglages du projet inchangés (échantillonnage, Replay coupé) et caviardage des adresses e-mail toujours actif', async () => {
     const Sentry = await sentry()
     // Options telles que passées par instrumentation-client.ts (les clés de Replay ne sont pas dans le type du client).

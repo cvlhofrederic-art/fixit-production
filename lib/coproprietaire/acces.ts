@@ -237,8 +237,9 @@ export async function resoudreCoproprietaire(
 }
 
 /**
- * Compte d'un copropriétaire ou d'un locataire supprimé : les fiches de ses lots sont au syndic et restent, leur accès est
- * refermé. Sans cela, l'écran du syndic annonce « Accès activé » pour un compte disparu et ne propose plus de l'inviter.
+ * Compte d'un copropriétaire ou d'un locataire supprimé : les fiches de ses lots sont au syndic et restent, tout accès de
+ * son adresse est refermé (un copropriétaire invité aussi comme locataire d'un autre lot garde son rôle, avec deux accès).
+ * Sans cela, l'écran du syndic annonce « Accès activé » pour un compte disparu et ne propose plus de l'inviter.
  * Autre rôle : rien à fermer. Rend false si la base a refusé (erreur journalisée).
  */
 export async function fermerAccesDuCompteSupprime(
@@ -248,14 +249,18 @@ export async function fermerAccesDuCompteSupprime(
 ): Promise<boolean> {
   const email = emailNormalise(emailCompte)
   if (!email || (role !== 'coproprio' && role !== 'locataire')) return true
-  const acces = role === 'locataire' ? 'acces_portail_locataire' : 'acces_portail'
-  const fiches = await fichesParEmail(admin, role === 'locataire' ? 'email_locataire' : 'email_proprietaire', email)
-  if (fiches === null) return false
-  const ouvertes = fiches.filter(f => f[acces]).map(f => f.id)
-  if (ouvertes.length === 0) return true
-  const { error } = await admin.from('syndic_coproprios').update({ [acces]: false }).in('id', ouvertes)
-  if (error) logger.error('[COPRO ACCES] accès non refermé après la suppression du compte', { code: error.code, message: error.message })
-  return !error
+  let refermes = true
+  for (const [colonne, acces] of [['email_proprietaire', 'acces_portail'], ['email_locataire', 'acces_portail_locataire']] as const) {
+    const fiches = await fichesParEmail(admin, colonne, email)
+    if (fiches === null) refermes = false
+    const ouvertes = (fiches ?? []).filter(f => f[acces]).map(f => f.id)
+    if (ouvertes.length === 0) continue
+    const { error } = await admin.from('syndic_coproprios').update({ [acces]: false }).in('id', ouvertes)
+    if (!error) continue
+    refermes = false
+    logger.error('[COPRO ACCES] accès non refermé après la suppression du compte', { acces, code: error.code, message: error.message })
+  }
+  return refermes
 }
 
 /** Réponse HTTP d'un refus d'accès : statut et code renvoyés au portail. */

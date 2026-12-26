@@ -104,14 +104,15 @@
   - `societe` : pour un salarié d'une société seulement, le compte du gérant, dont les fiches désignent ce qui reste à
     la société ;
   - `tables` : tables restées en échec, à vider pour ce compte (colonnes de la phase 3 de la route) ; pour une
-    suppression non confirmée, toutes celles de la requête 3, si le compte n'existe plus. `profiles_artisan.active` : la
+    suppression non confirmée, toutes celles de la requête 3 (et de la 3 ter), si le compte n'existe plus.
+    `profiles_artisan.active` : la
     route n'a pas pu dépublier la fiche (une fois la migration 20261128b appliquée, la base l'a déjà dépubliée ; si elle
     reste, la requête 3 l'efface) ; `credits_log.referral_id` : le lien des crédits d'un filleul vers les parrainages de
     la fiche n'a pas pu être retiré (sa ligne de la requête 3) ; `referral_risk_log.referral_id`, `referrals.filleul_id`
     et `credits_log.description` : le parrainage par lequel la fiche s'est inscrite n'a pas pu être effacé de ce qui la
     concerne, journal anti-fraude, traces de son inscription ou description du crédit du parrain ; la route a alors
     gardé la fiche, dépubliée (l'effacer aurait vidé `filleul_id`, seul lien du parrainage vers elle) : la requête 3,
-    avec la fiche de l'e-mail, finit le travail, fiche comprise ; `syndic_coproprios.acces_portail` : l'accès d'un
+    avec la fiche de l'e-mail, finit le travail, fiche comprise ; `syndic_coproprios.acces_portail` : un accès d'un
     copropriétaire ou d'un locataire à son espace n'a pas pu être refermé (requête 3 ter) ; rien d'autre à vider, la fiche
     de son lot est au syndic et reste ;
   - `fichiersRestants` : objets restés dans le stockage (un dossier non parcouru compte pour un, une session de suivi
@@ -208,7 +209,8 @@ clique lui-même Run)
       sous la requête 4 bis) et ce qui la désigne sans action (réservations, avis, déclarations sociales, filleuls,
       crédit d'un filleul) ferait refuser la suppression du compte ; une fois la migration appliquée, « Delete user »
       laisserait la fiche, `user_id` vide, dépubliée par la base mais avec ses données et ce qui la désigne. La fiche de
-      particulier (`profiles_client`, `id` = le compte, aucune clé sur `profiles_client.id`) resterait de même ;
+      particulier (`profiles_client`, `id` = le compte, aucune clé sur `profiles_client.id`) resterait de même. Pour un
+      copropriétaire ou un locataire, puis la requête 3 ter (écriture) ;
    2. supprimer le compte : Supabase → Authentication → Users → le compte → Delete user ; ses données rattachées par
       cascade partent avec lui. Si Supabase refuse (son message ne dit pas pourquoi), une référence le retient : la
       requête 6 (lecture) donne, clé par clé, les lignes qui désignent encore le compte ou la fiche, et celles d'une clé
@@ -349,8 +351,9 @@ delete from public.pro_team_members where company_id = '<compte>';
 delete from public.pro_team_audit_log where company_id = '<compte>';
 delete from public.charges_fixes where owner_id = '<compte>';
 ```
-(Une table absente de la production : retirer sa ligne. Les tables syndic de la route ne concernent que les comptes
-syndic, hors de cette procédure. La ligne `update` de `profiles_artisan` retire le lien des filleuls de la fiche vers
+(Une table absente de la production : retirer sa ligne. Les tables syndic que la route vide ne concernent que les comptes
+syndic, hors de cette procédure ; l'accès d'un copropriétaire ou d'un locataire : requête 3 ter.
+La ligne `update` de `profiles_artisan` retire le lien des filleuls de la fiche vers
 elle : ils gardent leur compte et leur fiche. Celle de `credits_log` retire le lien des crédits qu'un filleul a reçus d'un
 parrainage de la fiche (`credits_log.referral_id`, sans action) : la fiche efface ses parrainages en cascade
 (`referrals.parrain_id`), et ces crédits, qui restent au filleul, l'en empêcheraient. Les trois lignes d'avant, celles
@@ -385,22 +388,26 @@ delete from public.dc4_btp where owner_id = '<compte>';
 ```
 (Offre ou candidature de la Bourse aux Marchés : à effacer après avoir vu ce qui en dépend, Table Editor de Supabase.)
 
-Requête 3 ter — accès d'un copropriétaire ou d'un locataire (ÉCRITURE : Frédéric clique Run ; après la requête 3, la ligne
-de son rôle seulement, `coproprio` ou `locataire` dans la requête de départ). La fiche de son lot est au syndic et reste ;
-son accès est refermé, comme le fait la route (`fermerAccesDuCompteSupprime` de `lib/coproprietaire/acces.ts`) : sinon,
+Requête 3 ter — accès d'un copropriétaire ou d'un locataire (ÉCRITURE : Frédéric clique Run ; après la requête 3, si le rôle
+rendu par la requête de départ est `coproprio` ou `locataire`). La fiche de son lot est au syndic et reste ; tout accès de son
+adresse est refermé, comme le fait la route (`fermerAccesDuCompteSupprime` de `lib/coproprietaire/acces.ts`) : sinon,
 l'écran du syndic annonce « Accès activé » pour un compte disparu et ne propose plus de l'inviter.
 ```sql
-update public.syndic_coproprios set acces_portail = false where lower(email_proprietaire) = lower('<adresse>'); -- coproprio
-update public.syndic_coproprios set acces_portail_locataire = false where lower(email_locataire) = lower('<adresse>'); -- locataire
+update public.syndic_coproprios set acces_portail = false where lower(trim(email_proprietaire)) = lower('<adresse>');
+update public.syndic_coproprios set acces_portail_locataire = false where lower(trim(email_locataire)) = lower('<adresse>');
 ```
-Après un e-mail de la route, l'adresse du compte n'est plus connue : sa fiche est parmi celles dont l'accès est ouvert sans
-aucun compte à leur adresse (lecture seule).
+Après un e-mail de la route, l'adresse du compte n'est plus connue. Sa fiche est parmi celles dont un accès est ouvert sans
+aucun compte à leur adresse (lecture seule) :
 ```sql
-select f.id, f.cabinet_id, f.immeuble, f.numero_porte, 'coproprio' as role from public.syndic_coproprios f
+select f.id, f.cabinet_id, f.immeuble, f.numero_porte, 'acces_portail' as acces from public.syndic_coproprios f
   where f.acces_portail and not exists (select 1 from auth.users u where lower(u.email) = lower(trim(f.email_proprietaire)))
 union all
-select f.id, f.cabinet_id, f.immeuble, f.numero_porte, 'locataire' from public.syndic_coproprios f
+select f.id, f.cabinet_id, f.immeuble, f.numero_porte, 'acces_portail_locataire' from public.syndic_coproprios f
   where f.acces_portail_locataire and not exists (select 1 from auth.users u where lower(u.email) = lower(trim(f.email_locataire)));
+```
+Puis l'accès de cette fiche (ÉCRITURE) ; ici celui du locataire, `acces_portail` pour le propriétaire :
+```sql
+update public.syndic_coproprios set acces_portail_locataire = false where id = '<id>';
 ```
 
 Requête 5 — cas B, ce que la cascade du compte et de la fiche aurait effacé (ÉCRITURE : Frédéric clique Run ; après la
