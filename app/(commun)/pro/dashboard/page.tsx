@@ -174,6 +174,7 @@ const FacturesFinal = dynamic(() => import('@/components/dashboard/final/facture
 const SituationsFinal = dynamic(() => import('@/components/dashboard/final/situations/SituationsFinal'), { ssr: false, loading: SectionLoader })
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { ssr: false, loading: SectionLoader })
 const StatistiquesFinal = dynamic(() => import('@/components/dashboard/final/statistiques/StatistiquesFinal'), { ssr: false, loading: SectionLoader })
+const RfqFinal = dynamic(() => import('@/components/dashboard/final/rfq/RfqFinal'), { ssr: false, loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
 const RappelsAgendaBtp = dynamic(() => import('@/components/dashboard/btp/agenda/RappelsAgendaBtp'), { ssr: false })
 
@@ -1637,7 +1638,9 @@ function DashboardPage() {
           {/* ────── DEVIS PRO BTP ────── */}
           {activePage === 'rfq_btp' && orgRole === 'pro_societe' && artisan && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nos orçamentos de fornecedores' : 'Erreur dans les devis pro'}>
-              <RFQSection artisan={artisan!} orgRole={orgRole} pays={paysSociete} />
+              {designFinal
+                ? <RfqFinal artisan={artisan} {...entreeEcranFinal} />
+                : <RFQSection artisan={artisan!} orgRole={orgRole} pays={paysSociete} />}
             </SectionErrorBoundary>
           )}
 

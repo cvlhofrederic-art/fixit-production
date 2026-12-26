@@ -1,11 +1,11 @@
 'use client'
 import { useState, useCallback } from 'react'
-import { CATEGORIES, UNITES, libelleCategorie, libelleCategorieDe, libelleUnite, produitsNommes } from '@/lib/btp/demandes-de-prix'
+import { CATEGORIES, UNITES, libelleCategorie, libelleCategorieDe, libelleUnite, produitsNommes, type Decision } from '@/lib/btp/demandes-de-prix'
 import { useLocale } from '@/lib/i18n/context'
 import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { useDemandesDePrix, type EnvoiReussi } from '@/hooks/dashboard/useDemandesDePrix'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
-import type { RFQItem, Offer } from '@/lib/rfq-types'
+import type { RFQ, RFQItem, Offer } from '@/lib/rfq-types'
 import type { Country } from '@/lib/config/companyTypes'
 
 interface Props {
@@ -22,6 +22,7 @@ export default function RFQSection({ artisan, orgRole, pays }: Props) {
   const country: Country = pays ?? (artisan.country?.toUpperCase() === 'PT' ? 'PT' : 'FR')
   const isPt = useLocale() === 'pt'
 
+  const [selectedRFQ, setSelectedRFQ] = useState<RFQ | null>(null)
   const [showCreate, setShowCreate] = useState(false)
   useFermetureParEchap(showCreate, () => setShowCreate(false))
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null)
@@ -40,7 +41,7 @@ export default function RFQSection({ artisan, orgRole, pays }: Props) {
   }, [isPt])
 
   const {
-    demandes: rfqs, enLecture: loading, ouverte: selectedRFQ, ouvrir: setSelectedRFQ,
+    demandes: rfqs, enLecture: loading,
     saisie: { titre: title, message, produits: items }, saisir, ajouterProduit: addItem, retirerProduit: removeItem, modifierProduit: updateItem,
     envoyer, enEnvoi: submitting, decider, enDecision: actionLoading,
   } = useDemandesDePrix({ pays: country, surRefusDeLecture })
@@ -67,20 +68,17 @@ export default function RFQSection({ artisan, orgRole, pays }: Props) {
       return
     }
     const echec = await envoyer(annoncerEnvoi)
-    if (echec && echec !== 'sans session') showToast(isPt ? 'Erro ao criar o pedido' : 'Erreur lors de la création', false)
+    if (typeof echec === 'object' && echec) showToast(isPt ? 'Erro ao criar o pedido' : 'Erreur lors de la création', false)
   }
 
-  const handleAcceptOffer = async (offerId: string) => {
-    const echec = await decider(offerId, 'accepted', () => showToast(isPt ? 'Proposta aceite!' : 'Offre acceptée !'))
+  const deciderOffre = async (offerId: string, decision: Decision, reussie: string) => {
+    const echec = await decider(offerId, decision, () => showToast(reussie))
+    if (echec === 'en cours') return
     if (echec) showToast(isPt ? 'Erro' : 'Erreur', false)
     else setSelectedRFQ(null)
   }
-
-  const handleRejectOffer = async (offerId: string) => {
-    const echec = await decider(offerId, 'rejected', () => showToast(isPt ? 'Proposta recusada' : 'Offre refusée'))
-    if (echec) showToast(isPt ? 'Erro' : 'Erreur', false)
-    else setSelectedRFQ(null)
-  }
+  const handleAcceptOffer = (offerId: string) => deciderOffre(offerId, 'accepted', isPt ? 'Proposta aceite!' : 'Offre acceptée !')
+  const handleRejectOffer = (offerId: string) => deciderOffre(offerId, 'rejected', isPt ? 'Proposta recusada' : 'Offre refusée')
 
   const statusBadgeClass = (status: string) => {
     if (isV5) {

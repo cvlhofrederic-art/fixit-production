@@ -1,5 +1,5 @@
 import type { Country } from '@/lib/config/companyTypes'
-import type { CreateRFQPayload } from '@/lib/rfq-types'
+import type { CreateRFQPayload, RFQ } from '@/lib/rfq-types'
 
 /** Demandes de prix aux fournisseurs : listes, saisie et contenu envoyé, partagés par l'écran actuel et le design final. */
 
@@ -95,4 +95,19 @@ export const corpsDeLaDemande = ({ titre, message, produits }: SaisieDeDemande, 
     unit: produit.unit,
     notes: produit.notes.trim() || undefined,
   })),
+})
+
+export type Decision = 'accepted' | 'rejected'
+
+/** Ce que le serveur enregistre avec une décision : une offre acceptée refuse les autres et clôt la demande. */
+export const apresDecision = (demandes: readonly RFQ[], offreId: string, decision: Decision): RFQ[] => demandes.map((demande) => {
+  if (!demande.offers?.some(({ id }) => id === offreId)) return demande
+  const acceptee = decision === 'accepted'
+  return {
+    ...demande, status: acceptee ? 'closed' : demande.status,
+    offers: demande.offers.map((offre) => {
+      if (offre.id === offreId) return { ...offre, status: decision }
+      return acceptee ? { ...offre, status: 'rejected' } : offre
+    }),
+  }
 })

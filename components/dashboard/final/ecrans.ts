@@ -31,6 +31,7 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   meteo: () => import('./meteo/MeteoFinal'),
   dpgf: () => import('./concursos/ConcursosFinal'),
   sous_traitance: () => import('./subempreitadas/SubempreitadasFinal'),
+  rfq_btp: () => import('./rfq/RfqFinal'),
   pipeline: () => import('./pipeline/PipelineFinal'),
   marches: () => import('./bolsa/BolsaFinal'),
   sous_traitance_offres: () => import('./recrutar/RecrutarFinal'),
