@@ -63,10 +63,11 @@ vi.mock('@/data/seo/local-proof.json', () => ({
   },
 }))
 
-// Retrait des prix sans source (DATA_PRECOS_SEM_FONTE, tests/seo/pt-precos-sem-fonte.test.tsx) : plus récent que les dates
-// fictives de ce jeu de test, il daterait toutes les pages ville et métier x ville hors isolamento-termico et masquerait le
-// mécanisme vérifié ici ; il est neutralisé (date vide, ignorée par le calcul des lastmod).
-vi.mock('@/lib/seo/pt-datas', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/seo/pt-datas')>()), DATA_PRECOS_SEM_FONTE: '' }))
+// Retrait des prix sans source (DATA_PRECOS_SEM_FONTE, tests/seo/pt-precos-sem-fonte.test.tsx) et faits corrigés sur les villes
+// (DATA_FACTOS_CIDADES, tests/seo/pt-factos-cidades.test.tsx) : plus récents que les dates fictives de ce jeu de test, ils
+// dateraient presque toutes les pages ville et métier x ville et masqueraient le mécanisme vérifié ici ; ils sont neutralisés
+// (date vide, ignorée par le calcul des lastmod).
+vi.mock('@/lib/seo/pt-datas', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/seo/pt-datas')>()), DATA_PRECOS_SEM_FONTE: '', DATA_FACTOS_CIDADES: '' }))
 
 import ServiceCityPage, { generateStaticParams, generateMetadata } from '@/app/pt/servicos/[slug]/page'
 import CidadePage from '@/app/pt/cidade/[slug]/page'
