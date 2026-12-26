@@ -23,7 +23,7 @@ export function useReglementDevis({ initialData, docType, langueDoc }: {
   const profileBic = ribProfil?.bic ?? ''
   useEffect(() => {
     let cancelled = false
-    ;(async () => {
+    void (async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession()
         if (!session?.access_token) return

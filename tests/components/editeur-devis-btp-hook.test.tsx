@@ -91,7 +91,7 @@ describe('brouillon automatique', () => {
   })
 
   it('une table ajoutée, seule remplie, suffit à enregistrer', async () => {
-    const vue = monter({ ...BROUILLON, clientName: '', lines: [], materialLines: [] })
+    monter({ ...BROUILLON, clientName: '', lines: [], materialLines: [] })
     await attendre(1500)
     expect(lire('drafts')).toHaveLength(1)
   })

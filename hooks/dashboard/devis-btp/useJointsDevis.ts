@@ -74,7 +74,7 @@ export function useJointsDevis(artisan: ArtisanEditeur) {
       } catch { /* pas de photos = pas grave */ }
       setPhotosLoading(false)
     }
-    fetchPhotos()
+    void fetchPhotos()
   }, [artisan?.id])
 
   return {
