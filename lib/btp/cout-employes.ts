@@ -17,6 +17,8 @@ export interface FicheEmploye {
   nom?: string
   role?: string
   poste?: string
+  /** Fonction choisie dans Équipes ('ouvrier', 'chef_chantier'…). */
+  type_compte?: string
   actif?: boolean
   salaire_net_mensuel?: number
   salaire_net?: number
@@ -32,6 +34,8 @@ export interface FicheEmploye {
 /** Employé chiffré, actif ou non : un ancien employé a coûté les jours où il était sur l'obra. */
 export interface EmployeChiffre {
   id: string; prenom: string; nom: string; role: string
+  /** Fonction choisie dans Équipes ('ouvrier', 'chef_chantier'…), à la différence de `role`, presque toujours « Ouvrier ». */
+  type_compte?: string
   daily_cost: number; actif: boolean
   /** Coût horaire chargé (moteur de paie), pour les heures pointées. */
   cout_heure: number
@@ -78,6 +82,7 @@ export async function chiffrerEmployes(fiches: readonly FicheEmploye[], reglages
     return {
       id: m.id, prenom: m.prenom || '', nom: m.nom || '',
       role: m.role || m.poste || 'Ouvrier',
+      type_compte: m.type_compte,
       daily_cost: auCentime(cout.jour),
       cout_heure: auCentime(cout.heure),
       indemnite_jour: auCentime(cout.indemnites),

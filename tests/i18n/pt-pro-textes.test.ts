@@ -36,6 +36,14 @@ const CIBLES = [
   // Prestations du BTP (24/12/2026) : lots, unités et messages sortis de components/dashboard/PrestationsBTPSection.tsx.
   'lib/btp/prestations.ts',
   'hooks/dashboard/usePrestationsBtp.ts',
+  // Écran Obras (26/12/2026) : messages, statuts et libellés sortis de components/dashboard/ChantiersBTPV2.tsx et de ses éditeurs.
+  'lib/btp/saisie-depense-obra.ts',
+  'lib/btp/import-devis-chantier.ts',
+  'lib/btp/documents-chantier.ts',
+  'lib/btp/liste-chantiers.ts',
+  'lib/btp/journee-equipe.ts',
+  'hooks/dashboard/useDocumentsEtEmployes.ts',
+  'hooks/dashboard/useFicheChantier.ts',
   'lib/btp/pointage-regles.ts',
   // Documents d'obra pour l'équipe (18/12/2026) : libellés des catégories, vus sur le site et dans l'appli Vitfix Equipa.
   'lib/btp/documents-obra.ts',
