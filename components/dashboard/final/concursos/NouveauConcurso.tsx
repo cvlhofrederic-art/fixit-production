@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { CalendarClock, Euro, FileSpreadsheet, Pencil, User } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Concursos } from '@/hooks/dashboard/useConcursos'
@@ -23,11 +23,10 @@ interface NouveauConcursoProps {
   fermer: () => void
 }
 
-/** Le premier champ à corriger, et pourquoi. Seul le titre est obligatoire. `illisible` : montant mal tapé (« 12e »), que le navigateur rend vide. */
-function fauteDe({ titre, date, montant }: SaisieDuConcurso, illisible: boolean, isPt: boolean): { champ: NomDeChamp; message: string } | undefined {
+/** Le premier champ à corriger, et pourquoi. Seul le titre est obligatoire ; un montant mal tapé (« 12e ») est arrêté par la fenêtre. */
+function fauteDe({ titre, date, montant }: SaisieDuConcurso, isPt: boolean): { champ: NomDeChamp; message: string } | undefined {
   if (!titre.trim()) return { champ: 'titre', message: isPt ? 'Indique o título.' : 'Indiquez le titre.' }
   if (date && !jourDeRemise(date)) return { champ: 'date', message: isPt ? 'Verifique a data de entrega.' : 'Vérifiez la date de remise.' }
-  if (illisible) return { champ: 'montant', message: isPt ? 'Verifique o montante estimado.' : 'Vérifiez le montant estimé.' }
   if (Number(montant) < 0) return { champ: 'montant', message: isPt ? 'O montante não pode ser negativo.' : 'Le montant ne peut pas être négatif.' }
   return undefined
 }
@@ -36,13 +35,12 @@ function fauteDe({ titre, date, montant }: SaisieDuConcurso, illisible: boolean,
 export default function NouveauConcurso({ saisie, setSaisie, creer, cree, fermer }: Readonly<NouveauConcursoProps>) {
   const isPt = useLocale() === 'pt'
   const [faute, setFaute] = useState<{ champ?: NomDeChamp; message: string }>()
-  const montant = useRef<HTMLInputElement>(null)
   const saisir = (champs: Partial<SaisieDuConcurso>) => {
     setSaisie({ ...saisie, ...champs })
     setFaute(undefined)
   }
   const enregistrer = async () => {
-    const aCorriger = fauteDe(saisie, montant.current?.validity.badInput ?? false, isPt)
+    const aCorriger = fauteDe(saisie, isPt)
     setFaute(aCorriger)
     if (aCorriger) return
     const concurso = await creer({ titre: saisie.titre.trim(), client: saisie.client.trim(), dateRemise: saisie.date, montantEstime: Number(saisie.montant) })
@@ -74,7 +72,7 @@ export default function NouveauConcurso({ saisie, setSaisie, creer, cree, fermer
       />
       <Champ
         libelle={isPt ? 'Montante estimado (€)' : 'Montant estimé (€)'} icone={Euro} couleur="g" type="number" min="0" step="any" enErreur={faute?.champ === 'montant'}
-        ref={montant} value={saisie.montant} onChange={(e) => saisir({ montant: e.target.value })}
+        value={saisie.montant} onChange={(e) => saisir({ montant: e.target.value })}
       />
     </Fenetre>
   )

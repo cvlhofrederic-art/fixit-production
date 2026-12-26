@@ -502,18 +502,6 @@ describe('créer un appel d’offres', () => {
     expect(etat.add).not.toHaveBeenCalled()
   })
 
-  it.each([['pt', 'Verifique o montante estimado.'], ['fr', 'Vérifiez le montant estimé.']])('(%s) montant mal tapé : rien ne part, le champ est signalé', async (locale, message) => {
-    etat.locale = locale
-    ouvrir()
-    await appuyer(/^(Novo concurso|Nouvel appel)/)
-    ecrire(/^(Título|Titre)/, 'Escola')
-    malTape(champ(/^Montant/))
-    await appuyer(/^(Criar|Créer)$/)
-    expect(screen.getByText(message)).toBeInTheDocument()
-    expect(champ(/^Montant/)).toHaveAttribute('aria-invalid', 'true')
-    expect(etat.add).not.toHaveBeenCalled()
-  })
-
   it('le titre suffit ; refusée, la fenêtre reste avec sa saisie et le dit', async () => {
     etat.locale = 'fr'
     etat.add.mockResolvedValue(null)

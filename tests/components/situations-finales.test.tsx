@@ -345,6 +345,20 @@ describe('ajouter un poste', () => {
     expect(champ('Rubrica')).toHaveValue('Seguinte')
   })
 
+  // « 12e » : le navigateur le montre, mais rend une valeur vide ; le poste partirait à 0, sans pouvoir être corrigé.
+  it.each([
+    ['pt', 'Qtd', 'Verifique a quantidade'], ['pt', 'P.U. €', 'Verifique o preço unitário'],
+    ['fr', 'Qté', 'Vérifiez la quantité'], ['fr', 'P.U. €', 'Vérifiez le prix unitaire'],
+  ])('(%s) « %s » mal tapé : rien ne part, le champ reprend la main', async (locale, nom, message) => {
+    etat.locale = locale
+    ouvrir()
+    ecrire(/^(Rubrica|Poste)$/, 'Pintura')
+    Object.defineProperty(champ(nom), 'validity', { value: { badInput: true } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^(Adicionar|Ajouter)$/ })) })
+    expect([etat.alerte.mock.calls, etat.update.mock.calls]).toEqual([[[message]], []])
+    expect(champ(nom)).toHaveFocus()
+  })
+
   it('sans désignation : le champ manquant est montré, rien ne part', async () => {
     etat.locale = 'fr'
     ouvrir()
