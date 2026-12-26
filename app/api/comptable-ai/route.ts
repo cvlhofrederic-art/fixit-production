@@ -1351,7 +1351,9 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
     return `🚗 **Dépenses transport**\n\n**Total : ${fmt(total)}**\n\n${lines.map((e) => `- ${e.date} : ${e.label} → **${fmt(parseFloat(String(e.amount || 0)))}**`).join('\n') || '(Aucune dépense transport)'}\n\n💡 **Barème km 2026 :** 0,541€/km (≤5CV) | 0,635€/km (6CV) | 0,679€/km (7CV+). Notez chaque trajet professionnel avec date, départ, arrivée et motif.`
   }
 
-  if (msgLower.includes('urssaf') || msgLower.includes('cotisation') || msgLower.includes('charges sociales')) {
+  // Le sujet est nommé d'abord : les boutons « Bénéfice net réel » et « Ce mois » ne citent les cotisations qu'ensuite.
+  const avantCotisations = msgLower.split(/urssaf|cotisation|charges sociales/)[0]
+  if (avantCotisations !== msgLower && !/(bénéfice|résultat) net/.test(avantCotisations)) {
     if (isEntrepriseFB) {
       return `💳 **Charges sociales — Entreprise BTP 2026**\n\nEn tant qu'entreprise (SARL/SAS), les cotisations ne se calculent PAS sur le CA mais sur la rémunération du dirigeant et les salaires.\n\n**Gérant majoritaire SARL (TNS) :** ~45% du revenu net\n**Président SAS (assimilé salarié) :** ~65-80% du salaire brut\n**Salariés :** ~45% charges patronales sur salaire brut\n\n💡 Pas de plafond micro-entrepreneur. L'entreprise paie l'IS sur le bénéfice (15% ≤ 42 500€, 25% au-delà).`
     }
