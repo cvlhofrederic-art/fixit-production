@@ -38,8 +38,8 @@ const limpo = (texto: string | null | undefined) => (texto ?? '').replace(/\s+/g
 const textos = (valor: unknown): string[] =>
   typeof valor === 'string' ? [valor] : Object.values(valor ?? {}).flatMap(textos)
 
-// Titres et descriptions Google des articles : non couverts, les changer demande l'accord du propriétaire.
-const ARTIGOS = BLOG_ARTICLES.map(({ intro, sections, ctaText }) => ({ intro, sections, ctaText }))
+/** Textes des articles, titres et descriptions Google compris ; ni slug, ni rubrique, ni volume de recherche. */
+const ARTIGOS = BLOG_ARTICLES.map(({ title, metaTitle, metaDesc, intro, sections, ctaText }) => ({ title, metaTitle, metaDesc, intro, sections, ctaText }))
 const TEXTOS = textos([SERVICES, CITIES, METODOS_METIER, provas, ARTIGOS])
 
 const FORMAS: ReadonlyArray<[regra: string, proibido: RegExp]> = [
@@ -58,6 +58,7 @@ const FORMAS: ReadonlyArray<[regra: string, proibido: RegExp]> = [
   ['« Perguntas frequentes: preços » : deux-points, pas la virgule de l’ancien tiret', /Perguntas frequentes, \S+/g],
   ['« aparelhos de ar condicionado »', /ar condicionados/gi],
   ['« Preços de canalizador »', /\bPreços (?:Canalizador|Eletricista|Pintor)\b/g],
+  ['« IVA de 6% em obras », « chamar um profissional » : un titre garde ses prépositions et ses articles', /\bIVA \d+ ?% em\b|\bManutenção Alojamento\b|\bCertificado Portugal\b|\bGestão Obras\b|\bgerir manutenção\b|\bChamar Profissional\b/g],
   ['« são verificados e têm seguro » : « são » ne régit pas « com seguro »', /\bsão verificad[oa]s e com\b/gi],
 ]
 
@@ -120,6 +121,10 @@ describe('textes des métiers, des villes, des méthodes, des photos et du blog'
 
   it('blog : pas d’espace avant les deux-points', () => {
     expect(textos(ARTIGOS).flatMap((t) => t.match(ESPACO_ANTES_DE_DOIS_PONTOS) ?? [])).toEqual([])
+  })
+
+  it('blog : deux-points, pas une virgule, entre le sujet d’un titre et la suite', () => {
+    expect(BLOG_ARTICLES.flatMap((a) => [a.title, a.metaTitle]).filter((t) => /^[^:?]*, [^:]*$/.test(t))).toEqual([])
   })
 
   it.each(['eletricista', 'canalizador'])('%s : « todos os dias », pour que la description tienne entière dans /llms-full.txt, coupé à 150 caractères', (slug) => {

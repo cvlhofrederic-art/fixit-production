@@ -2605,7 +2605,7 @@ export function getUrgencyCombo(slug: string): PageCombo | undefined {
 export const BLOG_ARTICLES: BlogArticle[] = [
   {
     slug: 'curto-circuito-o-que-fazer',
-    title: 'Curto-Circuito em Casa, O Que Fazer?',
+    title: 'Curto-Circuito em Casa: O Que Fazer?',
     metaTitle: 'Curto-Circuito em Casa: O Que Fazer e Como Resolver | VITFIX',
     metaDesc: 'O que fazer quando há um curto-circuito em casa? Saiba como agir em segurança, identificar a causa e quando chamar um eletricista profissional.',
     category: 'eletricidade',
@@ -2753,7 +2753,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   },
   {
     slug: 'esquentador-nao-liga-diagnostico',
-    title: 'Esquentador Não Liga, Diagnóstico e Reparação',
+    title: 'Esquentador Não Liga: Diagnóstico e Reparação',
     metaTitle: 'Esquentador Não Liga: Causas e Como Resolver | VITFIX',
     metaDesc: 'O seu esquentador não liga ou não aquece água? Saiba as causas mais comuns e quando chamar um técnico. Reparação rápida na zona de Marco de Canaveses.',
     category: 'canalizacao',
@@ -3050,7 +3050,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   {
     slug: 'iva-6-obras-remodelacao-portugal',
     title: 'IVA de 6% em Obras de Remodelação: Como Beneficiar',
-    metaTitle: 'IVA 6% em Obras de Remodelação Portugal: Guia Completo | VITFIX',
+    metaTitle: 'IVA de 6% em Obras de Remodelação: Guia Completo | VITFIX',
     metaDesc: 'Saiba como beneficiar do IVA reduzido de 6% em obras de remodelação em Portugal. Condições, requisitos e quanto pode poupar. Guia atualizado 2026.',
     category: 'obras',
     icon: '🧾',
@@ -3163,7 +3163,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     slug: 'capoto-isolamento-termico-quanto-custa',
     title: 'Capoto e Isolamento Térmico: Quanto Custa e Vale a Pena?',
     metaTitle: 'Capoto (ETICS) em Portugal: Preços 2026, Vantagens e Poupança | VITFIX',
-    metaDesc: 'Quanto custa aplicar capoto (ETICS) em Portugal? Preços por m², poupança energética, materiais e tudo o que precisa saber. Guia completo 2026.',
+    metaDesc: 'Quanto custa aplicar capoto (ETICS) em Portugal? Preços por m², poupança energética, materiais e tudo o que precisa de saber. Guia completo 2026.',
     category: 'isolamento',
     icon: '🏠',
     datePublished: '2026-03-18',
@@ -3439,8 +3439,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
 
   {
     slug: 'torneira-a-pingar-como-reparar',
-    title: 'Torneira a Pingar, Causas e Como Reparar (Guia 2026)',
-    metaTitle: 'Torneira a Pingar : Causas e Como Reparar | VITFIX',
+    title: 'Torneira a Pingar: Causas e Como Reparar (Guia 2026)',
+    metaTitle: 'Torneira a Pingar: Causas e Como Reparar | VITFIX',
     metaDesc: 'A sua torneira pinga constantemente? Descubra as causas mais comuns (vedante, cartucho, pressão) e quando chamar um canalizador. Guia prático.',
     category: 'canalizacao',
     icon: '💧',
@@ -3483,8 +3483,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   },
   {
     slug: 'autoclismo-nao-enche-causas',
-    title: 'Autoclismo Não Enche, Causas, Diagnóstico e Soluções',
-    metaTitle: 'Autoclismo Não Enche : Causas e Soluções | VITFIX',
+    title: 'Autoclismo Não Enche: Causas, Diagnóstico e Soluções',
+    metaTitle: 'Autoclismo Não Enche: Causas e Soluções | VITFIX',
     metaDesc: 'O autoclismo não enche ou enche muito devagar? Descubra as causas mais comuns (boia, válvula, pressão), como resolver e quando chamar um canalizador.',
     category: 'canalizacao',
     icon: '🚽',
@@ -3527,8 +3527,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   },
   {
     slug: 'teto-a-pingar-o-que-fazer',
-    title: 'Teto a Pingar, O Que Fazer e Como Resolver (Guia Urgente)',
-    metaTitle: 'Teto a Pingar : O Que Fazer e Como Resolver | VITFIX',
+    title: 'Teto a Pingar: O Que Fazer e Como Resolver (Guia Urgente)',
+    metaTitle: 'Teto a Pingar: O Que Fazer e Como Resolver | VITFIX',
     metaDesc: 'Tem o teto a pingar? Saiba o que fazer imediatamente, as causas possíveis (infiltração, fuga, condensação) e como resolver. Guia urgente.',
     category: 'canalizacao',
     icon: '🏠',
@@ -3571,8 +3571,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   },
   {
     slug: 'cano-entupido-como-resolver',
-    title: 'Cano Entupido, Como Resolver e Quando Chamar Profissional',
-    metaTitle: 'Cano Entupido : Como Resolver e Quando Chamar | VITFIX',
+    title: 'Cano Entupido: Como Resolver e Quando Chamar um Profissional',
+    metaTitle: 'Cano Entupido: Como Resolver e Quando Chamar | VITFIX',
     metaDesc: 'Cano entupido? Descubra métodos caseiros seguros, o que NÃO fazer e quando chamar um profissional de desentupimento. Dicas práticas.',
     category: 'desentupimento',
     icon: '🔧',
@@ -3611,8 +3611,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   },
   {
     slug: 'cheiro-a-esgoto-em-casa',
-    title: 'Cheiro a Esgoto em Casa, Causas e Como Eliminar',
-    metaTitle: 'Cheiro a Esgoto em Casa : Causas e Soluções | VITFIX',
+    title: 'Cheiro a Esgoto em Casa: Causas e Como Eliminar',
+    metaTitle: 'Cheiro a Esgoto em Casa: Causas e Soluções | VITFIX',
     metaDesc: 'Cheiro a esgoto em casa? Descubra as 6 causas mais comuns (sifão seco, fuga, ventilação) e como eliminar o mau cheiro definitivamente.',
     category: 'desentupimento',
     icon: '🏠',
@@ -3655,9 +3655,9 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   },
   {
     slug: 'manutencao-alojamento-local-airbnb-portugal',
-    title: 'Manutenção de Alojamento Local e Airbnb no Porto, Guia para Proprietários 2026',
-    metaTitle: 'Manutenção Alojamento Local e Airbnb no Porto | Guia Completo 2026 | VITFIX',
-    metaDesc: 'Guia completo: como gerir manutenção do teu Airbnb ou alojamento local no Porto. Profissionais verificados, reparações rápidas. Vitfix.io',
+    title: 'Manutenção de Alojamento Local e Airbnb no Porto: Guia para Proprietários 2026',
+    metaTitle: 'Manutenção de Alojamento Local e Airbnb no Porto | VITFIX',
+    metaDesc: 'Guia completo: como gerir a manutenção do teu Airbnb ou alojamento local no Porto. Profissionais verificados, reparações rápidas. Vitfix.io',
     category: 'manutencao',
     icon: '🏘️',
     datePublished: '2026-03-18',
@@ -3691,8 +3691,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   },
   {
     slug: 'empreiteiro-certificado-portugal-alvara-verificar',
-    title: 'Empreiteiro Certificado em Portugal, Como Verificar o Alvará e a Documentação',
-    metaTitle: 'Empreiteiro Certificado Portugal | Verificar Alvará e Documentação | VITFIX',
+    title: 'Empreiteiro Certificado em Portugal: Como Verificar o Alvará e a Documentação',
+    metaTitle: 'Empreiteiro Certificado em Portugal: Verificar o Alvará | VITFIX',
     metaDesc: 'Como verificar se um empreiteiro é certificado em Portugal. Alvará ou certificado do IMPIC, seguros e referências. Guia completo de segurança. Vitfix.io',
     category: 'obras',
     icon: '✅',
@@ -3727,8 +3727,8 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   },
   {
     slug: 'programa-gestao-obras-empreiteiro-portugal',
-    title: 'Programa de Gestão de Obras para Empreiteiros em Portugal, Comparação 2026',
-    metaTitle: 'Programa Gestão Obras Empreiteiro Portugal 2026 | Comparação | VITFIX',
+    title: 'Programa de Gestão de Obras para Empreiteiros em Portugal: Comparação 2026',
+    metaTitle: 'Programa de Gestão de Obras para Empreiteiros 2026 | VITFIX',
     metaDesc: 'Compara os melhores programas de gestão de obras para empreiteiros em Portugal. Faturação, agenda, orçamentos. Qual escolher? Vitfix.io',
     category: 'obras',
     icon: '📋',
