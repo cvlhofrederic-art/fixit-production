@@ -71,8 +71,9 @@ export function useEcheancierDevis({ artisan, initialData, docType, tx }: {
 
   const totalAcomptePct = acomptes.reduce((s, a) => s + (a.pourcentage || 0), 0)
 
+  // `setAcomptes` : une répartition toute faite (50 / 30 / 20) remplace toutes les phases d'un coup, dans l'éditeur final.
   return {
-    acomptesEnabled, setAcomptesEnabled, acomptes, addAcompte, updateAcompte, removeAcompte, saveEcheancierAsDefault,
+    acomptesEnabled, setAcomptesEnabled, acomptes, setAcomptes, addAcompte, updateAcompte, removeAcompte, saveEcheancierAsDefault,
     totalAcomptePct,
   }
 }

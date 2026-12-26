@@ -21,15 +21,13 @@ import React from 'react'
 import NextImage from 'next/image'
 import type { DevisFactureFormProps } from '@/lib/devis-types'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
-import { mentionIdentificationBtp, statutAvecCapitalSocial, statutPortugais } from '@/lib/statut-juridique-btp'
-import { formaterImmatriculationRcs } from '@/lib/devis-btp-affichage'
+import { statutAvecCapitalSocial } from '@/lib/statut-juridique-btp'
 import { fmtQty, fmtN, fmtN4 } from '@/lib/devis-format'
 import { DecimalInput } from '@/components/common/DecimalInput'
 import { ChampRemiseGlobale, ChampRemiseLigne } from '@/components/devis/RemiseCommerciale'
+import { MentionsLegalesBtp, texteDesGaranties } from '@/components/devis/MentionsLegalesBtp'
 import { libelleRemiseGlobale, lignesApresRemiseGlobale, lireRemise, montantNetLigne } from '@/lib/remise-commerciale'
-import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import { parseDecimalInput } from '@/lib/money'
-import { formatDelaiExecution } from '@/lib/devis-btp-libelles'
 import { REGIME_ERROR_MESSAGES, tauxTvaSelecteur } from '@/lib/tva-calculator'
 import { ChantierSelect } from '@/components/dashboard/btp/ChantierSelect'
 import { phrasePhotosAnnexePt } from '@/lib/devis-btp-traduction'
@@ -79,11 +77,12 @@ export default function DevisFactureFormBTP({
 }: DevisFactureFormProps) {
   // Toute la logique (saisie, calculs, brouillon automatique, numéro, PDF) vit dans hooks/dashboard/devis-btp/ : ce
   // composant n'en garde que l'affichage.
+  const ed = useEditeurDevisBtp({ artisan, services, bookings, initialDocType, initialData, onBack, onSave })
   const {
-    locale, tx, langueDoc, txDoc, paysTva, docType, docNumber, ongletFige, changerDeType, chantierId, setChantierId,
+    locale, tx, langueDoc, paysTva, docType, docNumber, ongletFige, changerDeType, chantierId, setChantierId,
     chantierChoisiRef, docTitle, setDocTitle, docDate, setDocDate, docValidity, setDocValidity, executionDelayDays,
     setExecutionDelayDays, executionDelayType, setExecutionDelayType, prestationDate, setPrestationDate,
-    debutChantierAffiche, statutJuridique, companyName, companySiret, companyAddress, setCompanyAddress, companyRCS,
+    statutJuridique, companyName, companySiret, companyAddress, setCompanyAddress, companyRCS,
     setCompanyRCS, companyPhone, setCompanyPhone, companyEmail, setCompanyEmail, tvaNumber, setTvaNumber, companyAPE,
     setCompanyAPE, companyCapital, setCompanyCapital, insuranceType, setInsuranceType, insuranceName,
     setInsuranceName, insuranceNumber, setInsuranceNumber, insuranceCoverage, setInsuranceCoverage, mediatorName,
@@ -115,7 +114,7 @@ export default function DevisFactureFormBTP({
     saving, lastAutosaveAt, saveDraft, saveAndSend, attachedRapportId, setAttachedRapportId, availableRapports,
     availablePhotos, selectedPhotoIds, setSelectedPhotoIds, photosLoading, togglePhotoSelection, pdfLoading,
     generatePdf, showRentaModal, setShowRentaModal,
-  } = useEditeurDevisBtp({ artisan, services, bookings, initialDocType, initialData, onBack, onSave })
+  } = ed
 
   // Ligne remisée : TOTAL HT / TOTAL TTC calculés (prix × quantité − remise), non saisissables —
   // on modifie alors le prix, la quantité ou la remise.
@@ -1535,25 +1534,7 @@ export default function DevisFactureFormBTP({
               <div className="txt">
                 <div className="ttl">{tx('Garanties légales applicables (mention automatique sur le PDF)')}</div>
                 <div className="sub">
-                  {(() => {
-                    const elig = getDecennaleEligibility(
-                      ((artisan as { categories?: string[] })?.categories) ?? ((artisan as { type_activite?: string })?.type_activite) ?? null,
-                    )
-                    // Portugal : les garanties des mentions légales portugaises plus bas (Código Civil), pas le droit français
-                    if (langueDoc === 'pt') {
-                      if (elig === 'never') return 'Prestação de serviços fora do âmbito do art. 1225.º do Código Civil. Responsabilidade contratual de direito comum (art. 798.º) · Garantia de vícios ocultos (art. 913.º).'
-                      if (elig === 'conditional') return 'Garantia de defeitos de construção (art. 1225.º, 5 anos) aplicável apenas em caso de execução de obra. Para prestações de manutenção: responsabilidade contratual de direito comum (art. 798.º).'
-                      return 'Garantia de defeitos de construção (5 anos, art. 1225.º do Código Civil Português) · Garantia legal de conformidade (Lei n.º 24/96) · Garantia de vícios ocultos (art. 913.º do Código Civil).'
-                    }
-                    if (elig === 'never') {
-                      return "Prestation de service hors champ d'application de l'art. 1792 C. civ. (garanties 1792 réservées aux ouvrages de construction). Responsabilité contractuelle de droit commun (art. 1231-1 C. civ.) · Garantie des vices cachés (art. 1641 C. civ.) sur les biens fournis."
-                    }
-                    if (elig === 'conditional') {
-                      return "Garanties 1792 applicables uniquement si l'intervention constitue un ouvrage : parfait achèvement (1 an, art. 1792-6) · biennale (2 ans, art. 1792-3) · décennale (10 ans, art. 1792). Sinon : responsabilité contractuelle de droit commun (art. 1231-1 C. civ.)."
-                    }
-                    // Garantie légale de conformité : Code de la consommation, client particulier seulement
-                    return `Garantie de parfait achèvement (1 an, art. 1792-6 C. civ.) · Garantie biennale de bon fonctionnement (2 ans, art. 1792-3) · Garantie décennale (10 ans, art. 1792) · ${clientType === 'particulier' ? 'Garantie légale de conformité (art. L. 217-3 C. conso.) · ' : ''}Garantie des vices cachés (art. 1641 C. civ.).`
-                  })()}
+                  {texteDesGaranties({ artisan, langueDoc, clientType })}
                 </div>
               </div>
             </div>
@@ -1769,177 +1750,7 @@ export default function DevisFactureFormBTP({
           <div className="dv-section">
             <div className="dv-section-t">{locale === 'pt' ? 'MENÇÕES LEGAIS AUTOMÁTICAS' : 'MENTIONS LÉGALES AUTOMATIQUES'}</div>
             <div className="dv-mentions">
-
-              {/* ═══ 1. IDENTIFICATION — statut juridique ═══ */}
-              {langueDoc === 'pt' ? (
-                // Toute société lit sa forme, son capital et sa sede (avant : « Empresário em Nome Individual (ENI) »)
-                <>{mentionIdentificationBtp({ statut: statutJuridique, capital: companyCapital, registre: companyRCS, adresse: companyAddress, langue: 'pt' })}<br /></>
-              ) : (
-                <>
-                  {statutJuridique === 'Entreprise Individuelle (EI)' && (
-                    <>Entrepreneur individuel (EI) — Loi n°2022-172 du 14 février 2022 relative au statut de l&apos;entrepreneur individuel.<br /></>
-                  )}
-                  {statutJuridique === 'Auto-entrepreneur' && (
-                    <>Micro-entrepreneur — Dispensé d&apos;immatriculation au RCS/RM (art. L. 123-1-1 C. com.). TVA non applicable, article 293 B du CGI.<br /></>
-                  )}
-                  {(statutJuridique === 'SARL' || statutJuridique === 'EURL') && (
-                    <>{statutJuridique} au capital de {companyCapital || '[capital à renseigner]'} € — Immatriculée au {formaterImmatriculationRcs(companyRCS) || 'RCS [à renseigner]'}. Siège social : {companyAddress || '[adresse à renseigner]'}.<br /></>
-                  )}
-                  {(statutJuridique === 'SAS' || statutJuridique === 'SASU') && (
-                    <>{statutJuridique} au capital de {companyCapital || '[capital à renseigner]'} € — Immatriculée au {formaterImmatriculationRcs(companyRCS) || 'RCS [à renseigner]'}. Siège social : {companyAddress || '[adresse à renseigner]'}.<br /></>
-                  )}
-                  {statutJuridique === 'SA' && (
-                    <>SA au capital de {companyCapital || '[capital à renseigner]'} € — Immatriculée au {formaterImmatriculationRcs(companyRCS) || 'RCS [à renseigner]'}. Siège social : {companyAddress || '[adresse à renseigner]'}.<br /></>
-                  )}
-                  {/* Société portugaise vue en français : sa forme (Lda…), sans RCS français */}
-                  {statutPortugais(statutJuridique) && (
-                    <>{mentionIdentificationBtp({ statut: statutJuridique, capital: companyCapital, registre: companyRCS, adresse: companyAddress, langue: 'fr' })}<br /></>
-                  )}
-                </>
-              )}
-
-              {/* ═══ 2. TVA / IVA ═══ */}
-              {!tvaEnabled && langueDoc !== 'pt' && (
-                <>TVA non applicable, article 293 B du CGI (franchise en base de TVA).<br /></>
-              )}
-              {!tvaEnabled && langueDoc === 'pt' && (
-                <>IVA não aplicável, artigo 53.º do CIVA (regime de isenção).<br /></>
-              )}
-              {tvaEnabled && tvaNumber && (
-                <>{langueDoc === 'pt' ? 'NIF intracomunitário' : 'N° TVA intracommunautaire'} : {tvaNumber}.<br /></>
-              )}
-
-              {/* TVA taux réduit — remplace le CERFA supprimé en fév. 2025 (loi de finances 2025, art. 41) */}
-              {tvaEnabled && langueDoc !== 'pt' && totaux.tvaEntries.some(([taux]) => taux === 5.5) && (
-                <>Travaux de rénovation énergétique sur un logement achevé depuis plus de 2 ans, éligibles au taux réduit de 5,5 % (art. 278-0 bis A du CGI). Attestation remplacée par la présente mention (loi de finances 2025, art. 41).<br /></>
-              )}
-              {tvaEnabled && langueDoc !== 'pt' && totaux.tvaEntries.some(([taux]) => taux === 10) && (
-                <>Travaux d&apos;amélioration, transformation, aménagement ou entretien sur un logement achevé depuis plus de 2 ans, éligibles au taux réduit de 10 % (art. 279-0 bis du CGI). Attestation remplacée par la présente mention (loi de finances 2025, art. 41).<br /></>
-              )}
-
-              {/* ═══ 3. ASSURANCE — obligatoire BTP ═══ */}
-              {insuranceName && insuranceNumber && (
-                <>
-                  {langueDoc === 'pt' ? 'Seguro' : 'Assurance'}{' '}
-                  {insuranceType === 'rc_pro' ? 'RC Pro' : insuranceType === 'decennale' ? (langueDoc === 'pt' ? 'Decenal' : 'Décennale') : (langueDoc === 'pt' ? 'RC Pro + Decenal' : 'RC Pro + Décennale')}{' '}
-                  : {insuranceName}, {langueDoc === 'pt' ? 'apólice' : 'contrat'} n° {insuranceNumber}, {langueDoc === 'pt' ? 'cobertura' : 'couverture'} {insuranceCoverage || (langueDoc === 'pt' ? 'Portugal continental' : 'France métropolitaine')}.<br />
-                </>
-              )}
-
-              {/* ═══ 4. MENTIONS DEVIS ═══ */}
-              {docType === 'devis' && (
-                <>
-                  {langueDoc === 'pt' ? (
-                    <>
-                      Orçamento gratuito, conforme o artigo 8.º da Lei n.º 24/96 (Defesa do Consumidor).<br />
-                      Este orçamento é válido por {docValidity} dias a partir da data de emissão.<br />
-                      {executionDelayDays > 0 && (
-                        <>Prazo de execução estimado : {formatDelaiExecution(executionDelayDays, executionDelayType, 'pt')}.<br /></>
-                      )}
-                      {debutChantierAffiche && <>Início da obra previsto em {debutChantierAffiche}.<br /></>}
-                      Orçamento recebido antes da execução dos trabalhos.<br /><br />
-                    </>
-                  ) : (
-                    <>
-                      Devis gratuit — Conformément à l&apos;article L. 111-1 du Code de la consommation.<br />
-                      Ce devis est valable {docValidity} jours à compter de sa date d&apos;émission.<br />
-                      {executionDelayDays > 0 && (
-                        <>Délai d&apos;exécution estimé : {formatDelaiExecution(executionDelayDays, executionDelayType, 'fr')}.<br /></>
-                      )}
-                      {debutChantierAffiche && <>Début des travaux prévu le {debutChantierAffiche}.<br /></>}
-                      Devis reçu avant l&apos;exécution des travaux — Arrêté du 24 janvier 2017 relatif à la publicité des prix des prestations de dépannage, réparation et entretien.<br /><br />
-                    </>
-                  )}
-                </>
-              )}
-
-              {/* ═══ 5. MENTIONS FACTURE ═══ */}
-              {docType === 'facture' && (
-                <>
-                  {langueDoc === 'pt' ? (
-                    <>
-                      Condições de pagamento : {txDoc(paymentDelay)}.<br />
-                      Penalidades por atraso : taxa de juro legal em vigor (Decreto-Lei n.º 62/2013).<br />
-                      Indemnização de cobrança : 40 € (apenas B2B, Decreto-Lei n.º 62/2013).<br />
-                      {escompte && <>{txDoc(escompte)}.<br /></>}
-                    </>
-                  ) : (
-                    <>
-                      Conditions de paiement : {paymentDelay}. Mode de règlement : {paymentMode}.<br />
-                      Pénalités de retard : {penaltyRate} (art. L. 441-10 C. com.).<br />
-                      Indemnité forfaitaire de recouvrement : {recoveryFee} (art. D. 441-5 C. com.).<br />
-                      {escompte && <>{escompte}.<br /></>}
-                    </>
-                  )}
-                </>
-              )}
-
-              {/* ═══ 6. ACCEPTATION ═══ */}
-              {docType === 'devis' && (
-                <>
-                  {langueDoc === 'pt' ? (
-                    <>ACEITAÇÃO : O PDF gerado inclui zona de assinatura do cliente e do prestador. Assinatura eletrónica conforme eIDAS igualmente proposta no envio.<br /><br /></>
-                  ) : (
-                    <>ACCEPTATION : Le PDF généré inclut une zone signature client + prestataire. La mention manuscrite « Bon pour accord » est recommandée mais non obligatoire (Cass. 1re civ., 30 oct. 2008). Signature électronique conforme eIDAS également proposée à l&apos;envoi.<br /><br /></>
-                  )}
-                </>
-              )}
-
-              {/* ═══ 7. DROIT DE RÉTRACTATION — FR uniquement, client particulier, contrat hors établissement ═══ */}
-              {/* Au Portugal, le droit de rétractation NE S'APPLIQUE PAS à la construction (DL 24/2014, art. 4.º, n.º 1, al. f) */}
-              {docType === 'devis' && langueDoc !== 'pt' && clientSiret.trim().length === 0 && (
-                <>
-                  DROIT DE RÉTRACTATION (contrat hors établissement) : Conformément à l&apos;article L. 221-18 du Code de la consommation, le client consommateur dispose d&apos;un délai de 14 jours calendaires à compter de la signature pour exercer son droit de rétractation, sans motif ni pénalité. Un formulaire-type de rétractation est joint au PDF (annexe art. R. 221-1 C. conso.).<br /><br />
-                  Aucun paiement ne peut être exigé avant l&apos;expiration d&apos;un délai de 7 jours à compter de la signature (art. L. 221-10 C. conso.), sauf travaux d&apos;entretien ou réparation demandés en urgence (plafond 200 € TTC pour pièces et fournitures).<br /><br />
-                </>
-              )}
-
-              {/* ═══ 8. GARANTIES LÉGALES BTP ═══ */}
-              {(() => {
-                const elig = getDecennaleEligibility(
-                  ((artisan as { categories?: string[] })?.categories) ?? ((artisan as { type_activite?: string })?.type_activite) ?? null,
-                )
-                if (langueDoc === 'pt') {
-                  if (elig === 'never') {
-                    return <>GARANTIAS : prestação de serviços fora do âmbito do art. 1225.º do Código Civil. Responsabilidade contratual de direito comum (art. 798.º) · Garantia de vícios ocultos (art. 913.º).<br /><br /></>
-                  }
-                  if (elig === 'conditional') {
-                    return <>GARANTIAS : garantia de defeitos de construção (art. 1225.º, 5 anos) aplicável apenas em caso de execução de obra. Para prestações de manutenção : responsabilidade contratual de direito comum (art. 798.º).<br /><br /></>
-                  }
-                  return <>GARANTIAS LEGAIS : garantia de defeitos de construção (5 anos, art. 1225.º do Código Civil Português). Garantia legal de conformidade (Lei n.º 24/96). Garantia de vícios ocultos (art. 913.º do Código Civil).<br /><br /></>
-                }
-                if (elig === 'never') {
-                  return <>PRESTATION DE SERVICE : hors champ d&apos;application de l&apos;art. 1792 C. civ. (garanties réservées aux ouvrages de construction). Responsabilité contractuelle de droit commun (art. 1231-1 C. civ.) · Garantie des vices cachés (art. 1641 C. civ.) applicable aux biens fournis.<br /><br /></>
-                }
-                if (elig === 'conditional') {
-                  return <>GARANTIES LÉGALES : applicables uniquement aux travaux constituant un ouvrage (art. 1792 C. civ.) — parfait achèvement (1 an, art. 1792-6), biennale (2 ans, art. 1792-3), décennale (10 ans, art. 1792). Prestations d&apos;entretien : responsabilité contractuelle de droit commun (art. 1231-1 C. civ.).<br /><br /></>
-                }
-                return <>GARANTIES LÉGALES : parfait achèvement (1 an), bon fonctionnement (2 ans), décennale (10 ans) — articles 1792 et suivants du Code civil. {clientType === 'particulier' ? <>Garantie légale de conformité (art. L. 217-3 C. conso.) et garantie des vices cachés (art. 1641 C. civ.).</> : <>Garantie des vices cachés (art. 1641 C. civ.).</>}<br /><br /></>
-              })()}
-
-              {/* ═══ 9. GESTION DES DÉCHETS — obligatoire BTP France depuis 01/07/2021 (loi AGEC) ═══ */}
-              {langueDoc !== 'pt' && docType === 'devis' && (
-                <>
-                  DÉCHETS DE CHANTIER (Décret n°2020-1817 du 29/12/2020, loi AGEC) : une estimation des quantités de déchets générés, les modalités de tri sur chantier, les points de collecte identifiés et les coûts associés à leur gestion sont détaillés dans le descriptif des prestations ou en annexe.<br /><br />
-                </>
-              )}
-
-              {/* ═══ 10. MÉDIATION / ENTIDADE RAL ═══ */}
-              {clientSiret.trim().length === 0 && (
-                <>
-                  {langueDoc === 'pt' ? (
-                    <>
-                      Resolução alternativa de litígios (Lei n.º 144/2015) : em caso de litígio, o cliente pode recorrer gratuitamente a uma entidade de resolução alternativa de litígios.
-                      {mediatorName && <> Entidade RAL : {mediatorName}{mediatorUrl ? ` — ${mediatorUrl}` : ''}.</>}
-                    </>
-                  ) : (
-                    <>
-                      Médiation de la consommation (art. L. 612-1 C. conso.) : en cas de litige, le client peut recourir gratuitement à un médiateur de la consommation.
-                      {mediatorName && <> Médiateur désigné : {mediatorName}{mediatorUrl ? ` — ${mediatorUrl}` : ''}.</>}
-                    </>
-                  )}
-                </>
-              )}
+              <MentionsLegalesBtp ed={ed} artisan={artisan} />
             </div>
           </div>
 
