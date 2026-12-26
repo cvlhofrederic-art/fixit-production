@@ -42,6 +42,36 @@ describe('middleware et lien des e-mails Supabase', () => {
   })
 })
 
+// Les pages communes (app/(commun)/) n'existent que sous /fr/ et /pt/. Une adresse sans langue suivie par un visiteur EN, NL
+// ou ES répondait 404 : l'invitation d'une équipe (/pro/invite, /syndic/invite), la connexion, un bouton d'e-mail.
+describe('middleware et adresse sans langue vers une page commune', () => {
+  const arrivee = async (chemin: string, langue: string) => {
+    const reponse = await middleware(new NextRequest(`https://vitfix.io${chemin}`, { headers: { cookie: `locale=${langue}` } }))
+    expect(reponse.status).toBe(302)
+    return reponse.headers.get('location')?.replace('https://vitfix.io', '')
+  }
+
+  it.each(['en', 'nl', 'es'])('visiteur %s : sous /pt/, requête gardée', async (langue) => {
+    for (const chemin of [
+      '/pro/invite?token=essai', '/syndic/invite?token=essai', '/auth/login', '/auth/update-password?code=essai', '/pro/register',
+      '/pro/dashboard', '/pro/mobile/', '/client/dashboard', '/artisan/dashboard', '/syndic/login', '/coproprietaire/dashboard/',
+      '/administrateur-judiciaire/', '/vitfixsignal/',
+    ]) expect(await arrivee(chemin, langue)).toBe(`/pt${chemin}`)
+  })
+
+  it.each(['fr', 'pt'])('visiteur %s : sa langue, comme avant', async (langue) => {
+    for (const chemin of ['/pro/invite?token=essai', '/syndic/invite?token=essai', '/auth/login']) {
+      expect(await arrivee(chemin, langue)).toBe(`/${langue}${chemin}`)
+    }
+  })
+
+  it('une page qui existe en anglais, ou dont le nom commence pareil, garde la langue du visiteur', async () => {
+    for (const chemin of ['/rejoindre?ref=ESSAI', '/tracking/essai', '/artisan/dupont/', '/artisan/dashboard-plomberie/', '/professionnels/essai/', '/clients/essai/']) {
+      expect(await arrivee(chemin, 'en')).toBe(`/en${chemin}`)
+    }
+  })
+})
+
 describe('middleware et POST /api/auth/update-password', () => {
   // Second rempart après le cookie SameSite=Lax du jeton (jamais envoyé par un POST venu d'un autre site) : un
   // formulaire d'un autre site ne change aucun mot de passe.
