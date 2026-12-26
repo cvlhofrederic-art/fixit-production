@@ -282,19 +282,20 @@ describe('configurations Sentry du serveur et de l’edge : beforeSend et before
     expectSansJeton(tout)
   })
 
-  // Le SDK joint la requête à chaque événement du serveur, cookies et en-têtes en clair : session du visiteur, secret d'une
-  // tâche planifiée (relecture du 26/12/2026).
+  // Le SDK joint la requête à chaque événement du serveur, cookies et en-têtes en clair, et celui de Next recopie les
+  // en-têtes dans les attributs de la trace (addHeadersAsAttributes). Aucun filtre du SDK ni des adresses ne reconnaît le
+  // nom du cookie du nouveau mot de passe, vitfix_reinit_mdp (relectures du 26/12/2026).
   it.each(['sentry.server.config', 'sentry.edge.config'] as const)('%s : erreur et transaction sans cookie, session ni secret d’en-tête ; de quoi diagnostiquer gardé', async (fichier) => {
+    const headers = {
+      cookie: 'sb-projet-auth-token=secret-1; vitfix_reinit_mdp=secret-5', authorization: 'Bearer secret-2', 'x-cron-secret': 'secret-3', 'x-internal-secret': 'secret-4',
+      'user-agent': 'Navigateur d’essai', referer: 'https://vitfix.io/fr/pro/dashboard/',
+    }
+    const attributes = sdk.httpHeadersToSpanAttributes(headers)
+    expect(Object.values(attributes)).toContain('secret-5')         // témoin : le SDK ne le filtre pas
     const tout = await envoyer(fichier, () => sdk.withIsolationScope((portee) => {
-      portee.setSDKProcessingMetadata({ normalizedRequest: {
-        method: 'POST', url: 'https://vitfix.io/api/devis',
-        headers: {
-          cookie: 'sb-projet-auth-token=secret-1', authorization: 'Bearer secret-2', 'x-cron-secret': 'secret-3', 'x-internal-secret': 'secret-4',
-          'user-agent': 'Navigateur d’essai', referer: 'https://vitfix.io/fr/pro/dashboard/',
-        },
-      } })
+      portee.setSDKProcessingMetadata({ normalizedRequest: { method: 'POST', url: 'https://vitfix.io/api/devis', headers } })
       sdk.captureException(new Error('échec d’essai'))
-      sdk.startSpan({ name: 'POST /api/devis', forceTransaction: true }, () => undefined)
+      sdk.startSpan({ name: 'POST /api/devis', forceTransaction: true, attributes }, () => undefined)
     }))
     expect(tout).toContain('échec d’essai')
     expect(tout).toContain('"type":"transaction"')

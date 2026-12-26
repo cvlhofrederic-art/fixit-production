@@ -27,7 +27,8 @@
 // suites de chiffres en morceaux que la forme fixe ne reconnaîtrait plus.
 //
 // Toute route, serveur et edge : le SDK joint la requête à chaque événement, en clair. Les cookies et les en-têtes qui ne
-// servent pas au diagnostic (session du visiteur, secret d'une tâche planifiée) sont retirés.
+// servent pas au diagnostic (session du visiteur, secret d'une tâche planifiée) sont retirés. Depuis le Worker, le SDK du
+// serveur n'envoie rien (docs/conformite/sentry-alerts.md) ; celui de l'edge (middleware) a son propre transport.
 //
 // Pages communes du site : les mêmes fonctions effacent les secrets des autres adresses (invitation d'équipe ou de résident,
 // suivi, offre d'un fournisseur… : lib/securite/secrets-adresse.ts).
@@ -119,13 +120,20 @@ const ROUTES_API_CONSTAT = ['/vitfixsignal/constat/', `${ANCIEN_PREFIXE_API_QR}/
 const ENTETES_GARDES = new Set(['accept-language', 'content-type', 'referer', 'user-agent'])
 
 /**
- * Requête d'un événement du serveur : cookies retirés, en-têtes réduits à ceux du diagnostic. Le corps est retiré aussi
- * pour une route de l'API du constat (adresse de la requête, ou nom de la transaction à défaut) : ni sendDefaultPii ni la
- * taille de corps capturée ne sont fixés, et selon la version du SDK un événement du serveur peut emporter request.data.
+ * Requête d'un événement du serveur : cookies retirés, en-têtes réduits à ceux du diagnostic, et leur copie retirée des
+ * attributs de la trace (@sentry/nextjs, addHeadersAsAttributes). Le corps est retiré aussi pour une route de l'API du
+ * constat (adresse de la requête, ou nom de la transaction à défaut) : ni sendDefaultPii ni la taille de corps capturée ne
+ * sont fixés, et selon la version du SDK un événement du serveur peut emporter request.data.
  */
 function allegerRequete(evenement: unknown): void {
   if (typeof evenement !== 'object' || evenement === null) return
-  const { request, transaction } = evenement as { request?: unknown; transaction?: unknown }
+  const { contexts, request, transaction } = evenement as {
+    contexts?: { trace?: { data?: Record<string, unknown> } }; request?: unknown; transaction?: unknown
+  }
+  const trace = contexts?.trace
+  if (trace?.data) {
+    trace.data = Object.fromEntries(Object.entries(trace.data).filter(([cle]) => !cle.startsWith('http.request.header.')))
+  }
   if (typeof request !== 'object' || request === null) return
   const requete = request as Record<string, unknown>
   delete requete.cookies
