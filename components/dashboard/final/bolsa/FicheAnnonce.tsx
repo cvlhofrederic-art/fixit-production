@@ -8,7 +8,7 @@ import { COUPER, couperUnMotLong } from '../commun/classes'
 import { Statut } from '../commun/Etiquettes'
 import { Fenetre } from '../commun/Fenetre'
 import { ABSENT, euros } from '../commun/formats'
-import { useImageDePhoto } from '../photos/useImageDePhoto'
+import { useImageDePhoto } from '../commun/useImageDePhoto'
 import { BoutonsDeLAnnonce, EtatDeLAnnonce, Exigences, Reperes, type AnnonceProps } from './CarteAnnonce'
 import { annonceurDe, deuxPoints, dire, GENRES, MODES, nomDeCategorie, nomDeLEcran } from './textes'
 

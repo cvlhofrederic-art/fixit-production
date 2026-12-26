@@ -25,6 +25,8 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   equipes: () => import('./equipes/EquipesFinal'),
   photos_chantier: () => import('./photos/PhotosFinal'),
   calendar: () => import('./agenda/AgendaFinal'),
+  messages: () => import('./mensagens/MensagensFinal'),
+  comm_pro: () => import('./mensagens/MensagensFinal'),
   outillage: () => import('./outillage/OutillageFinal'),
   gantt: () => import('./gantt/GanttFinal'),
   pointage: () => import('./pointage/PointageFinal'),

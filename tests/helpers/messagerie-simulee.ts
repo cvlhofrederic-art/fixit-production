@@ -7,8 +7,8 @@ import { act } from '@testing-library/react'
 import { vi } from 'vitest'
 
 export type Ligne = Record<string, unknown>
-/** Ce que l'écran demande : les deux listes de conversations, un fil, un envoi, une action sur un ordre, les ordres, les clients. */
-export type Genre = 'listes' | 'messages' | 'envoi' | 'action' | 'ordres' | 'clients'
+/** Ce que l'écran demande : les deux listes de conversations, un fil, un envoi, une action sur un ordre, les ordres, les clients, l'agenda et ses absences. */
+export type Genre = 'listes' | 'messages' | 'envoi' | 'action' | 'ordres' | 'clients' | 'agenda' | 'absences'
 interface Appel { genre: Genre; url: string; corps?: Ligne }
 
 export const COMPTE = '10000000-0000-4000-8000-000000000001'
@@ -19,6 +19,10 @@ export const serveur = {
   messages: [] as Ligne[],
   ordres: [] as Ligne[],
   clients: [] as Ligne[],
+  /** Rendez-vous de l'agenda de la société. */
+  evenements: [] as Ligne[],
+  /** Jours d'absence enregistrés en base. */
+  absences: [] as Ligne[],
   appels: [] as Appel[],
   /** Statut rendu, ou `reseau` : la requête échoue sans réponse. */
   refus: {} as Partial<Record<Genre, number | 'reseau'>>,
@@ -26,6 +30,10 @@ export const serveur = {
   attente: {} as Partial<Record<Genre, Promise<unknown>>>,
   /** Ce que rend un envoi réussi. */
   envoye: {} as Ligne,
+  /** Un envoi ou une action s'enregistre, et les lectures suivantes le rendent. */
+  enregistre: false,
+  /** Avec `reseau` : la requête est enregistrée, seule sa réponse se perd. */
+  reponsePerdue: false,
 }
 
 export const appels = (genre: Genre) => serveur.appels.filter((appel) => appel.genre === genre)
@@ -53,19 +61,43 @@ function genreDe(url: string, methode: string): Genre {
   if (methode === 'POST') return 'envoi'
   if (methode === 'PATCH') return 'action'
   if (url.includes('/api/artisan-clients')) return 'clients'
+  if (url.includes('/api/btp/agenda')) return 'agenda'
+  if (url.includes('/api/artisan-absences')) return 'absences'
   if (url.includes('type=ordre_mission')) return 'ordres'
   return url.includes('conversation_id=') ? 'messages' : 'listes'
 }
 
-function contenu(genre: Genre, url: string): unknown {
+/** Message envoyé : dans sa conversation, qui naît s'il est le premier. */
+function enregistrerLEnvoi({ contact_id, contact_type, contact_name, content, metadata, sender_id }: Ligne): Ligne {
+  let conv = serveur.conversations.find((c) => c.contact_id === contact_id && c.contact_type === contact_type)
+  if (!conv) {
+    conv = conversation(`née-${String(contact_id)}`, String(contact_name), { contact_id, contact_type })
+    serveur.conversations.push(conv)
+  }
+  const envoye = message(String(conv.id), String(content), { sender_id, metadata })
+  serveur.messages.push(envoye)
+  return { message: envoye, conversation_id: conv.id }
+}
+
+/** Ordre qui avance, dans la liste des ordres comme dans sa conversation. */
+function enregistrerLAction({ message_id: id, action, arrival_time, duration_hours }: Ligne): Ligne {
+  const lignes = [...serveur.ordres, ...serveur.messages].filter((ligne) => ligne.id === id)
+  const ordre_mission = { ...lignes[0]?.ordre_mission as Ligne, statut: action, ...(arrival_time ? { arrival_time, duration_minutes: Number(duration_hours) * 60 } : {}) }
+  lignes.forEach((ligne) => { ligne.ordre_mission = ordre_mission })
+  return { success: true, ordre_mission }
+}
+
+function contenu(genre: Genre, url: string, corps: Ligne = {}): unknown {
   const parametres = new URL(url, 'http://essai').searchParams
   const reponses: Record<Genre, () => unknown> = {
     listes: () => ({ conversations: serveur.conversations.filter((c) => c.contact_type === parametres.get('contact_type')) }),
     messages: () => ({ messages: serveur.messages.filter((m) => m.conversation_id === parametres.get('conversation_id')) }),
-    envoi: () => ({ message: {}, conversation_id: 'c1', ...serveur.envoye }),
-    action: () => ({ success: true }),
+    envoi: () => (serveur.enregistre ? enregistrerLEnvoi(corps) : { message: {}, conversation_id: 'c1', ...serveur.envoye }),
+    action: () => (serveur.enregistre ? enregistrerLAction(corps) : { success: true }),
     ordres: () => ({ ordres: serveur.ordres }),
     clients: () => ({ clients: serveur.clients }),
+    agenda: () => ({ evenements: serveur.evenements }),
+    absences: () => ({ data: serveur.absences }),
   }
   return reponses[genre]()
 }
@@ -73,13 +105,18 @@ function contenu(genre: Genre, url: string): unknown {
 const servir = async (url: string | URL | Request, init?: RequestInit) => {
   const adresse = String(url)
   const genre = genreDe(adresse, init?.method ?? 'GET')
-  serveur.appels.push({ genre, url: adresse, corps: init?.body ? JSON.parse(String(init.body)) : undefined })
+  const corps = init?.body ? JSON.parse(String(init.body)) as Ligne : undefined
+  serveur.appels.push({ genre, url: adresse, corps })
   await serveur.attente[genre]
   const refus = serveur.refus[genre]
-  if (refus === 'reseau') throw new TypeError('Failed to fetch')
+  if (refus === 'reseau') {
+    if (serveur.reponsePerdue && corps) contenu(genre, adresse, corps)
+    throw new TypeError('Failed to fetch')
+  }
   const statut = refus ?? 200
   // Copie, comme une vraie réponse : l'écran ne partage aucun objet avec le serveur.
-  return { ok: statut < 400, status: statut, json: async () => structuredClone(refus ? { error: 'refus' } : contenu(genre, adresse)) } as Response
+  const lu = structuredClone(refus ? { error: 'refus' } : contenu(genre, adresse, corps))
+  return { ok: statut < 400, status: statut, json: async () => lu } as Response
 }
 
 /** Temps réel : les abonnements posés par l'écran, à déclencher à la main. */
@@ -130,7 +167,7 @@ function retenirLesRelectures() {
 /** À appeler avant chaque essai : serveur vide, aucun refus, stockage du navigateur vide. */
 export function preparerMessagerie() {
   localStorage.clear()
-  Object.assign(serveur, { conversations: [], messages: [], ordres: [], clients: [], appels: [], refus: {}, attente: {}, envoye: {} })
+  Object.assign(serveur, { conversations: [], messages: [], ordres: [], clients: [], evenements: [], absences: [], appels: [], refus: {}, attente: {}, envoye: {}, enregistre: false, reponsePerdue: false })
   abonnements.length = 0
   retirerCanal.mockClear()
   Element.prototype.scrollIntoView = vi.fn()

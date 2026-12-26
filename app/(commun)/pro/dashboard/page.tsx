@@ -183,6 +183,7 @@ const DevisFinal = dynamic(() => import('@/components/dashboard/final/devis/Devi
 const EditeurFinal = dynamic(() => import('@/components/dashboard/final/editeur/EditeurFinal'), { ssr: false, loading: SectionLoader })
 const PortalClienteFinal = dynamic(() => import('@/components/dashboard/final/portal-cliente/PortalClienteFinal'), { ssr: false, loading: SectionLoader })
 const RfqFinal = dynamic(() => import('@/components/dashboard/final/rfq/RfqFinal'), { ssr: false, loading: SectionLoader })
+const MensagensFinal = dynamic(() => import('@/components/dashboard/final/mensagens/MensagensFinal'), { ssr: false, loading: SectionLoader })
 const MarketplaceFinal = dynamic(() => import('@/components/dashboard/final/marketplace/MarketplaceFinal'), { ssr: false, loading: SectionLoader })
 const ModulosFinal = dynamic(() => import('@/components/dashboard/final/modulos/ModulosFinal'), { ssr: false, loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
@@ -279,7 +280,7 @@ function DashboardPage() {
   const creationServie = useCallback(() => setCreationDemandee(null), [])
   // Chantier qu'un écran du design final demande de montrer dans la liste des chantiers.
   const [chantierDemande, setChantierDemande] = useState<string | null>(null)
-  // Barre du bas de l'éditeur, au téléphone (design final) : le bouton de Fixy se pose au-dessus.
+  // Bas de l'écran pris par un champ ou une barre (Messages et éditeur, design final) : le bouton de Fixy se pose au-dessus.
   const [basOccupe, setBasOccupe] = useState(0)
   const chantierServi = useCallback(() => setChantierDemande(null), [])
 
@@ -1017,6 +1018,52 @@ function DashboardPage() {
     ouvrirChantier: designFinal && droitsDuCompte.ouvre('chantiers') ? ouvrirChantier : undefined,
     rubrique: menuNouveau.groupes.find(groupe => groupe.id === idRubrique)?.nom,
   }
+  // ── Ordre de mission reçu dans la messagerie → devis, ou facture quand le travail est fait (design final) ──
+  const preremplirDepuisLaMission = (
+    missionData: { titre?: string; description?: string; adresse?: string; date_souhaitee?: string; contactName?: string },
+    docType: 'devis' | 'facture',
+  ): Record<string, unknown> => {
+    // ── Motif de la mission → prestation du catalogue (prix, unité) : lib/devis-prerempli.ts. Motif vide :
+    // aucune (la première du catalogue était prise) ; un mot doit être identique, pas seulement contenu.
+    const matchedService = prestationPourMotif(missionData.description || missionData.titre || '', services)
+
+    // ── Matching client : chercher email/téléphone dans bookings existants ──
+    const contactLower = (missionData.contactName || '').toLowerCase()
+    const matchedBooking = contactLower.length > 2 ? bookings.find((b: Booking) => (b.notes || '').toLowerCase().includes(contactLower)) : null
+    const clientEmail = matchedBooking?.client_email || ''
+    const clientPhone = matchedBooking?.client_phone || ''
+
+    // Notes de l'artisan, inchangées ; société BTP : notesOrdreDeMission, dans la langue de ses documents.
+    const notesArtisan = `Mission : ${missionData.description || missionData.titre || ''}${missionData.adresse ? '\nLieu d\'intervention : ' + missionData.adresse : ''}${missionData.date_souhaitee ? '\nDate souhaitée : ' + new Date(missionData.date_souhaitee + 'T12:00:00').toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''}`
+
+    // ── Pré-remplir le document avec TOUTES les données de la mission ──
+    return {
+      docType,
+      docTitle: matchedService?.name || missionData.titre || missionData.description || '',
+      clientName: missionData.contactName || '',
+      clientEmail,
+      clientPhone,
+      // Adresse du donneur d'ordre inconnue : laissée à saisir (le nom du contact y était recopié). Le lieu
+      // de la mission est le lieu d'intervention.
+      interventionAddress: missionData.adresse || '',
+      // Société BTP : la date souhaitée par le donneur d'ordre n'est pas le début du chantier de son devis
+      // (« Início da obra », 03/12/2026) ; elle reste dans les notes (« Date souhaitée »). Artisan inchangé.
+      prestationDate: orgRole === 'pro_societe' ? '' : missionData.date_souhaitee || '',
+      // Société BTP : notes visibles par le client sur le PDF, dans la langue de ses documents (03/12/2026).
+      notes: orgRole === 'pro_societe' ? notesOrdreDeMission(missionData, langueDocumentsSociete) : notesArtisan,
+      // Ligne au format du formulaire (ProductLine) : un identifiant et `qty`, pas `quantity`. Prix unique
+      // de la prestation du catalogue, au taux normal (pays des documents de la société, de l'écran pour
+      // l'artisan) ; une fourchette reste à chiffrer. Son maximum était posé comme prix HT, à 0 % (09/12/2026).
+      lines: [lignePreremplie({
+        id: 1,
+        description: matchedService?.name || missionData.description || missionData.titre || '',
+        unite: matchedService ? uniteDuCatalogue(matchedService) : 'f',
+        tauxTva: orgRole === 'pro_societe' ? tauxTvaSociete : tauxTvaParDefaut(localeTva(locale)),
+        prestation: matchedService,
+      })],
+    }
+  }
+
   // Prestations et bibliothèque : le même écran pour une société BTP.
   const catalogueBtp = designFinal && artisan ? <PrestationsFinal artisan={artisan} {...entreeEcranFinal} />
     : <PrestationsBTPSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} />
@@ -1436,7 +1483,13 @@ function DashboardPage() {
           {/* ────── MESSAGERIE V2 ────── */}
           {(activePage === 'messages' || activePage === 'comm_pro') && artisan && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas mensagens' : 'Erreur dans la messagerie'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="animate-fadeIn" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 64px)' }}>
+            {designFinal ? <MensagensFinal
+              artisan={artisan} documentsEnregistres={savedDocuments} onConversationRead={refreshUnreadMsgCount}
+              reservations={bookings} lectureReservations={lectureReservations} relireReservations={relireReservations} isDateAbsent={isDateAbsent}
+              ouvrirMessagesDuRendezVous={openDashMessages} degagerLeBas={setBasOccupe}
+              proposerDevis={(mission) => ouvrirDevisPrerempli(preremplirDepuisLaMission(mission, 'devis'))}
+              facturer={(mission) => ouvrirFacturePreremplie(preremplirDepuisLaMission(mission, 'facture'))} {...entreeEcranFinal}
+            /> : <div className="animate-fadeIn" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 64px)' }}>
               {!isV5 && (
               <div className="v22-page-header" style={{ flexShrink: 0 }}>
                 <div className="v22-page-title">💬 {t('proDash.modules.messaging')}</div>
@@ -1450,50 +1503,10 @@ function DashboardPage() {
               navigateTo={navigateTo}
               onConversationRead={refreshUnreadMsgCount}
               documentsEnregistres={savedDocuments}
-              onProposerDevis={(missionData) => {
-                // ── Motif de la mission → prestation du catalogue (prix, unité) : lib/devis-prerempli.ts. Motif vide :
-                // aucune (la première du catalogue était prise) ; un mot doit être identique, pas seulement contenu.
-                const matchedService = prestationPourMotif(missionData.description || missionData.titre || '', services)
-
-                // ── Matching client : chercher email/téléphone dans bookings existants ──
-                const contactLower = (missionData.contactName || '').toLowerCase()
-                const matchedBooking = contactLower.length > 2 ? bookings.find((b: Booking) => (b.notes || '').toLowerCase().includes(contactLower)) : null
-                const clientEmail = matchedBooking?.client_email || ''
-                const clientPhone = matchedBooking?.client_phone || ''
-
-                // Notes de l'artisan, inchangées ; société BTP : notesOrdreDeMission, dans la langue de ses documents.
-                const notesArtisan = `Mission : ${missionData.description || missionData.titre || ''}${missionData.adresse ? '\nLieu d\'intervention : ' + missionData.adresse : ''}${missionData.date_souhaitee ? '\nDate souhaitée : ' + new Date(missionData.date_souhaitee + 'T12:00:00').toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''}`
-
-                // ── Pré-remplir le devis avec TOUTES les données de la mission ──
-                ouvrirDevisPrerempli({
-                  docType: 'devis',
-                  docTitle: matchedService?.name || missionData.titre || missionData.description || '',
-                  clientName: missionData.contactName || '',
-                  clientEmail,
-                  clientPhone,
-                  // Adresse du donneur d'ordre inconnue : laissée à saisir (le nom du contact y était recopié). Le lieu
-                  // de la mission est le lieu d'intervention.
-                  interventionAddress: missionData.adresse || '',
-                  // Société BTP : la date souhaitée par le donneur d'ordre n'est pas le début du chantier de son devis
-                  // (« Início da obra », 03/12/2026) ; elle reste dans les notes (« Date souhaitée »). Artisan inchangé.
-                  prestationDate: orgRole === 'pro_societe' ? '' : missionData.date_souhaitee || '',
-                  // Société BTP : notes visibles par le client sur le PDF, dans la langue de ses documents (03/12/2026).
-                  notes: orgRole === 'pro_societe' ? notesOrdreDeMission(missionData, langueDocumentsSociete) : notesArtisan,
-                  // Ligne au format du formulaire (ProductLine) : un identifiant et `qty`, pas `quantity`. Prix unique
-                  // de la prestation du catalogue, au taux normal (pays des documents de la société, de l'écran pour
-                  // l'artisan) ; une fourchette reste à chiffrer. Son maximum était posé comme prix HT, à 0 % (09/12/2026).
-                  lines: [lignePreremplie({
-                    id: 1,
-                    description: matchedService?.name || missionData.description || missionData.titre || '',
-                    unite: matchedService ? uniteDuCatalogue(matchedService) : 'f',
-                    tauxTva: orgRole === 'pro_societe' ? tauxTvaSociete : tauxTvaParDefaut(localeTva(locale)),
-                    prestation: matchedService,
-                  })],
-                })
-              }}
+              onProposerDevis={(missionData) => ouvrirDevisPrerempli(preremplirDepuisLaMission(missionData, 'devis'))}
             />
               </div>
-            </div>
+            </div>}
             </FiletSocieteBtp>
           )}
 
