@@ -79,6 +79,7 @@ import { supabase } from '@/lib/supabase'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import { syncDocumentSafe } from '@/lib/document-sync'
 import { lireCatalogueBTPNavigateur } from '@/lib/btp/catalogue-prestations'
+import { ribAffiche, ribDuDocument, type InfosPaiement } from '@/lib/rib-profil'
 import RentabiliteDevisModal from '@/components/dashboard/btp/RentabiliteDevisModal'
 
 /* ─────────────────────────────────────────────────────────────────
@@ -637,8 +638,12 @@ export default function DevisFactureFormBTP({
   // sous les notes). Bug 04/05/2026 : avant, l'IBAN était hardcodé '' lors de la
   // génération PDF → rien ne s'affichait malgré le toggle « RIB ajouté
   // automatiquement ». Fix : fetch async au montage du form.
-  const [profileIban, setProfileIban] = useState<string>('')
-  const [profileBic, setProfileBic] = useState<string>('')
+  // Les cases « Afficher sur les devis » et « Afficher sur les factures » du profil sont suivies (lib/rib-profil.ts).
+  const [infosPaiement, setInfosPaiement] = useState<InfosPaiement | null>(null)
+  const ribProfil = infosPaiement && ribDuDocument(infosPaiement, docType)
+  const ribMasque = infosPaiement !== null && !ribAffiche(infosPaiement, docType)
+  const profileIban = ribProfil?.iban ?? ''
+  const profileBic = ribProfil?.bic ?? ''
   useEffect(() => {
     let cancelled = false
     ;(async () => {
@@ -649,17 +654,8 @@ export default function DevisFactureFormBTP({
           headers: { Authorization: `Bearer ${session.access_token}` },
         })
         if (!res.ok) return
-        const data = await res.json()
-        if (cancelled) return
-        // Trouve le 1er mode 'virement' actif avec IBAN renseigné
-        const virement = (data.paiement_modes || []).find(
-          (m: { type?: string; iban?: string; actif?: boolean }) =>
-            m.type === 'virement' && m.actif !== false && (m.iban || '').trim().length > 0,
-        )
-        if (virement) {
-          setProfileIban((virement.iban || '').trim())
-          setProfileBic(((virement as { bic?: string }).bic || '').trim())
-        }
+        const data = await res.json() as InfosPaiement
+        if (!cancelled) setInfosPaiement(data)
       } catch (e) {
         // Silent fail — le PDF se génère sans IBAN si l'API échoue.
         console.warn('[BTP form] Loading payment info failed:', e)
@@ -3614,7 +3610,9 @@ export default function DevisFactureFormBTP({
               <div className="ico">ℹ️</div>
               <div className="txt">
                 <div className="ttl">{tx('RIB & coordonnées bancaires')}</div>
-                <div className="sub">{tx('Le RIB sera ajouté automatiquement au pied du PDF (depuis vos paramètres entreprise).')}</div>
+                <div className="sub">{ribMasque
+                  ? tx('Le RIB ne sera pas ajouté : son affichage est décoché dans Mon profil.')
+                  : tx('Le RIB sera ajouté automatiquement au pied du PDF (depuis vos paramètres entreprise).')}</div>
               </div>
             </div>
           </div>

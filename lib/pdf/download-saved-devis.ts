@@ -14,7 +14,7 @@
 import type { Locale } from '@/lib/i18n/config'
 import type { ProductLine, DevisAcompte, CustomTable, FraisAnnexeItem } from '@/lib/devis-types'
 import { supabase } from '@/lib/supabase'
-import { chargerRibProfil, type RibProfil } from '@/lib/rib-profil'
+import { chargerRibProfil, type GenreDocument, type RibProfil } from '@/lib/rib-profil'
 import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import { buildV2Input, type BuildV2InputParams } from '@/lib/pdf/build-v2-input'
@@ -437,13 +437,17 @@ async function downloadWithV2(doc: SavedDevis, ctx: DownloadContext): Promise<vo
 // le fichier final — Factur-X compris — est rendu à l'appelant).
 // RIB du profil lu une fois par téléchargement : chaque écran crée son contexte au clic, et les PDF d'un même lot
 // (téléchargement groupé) partagent le leur. Un lot d'anciens documents ne relit donc pas le RIB à chaque PDF.
-const ribParTelechargement = new WeakMap<DownloadContext, Promise<RibProfil | null>>()
+// Devis et factures à part : Mon profil peut masquer le RIB sur les uns et pas sur les autres.
+const ribParTelechargement: Record<GenreDocument, WeakMap<DownloadContext, Promise<RibProfil | null>>> = {
+  devis: new WeakMap(), facture: new WeakMap(),
+}
 
-function ribDuProfil(ctx: DownloadContext): Promise<RibProfil | null> {
-  let rib = ribParTelechargement.get(ctx)
+function ribDuProfil(ctx: DownloadContext, genre: GenreDocument): Promise<RibProfil | null> {
+  const lus = ribParTelechargement[genre]
+  let rib = lus.get(ctx)
   if (!rib) {
-    rib = chargerRibProfil()
-    ribParTelechargement.set(ctx, rib)
+    rib = chargerRibProfil(genre)
+    lus.set(ctx, rib)
   }
   return rib
 }
@@ -485,7 +489,7 @@ async function genererAvecV3(
       // RIB : jamais lu dans la fiche, dont les moyens de paiement sont refusés aux comptes connectés. Même source que
       // le formulaire BTP (/api/artisan-payment-info), qui contrôle le droit d'un salarié sur ceux de sa société.
       if (!resolvedIban) {
-        const rib = await ribDuProfil(ctx)
+        const rib = await ribDuProfil(ctx, !doc.docType || doc.docType === 'devis' ? 'devis' : 'facture')
         if (rib) {
           resolvedIban = rib.iban
           resolvedBic = rib.bic
