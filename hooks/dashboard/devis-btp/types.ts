@@ -6,8 +6,10 @@ import type { useEntrepriseDevis } from './useEntrepriseDevis'
 import type { useClientDevis } from './useClientDevis'
 import type { useRegimeTvaDevis } from './useRegimeTvaDevis'
 import type { useFactureDevis } from './useFactureDevis'
+import type { useReglementDevis } from './useReglementDevis'
 import type { useLignesDevis } from './useLignesDevis'
 import type { useTotauxDevis } from './useTotauxDevis'
+import type { useEcheancierDevis } from './useEcheancierDevis'
 
 export type PropsEditeurDevis = DevisFactureFormProps
 export type ArtisanEditeur = DevisFactureFormProps['artisan']
@@ -38,5 +40,7 @@ export type EntrepriseDevis = ReturnType<typeof useEntrepriseDevis>
 export type ClientDevis = ReturnType<typeof useClientDevis>
 export type RegimeDevis = ReturnType<typeof useRegimeTvaDevis>
 export type FactureDevis = ReturnType<typeof useFactureDevis>
+export type ReglementDevis = ReturnType<typeof useReglementDevis>
 export type LignesDevis = ReturnType<typeof useLignesDevis>
 export type TotauxDevis = ReturnType<typeof useTotauxDevis>
+export type EcheancierDevis = ReturnType<typeof useEcheancierDevis>

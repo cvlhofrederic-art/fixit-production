@@ -20,7 +20,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import NextImage from 'next/image'
 import { toast } from 'sonner'
-import type { ProductLine, DevisAcompte, DevisEtape, DevisFactureFormProps, ServiceBasic } from '@/lib/devis-types'
+import type { ProductLine, DevisEtape, DevisFactureFormProps, ServiceBasic } from '@/lib/devis-types'
 import { isStableDocId } from '@/lib/devis-utils'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
 import {
@@ -51,7 +51,6 @@ import { supabase } from '@/lib/supabase'
 import { syncDocumentSafe } from '@/lib/document-sync'
 import { avecListes } from '@/lib/rapports-listes'
 import { lireCatalogueBTPNavigateur } from '@/lib/btp/catalogue-prestations'
-import { ribAffiche, ribDuDocument, type InfosPaiement } from '@/lib/rib-profil'
 import { factureEmise } from '@/lib/documents/date-facture'
 import RentabiliteDevisModal from '@/components/dashboard/btp/RentabiliteDevisModal'
 import {
@@ -63,7 +62,9 @@ import { useDocumentDevis } from '@/hooks/dashboard/devis-btp/useDocumentDevis'
 import { useEntrepriseDevis } from '@/hooks/dashboard/devis-btp/useEntrepriseDevis'
 import { useClientDevis } from '@/hooks/dashboard/devis-btp/useClientDevis'
 import { useFactureDevis } from '@/hooks/dashboard/devis-btp/useFactureDevis'
+import { useReglementDevis } from '@/hooks/dashboard/devis-btp/useReglementDevis'
 import { useLignesDevis } from '@/hooks/dashboard/devis-btp/useLignesDevis'
+import { useEcheancierDevis } from '@/hooks/dashboard/devis-btp/useEcheancierDevis'
 import { useRegimeTvaDevis } from '@/hooks/dashboard/devis-btp/useRegimeTvaDevis'
 import { useNumeroDevis } from '@/hooks/dashboard/devis-btp/useNumeroDevis'
 import { useTotauxDevis } from '@/hooks/dashboard/devis-btp/useTotauxDevis'
@@ -144,36 +145,10 @@ export default function DevisFactureFormBTP({
     setParentInvoiceNumber, avoirMotif, setAvoirMotif, priceHtParser, priceHtParserDeduction,
   } = facture
 
-  // RIB & coordonnées bancaires — chargés depuis le profil paramètres entreprise
-  // (/api/artisan-payment-info) puis injectés dans le PDF V3 (au pied du document
-  // sous les notes). Bug 04/05/2026 : avant, l'IBAN était hardcodé '' lors de la
-  // génération PDF → rien ne s'affichait malgré le toggle « RIB ajouté
-  // automatiquement ». Fix : fetch async au montage du form.
-  // Les cases « Afficher sur les devis » et « Afficher sur les factures » du profil sont suivies (lib/rib-profil.ts).
-  const [infosPaiement, setInfosPaiement] = useState<InfosPaiement | null>(null)
-  const ribProfil = infosPaiement && ribDuDocument(infosPaiement, docType)
-  const ribMasque = infosPaiement !== null && !ribAffiche(infosPaiement, docType)
-  const profileIban = ribProfil?.iban ?? ''
-  const profileBic = ribProfil?.bic ?? ''
-  useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession()
-        if (!session?.access_token) return
-        const res = await fetch('/api/artisan-payment-info', {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        })
-        if (!res.ok) return
-        const data = await res.json() as InfosPaiement
-        if (!cancelled) setInfosPaiement(data)
-      } catch (e) {
-        // Silent fail — le PDF se génère sans IBAN si l'API échoue.
-        console.warn('[BTP form] Loading payment info failed:', e)
-      }
-    })()
-    return () => { cancelled = true }
-  }, [])
+  const {
+    ribMasque, profileIban, profileBic, paymentMode, setPaymentMode, paymentDelay, setPaymentDelay, penaltyRate,
+    setPenaltyRate, recoveryFee, setRecoveryFee, escompte, setEscompte, notes, setNotes,
+  } = useReglementDevis({ initialData, docType, langueDoc })
 
   const lignes = useLignesDevis({ initialData, langueDoc, tauxTvaDefaut, tx })
   const {
@@ -186,40 +161,10 @@ export default function DevisFactureFormBTP({
     addCustomLine, removeCustomLine, updateCustomLine,
   } = lignes
 
-  // Acomptes — load saved defaults from localStorage when no initialData.
-  // Défaut activé seulement sur DEVIS : l'échéancier se définit au devis. Une
-  // facture créée directement (sans devis source) ne porte pas d'échéancier ;
-  // une facture issue d'un devis hérite de `initialData.acomptesEnabled`.
-  const [acomptesEnabled, setAcomptesEnabled] = useState(initialData?.acomptesEnabled ?? (docType === 'devis'))
-  const [acomptes, setAcomptes] = useState<DevisAcompte[]>(() => {
-    if (initialData?.acomptes && initialData.acomptes.length > 0) return initialData.acomptes
-    try {
-      const saved = localStorage.getItem(`fixit_echeancier_default_${artisan?.id || 'default'}`)
-      if (saved) {
-        const parsed = JSON.parse(saved) as Array<{ label: string; pourcentage: number }>
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((p, i) => ({
-            id: `a${i + 1}`,
-            ordre: i + 1,
-            label: `Acompte ${i + 1}`,
-            pourcentage: p.pourcentage,
-            declencheur: p.label,
-          }))
-        }
-      }
-    } catch { /* ignore corrupt data */ }
-    return [{ id: 'a1', ordre: 1, label: 'Acompte 1', pourcentage: 30, declencheur: 'À la signature' }]
-  })
-
-  // Modalités paiement
-  const [paymentMode, setPaymentMode] = useState(initialData?.paymentMode || 'Virement bancaire')
-  const [paymentDelay, setPaymentDelay] = useState((initialData as { paymentDelay?: string })?.paymentDelay || 'Comptant à réception')
-  const [penaltyRate, setPenaltyRate] = useState((initialData as { penaltyRate?: string })?.penaltyRate || (langueDoc === 'pt' ? 'Taxa de juro legal em vigor' : "3 × taux d'intérêt légal en vigueur"))
-  const [recoveryFee, setRecoveryFee] = useState((initialData as { recoveryFee?: string })?.recoveryFee || (langueDoc === 'pt' ? '40 € (apenas B2B)' : '40 € (BtoB uniquement)'))
-  const [escompte, setEscompte] = useState((initialData as { escompte?: string })?.escompte || ESCOMPTES[0])
-
-  // Notes
-  const [notes, setNotes] = useState(initialData?.notes || '')
+  const {
+    acomptesEnabled, setAcomptesEnabled, acomptes, addAcompte, updateAcompte, removeAcompte, saveEcheancierAsDefault,
+    totalAcomptePct,
+  } = useEcheancierDevis({ artisan, initialData, docType, tx })
 
   const {
     tvaEnabled, regimeTva, setRegimeTva, autoliquidationBTP, marchePrincipalRef, setMarchePrincipalRef,
@@ -454,45 +399,6 @@ export default function DevisFactureFormBTP({
       setSupplierScanning(false)
     }
   }, [materialLines, tx, paysTva])
-
-  /* ──────── Handlers acomptes ──────── */
-
-  const addAcompte = () => {
-    const nextOrdre = acomptes.length + 1
-    setAcomptes([
-      ...acomptes,
-      {
-        id: `a${Date.now()}`,
-        ordre: nextOrdre,
-        label: `Acompte ${nextOrdre}`,
-        pourcentage: 0,
-        declencheur: 'À la livraison',
-      },
-    ])
-  }
-
-  const updateAcompte = (id: string, patch: Partial<DevisAcompte>) => {
-    setAcomptes(acomptes.map((a) => (a.id === id ? { ...a, ...patch } : a)))
-  }
-
-  const removeAcompte = (id: string) => {
-    setAcomptes(acomptes.filter((a) => a.id !== id))
-  }
-
-  const saveEcheancierAsDefault = () => {
-    try {
-      const toSave = acomptes
-        .filter((a) => a.pourcentage > 0)
-        .map((a) => ({ label: a.declencheur, pourcentage: a.pourcentage }))
-      localStorage.setItem(`fixit_echeancier_default_${artisan?.id || 'default'}`, JSON.stringify(toSave))
-      toast.success(tx('Échéancier enregistré comme défaut'))
-    } catch (err) {
-      console.warn('[DevisBTP] écheancier save failed', err)
-      toast.error(tx('Impossible d\'enregistrer l\'échéancier'))
-    }
-  }
-
-  const totalAcomptePct = acomptes.reduce((s, a) => s + (a.pourcentage || 0), 0)
 
   const {
     showClientPicker, setShowClientPicker, clientDb, clientDbSearch, setClientDbSearch, clientDbLoading,
