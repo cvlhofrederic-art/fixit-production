@@ -4,7 +4,9 @@ import { EVENEMENT_STOCKAGE_RESTAURE } from '@/lib/storage-sync-evenement'
  * Design du tableau de bord pro (artisan et société BTP), choisi dans « Mon profil » (06/12/2026) :
  * - « nouveau » : le design de la maquette « Vitfix Pro Painel » (menu noir, cartes blanches, accent jaune),
  *   par défaut ;
- * - « retro » : le design V5 d'avant, gardé tel quel (« mode Rétro »).
+ * - « retro » : le design V5 d'avant, gardé tel quel (« mode Rétro ») ;
+ * - « final » : la maquette validée le 23/12/2026, intégrée écran par écran dans la société BTP. Réservé au super admin
+ *   tant que Frédéric n'a pas donné son feu vert (designFinalPermis) ; ailleurs, ce choix vaut « nouveau ».
  *
  * Choix propre au compte connecté, pas à l'appareil : deux comptes qui se partagent une tablette ont chacun le leur.
  * Rangé dans le stockage du navigateur sous `fixit_design_pro_<compte>`, que le miroir user_storage copie sur le
@@ -13,9 +15,22 @@ import { EVENEMENT_STOCKAGE_RESTAURE } from '@/lib/storage-sync-evenement'
  * par défaut. Si le stockage est refusé (navigation privée, stockage plein), le choix vaut pour la page ouverte.
  */
 
-export type DesignPro = 'nouveau' | 'retro'
+export type DesignPro = 'nouveau' | 'retro' | 'final'
 
 export const DESIGN_PRO_PAR_DEFAUT: DesignPro = 'nouveau'
+
+const DESIGNS_CONNUS: ReadonlySet<string> = new Set<DesignPro>(['nouveau', 'retro', 'final'])
+const estDesignConnu = (valeur: string | null): valeur is DesignPro => valeur !== null && DESIGNS_CONNUS.has(valeur)
+
+/** Le design final n'existe que pour la société BTP et, jusqu'au feu vert de Frédéric, que pour le super admin. */
+export function designFinalPermis(orgRole: string | undefined, superAdmin: boolean): boolean {
+  return orgRole === 'pro_societe' && superAdmin
+}
+
+/** Design réellement affiché : « final » vaut « nouveau » là où il n'est pas permis (espace artisan, autre compte). */
+export function designAffiche(choix: DesignPro, finalPermis: boolean): DesignPro {
+  return choix === 'final' && !finalPermis ? DESIGN_PRO_PAR_DEFAUT : choix
+}
 
 /** Clé du choix d'un compte (identifiant de l'utilisateur connecté). */
 export const cleDesignPro = (compte: string): string => `fixit_design_pro_${compte}`
@@ -60,7 +75,7 @@ export function lireDesignPro(): DesignPro {
     // Lecture refusée : design par défaut.
     valeur = null
   }
-  return valeur === 'retro' || valeur === 'nouveau' ? valeur : DESIGN_PRO_PAR_DEFAUT
+  return estDesignConnu(valeur) ? valeur : DESIGN_PRO_PAR_DEFAUT
 }
 
 /**

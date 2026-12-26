@@ -184,14 +184,15 @@ describe('traces du design Rétro, reprises par le nouveau design seulement', ()
 
   it("encadré TVA : l'émoji de tête de chaque titre est séparé, et le nouveau design le masque", () => {
     // ComptabiliteSection coupe le titre après son premier mot quand il commence par un symbole (U+2190 et au-delà) :
-    // tous les titres de lib/tva-thresholds.ts et celui des sociétés doivent commencer par « émoji + espace ».
+    // tous les titres de lib/tva-thresholds.ts et ceux des sociétés (pays et langue) doivent commencer par « émoji + espace ».
     const titres = [...lire('lib/tva-thresholds.ts').matchAll(/title: \{ fr: [`']([^`']+)[`'], pt: [`']([^`']+)[`'] \}/g)]
       .flatMap(titre => [titre[1], titre[2]])
     const comptabilite = lire('components/dashboard/ComptabiliteSection.tsx')
-    const societe = /title: \{ fr: '([^']+)', pt: '([^']+)' \}/.exec(comptabilite)
-    expect(societe).not.toBeNull()
-    titres.push(societe![1], societe![2])
-    expect(titres).toHaveLength(18)
+    expect(comptabilite).toContain('title: { fr: textesFiscaux.assujetti, pt: textesFiscaux.assujetti }')
+    const societe = [...lire('components/dashboard/comptabilite-textes-fiscaux.ts').matchAll(/assujetti: '([^']+)'/g)].map(titre => titre[1])
+    expect(societe).toHaveLength(4)
+    titres.push(...societe)
+    expect(titres).toHaveLength(20)
     for (const titre of titres) {
       // Tête du titre : un émoji (éventuellement suivi du sélecteur de variante U+FE0F), aucune lettre.
       const tete = [...titre.slice(0, titre.indexOf(' '))]

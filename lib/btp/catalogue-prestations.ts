@@ -196,7 +196,7 @@ const BALISE_FOURCHETTE_EN_FIN = /\[unit:[^[\]|]*\|min:[^[\]|]*\|max:[^[\]|]*\]$
 
 /**
  * Service publié par le module Prestations : description terminée par sa balise de fourchette et durée vide, comme le
- * module les écrit depuis qu'il publie (components/dashboard/PrestationsBTPSection.tsx, prestationToServicePayload).
+ * module les écrit depuis qu'il publie (lib/btp/prestations.ts, prestationToServicePayload).
  * Un service créé ailleurs pour la fiche (assistant Fixy, application mobile, écran des motifs, motifs proposés à
  * l'inscription) a une durée : il n'est jamais repris, sinon la prochaine modification de la prestation dans le module
  * le réécrirait. L'écran des motifs ajoute en plus d'autres balises après celle-ci ; les motifs proposés à

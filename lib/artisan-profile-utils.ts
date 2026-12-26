@@ -258,7 +258,7 @@ export function cleanServiceDesc(service: any): string {
 
 export const UNIT_LABELS: Record<string, string> = { m2: 'm²', ml: 'ml', m3: 'm³', heure: 'h', forfait: '', unite: 'unité(s)', arbre: 'unité(s)', kg: 'kg', tonne: 't', lot: 'lot' }
 // Mêmes unités affichées sous /pt (fiches /pt/empresa/ et /pt/profissional/), avec celles des prestations BTP,
-// enregistrées en abréviations françaises (mêmes libellés que UNITES_PT de PrestationsBTPSection)
+// enregistrées en abréviations françaises (mêmes libellés que UNITES_PT de lib/btp/prestations.ts)
 export const UNIT_LABELS_PT: Record<string, string> = {
   ...UNIT_LABELS, unite: 'unidade(s)', arbre: 'unidade(s)', lot: 'lote',
   pce: 'pç', ens: 'cj', sac: 'saco', rl: 'rolo', palette: 'palete', benne: 'contentor', camion: 'camião', jour: 'dia', semaine: 'semana',

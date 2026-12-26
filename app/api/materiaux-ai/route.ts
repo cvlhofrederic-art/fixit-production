@@ -19,8 +19,8 @@ const CACHE_TTL_MS = 4 * 60 * 60 * 1000 // 4h (prix changent souvent)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Dynamic AI response cache
 const responseCache = new Map<string, { data: Record<string, any>; ts: number }>()
 
-function getCacheKey(query: string, mode: string, city?: string): string {
-  return `${mode}:${(query || '').trim().toLowerCase()}:${(city || '').trim().toLowerCase()}`
+function getCacheKey(query: string, mode: string, city?: string, marche = ''): string {
+  return `${marche}${mode}:${(query || '').trim().toLowerCase()}:${(city || '').trim().toLowerCase()}`
 }
 
 function getFromCache(key: string): Record<string, any> | null {
@@ -336,6 +336,18 @@ function parseJsonFromText<T>(text: string, fallback: T): T {
   return fallback
 }
 
+const PAYS_MARCHE = new Set<unknown>(['FR', 'PT'])
+
+/** Consigne ajoutée quand l'écran n'est pas dans la langue du pays de la société (clé : ce pays). */
+const CONSIGNE_AUTRE_LANGUE: Readonly<Record<'FR' | 'PT', string>> = {
+  PT: `
+
+LANGUE DE LA RÉPONSE (prioritaire sur toute consigne de langue ci-dessus) : le professionnel travaille au Portugal mais lit le français. Rédige en français les textes du JSON (name, unit, category, normDetails, description, response, recommendations). Garde les enseignes, les normes, les prix et l'IVA du Portugal.`,
+  FR: `
+
+LÍNGUA DA RESPOSTA (prevalece sobre qualquer indicação de língua acima): o profissional trabalha em França mas lê português europeu. Redige em português europeu os textos do JSON (name, unit, category, normDetails, description, response, recommendations). Mantém as lojas, as normas, os preços e a TVA de França.`,
+}
+
 // ─── POST Handler ─────────────────────────────────────────────────────────────
 export async function POST(request: NextRequest) {
   try {
@@ -349,6 +361,11 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json()
     const { query, city, mode, locale } = body
+    // Marché (enseignes, normes, TVA) : celui du pays de la société BTP, envoyé par l'écran ; sans lui (artisan), celui de
+    // la langue. La langue de l'écran décide des messages et de la langue de la réponse.
+    const marchePt = PAYS_MARCHE.has(body.pays) ? body.pays === 'PT' : locale === 'pt'
+    const autreLangue = marchePt !== (locale === 'pt')
+    const consigneLangue = autreLangue ? CONSIGNE_AUTRE_LANGUE[marchePt ? 'PT' : 'FR'] : ''
     const searchMode: 'project' | 'product' = mode === 'product' ? 'product' : 'project'
 
     if (!query?.trim()) {
@@ -364,7 +381,7 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Vérifier le cache ──
-    const cacheKey = getCacheKey(query, searchMode, city)
+    const cacheKey = getCacheKey(query, searchMode, city, autreLangue ? `${marchePt ? 'PT' : 'FR'}-${locale === 'pt' ? 'pt' : 'fr'}:` : '')
     const cached = getFromCache(cacheKey)
     if (cached) {
       // Cache hit
@@ -380,16 +397,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(data)
     }
 
-    const cityContext = city ? ` à ${city}` : locale === 'pt' ? ' em Portugal' : ' en France'
+    const cityContext = city ? ` à ${city}` : marchePt ? ' em Portugal' : ' en France'
     const usingTavily = Boolean(TAVILY_API_KEY)
-    const storeDomains = locale === 'pt' ? BTP_STORE_DOMAINS_PT : BTP_STORE_DOMAINS_FR
+    const storeDomains = marchePt ? BTP_STORE_DOMAINS_PT : BTP_STORE_DOMAINS_FR
     const citySearchSuffix = city ? ` ${city}` : ''
 
     // ── PT locale: strong system override injected BEFORE every prompt ──
-    const ptSuppliersBlock = locale === 'pt' ? `
+    const ptSuppliersBlock = marchePt ? `
 ATENÇÃO — CONTEXTO PORTUGAL (OBRIGATÓRIO):
-Responde SEMPRE em português europeu. NUNCA em francês.
-Este profissional trabalha em PORTUGAL${city ? ` (${city})` : ''}, NÃO em França.
+${autreLangue ? '' : 'Responde SEMPRE em português europeu. NUNCA em francês.\n'}Este profissional trabalha em PORTUGAL${city ? ` (${city})` : ''}, NÃO em França.
 
 LOJAS PORTUGAL (USAR APENAS ESTAS):
 - Leroy Merlin Portugal (leroymerlin.pt)
@@ -425,7 +441,7 @@ Formato preço: XX,XX € (s/ IVA) ou (c/ IVA)
     if (searchMode === 'product') {
       if (!usingTavily) {
         // Fallback sans Tavily : Groq génère des recommandations produit depuis sa base de connaissances
-        const fallbackPrompt = locale === 'pt'
+        const fallbackPrompt = marchePt
           ? `${ptSuppliersBlock}
 És um assistente de compras profissional para profissionais de construção em Portugal.
 O profissional procura: "${query.trim()}"${cityContext}.
@@ -459,7 +475,7 @@ Réponds UNIQUEMENT avec un JSON valide, sans markdown :
 }`
         try {
           const fallbackText = await appelerModele([
-            { role: 'system', content: fallbackPrompt },
+            { role: 'system', content: fallbackPrompt + consigneLangue },
             { role: 'user', content: `Recherche produit : "${query.trim()}"` },
           ], 2000, GROQ_MODEL_RAPIDE)
 
@@ -479,7 +495,7 @@ Réponds UNIQUEMENT avec un JSON valide, sans markdown :
               })),
               response: (fallbackParsed.response || (locale === 'pt' ? `Resultados estimados para "${query}"` : `Résultats estimés pour "${query}"`))
                 + (locale === 'pt'
-                  ? '\n\n⚠️ *Preços estimados — sem confirmação em tempo real. Confirme os preços diretamente nas lojas (Leroy Merlin PT, AKI, Maxmat).*'
+                  ? `\n\n⚠️ *Preços estimados — sem confirmação em tempo real. Confirme os preços diretamente nas lojas${marchePt ? ' (Leroy Merlin PT, AKI, Maxmat)' : ''}.*`
                   : '\n\n💡 *Prix indicatifs basés sur les tarifs magasin 2024-2025. Pour des prix en temps réel, visitez directement les sites des enseignes.*'),
               recommendations: fallbackParsed.recommendations || '',
               source: 'groq-only',
@@ -513,9 +529,9 @@ Réponds UNIQUEMENT avec un JSON valide, sans markdown :
         // Query 1 : produit exact + prix sur sites BTP de confiance (localisé)
         searchTavily(`${q} prix${citySearchSuffix}`, { maxResults: 8, includeDomains: storeDomains }),
         // Query 2 : recherche plus large pour compléter (sans restriction domaine)
-        searchTavily(`"${q}" ${locale === 'pt' ? 'comprar preço' : 'acheter prix'} €${citySearchSuffix}`, { maxResults: 6 }),
+        searchTavily(`"${q}" ${marchePt ? 'comprar preço' : 'acheter prix'} €${citySearchSuffix}`, { maxResults: 6 }),
         // Query 3 : reconditionné/déstockage sur sites spécialisés
-        searchTavily(`${q} ${locale === 'pt' ? 'recondicionado usado' : 'reconditionné déstockage occasion'}`, { maxResults: 6, includeDomains: REFURB_STORE_DOMAINS }),
+        searchTavily(`${q} ${marchePt ? 'recondicionado usado' : 'reconditionné déstockage occasion'}`, { maxResults: 6, includeDomains: REFURB_STORE_DOMAINS }),
       ])
       if (settled[0].status === 'fulfilled') allNewResults.push(...settled[0].value)
       if (settled[1].status === 'fulfilled') allNewResults.push(...filterRelevantResults(settled[1].value, queryWords))
@@ -558,7 +574,7 @@ Réponds UNIQUEMENT avec un JSON valide, sans markdown :
         .map((r, i) => `[R${i + 1}] "${r.title}" — ${r.content.substring(0, 300)} — URL: ${r.url}`)
         .join('\n\n')
 
-      const productPrompt = locale === 'pt'
+      const productPrompt = marchePt
         ? `${ptSuppliersBlock}
 A partir dos resultados de pesquisa abaixo, extrai os VERDADEIROS produtos com os seus VERDADEIROS preços e URLs REAIS.
 
@@ -624,7 +640,7 @@ Réponds UNIQUEMENT avec un JSON valide, sans markdown, sans backtick:
       ].filter(Boolean).join('\n\n')
 
       const productText = await appelerModele([
-        { role: 'system', content: productPrompt },
+        { role: 'system', content: productPrompt + consigneLangue },
         { role: 'user', content: `Recherche produit: "${q}"${cityContext}\n\nRésultats web:\n${searchContext}` },
       ], 2500)
 
@@ -686,7 +702,7 @@ Réponds UNIQUEMENT avec un JSON valide, sans markdown, sans backtick:
     // ══ MODE PROJET : Analyse chantier + matériaux (existant) ═══════════════
 
     // ── STAGE 1 : Extraction matériaux + normes applicables ───────────────────
-    const stage1System = locale === 'pt'
+    const stage1System = marchePt
       ? `${ptSuppliersBlock}
 És um especialista certificado em construção civil em Portugal. Conheces perfeitamente todas as normas (Eurocódigos, NP EN, RIEBT, ITED) aplicáveis a cada tipo de obra.
 
@@ -742,8 +758,8 @@ Format strict (respecte exactement les noms de champs) :
 Chaque matériau DOIT avoir au moins 1 norme et des normDetails précis sur les contraintes de pose/installation.`
 
     const stage1Text = await appelerModele([
-      { role: 'system', content: stage1System },
-      { role: 'user', content: locale === 'pt' ? `Obra: ${query.trim()}${cityContext}` : `Chantier : ${query.trim()}${cityContext}` },
+      { role: 'system', content: stage1System + consigneLangue },
+      { role: 'user', content: marchePt ? `Obra: ${query.trim()}${cityContext}` : `Chantier : ${query.trim()}${cityContext}` },
     ], 1000, GROQ_MODEL_RAPIDE)
 
     const rawMaterials: Array<{ name: string; qty: number; unit: string; category: string; norms: string[]; normDetails: string }> =
@@ -772,9 +788,9 @@ Chaque matériau DOIT avoir au moins 1 norme et des normDetails précis sur les 
 
       const searchResults = await Promise.allSettled(
         rawMaterials.map(async (m) => {
-          const countryLabel = locale === 'pt' ? 'Portugal' : 'France'
+          const countryLabel = marchePt ? 'Portugal' : 'France'
 
-          if (locale === 'pt') {
+          if (marchePt) {
             // Recherches parallèles par groupe d'enseignes PT
             const storeSearches = await Promise.allSettled(
               ptStoreGroups.map(async (group) => {
@@ -820,7 +836,7 @@ Chaque matériau DOIT avoir au moins 1 norme et des normDetails précis sur les 
     }
 
     // ── STAGE 3 : Analyse prix + génération réponse finale ────────────────────
-    const priceSystem = locale === 'pt'
+    const priceSystem = marchePt
       ? `${ptSuppliersBlock}
 És um especialista em compras de materiais de construção em Portugal. Conheces os preços de Leroy Merlin PT, AKI, Maxmat, Bricomarché e Wurth.
 
@@ -904,15 +920,15 @@ RÈGLES ABSOLUES:
 - normDetails = contraintes concrètes de pose (distances, sections, pentes, épaisseurs)
 - Si des URLs de produits sont disponibles dans les résultats de recherche web, inclus-les dans le champ "url". Sinon mets null.`
 
-    const jobLabel = locale === 'pt' ? 'Obra' : 'Chantier'
-    const matsLabel = locale === 'pt' ? 'Materiais identificados' : 'Matériaux identifiés'
-    const webLabel = locale === 'pt' ? 'Resultados pesquisa web' : 'Résultats recherche web'
+    const jobLabel = marchePt ? 'Obra' : 'Chantier'
+    const matsLabel = marchePt ? 'Materiais identificados' : 'Matériaux identifiés'
+    const webLabel = marchePt ? 'Resultados pesquisa web' : 'Résultats recherche web'
     const priceUserContent = usingTavily
       ? `${jobLabel}: "${query}"${cityContext}\n${matsLabel}: ${JSON.stringify(rawMaterials)}\n\n${webLabel}:\n${searchBundle}`
       : `${jobLabel}: "${query}"${cityContext}\n${matsLabel}: ${JSON.stringify(rawMaterials)}`
 
     const priceText = await appelerModele([
-      { role: 'system', content: priceSystem },
+      { role: 'system', content: priceSystem + consigneLangue },
       { role: 'user', content: priceUserContent },
     ], 2500)
 

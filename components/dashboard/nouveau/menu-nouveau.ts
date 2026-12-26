@@ -167,6 +167,8 @@ export interface ActionRapide {
   libelle: string
   /** Module qui doit être au menu (et, pour un salarié, ouvert en écriture) pour proposer l'action. */
   module: string
+  /** Autres mots qui la retrouvent dans la recherche. */
+  motsCles?: string
 }
 
 interface DefinitionActionRapide {

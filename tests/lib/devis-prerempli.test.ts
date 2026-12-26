@@ -438,7 +438,7 @@ describe('decouperAdresse (champs détaillés du formulaire BTP)', () => {
     expect(decouperAdresse(ligne)).toEqual(adresse('', '', '', 'Espagne'))
   })
 
-  // « Autre » écrit dans l'adresse d'une fiche client (components/dashboard/ClientsSection.tsx la compose avec la valeur
+  // « Autre » écrit dans l'adresse d'une fiche client (lib/base-clients.ts la compose avec la valeur
   // du sélecteur) : il restait dans la rue et s'imprimait (relecture adverse du 18/12/2026). Il va au champ Pays, que
   // l'adresse composée n'écrit pas. Un pays inconnu n'est jamais lu « Autre » (Deutschland, plus haut).
   it.each<[string, ReturnType<typeof adresse>]>([

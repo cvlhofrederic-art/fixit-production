@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { MapPin } from 'lucide-react'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
-import { adresseComplete, geocoderAdresse, lienCarte } from '@/lib/btp/geocodage'
+import { adresseComplete, geocoderAdresse, lienCarte, paysDeLAdresse } from '@/lib/btp/geocodage'
+import type { PaysObra } from '@/lib/btp/jours-feries'
 import { RAYON_PAR_DEFAUT_M, RAYONS_PROPOSES_M, coordonneesValides } from '@/lib/btp/pointage-geo'
 import { STATUT_EN_COURS, type StatutCompte } from '@/lib/btp/pointage-regles'
 import type { Artisan } from '@/lib/types'
@@ -45,6 +46,8 @@ interface Brouillon { membres: string[]; equipes: string[]; rayon: number }
 interface Props {
   artisan: Artisan
   isPt: boolean
+  /** Pays de la société : obligations de l'employeur, et recherche d'une adresse sans code postal. */
+  pays: PaysObra
   /** null : comptes de l'équipe illisibles (panne) ; aucun état n'est affiché plutôt qu'un faux « Sans compte ». */
   comptes: Record<string, StatutCompte> | null
   affectationIndividuelle: boolean
@@ -79,14 +82,14 @@ function puceCompte(statut: StatutCompte | undefined, isPt: boolean) {
 }
 
 /** Activation du pointage automatique pour la société, après le rappel des obligations de l'employeur. */
-function InterrupteurPointageAuto({ actif, disponible, isPt, envoyer, onModifie }: {
-  actif: boolean; disponible: boolean; isPt: boolean; envoyer: EnvoyerPointage; onModifie: () => Promise<void>
+function InterrupteurPointageAuto({ actif, disponible, isPt, pays, envoyer, onModifie }: {
+  actif: boolean; disponible: boolean; isPt: boolean; pays: PaysObra; envoyer: EnvoyerPointage; onModifie: () => Promise<void>
 }) {
   const [confirme, setConfirme] = useState(false)
   const [occupe, setOccupe] = useState(false)
   // Appli Android : le téléphone en poche en est retiré, ni le rappel ni l'état ne l'annoncent.
   const enPoche = !useMemo(arrierePlanRetireIci, [])
-  const rappel = rappelActivation(isPt, enPoche)
+  const rappel = rappelActivation(isPt, enPoche, pays)
 
   const basculer = async (valeur: boolean) => {
     setOccupe(true)
@@ -148,7 +151,7 @@ function InterrupteurPointageAuto({ actif, disponible, isPt, envoyer, onModifie 
 }
 
 export function OngletAffectations({
-  artisan, isPt, comptes, affectationIndividuelle, pointageAutoActive, reglageDisponible, envoyer, onModifie,
+  artisan, isPt, pays, comptes, affectationIndividuelle, pointageAutoActive, reglageDisponible, envoyer, onModifie,
   signalerNonEnregistre,
 }: Props) {
   const userId = artisan?.user_id || ''
@@ -232,7 +235,7 @@ export function OngletAffectations({
     if (coordonneesValides(c.latitude, c.longitude) && !window.confirm(confirmationRelocaliser(c.titre, isPt))) return
     setOccupe(c.id)
     try {
-      const position = await geocoderAdresse(c, isPt ? 'PT' : 'FR')
+      const position = await geocoderAdresse(c, paysDeLAdresse(c, pays))
       if (!position?.precise) {
         // Introuvable, centre de la commune ou rue d'une autre commune : le pointage se déclencherait au mauvais endroit.
         toast.error(isPt
@@ -259,7 +262,7 @@ export function OngletAffectations({
     const depuisPosition = ecartAvecPositionEnregistreeM(mesure, c.latitude, c.longitude)
     if (depuisPosition !== null) return { metres: depuisPosition, reference: 'position' }
     if (!adresseComplete(c)) return null
-    const adresse = await geocoderAdresse(c, isPt ? 'PT' : 'FR')
+    const adresse = await geocoderAdresse(c, paysDeLAdresse(c, pays))
     if (!adresse?.precise) return null
     const depuisAdresse = ecartAvecPositionEnregistreeM(mesure, adresse.latitude, adresse.longitude)
     return depuisAdresse === null ? null : { metres: depuisAdresse, reference: 'adresse' }
@@ -313,7 +316,7 @@ export function OngletAffectations({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '.75rem' }}>
-      <InterrupteurPointageAuto actif={pointageAutoActive} disponible={reglageDisponible} isPt={isPt} envoyer={envoyer} onModifie={onModifie} />
+      <InterrupteurPointageAuto actif={pointageAutoActive} disponible={reglageDisponible} isPt={isPt} pays={pays} envoyer={envoyer} onModifie={onModifie} />
       <p role="status" className="sr-only">{mesureEnCours ? annonceMesure(titreChantier(mesureEnCours), isPt) : ''}</p>
       <div className="v5-al info">
         {isPt

@@ -4,7 +4,7 @@ import { useState, useCallback, useEffect, useEffectEvent, useMemo, useRef } fro
 import { useLocale } from '@/lib/i18n/context'
 import { useBTPData, useBTPSettings } from '@/lib/hooks/use-btp-data'
 import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
-import { adresseComplete, geocoderAdresse, type AdresseChantier } from '@/lib/btp/geocodage'
+import { adresseComplete, geocoderAdresse, paysDeLAdresse, type AdresseChantier } from '@/lib/btp/geocodage'
 import {
   aideAlerteMeteo, avertissementPositionGardee, champsModifies, noteAlerteSansPosition, porteLaPositionEnregistree,
   questionGarderPosition, questionPositionNecessaire, questionRetirerPosition,
@@ -19,23 +19,24 @@ import { lierDevisAuChantierSociete, lireDocumentsDesChantiers } from '@/lib/doc
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import {
   equipeDuJour, figerJoursPasses, joursEntre, jourValide, lireEquipeParJour, periodeTronquee, simplifierEquipeParJour,
-  type EquipeParJour, type JourOuvre,
+  type EquipeParJour,
 } from '@/lib/btp/equipe-par-jour'
 import { jourLocal } from '@/lib/btp/accueil'
 import {
-  TAUX_MATERIAUX_ESTIME_PCT, compositionDuJour, dateFinProlongee, debutPointagesFiables, depensesDeLObra, lirePointages,
-  materiauxDeLObra, nomsDesPointes, pointagesParJour, rentabiliteObra, repartitionDepensesObra, totalAutresDepensesHT,
+  TAUX_MATERIAUX_ESTIME_PCT, compositionDuJour, dateFinProlongee, depensesDeLObra, nomsDesPointes, repartitionDepensesObra,
   type DepenseObra,
 } from '@/lib/btp/rentabilite-obra'
-import { nomFerie, paysDuCodePostal, type PaysObra } from '@/lib/btp/jours-feries'
+import { chiffrerEmployes, type EmployeChiffre } from '@/lib/btp/cout-employes'
+import { useRentabiliteObras } from '@/hooks/dashboard/useRentabiliteObras'
+import { nomFerie, type PaysObra } from '@/lib/btp/jours-feries'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
 import {
   COLONNES_DELAI_DEVIS, JOURS_SEMAINE, NOMS_JOURS, NOMS_JOURS_COURTS, avancementSelonStatut, basculerJourMembre, basculerJourObra, obraEnRetard,
-  calendrierObra, finApresJoursOuvres, finApresNouvelleSemaine, finSelonDelai, formeEnregistree,
+  finApresJoursOuvres, finApresNouvelleSemaine, finSelonDelai, formeEnregistree,
   joursDuMembre, joursOuvresEntre, libelleJoursTravail, lireDelaiDevis, lireJoursTravail, semaineParDefaut, uniteJoursTravail,
   type DelaiDevis, type JourSemaine, type JoursTravailEnregistres,
 } from '@/lib/btp/calendrier-obra'
 import { formatDelaiExecution } from '@/lib/devis-btp-libelles'
-import { PLAFONDS_LECTURE_BTP } from '@/lib/btp/plafonds-lecture'
 import { EquipeParJourEditeur } from '@/components/dashboard/btp/EquipeParJourEditeur'
 import { DepensesObraEditeur } from '@/components/dashboard/btp/DepensesObraEditeur'
 import { DocumentsObraModal, type ObraDocuments } from '@/components/dashboard/btp/documents-obra/DocumentsObraModal'
@@ -154,15 +155,6 @@ interface DevisSummary {
  * déjà rattaché à une autre obra n'en est pas retiré par l'import (rattacherDevisImporte).
  */
 const COLONNES_DEVIS_IMPORT = 'id, numero, client_name, total_ht_cents, items, created_at, status, chantier_id'
-
-interface MembreSummary {
-  id: string; prenom: string; nom: string; role: string
-  daily_cost: number; actif: boolean
-  /** Coût horaire chargé (moteur de paie), pour les heures pointées. */
-  cout_heure: number
-  /** Indemnités d'une journée (panier, trajet), hors coût horaire : ajoutées une fois par jour pointé. */
-  indemnite_jour: number
-}
 
 type DocLie = { id: string; type: 'devis' | 'facture'; numero: string; client_name: string; total_ht: number | null; status: string }
 type LigneDocument = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -323,9 +315,11 @@ function sousTitreChantiers(actifs: number, isPt: boolean, lectureSeule: boolean
  */
 export function ChantiersBTPV2({
   artisan, orgRole, lectureSeule = false, gestionMateriaux = !lectureSeule, depensesVisibles = true, creationDemandee = false,
-  creationServie,
+  creationServie, pays,
 }: {
   artisan: Artisan; orgRole?: string; lectureSeule?: boolean
+  /** Pays de la fiche de la société : recherche d'adresse, et fériés d'une obra dont le code postal ne dit pas le pays. */
+  pays?: PaysObra
   /**
    * « Nova obra » de la recherche rapide (nouveau design, 06/12/2026) : ouvrir la fiche vierge, comme le bouton
    * « + Nova obra » (une fenêtre de l'écran déjà ouverte reste telle quelle). creationServie prévient le tableau de bord
@@ -348,6 +342,7 @@ export function ChantiersBTPV2({
   const locale = useLocale()
   const isPt = locale === 'pt'
   const dl = isPt ? 'pt-PT' : 'fr-FR'
+  const paysSociete: PaysObra = paysOuLangue(pays, isPt)
   // Compte invité dans la société : ses devis sont ceux de l'entreprise, que la RLS ne lui rend pas. Lus et liés par le
   // serveur (app/api/pro/documents/chantiers), qui vérifie son rôle ; le titulaire garde ses lectures directes.
   const sousCompte = estSousCompteSociete(artisan)
@@ -409,9 +404,9 @@ export function ChantiersBTPV2({
 
   // Devis + Membres pour l'import
   const [devisList, setDevisList] = useState<DevisSummary[]>([])
-  const [membresList, setMembresList] = useState<MembreSummary[]>([])
+  const [membresList, setMembresList] = useState<EmployeChiffre[]>([])
   /** Tous les employés, anciens compris : un ancien employé a coûté les jours où il était sur l'obra. */
-  const [membresTous, setMembresTous] = useState<MembreSummary[]>([])
+  const [membresTous, setMembresTous] = useState<EmployeChiffre[]>([])
   const [loadingDevis, setLoadingDevis] = useState(false)
   /** Liste des devis ouverte sous « Adresse du chantier » (bouton « Importer depuis un devis »). */
   const [choixAdresseOuvert, setChoixAdresseOuvert] = useState(false)
@@ -469,45 +464,8 @@ export function ChantiersBTPV2({
         const j = await membresRes.json()
         // Tous les employés (le coût d'un ancien employé compte encore les jours où il était là) ; seuls les actifs se choisissent.
         const membres = j.membres || []
-        // Calculer le coût journalier via payroll engine
-        const { calculateEmployeeCost } = await import('@/lib/payroll/engine')
-        const country = (settings.country || 'FR') as 'FR' | 'PT'
-        const companyType = settings.company_type || settings.statut_juridique || (country === 'FR' ? 'sarl' : 'lda')
-        const mapped: MembreSummary[] = membres.map((m: { actif?: boolean; prenom?: string; nom?: string; role?: string; poste?: string; salaire_net_mensuel?: number; salaire_net?: number; heures_hebdo?: number; panier_repas_jour?: number; indemnite_trajet_jour?: number; prime_mensuelle?: number; charges_salariales_pct?: number; charges_patronales_pct?: number; cout_horaire?: number; id: string }) => {
-          const netSalary = m.salaire_net_mensuel || m.salaire_net || 0
-          let dailyCost = 0
-          let coutHeure = 0
-          let indemniteJour = 0
-          if (netSalary > 0) {
-            const b = calculateEmployeeCost({
-              country, company_type: companyType, net_salary: netSalary,
-              heures_hebdo: m.heures_hebdo || 35,
-              panier_repas_jour: m.panier_repas_jour || 0,
-              indemnite_trajet_jour: m.indemnite_trajet_jour || 0,
-              prime_mensuelle: m.prime_mensuelle || 0,
-              overrides: {
-                employee_charge_rate: m.charges_salariales_pct ? m.charges_salariales_pct / 100 : undefined,
-                employer_charge_rate: m.charges_patronales_pct ? m.charges_patronales_pct / 100 : undefined,
-              },
-            })
-            dailyCost = b.cost_per_day
-            coutHeure = b.cost_per_hour
-            indemniteJour = b.indemnites_jour
-          } else {
-            const ch = m.cout_horaire || settings.cout_horaire_ouvrier || 15
-            const cp = (m.charges_patronales_pct || settings.charges_patronales_pct || 45) / 100
-            dailyCost = ch * (1 + cp) * 7
-            coutHeure = ch * (1 + cp)
-          }
-          return {
-            id: m.id, prenom: m.prenom || '', nom: m.nom || '',
-            role: m.role || m.poste || 'Ouvrier',
-            daily_cost: Math.round(dailyCost * 100) / 100,
-            cout_heure: Math.round(coutHeure * 100) / 100,
-            indemnite_jour: Math.round(indemniteJour * 100) / 100,
-            actif: m.actif !== false,
-          }
-        })
+        // Coût journalier et horaire de chacun par le moteur de paie (lib/btp/cout-employes.ts).
+        const mapped = await chiffrerEmployes(membres, settings)
         setMembresTous(mapped)
         setMembresList(mapped.filter(m => m.actif))
       }
@@ -525,7 +483,7 @@ export function ChantiersBTPV2({
     const demande = demandeGeoRef.current
     setGeocoding(true)
     try {
-      const position = await geocoderAdresse(adresse, isPt ? 'PT' : 'FR')
+      const position = await geocoderAdresse(adresse, paysDeLAdresse(adresse, paysSociete))
       if (demande !== demandeGeoRef.current) return
       if (position?.precise) {
         setForm(f => ({ ...f, latitude: position.latitude, longitude: position.longitude }))
@@ -541,7 +499,7 @@ export function ChantiersBTPV2({
     } finally {
       if (demande === demandeGeoRef.current) setGeocoding(false)
     }
-  }, [isPt])
+  }, [isPt, paysSociete])
 
   /** Géocodage en cours devenu sans objet (adresse retouchée, fiche ouverte ou rouverte) : sa réponse sera ignorée. */
   const oublierGeocodage = () => {
@@ -582,7 +540,7 @@ export function ChantiersBTPV2({
     // tapée ou retouchée à la main, mais retire celle d'un devis importé avant, inchangée (et sa position) : elle n'est
     // pas celle de ce devis.
     const lieu = lieuDuDevis(devis)
-    const champs = lieu ? champsAdresseDuLieu(lieu.texte, isPt ? 'PT' : 'FR') : null
+    const champs = lieu ? champsAdresseDuLieu(lieu.texte, paysSociete) : null
     const importee = adresseImporteeRef.current
     const adresseDuDevisPrecedent = !!form.devis_id && !!importee
       && form.adresse === importee.adresse && form.codePostal === importee.codePostal && form.ville === importee.ville
@@ -650,7 +608,7 @@ export function ChantiersBTPV2({
   const importerAdresseDevis = (devis: DevisSummary) => {
     const lieu = lieuDuDevis(devis)
     if (!lieu) return
-    const champs = champsAdresseDuLieu(lieu.texte, isPt ? 'PT' : 'FR')
+    const champs = champsAdresseDuLieu(lieu.texte, paysSociete)
     const garde = portePositionEnregistree(form)
     oublierGeocodage()
     adresseImporteeRef.current = champs
@@ -872,76 +830,13 @@ export function ChantiersBTPV2({
   }
 
   // ── Rentabilité par chantier (hors IVA, équipe jour par jour, matériaux saisis : lib/btp/rentabilite-obra.ts) ──
-  const coutJourParMembre = useMemo(() => new Map(membresTous.map(m => [m.id.toLowerCase(), m.daily_cost])), [membresTous])
-  // Employés actifs, une fois les fiches chargées : un employé parti ne coûte plus rien à partir d'aujourd'hui.
-  const actifs = useMemo(
-    () => (membresTous.length > 0 ? new Set(membresList.map(m => m.id.toLowerCase())) : undefined),
-    [membresTous, membresList],
-  )
-  const coutHeureParMembre = useMemo(
-    () => new Map(membresTous.filter(m => m.cout_heure > 0).map(m => [m.id.toLowerCase(), m.cout_heure])),
-    [membresTous],
-  )
-  const indemniteJourParMembre = useMemo(
-    () => new Map(membresTous.filter(m => m.indemnite_jour > 0).map(m => [m.id.toLowerCase(), m.indemnite_jour])),
-    [membresTous],
-  )
-  /**
-   * Pays de l'obra : son code postal le dit (4050-262, 13008), sinon la langue de l'écran — le même signal que la route
-   * qui fige le passé pour l'onglet Affectations (cookie « locale »), pour que les deux appliquent les mêmes fériés.
-   */
-  const paysSociete: PaysObra = isPt ? 'PT' : 'FR'
-  const paysObra = useCallback((codePostal: unknown): PaysObra => paysDuCodePostal(codePostal) ?? paysSociete, [paysSociete])
-  /**
-   * Calendrier de l'obra (29/11/2026, lib/btp/calendrier-obra.ts) : sa semaine de travail (du lundi au vendredi par
-   * défaut, samedi et dimanche au choix), sans les fériés de son pays ; avec un employé, les jours où il vient. Sert à
-   * tout ce qui se compte en jours : durée, fin tirée du devis, prolongation, avancement, retard, main-d'œuvre.
-   */
-  const ouvreDeLaFiche = useCallback(
-    (f: Pick<ChantierForm, 'codePostal' | 'joursTravail'>): JourOuvre => calendrierObra(paysObra(f.codePostal), f.joursTravail),
-    [paysObra],
-  )
+  const { paysObra, ouvreDeLaFiche, pointagesLus, pointesSociete, pointesDeLObra, getRenta } = useRentabiliteObras({
+    employes: membresTous, reglages: settings, depenses, pointages, paysSociete,
+  })
   /** Pays de la SOCIÉTÉ (sa fiche, via les réglages) : taux et règles d'IVA de ses dépenses ; sans réglages, la langue. */
   const paysIva: PaysObra = settings.country === 'PT' || settings.country === 'FR' ? settings.country : paysSociete
   /** Dépenses lues : sinon, gasolina et portagens ne s'affichent pas en 0 € (montant inconnu). */
   const depensesConnues = depensesVisibles && !erreurDepenses
-  // Pointages de la société : une liste coupée par le plafond de lecture n'est fiable qu'après son jour le plus ancien.
-  const pointagesLus = useMemo(() => lirePointages(pointages), [pointages])
-  const pointagesDepuis = useMemo(
-    () => debutPointagesFiables(pointagesLus, pointages.length >= PLAFONDS_LECTURE_BTP.pointages),
-    [pointagesLus, pointages.length],
-  )
-  const pointesSociete = useMemo(
-    () => pointagesParJour(pointagesLus, aujourdhuiLocal(), pointagesDepuis),
-    [pointagesLus, pointagesDepuis],
-  )
-  const pointesDeLObra = useCallback(
-    (chantierId: string) => pointagesParJour(pointagesLus.filter(p => p.chantierId === chantierId), aujourdhuiLocal(), pointagesDepuis),
-    [pointagesLus, pointagesDepuis],
-  )
-  /** Coût d'une journée d'ouvrier par défaut (réglages), celui de l'ancien calcul. */
-  const coutJourParDefaut = (settings.cout_horaire_ouvrier || 15) * (1 + (settings.charges_patronales_pct || 45) / 100) * 7
-  const getRenta = useCallback((c: ChantierForm & { id: string; statut?: string }, dateFin?: string) => rentabiliteObra({
-    valeurHT: Number(c.budget) || 0,
-    dateDebut: c.dateDebut,
-    dateFin: dateFin ?? c.dateFin,
-    statut: c.statut || '',
-    membresIds: c.membres_ids || [],
-    equipeParJour: lireEquipeParJour(c.equipe_par_jour),
-    coutJourParMembre,
-    coutJourParDefaut,
-    nbEmployesSansEquipe: Number(c.equipe) || 1,
-    // Achats saisis dans la fiche et achats de l'équipe par ses contas, à part (estimation de 15 % : le plus grand).
-    ...materiauxDeLObra(depenses, c.id),
-    autresDepensesHT: totalAutresDepensesHT(depenses, c.id),
-    pointesIci: pointesDeLObra(c.id),
-    pointesSociete,
-    coutHeureParMembre,
-    indemniteJourParMembre,
-    ouvre: ouvreDeLaFiche(c),
-    actifs,
-    aujourdhui: aujourdhuiLocal(),
-  }), [coutJourParMembre, coutHeureParMembre, indemniteJourParMembre, coutJourParDefaut, depenses, pointesDeLObra, pointesSociete, ouvreDeLaFiche, actifs])
 
   // ── Charger membres au mount ──
   useEffect(() => { loadDevisAndMembres() }, [loadDevisAndMembres])

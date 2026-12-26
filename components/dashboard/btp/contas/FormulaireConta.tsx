@@ -18,8 +18,9 @@ import {
   type FichierContaEcran,
   type PayeurConta,
 } from '@/lib/btp/contas'
+import type { Country } from '@/lib/config/companyTypes'
 import { ajouterFichier, creerConta, modifierConta, ouvrirFichier, preparerFichier, retirerFichier, type ReponseContas, type SaisieConta } from './api-contas'
-import { TEXTES_CONTAS, messageContas } from './textes'
+import { textesContas, messageContas } from './textes'
 
 // Fenêtre « Nova conta » / « Editar a conta ». Sur le téléphone de l'employé : « Tirar fotografia » ouvre l'appareil
 // photo (capture), « Escolher ficheiro » la galerie ou un PDF ; la photo est réduite avant l'envoi. En modification, les
@@ -29,6 +30,8 @@ export interface OptionNommee { id: string; nom: string }
 
 interface Props {
   isPt: boolean
+  /** Pays de la fiche de la société (NIF ou facture à son nom) ; absent : celui de la langue. */
+  pays?: Country
   /** null : nouvelle conta. */
   conta: ContaEcran | null
   /** Gestion (Complet) : choisit l'employé qui a fait la dépense. */
@@ -63,8 +66,8 @@ const nifLisible = (nif: string) => nif.replace(/(\d{3})(?=\d)/g, '$1 ')
  */
 const AIDE_CATEGORIE: Partial<Record<CategorieConta, 'aideRepas' | 'aideTransport'>> = { repas: 'aideRepas', transport: 'aideTransport' }
 
-export function FormulaireConta({ isPt, conta, gestion, membres, chantiers, dateParDefaut, nifSociete, onFermer, onEnregistree, onRefus, onFichiersChanges }: Readonly<Props>) {
-  const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
+export function FormulaireConta({ isPt, pays, conta, gestion, membres, chantiers, dateParDefaut, nifSociete, onFermer, onEnregistree, onRefus, onFichiersChanges }: Readonly<Props>) {
+  const T = textesContas(isPt, pays)
   const langue = isPt ? 'pt' : 'fr'
   const id = useId()
   const [date, setDate] = useState(() => conta?.date ?? dateParDefaut ?? dateDuJour())

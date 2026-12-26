@@ -29,8 +29,13 @@ const CIBLES = [
   'lib/tva-thresholds.ts',
   'lib/rapport-pdf.ts',
   'lib/chat-parsers.ts',
+  // Types de client de la base clients (24/12/2026), sortis de components/dashboard/ClientsSection.tsx.
+  'lib/base-clients.ts',
   'lib/btp/accueil.ts',
   'lib/btp/fiche-chantier.ts',
+  // Prestations du BTP (24/12/2026) : lots, unités et messages sortis de components/dashboard/PrestationsBTPSection.tsx.
+  'lib/btp/prestations.ts',
+  'hooks/dashboard/usePrestationsBtp.ts',
   'lib/btp/pointage-regles.ts',
   // Documents d'obra pour l'équipe (18/12/2026) : libellés des catégories, vus sur le site et dans l'appli Vitfix Equipa.
   'lib/btp/documents-obra.ts',
@@ -58,7 +63,14 @@ const IGNORES = [
 ]
 
 // Textes portugais admis malgré une règle, avec la raison.
-const EXCEPTIONS: ReadonlyArray<{ fichier: RegExp; texte: RegExp; raison: string }> = []
+const EXCEPTIONS: ReadonlyArray<{ fichier: RegExp; texte: RegExp; raison: string }> = [
+  // Société française dont l'écran est en portugais (24/12/2026) : ces noms officiels n'ont pas d'équivalent portugais.
+  { fichier: /btp\/SousTraitanceDC4Section\.tsx$/, texte: /^DC4( gerados)?$/, raison: 'formulaire français de sous-traitance' },
+  { fichier: /comptabilite-textes-fiscaux\.ts$/, texte: /^URSSAF est\. \(/, raison: 'organisme français des cotisations' },
+  { fichier: /contas\/textes\.ts$/, texte: /^Sem fatura em nome da empresa, a TVA não se recupera/, raison: 'taxe française' },
+  { fichier: /contas\/textes\.ts$/, texte: /^Esta conta não tem comprovativo: .* a URSSAF pode sujeitar/, raison: 'organisme français des cotisations' },
+  { fichier: /reglages-textes-legaux\.ts$/, texte: /^Informações legais \(Kbis\)$/, raison: 'extrait français du registre du commerce' },
+]
 
 const DEFAUTS: ReadonlyArray<[string, RegExp]> = [
   ['espace avant ponctuation', /\S[ \u00a0\u202f]+[:;!?](?=\s|$)/],

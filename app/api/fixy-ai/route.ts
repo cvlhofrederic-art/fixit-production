@@ -12,6 +12,9 @@ import { fixyAiSchema, validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { agendaPourFixy } from '@/lib/btp/agenda-serveur'
 import { cleDate, dateValide } from '@/lib/btp/agenda-regles'
+import type { PaysObra } from '@/lib/btp/jours-feries'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
+import { lirePaysDeLaSociete } from '@/lib/btp/pays-societe-serveur'
 import { IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
 
 export const maxDuration = 30
@@ -71,9 +74,64 @@ function questionDeConfirmation(outil: string, params: Record<string, unknown>, 
 const DAY_NAMES = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi']
 const JOUR_NOMS_LC = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
 
+/** Mots et formules d'une réponse en portugais. */
+const LANGUE_PT = `LÍNGUA: Comunicas exclusivamente em português europeu (PT-PT). Nunca uses termos brasileiros.
+
+VOCABULÁRIO OBRIGATÓRIO:
+- "profissional" (nunca "artesão" — artesão = artisan d'art em Portugal)
+- "orçamento" para devis (nunca "cotação")
+- "obras" para travaux
+- "remodelação" para rénovation (nunca "renovação")
+- "casa de banho" (nunca "banheiro")
+- "canalizador" para plombier
+- "eletricista" para électricien
+- "pedreiro" para maçon
+- "registar-se" (nunca "cadastrar-se")
+
+`
+
+/** Repères et règles d'une entreprise au Portugal. */
+const PAYS_PT = `CONTEXTO LOCAL PORTUGAL:
+- Cidades e distritos: Lisboa, Porto, Braga, Coimbra, Faro, Setúbal, Aveiro, Viseu, Leiria, Évora, Guimarães
+- Códigos postais: XXXX-XXX (ex: 4710-057)
+- Telefones: +351 XXX XXX XXX (9 dígitos após indicativo)
+- NIF (Número de Identificação Fiscal) em vez de SIRET
+- Moeda: Euro (€)
+- Formato data: "1 de março de 2026" ou "01/03/2026"
+
+REGRAS PROFISSIONAIS PORTUGAL:
+- Horários obras com ruído: dias úteis, 8h00-20h00 (DL 9/2007)
+- Fins de semana: trabalhos ruidosos proibidos em condomínios
+- Eletricistas: certificação DGEG obrigatória
+- Empreiteiros: ${TITULO_EMPREITEIRO_PT}
+- Seguro RC obrigatório para profissionais
+- IVA nas obras: ${IVA_OBRAS_PT}
+
+`
+
+const EMAILS_PT = `EMAILS em PT:
+- Abertura: "Exmo(a) Sr(a) [Nome]," ou "Caro(a) [Nome],"
+- Fecho: "Com os melhores cumprimentos,"
+`
+
+/** Société dont l'écran n'est pas dans la langue du pays. */
+const PORTUGAL_EN_FRANCAIS = `LANGUE : l'entreprise est établie au Portugal, mais l'utilisateur lit le français. Réponds en français.
+Applique les règles, les taxes et les organismes du Portugal ci-dessous, jamais ceux de la France ; garde les termes officiels en portugais.
+
+`
+const FRANCE_EN_PORTUGAIS = `PAÍS: a empresa está estabelecida em França. Aplica as regras, os impostos (TVA) e os organismos de França, nunca os de Portugal; mantém os termos oficiais em francês.
+
+`
+
+/** Consignes ajoutées avant le prompt : la langue de l'écran d'un côté, le pays de l'entreprise de l'autre. */
+function consignesPortugal(enPortugais: boolean, pays: PaysObra): string {
+  if (!enPortugais) return `\n${PORTUGAL_EN_FRANCAIS}${PAYS_PT}`
+  return `\n${LANGUE_PT}${pays === 'PT' ? PAYS_PT : FRANCE_EN_PORTUGAIS}${EMAILS_PT}`
+}
+
 // ── Build system prompt ─────────────────────────────────────────────────────
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Artisan context from frontend with dynamic shape
-function buildSystemPrompt(context: Record<string, any>, locale: string | undefined, agendaSociete: string | null, aujourdhuiLocal: string): string {
+function buildSystemPrompt(context: Record<string, any>, locale: string | undefined, agendaSociete: string | null, aujourdhuiLocal: string, pays: PaysObra): string {
   // Date du jour de l'utilisateur, la même que la section AGENDA d'une société BTP.
   const today = new Date(`${aujourdhuiLocal}T12:00:00Z`)
   const todayStr = today.toISOString().split('T')[0]
@@ -346,44 +404,11 @@ EXEMPLES :
 
 NE JAMAIS inclure de texte avant ou après le JSON.`
 
-  if (locale === 'pt') {
-    // Prepend Portuguese context to the system prompt
-    const ptContext = `
-LÍNGUA: Comunicas exclusivamente em português europeu (PT-PT). Nunca uses termos brasileiros.
-
-VOCABULÁRIO OBRIGATÓRIO:
-- "profissional" (nunca "artesão" — artesão = artisan d'art em Portugal)
-- "orçamento" para devis (nunca "cotação")
-- "obras" para travaux
-- "remodelação" para rénovation (nunca "renovação")
-- "casa de banho" (nunca "banheiro")
-- "canalizador" para plombier
-- "eletricista" para électricien
-- "pedreiro" para maçon
-- "registar-se" (nunca "cadastrar-se")
-
-CONTEXTO LOCAL PORTUGAL:
-- Cidades e distritos: Lisboa, Porto, Braga, Coimbra, Faro, Setúbal, Aveiro, Viseu, Leiria, Évora, Guimarães
-- Códigos postais: XXXX-XXX (ex: 4710-057)
-- Telefones: +351 XXX XXX XXX (9 dígitos após indicativo)
-- NIF (Número de Identificação Fiscal) em vez de SIRET
-- Moeda: Euro (€)
-- Formato data: "1 de março de 2026" ou "01/03/2026"
-
-REGRAS PROFISSIONAIS PORTUGAL:
-- Horários obras com ruído: dias úteis, 8h00-20h00 (DL 9/2007)
-- Fins de semana: trabalhos ruidosos proibidos em condomínios
-- Eletricistas: certificação DGEG obrigatória
-- Empreiteiros: ${TITULO_EMPREITEIRO_PT}
-- Seguro RC obrigatório para profissionais
-- IVA nas obras: ${IVA_OBRAS_PT}
-
-EMAILS em PT:
-- Abertura: "Exmo(a) Sr(a) [Nome]," ou "Caro(a) [Nome],"
-- Fecho: "Com os melhores cumprimentos,"
-`
-    systemPrompt = ptContext + '\n\n' + systemPrompt.replace(/Tu es \*\*Fixy 🔧\*\*/, 'Tu és o **Fixy 🔧**')
+  const enPortugais = locale === 'pt'
+  if (enPortugais || pays === 'PT') {
+    systemPrompt = consignesPortugal(enPortugais, pays) + '\n\n' + systemPrompt
   }
+  if (enPortugais) systemPrompt = systemPrompt.replace(/Tu es \*\*Fixy 🔧\*\*/, 'Tu és o **Fixy 🔧**')
 
   return systemPrompt
 }
@@ -435,8 +460,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Société BTP : règles du pays de sa fiche (compte vérifié ci-dessus), lu en base ; illisible, ou artisan : la langue.
+    const paysFiche = role === 'pro_societe' ? await lirePaysDeLaSociete(supabaseAdmin, user.id) : null
+    const pays = paysOuLangue(paysFiche, locale === 'pt')
+
     // Build system prompt with full context
-    const systemPrompt = buildSystemPrompt(context || {}, locale, agendaSociete, aujourdhui)
+    const systemPrompt = buildSystemPrompt(context || {}, locale, agendaSociete, aujourdhui, pays)
 
     // Build conversation messages
     const messages: Array<{ role: string; content: string }> = [

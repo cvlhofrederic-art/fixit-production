@@ -6,58 +6,56 @@ import { useLocale } from '@/lib/i18n/context'
 import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import type { RFQ, RFQItem, Offer, CreateRFQPayload } from '@/lib/rfq-types'
+import type { Country } from '@/lib/config/companyTypes'
 
 interface Props {
   artisan: { id: string; country?: string }
   orgRole?: string
+  /** Pays de la fiche de la société : unités, catégories et fournisseurs interrogés. */
+  pays?: Country
 }
 
-const UNITS_FR = ['unité', 'kg', 'tonne', 'm', 'm²', 'm³', 'litre', 'sac', 'palette', 'rouleau', 'boîte']
-const UNITS_PT = ['unidade', 'kg', 'tonelada', 'm', 'm²', 'm³', 'litro', 'saco', 'palete', 'rolo', 'caixa']
-
-const CATEGORIES_FR = [
-  { value: 'gros_oeuvre', label: 'Gros œuvre' },
-  { value: 'isolation', label: 'Isolation' },
-  { value: 'menuiserie', label: 'Menuiserie' },
-  { value: 'plomberie', label: 'Plomberie' },
-  { value: 'electricite', label: 'Électricité' },
-  { value: 'carrelage', label: 'Carrelage' },
-  { value: 'toiture', label: 'Toiture' },
-  { value: 'charpente', label: 'Charpente' },
-  { value: 'enduit', label: 'Enduit / Peinture' },
-  { value: 'autre', label: 'Autre' },
-]
-
-const CATEGORIES_PT = [
-  { value: 'alvenaria', label: 'Alvenaria' },
-  { value: 'isolamento', label: 'Isolamento' },
-  { value: 'carpintaria', label: 'Carpintaria' },
-  { value: 'canalizacao', label: 'Canalização' },
-  { value: 'electricidade', label: 'Eletricidade' },
-  { value: 'pavimento', label: 'Pavimento' },
-  { value: 'cobertura', label: 'Cobertura' },
-  { value: 'estrutura', label: 'Estrutura' },
-  { value: 'pintura', label: 'Reboco / Pintura' },
-  { value: 'outro', label: 'Outro' },
-]
-
-// Libellés portugais, à l'affichage seulement, des unités et catégories de la liste française (celle de toute société
-// dont le pays n'est pas « PT ») : la valeur choisie, envoyée à l'API et gardée en base, ne change pas.
+// Unités et catégories des fournisseurs de chaque pays : la valeur est envoyée à l'API et gardée en base, seul son
+// libellé suit la langue de l'écran.
+const UNITES: Record<Country, readonly string[]> = {
+  FR: ['unité', 'kg', 'tonne', 'm', 'm²', 'm³', 'litre', 'sac', 'palette', 'rouleau', 'boîte'],
+  PT: ['unidade', 'kg', 'tonelada', 'm', 'm²', 'm³', 'litro', 'saco', 'palete', 'rolo', 'caixa'],
+}
 const UNITES_FR_EN_PT: Record<string, string> = {
   'unité': 'unidade', 'tonne': 'tonelada', 'litre': 'litro', 'sac': 'saco', 'palette': 'palete', 'rouleau': 'rolo', 'boîte': 'caixa',
 }
-const CATEGORIES_FR_EN_PT: Record<string, string> = {
-  gros_oeuvre: 'Estrutura e alvenaria',
-  isolation: 'Isolamento',
-  menuiserie: 'Carpintaria e caixilharia',
-  plomberie: 'Canalização',
-  electricite: 'Eletricidade',
-  carrelage: 'Cerâmica e pavimentos',
-  toiture: 'Cobertura',
-  charpente: 'Estrutura de cobertura',
-  enduit: 'Reboco / Pintura',
-  autre: 'Outro',
+const UNITES_PT_EN_FR = Object.fromEntries(Object.entries(UNITES_FR_EN_PT).map(([fr, pt]) => [pt, fr]))
+
+interface CategorieDemande { value: string; fr: string; pt: string }
+
+const CATEGORIES: Record<Country, readonly CategorieDemande[]> = {
+  FR: [
+    { value: 'gros_oeuvre', fr: 'Gros œuvre', pt: 'Estrutura e alvenaria' },
+    { value: 'isolation', fr: 'Isolation', pt: 'Isolamento' },
+    { value: 'menuiserie', fr: 'Menuiserie', pt: 'Carpintaria e caixilharia' },
+    { value: 'plomberie', fr: 'Plomberie', pt: 'Canalização' },
+    { value: 'electricite', fr: 'Électricité', pt: 'Eletricidade' },
+    { value: 'carrelage', fr: 'Carrelage', pt: 'Cerâmica e pavimentos' },
+    { value: 'toiture', fr: 'Toiture', pt: 'Cobertura' },
+    { value: 'charpente', fr: 'Charpente', pt: 'Estrutura de cobertura' },
+    { value: 'enduit', fr: 'Enduit / Peinture', pt: 'Reboco / Pintura' },
+    { value: 'autre', fr: 'Autre', pt: 'Outro' },
+  ],
+  PT: [
+    { value: 'alvenaria', fr: 'Maçonnerie', pt: 'Alvenaria' },
+    { value: 'isolamento', fr: 'Isolation', pt: 'Isolamento' },
+    { value: 'carpintaria', fr: 'Menuiserie', pt: 'Carpintaria' },
+    { value: 'canalizacao', fr: 'Plomberie', pt: 'Canalização' },
+    { value: 'electricidade', fr: 'Électricité', pt: 'Eletricidade' },
+    { value: 'pavimento', fr: 'Revêtement de sol', pt: 'Pavimento' },
+    { value: 'cobertura', fr: 'Toiture', pt: 'Cobertura' },
+    { value: 'estrutura', fr: 'Structure', pt: 'Estrutura' },
+    { value: 'pintura', fr: 'Enduit / Peinture', pt: 'Reboco / Pintura' },
+    { value: 'outro', fr: 'Autre', pt: 'Outro' },
+  ],
 }
+// Une demande déjà envoyée garde ses valeurs, même celles de l'autre pays : son libellé se cherche dans les deux listes.
+const TOUTES_LES_CATEGORIES = [...CATEGORIES.FR, ...CATEGORIES.PT]
 
 interface NewItem {
   product_name: string
@@ -68,30 +66,26 @@ interface NewItem {
   notes: string
 }
 
-const defaultItem = (): NewItem => ({
+const defaultItem = (pays: Country): NewItem => ({
   product_name: '',
   product_ref: '',
   category: '',
   quantity: '1',
-  unit: 'unité',
+  unit: UNITES[pays][0],
   notes: '',
 })
 
-export default function RFQSection({ artisan, orgRole }: Props) {
+export default function RFQSection({ artisan, orgRole, pays }: Props) {
   const isV5 = orgRole === 'pro_societe' || orgRole === 'artisan'
-  const country = (artisan.country?.toUpperCase() === 'PT' ? 'PT' : 'FR') as 'FR' | 'PT'
-  const isFR = country === 'FR'
-  // Langue des textes : le portugais dès que l'interface est en portugais. Le pays de la société (absent du profil en
-  // production, donc « FR ») continue seul de choisir les unités, les catégories et le pays envoyé à l'API.
-  const locale = useLocale()
-  const isPt = locale === 'pt' || !isFR
+  // Pays de la fiche : unités, catégories et pays envoyé à l'API (fournisseurs interrogés). Les mots suivent la langue
+  // de l'écran seule.
+  const country: Country = pays ?? (artisan.country?.toUpperCase() === 'PT' ? 'PT' : 'FR')
+  const isPt = useLocale() === 'pt'
 
-  const units = isFR ? UNITS_FR : UNITS_PT
-  const categories = isFR ? CATEGORIES_FR : CATEGORIES_PT
-  const libelleUnite = (u: string) => (isPt ? UNITES_FR_EN_PT[u] ?? u : u)
-  const libelleCategorie = (c: { value: string; label: string }) => (isPt ? CATEGORIES_FR_EN_PT[c.value] ?? c.label : c.label)
+  const libelleUnite = (u: string) => (isPt ? UNITES_FR_EN_PT : UNITES_PT_EN_FR)[u] ?? u
+  const libelleCategorie = (c: CategorieDemande) => (isPt ? c.pt : c.fr)
   const libelleCategorieDe = (valeur?: string) => {
-    const categorie = categories.find(c => c.value === valeur)
+    const categorie = TOUTES_LES_CATEGORIES.find(c => c.value === valeur)
     return categorie ? libelleCategorie(categorie) : ''
   }
 
@@ -107,7 +101,7 @@ export default function RFQSection({ artisan, orgRole }: Props) {
   // Create form state
   const [title, setTitle] = useState('')
   const [message, setMessage] = useState('')
-  const [items, setItems] = useState<NewItem[]>([defaultItem()])
+  const [items, setItems] = useState<NewItem[]>([defaultItem(country)])
 
   const showToast = (msg: string, ok = true) => {
     setToast({ msg, ok })
@@ -146,7 +140,7 @@ export default function RFQSection({ artisan, orgRole }: Props) {
     loadRFQs()
   }, [loadRFQs])
 
-  const addItem = () => setItems(prev => [...prev, defaultItem()])
+  const addItem = () => setItems(prev => [...prev, defaultItem(country)])
   const removeItem = (idx: number) => setItems(prev => prev.filter((_, i) => i !== idx))
   const updateItem = (idx: number, field: keyof NewItem, value: string) => {
     setItems(prev => prev.map((it, i) => i === idx ? { ...it, [field]: value } : it))
@@ -193,7 +187,7 @@ export default function RFQSection({ artisan, orgRole }: Props) {
       setShowCreate(false)
       setTitle('')
       setMessage('')
-      setItems([defaultItem()])
+      setItems([defaultItem(country)])
       await loadRFQs()
     } catch {
       showToast(isPt ? 'Erro ao criar o pedido' : 'Erreur lors de la création', false)
@@ -584,14 +578,14 @@ export default function RFQSection({ artisan, orgRole }: Props) {
                         <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                           <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Unidade' : 'Unité'}</label>
                           <select className={isV5 ? 'v5-fi' : 'v22-input'} value={item.unit} onChange={e => updateItem(idx, 'unit', e.target.value)}>
-                            {units.map(u => <option key={u} value={u}>{libelleUnite(u)}</option>)}
+                            {UNITES[country].map(u => <option key={u} value={u}>{libelleUnite(u)}</option>)}
                           </select>
                         </div>
                         <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                           <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Categoria' : 'Catégorie'}</label>
                           <select className={isV5 ? 'v5-fi' : 'v22-input'} value={item.category} onChange={e => updateItem(idx, 'category', e.target.value)}>
                             <option value="">{isPt ? 'Selecione' : '— Choisir —'}</option>
-                            {categories.map(c => <option key={c.value} value={c.value}>{libelleCategorie(c)}</option>)}
+                            {CATEGORIES[country].map(c => <option key={c.value} value={c.value}>{libelleCategorie(c)}</option>)}
                           </select>
                         </div>
                       </div>

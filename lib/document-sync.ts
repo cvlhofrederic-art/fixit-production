@@ -306,11 +306,16 @@ export async function syncDocumentSafe(doc: Record<string, unknown>, artisanId: 
 // navigateur. Sert aux sous-comptes d'une société BTP, dont la RLS de `devis` et `factures` ne laisse rien
 // passer : leurs lignes arrivent par GET /api/pro/documents (lib/documents/societe-client.ts). La mise en forme
 // reste celle-ci, et une seule, pour que la fusion du tableau de bord reconnaisse un même document d'où qu'il vienne.
+// `surEchec` : appelé quand une table n'a pas pu être lue. La liste rendue est alors vide ou incomplète.
 export async function fetchDocumentsFromSupabase(
   lignesFournies?: { devis: Array<Record<string, unknown>>; factures: Array<Record<string, unknown>> },
+  surEchec?: () => void,
 ): Promise<Record<string, unknown>[]> {
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return []
+  if (!user) {
+    surEchec?.()
+    return []
+  }
 
   const SELECT_FIELDS_FULL = 'id,numero,client_name,status,chantier_id,created_at,total_ht_cents,raw_data'
   const SELECT_FIELDS_LEGACY = 'id,numero,client_name,status,chantier_id,created_at,total_ht_cents'
@@ -328,6 +333,7 @@ export async function fetchDocumentsFromSupabase(
     }
     if (result.error) {
       console.error(`[document-sync] Failed to fetch ${table}:`, result.error.message)
+      surEchec?.()
       return []
     }
     return (result.data as Array<Record<string, unknown>>) || []

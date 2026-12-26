@@ -4,6 +4,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
 import type { Artisan } from '@/lib/types'
+import type { PaysObra } from '@/lib/btp/jours-feries'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
 import { useContextePointage } from './btp/pointage/useContextePointage'
 import { OngletPointer } from './btp/pointage/OngletPointer'
 import { OngletAffectations } from './btp/pointage/OngletAffectations'
@@ -21,9 +23,11 @@ import { OngletHistorique } from './btp/pointage/OngletHistorique'
 
 type Onglet = 'pointer' | 'affectations' | 'historique'
 
-export function PointageGeoSection({ artisan, saisieDemandee = false, saisieServie }: {
+export function PointageGeoSection({ artisan, pays, saisieDemandee = false, saisieServie }: {
   artisan: Artisan
   orgRole?: string
+  /** Pays de la fiche de la société (onglet Affectations). */
+  pays?: PaysObra
   /**
    * « Registar horas » de la recherche rapide (nouveau design, 06/12/2026) : le gérant arrive sur Historique, saisie à la
    * main ouverte ; un salarié sur son onglet Pointer. Le gérant qui a des affectations modifiées et pas encore
@@ -114,6 +118,7 @@ export function PointageGeoSection({ artisan, saisieDemandee = false, saisieServ
           <OngletAffectations
             artisan={artisan}
             isPt={isPt}
+            pays={paysOuLangue(pays, isPt)}
             comptes={contexte.comptesIncertains ? null : (contexte.comptes ?? {})}
             affectationIndividuelle={contexte.affectationIndividuelle !== false}
             pointageAutoActive={contexte.pointageAutoActive}

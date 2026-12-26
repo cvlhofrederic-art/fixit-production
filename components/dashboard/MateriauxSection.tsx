@@ -3,12 +3,15 @@
 import { useState, useEffect, useRef } from 'react'
 import { useLocale } from '@/lib/i18n/context'
 import { lignePreremplie } from '@/lib/devis-prerempli'
-import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
+import { tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { safeMarkdownToHTML } from '@/lib/sanitize'
 import { assainirHtml } from '@/lib/security/assainir-html'
 import { supabase } from '@/lib/supabase'
 import { cleDate } from '@/lib/agenda/dates'
 import { useThemeVars } from './useThemeVars'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
+import type { Country } from '@/lib/config/companyTypes'
+import { ENSEIGNES_CITEES, TEXTES_MARCHE_AUTRE_LANGUE } from './materiaux-textes-marche'
 
 /* ══════════ MATÉRIAUX & PRIX SECTION ══════════ */
 
@@ -167,11 +170,19 @@ function TitreEmojiAPart({ children: titre }: Readonly<{ children: string }>) {
   return <>{fin > 0 && <span className="emoji-retro emoji-titre">{titre.slice(0, fin)}</span>}{titre.slice(fin)}</>
 }
 
-export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { artisan: import('@/lib/types').Artisan; onExportDevis: (lines: ExportLine[]) => void; orgRole?: OrgRole }) {
+export default function MateriauxSection({ artisan, onExportDevis, orgRole, pays }: {
+  artisan: import('@/lib/types').Artisan; onExportDevis: (lines: ExportLine[]) => void; orgRole?: OrgRole
+  /** Pays de la fiche d'une société BTP (enseignes, normes, TVA) ; absent (artisan) : celui de la langue de l'écran. */
+  pays?: Country
+}) {
   const isSociete = orgRole === 'pro_societe' || orgRole === 'artisan'
   const isV5 = orgRole === 'pro_societe' || orgRole === 'artisan'
   const tv = useThemeVars(isV5)
   const locale = useLocale()
+  const paysMarche = paysOuLangue(pays, locale === 'pt')
+  const enseignes = ENSEIGNES_CITEES[paysMarche]
+  // Écran dans une autre langue que celle du pays : textes du pays, dans la langue de l'écran.
+  const autreLangue = (paysMarche === 'PT') === (locale === 'pt') ? null : TEXTES_MARCHE_AUTRE_LANGUE[paysMarche]
   const dateFmtLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
   const [activeTab, setActiveTab] = useState<'recherche' | 'historique' | 'aide'>('recherche')
   const [userCity, setUserCity] = useState<string | null>(null)
@@ -279,6 +290,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
           mode: searchMode,
           conversationHistory: messages.slice(-6),
           locale,
+          ...(pays ? { pays } : {}),
         }),
       })
       const data = await res.json()
@@ -360,13 +372,13 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
 
   const TVA_REVENTE = 10
   const TVA_ACHAT = 10
-  // En portugais, aucun statut ni taux d'IVA n'est affiché : la détection ci-dessus ne connaît que des formes juridiques
+  // Au Portugal, aucun statut ni taux d'IVA n'est affiché : la détection ci-dessus ne connaît que des formes juridiques
   // françaises (une « Lda » y serait une EI en franchise), 10 % est le taux français de la rénovation, et la forme d'une
   // société portugaise ne dit pas son régime (une Lda peut relever de l'isenção de l'artigo 53.º du CIVA :
   // lib/btp/pays-societe.ts). L'export vers l'orçamento laisse le formulaire en décider (handleExportDevis).
-  const afficherStatutIva = locale !== 'pt'
+  const afficherStatutIva = paysMarche !== 'PT'
 
-  // En portugais, rien n'en est déduit non plus : les montants du panneau restent ce que paie le client, IVA comprise,
+  // Au Portugal, rien n'en est déduit non plus : les montants du panneau restent ce que paie le client, IVA comprise,
   // comme les lignes exportées (une SARL y perdait 10 % que l'export ne retire pas).
   const getPrixAchatHT = (prixTTC: number) => {
     if (isAssujetti && afficherStatutIva) return prixTTC / (1 + TVA_ACHAT / 100)
@@ -378,7 +390,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
     return prixBase * (1 + markup / 100)
   }
 
-  // Prix de revente d'une unité, au centime comme sur la ligne exportée (prix HT en français ; en portugais, le prix c/ IVA
+  // Prix de revente d'une unité, au centime comme sur la ligne exportée (prix HT en France ; au Portugal, le prix c/ IVA
   // que lignePreremplie arrondit de même) : le total du panneau en part pour annoncer celui du devis.
   const prixReventeUnitaire = (m: MatItem) => Math.round(getPrixRevente(m.bestPrice?.price || m.avgPrice || 0, globalMarkup) * 100) / 100
 
@@ -397,13 +409,13 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
       const prixTTC = m.bestPrice?.price || m.avgPrice || 0
       const qty = quantiteDe(m)
       const description = `${m.name} — ${m.category}${m.norms?.length ? ` (${m.norms[0]})` : ''}`
-      // Écran portugais : prix de revente donné TVA comprise (prix d'achat c/ IVA plus la marge, ce que paie le client),
-      // au taux normal de l'écran. Le formulaire en tire le prix s/ IVA si le document a l'IVA (regime normal), ou le
+      // Au Portugal : prix de revente donné TVA comprise (prix d'achat c/ IVA plus la marge, ce que paie le client),
+      // au taux normal du pays. Le formulaire en tire le prix s/ IVA si le document a l'IVA (regime normal), ou le
       // garde à 0 % s'il part sans (isenção) : le client paie ce prix dans les deux cas. L'export partait à 0 % même au
       // regime normal (09/12/2026).
-      if (locale === 'pt') {
+      if (paysMarche === 'PT') {
         return lignePreremplie({
-          id: i + 1, description, unite: m.unit || 'u', quantite: qty, tauxTva: tauxTvaParDefaut(localeTva(locale)),
+          id: i + 1, description, unite: m.unit || 'u', quantite: qty, tauxTva: tauxTvaParDefaut('pt'),
           montantTtc: prixTTC * (1 + globalMarkup / 100),
         })
       }
@@ -431,6 +443,9 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
   const margeBrute = totalRevente - totalCoutAchatHT
   const markupAmount = Math.round(margeBrute)
   const totalWithMarkup = Math.round(totalRevente)
+  const montantsExport = {
+    total: totalWithMarkup, totalTtc: Math.round(totalReventeTTC), assujetti: isAssujetti, tva: TVA_REVENTE, marge: globalMarkup,
+  }
 
   const allStores = currentResults
     ? [...new Set(currentResults.flatMap(m => m.prices.map(p => p.store)))].sort()
@@ -587,11 +602,11 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                   <p style={{ fontSize: '12px', color: tv.textMid, lineHeight: 1.6 }}>
                     {locale === 'pt'
                       ? (orgRole === 'pro_societe'
-                        ? <>Descreva o seu lote ou a sua obra: o agente gera a lista de materiais com a comparação de preços dos fornecedores <strong>(Leroy Merlin PT, AKI, Maxmat…)</strong></>
-                        : <>Descreva a sua intervenção e o agente gera automaticamente a lista de materiais com os preços por loja <strong>(Leroy Merlin PT, AKI, Maxmat…)</strong></>)
+                        ? <>Descreva o seu lote ou a sua obra: o agente gera a lista de materiais com a comparação de preços dos fornecedores <strong>{`(${enseignes.societe})`}</strong></>
+                        : <>Descreva a sua intervenção e o agente gera automaticamente a lista de materiais com os preços por loja <strong>{`(${enseignes.chantier})`}</strong></>)
                       : isSociete
-                        ? <>Décrivez votre lot ou chantier — l&apos;agent génère la liste des matériaux avec comparatif de prix fournisseurs <strong>(Point P, Brico Dépôt, Leroy Merlin Pro…)</strong></>
-                        : <>Décrivez votre intervention et l&apos;agent génère automatiquement la liste des matériaux avec les prix par enseigne <strong>(Leroy Merlin, Brico Dépôt, Castorama…)</strong></>
+                        ? <>Décrivez votre lot ou chantier — l&apos;agent génère la liste des matériaux avec comparatif de prix fournisseurs <strong>{`(${enseignes.societe})`}</strong></>
+                        : <>Décrivez votre intervention et l&apos;agent génère automatiquement la liste des matériaux avec les prix par enseigne <strong>{`(${enseignes.chantier})`}</strong></>
                     }
                   </p>
                   {!userCity && (
@@ -630,8 +645,8 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                   <div className="etat-vide-t" style={{ fontSize: '15px', fontWeight: 600, marginBottom: '6px' }}>{locale === 'pt' ? 'Pesquisa Produto' : 'Recherche Produit'}</div>
                   <p style={{ fontSize: '12px', color: tv.textMid, lineHeight: 1.6 }}>
                     {locale === 'pt'
-                      ? <>Pesquise uma ferramenta ou produto específico. O agente analisa as lojas online <strong>(Amazon, ManoMano, Leroy Merlin PT, AKI…)</strong> e mostra os melhores preços com links de compra diretos.</>
-                      : <>Recherchez un outil ou produit spécifique. L&apos;agent scanne les boutiques en ligne <strong>(Amazon, ManoMano, Leroy Merlin, Castorama…)</strong> et affiche les meilleurs prix avec des liens d&apos;achat directs.</>
+                      ? <>Pesquise uma ferramenta ou produto específico. O agente analisa as lojas online <strong>{`(${enseignes.produit})`}</strong> e mostra os melhores preços com links de compra diretos.</>
+                      : <>Recherchez un outil ou produit spécifique. L&apos;agent scanne les boutiques en ligne <strong>{`(${enseignes.produit})`}</strong> et affiche les meilleurs prix avec des liens d&apos;achat directs.</>
                     }
                   </p>
                 </div>
@@ -956,7 +971,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                           {/* Alerte si marge insuffisante */}
                           {!margeIsRentable && totalBestPrice > 0 && (
                             <div className={alertCls('red')} style={{ marginBottom: '12px', cursor: 'default' }}>
-                              <span>⚠️ <strong>{locale === 'pt' ? 'Margem insuficiente.' : 'Marge insuffisante.'}</strong> {locale === 'pt'
+                              <span>⚠️ <strong>{locale === 'pt' ? 'Margem insuficiente.' : 'Marge insuffisante.'}</strong> {autreLangue ? autreLangue.minimum(margeMinRecommandee) : locale === 'pt'
                                 ? <>Mínimo recomendado: <strong>{margeMinRecommandee}%</strong></>
                                 : <>Standard national CAPEB/FFB : min <strong>{margeMinRecommandee}%</strong>{isAutoEntrepreneur ? ' en franchise TVA (couvre TVA achat non récupérable + charges + bénéfice)' : ' en société assujettie TVA'}</>
                               }.</span>
@@ -965,7 +980,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                           {margeIsRentable && totalBestPrice > 0 && (
                             <div className="v22-alert" style={{ marginBottom: '12px', cursor: 'default', borderLeftColor: tv.green, background: tv.greenLight }}>
                               <span style={{ color: tv.green }}>
-                                {locale === 'pt' ? `✅ Margem acima do mínimo recomendado (${margeMinRecommandee}% mín.)` : `✅ Marge conforme aux standards nationaux BTP (${margeMinRecommandee}% min)`}
+                                {autreLangue ? autreLangue.conforme(margeMinRecommandee) : locale === 'pt' ? `✅ Margem acima do mínimo recomendado (${margeMinRecommandee}% mín.)` : `✅ Marge conforme aux standards nationaux BTP (${margeMinRecommandee}% min)`}
                               </span>
                             </div>
                           )}
@@ -976,14 +991,14 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                               <tbody>
                                 <tr>
                                   <td style={{ border: 'none', padding: '4px 0', color: tv.textMid, fontSize: '12px' }}>
-                                    {locale === 'pt' ? 'Custo de compra dos materiais (preço de loja c/ IVA)' : 'Coût achat matériaux (prix magasin TTC)'}
+                                    {autreLangue ? autreLangue.coutAchat : locale === 'pt' ? 'Custo de compra dos materiais (preço de loja c/ IVA)' : 'Coût achat matériaux (prix magasin TTC)'}
                                   </td>
                                   <td className="v22-amount" style={{ border: 'none', padding: '4px 0' }}>{Math.round(totalBestPrice)} €</td>
                                 </tr>
                                 {isAssujetti && afficherStatutIva && (
                                   <tr>
                                     <td className="v22-ref" style={{ border: 'none', padding: '2px 0 2px 12px' }}>
-                                      {`→ TVA achat récupérée (${TVA_ACHAT}%) — crédit de TVA`}
+                                      {autreLangue ? autreLangue.tvaRecuperee(TVA_ACHAT) : `→ TVA achat récupérée (${TVA_ACHAT}%) — crédit de TVA`}
                                     </td>
                                     <td className="v22-amount v22-ref" style={{ border: 'none', padding: '2px 0', color: tv.green }}>−{Math.round(totalBestPrice - totalCoutAchatHT)} €</td>
                                   </tr>
@@ -991,14 +1006,14 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                                 {isAutoEntrepreneur && afficherStatutIva && (
                                   <tr>
                                     <td className="v22-ref" style={{ border: 'none', padding: '2px 0 2px 12px' }}>
-                                      {'→ TVA achat non récupérable (incluse dans votre coût réel)'}
+                                      {autreLangue ? autreLangue.tvaNonRecuperable : '→ TVA achat non récupérable (incluse dans votre coût réel)'}
                                     </td>
                                     <td className="v22-amount v22-ref" style={{ border: 'none', padding: '2px 0', color: tv.primary }}>{Math.round(totalBestPrice - totalBestPrice / (1 + TVA_ACHAT / 100))} €</td>
                                   </tr>
                                 )}
                                 <tr style={{ borderTop: `1px solid ${tv.border}` }}>
                                   <td style={{ border: 'none', padding: '6px 0 4px', color: tv.textMid, fontSize: '12px' }}>
-                                    {locale === 'pt' ? 'Custo real do profissional (c/ IVA)' : 'Coût réel HT artisan'}
+                                    {autreLangue ? autreLangue.coutReel : locale === 'pt' ? 'Custo real do profissional (c/ IVA)' : 'Coût réel HT artisan'}
                                   </td>
                                   <td className="v22-amount" style={{ border: 'none', padding: '6px 0 4px' }}>{Math.round(totalCoutAchatHT)} €</td>
                                 </tr>
@@ -1010,14 +1025,14 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                                 </tr>
                                 <tr style={{ borderTop: `1px solid ${tv.border}` }}>
                                   <td style={{ border: 'none', padding: '6px 0 4px', fontWeight: 700, fontSize: '12px' }}>
-                                    {locale === 'pt' ? 'Preço ao cliente (c/ IVA)' : 'Montant HT à facturer'}
+                                    {autreLangue ? autreLangue.montantAFacturer : locale === 'pt' ? 'Preço ao cliente (c/ IVA)' : 'Montant HT à facturer'}
                                   </td>
                                   <td className="v22-amount" style={{ border: 'none', padding: '6px 0 4px', fontWeight: 700 }}>{totalWithMarkup} €</td>
                                 </tr>
                                 {isAssujetti && afficherStatutIva && (
                                   <tr>
                                     <td className="v22-ref" style={{ border: 'none', padding: '2px 0 2px 12px' }}>
-                                      {`+ TVA ${TVA_REVENTE}% collectée (art. 279-0 bis CGI — rénovation)`}
+                                      {autreLangue ? autreLangue.tvaCollectee(TVA_REVENTE) : `+ TVA ${TVA_REVENTE}% collectée (art. 279-0 bis CGI — rénovation)`}
                                     </td>
                                     <td className="v22-amount v22-ref" style={{ border: 'none', padding: '2px 0' }}>{Math.round(totalRevente * TVA_REVENTE / 100)} €</td>
                                   </tr>
@@ -1025,7 +1040,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                                 {afficherStatutIva && (
                                 <tr style={{ borderTop: `2px solid ${tv.borderDark}` }}>
                                   <td style={{ border: 'none', padding: '8px 0 4px', fontWeight: 700, fontSize: '13px', color: isAssujetti ? tv.green : tv.green }}>
-                                    {'Total TTC client'}
+                                    {autreLangue ? autreLangue.totalClient : 'Total TTC client'}
                                   </td>
                                   <td className="v22-amount" style={{ border: 'none', padding: '8px 0 4px', fontWeight: 700, fontSize: '14px', color: tv.green }}>{Math.round(totalReventeTTC)} €</td>
                                 </tr>
@@ -1041,7 +1056,9 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                             background: isAssujetti ? tv.greenLight : tv.primaryLight,
                           }}>
                             <span style={{ color: isAssujetti ? tv.green : tv.primary }}>
-                              {locale === 'pt' ? (
+                              {autreLangue ? (
+                                <><strong>{paysMarche === 'PT' ? '📋 TVA (IVA) :' : '📋 TVA:'}</strong> {autreLangue.regime(isAssujetti)}</>
+                              ) : locale === 'pt' ? (
                                 <>
                                   <strong>📋 IVA:</strong> o regime (normal ou isenção do artigo 53.º do CIVA) depende da sua situação e não é
                                   deduzido aqui. Taxas em Portugal continental: 23% normal, 13% intermédia, 6% reduzida.
@@ -1067,13 +1084,13 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                           </div>
 
                           <button onClick={handleExportDevis} className={btnPrimaryCls} style={{ width: '100%', padding: '10px 16px', fontWeight: 700, fontSize: '13px' }}>
-                            {locale === 'pt'
+                            {autreLangue ? autreLangue.exporter(montantsExport) : locale === 'pt'
                               ? `📄 Exportar para orçamento (${totalWithMarkup} € c/ IVA)`
                               : `📄 Exporter vers un devis (${totalWithMarkup} € HT${isAssujetti ? ` + TVA ${TVA_REVENTE}% = ${Math.round(totalReventeTTC)} € TTC` : ' — TVA non applicable'})`
                             }
                           </button>
                           <p className="v22-ref" style={{ textAlign: 'center', marginTop: '6px' }}>
-                            {locale === 'pt'
+                            {autreLangue ? autreLangue.rappel(montantsExport) : locale === 'pt'
                               ? `Preços c/ IVA, com margem de ${globalMarkup}%`
                               : (isAssujetti
                                 ? `TVA ${TVA_REVENTE}% collectée sur revente · Prix HT client calculés avec marge ${globalMarkup}%`
@@ -1405,14 +1422,14 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                   {locale === 'pt' ? (
                     <>
                       <li><strong>Análise:</strong> A IA identifica os materiais necessários a partir da sua descrição</li>
-                      <li><strong>Pesquisa:</strong> Cada material é pesquisado online (Leroy Merlin PT, AKI, Maxmat…)</li>
+                      <li><strong>Pesquisa:</strong>{` Cada material é pesquisado online (${enseignes.chantier})`}</li>
                       <li><strong>Comparação:</strong> Os preços são extraídos e comparados por loja</li>
                       <li><strong>Exportar:</strong> A lista pode ser exportada diretamente para um orçamento com margem configurável</li>
                     </>
                   ) : (
                     <>
                       <li><strong>Analyse :</strong> L&apos;IA identifie les matériaux nécessaires à partir de votre description</li>
-                      <li><strong>Recherche :</strong> Chaque matériau est recherché sur internet (Leroy Merlin, Brico Dépôt, Castorama…)</li>
+                      <li><strong>Recherche :</strong>{` Chaque matériau est recherché sur internet (${enseignes.chantier})`}</li>
                       <li><strong>Comparaison :</strong> Les prix sont extraits et comparés par enseigne</li>
                       <li><strong>Export :</strong> La liste peut être exportée directement vers un devis avec marge configurable</li>
                     </>
@@ -1428,14 +1445,14 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                   {locale === 'pt' ? (
                     <>
                       <li>🔍 <strong>Pesquisa direta</strong>: escreva o nome de uma ferramenta ou produto específico</li>
-                      <li>🌐 <strong>Lojas online</strong>: Amazon, ManoMano, Leroy Merlin PT, AKI, Maxmat…</li>
+                      <li>🌐 <strong>Lojas online</strong>{`: ${enseignes.boutiques}`}</li>
                       <li>🛒 <strong>Links de compra</strong>: cada resultado tem um botão &quot;Comprar&quot; que abre a página do produto</li>
                       <li>💰 <strong>Comparação</strong>: os resultados são ordenados do mais barato ao mais caro</li>
                     </>
                   ) : (
                     <>
                       <li>🔍 <strong>Recherche directe</strong> : tapez le nom d&apos;un outil ou produit spécifique</li>
-                      <li>🌐 <strong>Boutiques en ligne</strong> : Amazon, ManoMano, Leroy Merlin, Castorama, Toolstation…</li>
+                      <li>🌐 <strong>Boutiques en ligne</strong>{` : ${enseignes.boutiques}`}</li>
                       <li>🛒 <strong>Liens d&apos;achat</strong> : chaque résultat a un bouton &quot;Acheter&quot; qui ouvre la page produit</li>
                       <li>💰 <strong>Comparaison</strong> : les résultats sont triés du moins cher au plus cher</li>
                     </>
@@ -1448,7 +1465,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
               {isV5 && <div className="petit-titre" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 8, letterSpacing: '.3px' }}><span className="emoji-retro emoji-titre">🏪</span> {locale === 'pt' ? 'Lojas cobertas' : 'Enseignes couvertes'}</div>}
               <div className={isV5 ? '' : 'v22-card-body'}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {(locale === 'pt'
+                  {(paysMarche === 'PT'
                     ? ['Leroy Merlin PT', 'AKI', 'Maxmat', 'Bricomarché', 'Wurth', 'Sanitop', ...(searchMode === 'product' ? ['Amazon'] : []), 'ManoMano']
                     : ['Leroy Merlin', 'Brico Dépôt', 'Castorama', 'Point P', 'Cédéo', 'Mr.Bricolage', ...(searchMode === 'product' ? ['Amazon'] : []), 'ManoMano', 'Toolstation', 'Cdiscount']
                   ).map(s => (
@@ -1468,7 +1485,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                       <li>🎯 <strong>Seja preciso</strong>: &quot;termoacumulador elétrico 150 L&quot; em vez de &quot;termoacumulador&quot;</li>
                       <li>📐 <strong>Indique as áreas</strong>: &quot;azulejo 20 m²&quot; permite estimar as quantidades</li>
                       <li>💰 <strong>Ajuste a margem</strong> conforme o seu contrato e a complexidade da instalação</li>
-                      <li>📄 <strong>Exporte para um orçamento</strong> para incluir os materiais no orçamento</li>
+                      <li>📄 <strong>Exporte para um orçamento</strong> {autreLangue ? autreLangue.conseilExport : 'para incluir os materiais no orçamento'}</li>
                     </>
                   ) : (
                     <>
@@ -1476,7 +1493,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
                       <li>🎯 <strong>Soyez précis</strong> : &quot;chauffe-eau 150L électrique&quot; plutôt que &quot;chauffe-eau&quot;</li>
                       <li>📐 <strong>Donnez les surfaces</strong> : &quot;carrelage 20m²&quot; permet d&apos;estimer les quantités</li>
                       <li>💰 <strong>Ajustez la marge</strong> selon votre contrat et la complexité de la pose</li>
-                      <li>📄 <strong>Exportez vers devis</strong> pour facturer les matériaux avec TVA 10% (rénovation BTP)</li>
+                      <li>📄 <strong>Exportez vers devis</strong> {autreLangue ? autreLangue.conseilExport : 'pour facturer les matériaux avec TVA 10% (rénovation BTP)'}</li>
                     </>
                   )}
                 </ul>

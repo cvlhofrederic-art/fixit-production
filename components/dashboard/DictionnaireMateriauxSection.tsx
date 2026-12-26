@@ -15,13 +15,14 @@ import {
   dictionnairePour,
   lienVersEnseigne,
   listeEnTexte,
-  paysDeLaLangue,
+  paysDuDictionnaire,
   rechercher,
   resoudreEtapes,
   situationsUtilisant,
   type Dictionnaire,
   type EtapeResolue,
   type Materiau,
+  type Pays,
   type Situation,
 } from '@/lib/dictionnaire-materiaux'
 import {
@@ -722,10 +723,12 @@ function ModeIA({ contexte }: Readonly<{ contexte: Contexte }>) {
 }
 
 /* ── Section ── */
-export default function DictionnaireMateriauxSection() {
+/** `pays` : pays de la fiche d'une société BTP ; absent pour l'artisan, dont le dictionnaire suit la langue. */
+export default function DictionnaireMateriauxSection({ pays }: Readonly<{ pays?: Pays }>) {
   const langue = useLocale()
   const libelles = libellesPour(langue)
-  const dico = dictionnairePour(paysDeLaLangue(langue))
+  const paysDico = paysDuDictionnaire(langue, pays)
+  const dico = paysDico ? dictionnairePour(paysDico) : null
   const [mode, setMode] = useState<Mode>('manuel')
   const [pile, setPile] = useState<Fiche[]>([])
 

@@ -2,7 +2,9 @@
 
 import { useState } from 'react'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
+import { useContrats } from '@/hooks/dashboard/useContrats'
 import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
+import { estContratDeSousTraitance, referenceContrat } from '@/lib/contrats'
 import type { Artisan, Booking } from '@/lib/types'
 
 interface ImmeubleItem {
@@ -13,42 +15,6 @@ interface MissionItem {
   id: string; titre: string; immeuble: string; lot: string; locataire: string; type: string
   priorite: string; description: string; artisan: string; dateIntervention: string; devis: string
   statut: string; createdAt: string
-}
-interface ContratItem {
-  id: string; titre: string; client: string; type: string; dateDebut: string; dateFin: string
-  montant: string; periodicite: string; statut: string; description: string; createdAt: string
-}
-
-/**
- * Type « Sous-traitance » d'un contrat (libellé proDash.gestionnaire.contrats.sousTraitanceFilter). Un contrat garde
- * le libellé de la langue où il a été créé : le français et le portugais comptent tous deux. Le formulaire de création
- * le propose depuis le 06/12/2026 (choix délégué par Frédéric) ; le PDF du contrat, générique, présente la société en
- * prestataire comme pour les autres types.
- */
-const TYPES_SOUS_TRAITANCE: ReadonlySet<string> = new Set(['sous-traitance', 'subempreitada'])
-function estContratDeSousTraitance(type: string | undefined): boolean {
-  return TYPES_SOUS_TRAITANCE.has((type ?? '').trim().toLowerCase())
-}
-
-/**
- * Statut d'un contrat : comme son type, il garde le libellé de la langue de création (clé proDash.gestionnaire.contrats.*).
- * Jusqu'au 18/12/2026, un contrat créé dans l'autre langue gardait ce libellé à l'écran, en pastille orange (« Actif »
- * n'était pas « Ativo ») : le libellé de l'une ou l'autre langue donne désormais sa clé.
- */
-const LIBELLES_STATUT_CONTRAT: Readonly<Record<string, readonly string[]>> = {
-  actif: ['actif', 'ativo'],
-  expireStat: ['expiré', 'expirado'],
-  enRenouvellement: ['en renouvellement', 'em renovação'],
-  suspendu: ['suspendu', 'suspenso'],
-}
-function cleDuStatutContrat(statut: string | undefined): string | undefined {
-  const libelle = (statut ?? '').trim().toLowerCase()
-  return Object.keys(LIBELLES_STATUT_CONTRAT).find(cle => LIBELLES_STATUT_CONTRAT[cle].includes(libelle))
-}
-
-/** Référence d'un contrat : la même dans le tableau et sur son PDF (le tableau n'en montrait que les 6 chiffres). */
-function referenceContrat(contrat: ContratItem): string {
-  return `CTR-${contrat.id.slice(-6).toUpperCase()}`
 }
 
 /* ========== IMMEUBLES GESTIONNAIRE SECTION ========== */
@@ -350,22 +316,17 @@ const PASTILLES_STATUT_CONTRAT = {
 export function ContratsSection({ artisan }: { artisan: Artisan }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const storageKey = `fixit_contrats_${artisan?.id}`
-  const [contrats, setContrats] = useState<ContratItem[]>(() => {
-    try { return JSON.parse(localStorage.getItem(storageKey) || '[]') } catch { return [] }
+  const {
+    contrats, types, periodicites, saisie: form, setSaisie: setForm, creer, pdfEnCours: pdfLoadingId, telechargerPdf: handleDownloadPdf,
+  } = useContrats({
+    artisan,
+    annoncerEchecPdf: raison => alert(t('proDash.gestionnaire.contrats.erreurPdf') + ' : ' + raison),
   })
   const [showModal, setShowModal] = useState(false)
   useFermetureParEchap(showModal, () => setShowModal(false))
-  const [form, setForm] = useState({ titre: '', client: '', type: t('proDash.gestionnaire.contrats.maintenance'), dateDebut: '', dateFin: '', montant: '', periodicite: t('proDash.gestionnaire.contrats.annuel'), statut: t('proDash.gestionnaire.contrats.actif'), description: '' })
 
   const handleSave = () => {
-    if (!form.titre.trim() && !form.client.trim()) return
-    const c = { id: Date.now().toString(), ...form, createdAt: new Date().toISOString() }
-    const updated = [c, ...contrats]
-    setContrats(updated)
-    localStorage.setItem(storageKey, JSON.stringify(updated))
-    setShowModal(false)
-    setForm({ titre: '', client: '', type: t('proDash.gestionnaire.contrats.maintenance'), dateDebut: '', dateFin: '', montant: '', periodicite: t('proDash.gestionnaire.contrats.annuel'), statut: t('proDash.gestionnaire.contrats.actif'), description: '' })
+    if (creer()) setShowModal(false)
   }
 
   const actifLabel = t('proDash.gestionnaire.contrats.actif')
@@ -375,78 +336,12 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
     if (statut === expireLabel) return PASTILLES_STATUT_CONTRAT.expire
     return PASTILLES_STATUT_CONTRAT.autre
   }
-  const STATUS_COLORS: Record<string, string> = {}
-  STATUS_COLORS[actifLabel] = 'bg-green-100 text-green-700'
-  STATUS_COLORS[expireLabel] = 'bg-red-100 text-red-700'
-  STATUS_COLORS[t('proDash.gestionnaire.contrats.enRenouvellement')] = 'bg-orange-100 text-orange-700'
-  STATUS_COLORS[t('proDash.gestionnaire.contrats.suspendu')] = 'bg-gray-100 text-gray-700'
-
-  const expirantBientot = contrats.filter(c => {
-    if (!c.dateFin || c.statut !== actifLabel) return false
-    const diff = (new Date(c.dateFin).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-    return diff > 0 && diff <= 30
-  })
-
-  const nbActifs = contrats.filter(c => c.statut === actifLabel).length
-  const nbExpires = contrats.filter(c => c.statut === expireLabel).length
-  const valeurTotale = contrats.filter(c => c.statut === actifLabel).reduce((s, c) => s + (parseFloat(c.montant) || 0), 0)
 
   const [tab, setTab] = useState<'all' | 'soustraitance'>('all')
   // Le filtre « Sous-traitance » ne filtrait rien (défaut du 06/12/2026).
   // Statut dans la langue de l'écran (son libellé enregistré s'il n'est pas reconnu).
   const visibleContrats = (tab === 'soustraitance' ? contrats.filter(c => estContratDeSousTraitance(c.type)) : contrats)
-    .map(c => {
-      const cle = cleDuStatutContrat(c.statut)
-      return cle ? { ...c, statut: t(`proDash.gestionnaire.contrats.${cle}`) } : c
-    })
-  void nbActifs; void nbExpires; void valeurTotale; void expirantBientot
-
-  const [pdfLoadingId, setPdfLoadingId] = useState<string | null>(null)
-  const handleDownloadPdf = async (c: ContratItem) => {
-    setPdfLoadingId(c.id)
-    try {
-      const { generateContratPdf } = await import('@/lib/pdf/contrat-generator')
-      const pdf = await generateContratPdf({
-        artisan: {
-          logo_url: artisan?.logo_url || null,
-          nom: artisan?.company_name || artisan?.nom || artisan?.full_name || '—',
-          siret: artisan?.siret || null,
-          adresse: (artisan as unknown as { company_address?: string; address?: string })?.company_address
-            || (artisan as unknown as { address?: string })?.address || null,
-          telephone: artisan?.phone || null,
-          email: artisan?.email || null,
-          insurance_name: artisan?.insurance_name || null,
-          insurance_number: artisan?.insurance_number || null,
-        },
-        client: {
-          nom: c.client || c.titre || '—',
-          adresse: null,
-          telephone: null,
-          email: null,
-          siret: null,
-        },
-        contrat: {
-          numero: referenceContrat(c),
-          titre: c.titre || `Contrat de ${c.type || 'prestation'}`,
-          type: c.type || 'Prestation',
-          date_debut: c.dateDebut,
-          date_fin: c.dateFin,
-          montant: c.montant || '',
-          periodicite: c.periodicite || '',
-          // Statut enregistré : le PDF n'existe qu'en français, le libellé de l'écran n'est qu'un affichage.
-          statut: contrats.find(x => x.id === c.id)?.statut || 'Actif',
-          description: c.description || '',
-          date_emission: c.createdAt ? new Date(c.createdAt) : new Date(),
-        },
-      })
-      pdf.save(`contrat-${c.id.slice(-6)}.pdf`)
-    } catch (err) {
-      console.error('Contrat PDF error:', err)
-      alert(t('proDash.gestionnaire.contrats.erreurPdf') + ' : ' + (err instanceof Error ? err.message : String(err)))
-    } finally {
-      setPdfLoadingId(null)
-    }
-  }
+    .map(c => (c.cleStatut ? { ...c, statut: t(`proDash.gestionnaire.contrats.${c.cleStatut}`) } : c))
 
   return (
     <div style={{ width: '100%' }}>
@@ -566,7 +461,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
                 <div>
                   <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>{t('proDash.gestionnaire.contrats.type')}</label>
                   <select className="dn-champ" value={form.type} onChange={e => setForm({...form, type: e.target.value})} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box', background: '#fff' }}>
-                    {[t('proDash.gestionnaire.contrats.maintenance'), t('proDash.gestionnaire.contrats.prestation'), t('proDash.gestionnaire.contrats.sousTraitanceFilter'), t('proDash.gestionnaire.contrats.location'), t('proDash.gestionnaire.contrats.assurance'), t('proDash.gestionnaire.contrats.autre')].map(tp => <option key={tp}>{tp}</option>)}
+                    {types.map(tp => <option key={tp}>{tp}</option>)}
                   </select>
                 </div>
               </div>
@@ -578,7 +473,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
                 <div>
                   <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>{t('proDash.gestionnaire.contrats.periodicite')}</label>
                   <select className="dn-champ" value={form.periodicite} onChange={e => setForm({...form, periodicite: e.target.value})} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box', background: '#fff' }}>
-                    {[t('proDash.gestionnaire.contrats.mensuel'), t('proDash.gestionnaire.contrats.trimestriel'), t('proDash.gestionnaire.contrats.annuel'), t('proDash.gestionnaire.contrats.unique')].map(p => <option key={p}>{p}</option>)}
+                    {periodicites.map(p => <option key={p}>{p}</option>)}
                   </select>
                 </div>
               </div>

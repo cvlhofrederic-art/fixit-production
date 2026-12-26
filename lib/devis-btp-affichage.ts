@@ -1,6 +1,6 @@
 import type { TvaRegime } from '@/lib/tva-calculator'
 
-/** Types de clients B2B de la base clients (`components/dashboard/ClientsSection.tsx`, groupe « b2b »). */
+/** Types de clients B2B de la base clients (TYPES_DE_CLIENT, `lib/base-clients.ts`, groupe « b2b »). */
 const TYPES_CLIENT_PROFESSIONNEL = new Set([
   'professionnel', 'societe', 'artisan_sous_traitant', 'syndic', 'conciergerie',
   'agence_immobiliere', 'promoteur', 'architecte', 'collectivite', 'association',

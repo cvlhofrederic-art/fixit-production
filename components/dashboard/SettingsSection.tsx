@@ -11,8 +11,11 @@ import type { Artisan } from '@/lib/types'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
 import { fichePortugaise } from '@/lib/numerotation-prefixes'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
+import type { Country } from '@/lib/config/companyTypes'
 import { getProfilePath } from '@/lib/utils'
 import { useThemeVars } from './useThemeVars'
+import { TEXTES_LEGAUX } from './reglages-textes-legaux'
 import ConditionsInterventionCard from './ConditionsInterventionCard'
 import CarteDesign from './CarteDesign'
 import { searchDepartements, searchCommunes, PHASE_TEST_REGIONS_FR, type FRDepartement, type FRCommune } from '@/lib/geo/fr-geo-data'
@@ -23,6 +26,8 @@ interface SettingsSectionProps {
   artisan: Artisan
   initials: string
   orgRole?: string
+  /** Pays de la fiche d'une société BTP : zones d'intervention et informations légales. Absent pour l'artisan, qui suit la langue. */
+  pays?: Country
   settingsForm: {
     company_name: string; email: string; phone: string; bio: string;
     auto_block_duration_minutes: number; auto_reply_message: string; zone_radius_km: number;
@@ -48,6 +53,8 @@ interface SettingsSectionProps {
    * affiché, et la page reste en lecture seule. Absent : faux.
    */
   ficheEnTeteSeulement?: boolean
+  /** Ce compte peut choisir le design final (designFinalPermis, lib/design-pro/preference.ts), décidé par la page. Absent : faux. */
+  designFinalPermis?: boolean
   profilePhotoPreview: string
   setProfilePhotoPreview: (v: string) => void
   profilePhotoFile: File | null
@@ -497,9 +504,52 @@ function checkPasswordStrength(val: string) {
 
 // ── Zones d'intervention — phase test : FR = PACA/13, PT = Norte/Porto ────
 
-function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule = false }: {
+/** Textes des zones : le pays choisit les listes proposées, la langue de l'écran les mots. */
+const TEXTES_ZONES = {
+  FR: {
+    fr: {
+      departement: 'Département', nombreDepartements: ['département', 'départements'],
+      aideRegion: 'Phase test : seule la région PACA est disponible',
+      aideDepartement: 'Phase test : seul le département 13 (Bouches-du-Rhône) est disponible',
+      ajouterDepartement: 'Ajouter un département (ex : 13, Bouches…)',
+      aideVille: 'Phase test : villes et villages du département 13 (119 communes + 16 arrondissements de Marseille)',
+    },
+    pt: {
+      departement: 'Departamento', nombreDepartements: ['departamento', 'departamentos'],
+      aideRegion: 'Fase de teste: apenas a região PACA está disponível',
+      aideDepartement: 'Fase de teste: apenas o departamento 13 (Bouches-du-Rhône) está disponível',
+      ajouterDepartement: 'Adicionar um departamento (ex.: 13, Bouches…)',
+      aideVille: 'Fase de teste: localidades do departamento 13 (119 municípios + 16 bairros de Marselha)',
+    },
+  },
+  PT: {
+    fr: {
+      departement: 'District', nombreDepartements: ['district', 'districts'],
+      aideRegion: 'Phase test : seule la région Nord (Porto) est disponible',
+      aideDepartement: 'Phase test : seul le district de Porto est disponible',
+      ajouterDepartement: 'Ajouter un district (ex : Porto)',
+      aideVille: 'Phase test : freguesias et municipalités du district de Porto (293 localités)',
+    },
+    pt: {
+      departement: 'Distrito', nombreDepartements: ['distrito', 'distritos'],
+      aideRegion: 'Fase de teste: apenas a região Norte (Porto) está disponível',
+      aideDepartement: 'Fase de teste: apenas o distrito do Porto está disponível',
+      ajouterDepartement: 'Adicionar um distrito (ex.: Porto)',
+      aideVille: 'Fase de teste: freguesias e concelhos do distrito do Porto (293 localidades)',
+    },
+  },
+} as const
+
+const EXEMPLES_VILLES: Record<Country, string> = {
+  FR: 'Marseille, Aubagne, Cassis, Roquefort…',
+  PT: 'Porto, Gaia, Matosinhos, Campanhã…',
+}
+
+function ZonesInterventionCard({ isV5, artisanId, pays, zonesDeLaSociete, lectureSeule = false }: {
   isV5: boolean
   artisanId?: string
+  /** Pays des listes proposées ; une zone enregistrée depuis l'autre liste reste affichée et se retire. */
+  pays: Country
   /** Compte invité sans droit sur la fiche de sa société (voir `ficheModifiable`) : zones affichées, rien à changer. */
   lectureSeule?: boolean
   /**
@@ -515,7 +565,9 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
   useEffect(() => { zonesDeLaSocieteRef.current = zonesDeLaSociete }, [zonesDeLaSociete])
   const locale = useLocale()
   const isPt = locale === 'pt'
-  const REGIONS_OPTIONS = isPt ? PT_REGIOES : PHASE_TEST_REGIONS_FR
+  const auPortugal = pays === 'PT'
+  const REGIONS_OPTIONS = auPortugal ? PT_REGIOES : PHASE_TEST_REGIONS_FR
+  const textes = TEXTES_ZONES[pays][isPt ? 'pt' : 'fr']
 
   const [mode, setMode] = useState<'region' | 'dept' | 'city'>('region')
   const [selectedRegions, setSelectedRegions] = useState<string[]>([])
@@ -536,12 +588,12 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
   const cityBoxRef = useRef<HTMLDivElement>(null)
 
   const deptSuggestions = useMemo<(FRDepartement | PTDistrito)[]>(
-    () => isPt ? searchDistritosPT(deptQuery, 8) : searchDepartements(deptQuery, 8),
-    [deptQuery, isPt]
+    () => auPortugal ? searchDistritosPT(deptQuery, 8) : searchDepartements(deptQuery, 8),
+    [deptQuery, auPortugal]
   )
   const citySuggestions = useMemo<(FRCommune | PTCommune)[]>(
-    () => isPt ? searchCommunesPT(cityQuery, 10) : searchCommunes(cityQuery, 10),
-    [cityQuery, isPt]
+    () => auPortugal ? searchCommunesPT(cityQuery, 10) : searchCommunes(cityQuery, 10),
+    [cityQuery, auPortugal]
   )
 
   // Fermeture au click extérieur
@@ -674,16 +726,14 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
       <div className={isV5 ? '' : 'v22-card-body'}>
         <div className="set-tabs">
           <button className={`set-tab-b${mode === 'region' ? ' active' : ''}`} onClick={() => setMode('region')}><span className="emoji-retro emoji-titre">🌍</span> {isPt ? 'Região' : 'Région'}</button>
-          <button className={`set-tab-b${mode === 'dept' ? ' active' : ''}`} onClick={() => setMode('dept')}><span className="emoji-retro emoji-titre">📍</span> {isPt ? 'Distrito' : 'Département'}</button>
+          <button className={`set-tab-b${mode === 'dept' ? ' active' : ''}`} onClick={() => setMode('dept')}><span className="emoji-retro emoji-titre">📍</span> {textes.departement}</button>
           <button className={`set-tab-b${mode === 'city' ? ' active' : ''}`} onClick={() => setMode('city')}><span className="emoji-retro emoji-titre">🏙️</span> {isPt ? 'Localidade' : 'Ville'}</button>
         </div>
 
         {mode === 'region' && (
           <div>
             <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginBottom: '.6rem' }}>
-              {isPt
-                ? 'Fase de teste: apenas a região Norte (Porto) está disponível'
-                : 'Phase test : seule la région PACA est disponible'}
+              {textes.aideRegion}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '.5rem', marginBottom: '.75rem' }}>
               {REGIONS_OPTIONS.map(r => (
@@ -707,16 +757,14 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
         {mode === 'dept' && (
           <div ref={deptBoxRef} style={{ position: 'relative' }}>
             <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginBottom: '.6rem' }}>
-              {isPt
-                ? 'Fase de teste: apenas o distrito do Porto está disponível'
-                : 'Phase test : seul le département 13 (Bouches-du-Rhône) est disponible'}
+              {textes.aideDepartement}
             </div>
             {!lectureSeule && (
               <div style={{ display: 'flex', gap: 6 }}>
                 <input
                   type="text"
                   className="set-pw-fi"
-                  placeholder={isPt ? 'Adicionar um distrito (ex.: Porto)' : 'Ajouter un département (ex : 13, Bouches…)'}
+                  placeholder={textes.ajouterDepartement}
                   style={{ letterSpacing: 'normal', flex: 1 }}
                   value={deptQuery}
                   onChange={e => { setDeptQuery(e.target.value); setDeptOpen(true); setDeptCursor(0) }}
@@ -795,16 +843,14 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
         {mode === 'city' && (
           <div ref={cityBoxRef} style={{ position: 'relative' }}>
             <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginBottom: '.6rem' }}>
-              {isPt
-                ? 'Fase de teste: freguesias e concelhos do distrito do Porto (293 localidades)'
-                : 'Phase test : villes et villages du département 13 (119 communes + 16 arrondissements de Marseille)'}
+              {textes.aideVille}
             </div>
             {!lectureSeule && (
               <div style={{ display: 'flex', gap: 6 }}>
                 <input
                   type="text"
                   className="set-pw-fi"
-                  placeholder={isPt ? 'Porto, Gaia, Matosinhos, Campanhã…' : 'Marseille, Aubagne, Cassis, Roquefort…'}
+                  placeholder={EXEMPLES_VILLES[pays]}
                   style={{ letterSpacing: 'normal', flex: 1 }}
                   value={cityQuery}
                   onChange={e => { setCityQuery(e.target.value); setCityOpen(true); setCityCursor(0) }}
@@ -894,13 +940,13 @@ function ZonesInterventionCard({ isV5, artisanId, zonesDeLaSociete, lectureSeule
             {isPt ? (
               <div className="set-interv-summary-text">
                 {selectedRegions.length > 0 && <div>{selectedRegions.length} {selectedRegions.length > 1 ? 'regiões selecionadas' : 'região selecionada'}</div>}
-                {selectedDepts.length > 0 && <div>{selectedDepts.length} {selectedDepts.length > 1 ? 'distritos' : 'distrito'}</div>}
+                {selectedDepts.length > 0 && <div>{selectedDepts.length} {textes.nombreDepartements[selectedDepts.length > 1 ? 1 : 0]}</div>}
                 {selectedCities.length > 0 && <div>{selectedCities.length} {selectedCities.length > 1 ? 'localidades' : 'localidade'}</div>}
               </div>
             ) : (
               <div className="set-interv-summary-text">
                 {selectedRegions.length > 0 && <div>{selectedRegions.length} région{selectedRegions.length > 1 ? 's' : ''} sélectionnée{selectedRegions.length > 1 ? 's' : ''}</div>}
-                {selectedDepts.length > 0 && <div>{selectedDepts.length} département{selectedDepts.length > 1 ? 's' : ''}</div>}
+                {selectedDepts.length > 0 && <div>{selectedDepts.length} {textes.nombreDepartements[selectedDepts.length > 1 ? 1 : 0]}</div>}
                 {selectedCities.length > 0 && <div>{selectedCities.length} ville{selectedCities.length > 1 ? 's' : ''}</div>}
               </div>
             )}
@@ -1076,14 +1122,16 @@ function sousTitreMonProfil(isPt: boolean, lectureSeule: boolean): string {
 }
 
 export default function SettingsSection({
-  artisan, initials, orgRole, settingsForm, setSettingsForm,
+  artisan, initials, orgRole, pays, settingsForm, setSettingsForm,
   savingSettings, saveSettings, autoAccept, toggleAutoAccept, ficheModifiable = true, ficheEnTeteSeulement = false,
-  profilePhotoPreview, setProfilePhotoPreview, profilePhotoFile, setProfilePhotoFile,
+  designFinalPermis = false, profilePhotoPreview, setProfilePhotoPreview, profilePhotoFile, setProfilePhotoFile,
   profilePhotoUploading, uploadDocument, setProfilePhotoUploading,
   uploadMsg, setUploadMsg,
 }: SettingsSectionProps) {
   const { t } = useTranslation()
   const isPt = useLocale() === 'pt'
+  const paysFiche = paysOuLangue(pays, isPt)
+  const textesLegaux = TEXTES_LEGAUX[paysFiche][isPt ? 'pt' : 'fr']
   const isV5 = orgRole === 'pro_societe' || orgRole === 'artisan'
   const tv = useThemeVars(isV5)
   const [logoFile, setLogoFile] = useState<File | null>(null)
@@ -1293,18 +1341,18 @@ export default function SettingsSection({
                   {orgRole === 'pro_societe' && !masquerNonTransmis && (
                     <>
                       <div style={{ gridColumn: '1 / -1', marginTop: 4, paddingTop: 12, borderTop: '1px solid #F0F0F0' }}>
-                        <div className="libelle-champ" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.4px', marginBottom: 4 }}>{isPt ? 'Informações legais (Certidão permanente)' : 'Informations légales (Kbis)'}</div>
+                        <div className="libelle-champ" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.4px', marginBottom: 4 }}>{textesLegaux.titre}</div>
                         <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Introduzidas uma única vez aqui e retomadas automaticamente em todos os seus orçamentos e faturas.' : 'Saisies une seule fois ici, reprises automatiquement sur tous vos devis et factures.'}</div>
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
-                        <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Registo comercial' : 'RCS / RM'}</label>
+                        <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{textesLegaux.registre}</label>
                         <input type="text" value={settingsForm.rcs_number} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, rcs_number: e.target.value})}
-                          placeholder={isPt ? 'Ex.: Conservatória de Lisboa 12345' : 'RM Marseille 953951589'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
+                          placeholder={textesLegaux.exempleRegistre} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
-                        <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Código de atividade (CAE)' : 'Code APE / NAF'}</label>
+                        <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{textesLegaux.activite}</label>
                         <input type="text" value={settingsForm.ape_code} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, ape_code: e.target.value})}
-                          placeholder={isPt ? 'Ex.: 43390' : '4339Z'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
+                          placeholder={textesLegaux.exempleActivite} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>Capital social (€)</label>
@@ -1314,14 +1362,13 @@ export default function SettingsSection({
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'N.º de IVA intracomunitário' : 'N° TVA intracommunautaire'}</label>
                         <input type="text" value={settingsForm.tva_intra} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, tva_intra: e.target.value})}
-                          placeholder={isPt ? 'PT123456789' : 'FR00 123456789'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
+                          placeholder={textesLegaux.exempleTva} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
 
                       {/* BTP — Assurance & Médiation (saisis une fois, repris sur tous les devis et factures) */}
                       <div style={{ gridColumn: '1 / -1', marginTop: 4, paddingTop: 12, borderTop: '1px solid #F0F0F0' }}>
                         <div className="libelle-champ" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.4px', marginBottom: 4 }}>{isPt ? 'Seguro e resolução de litígios' : 'Assurance & Médiation'}</div>
-                        {/* En portugais, pas de loi citée : la mention française (loi Pinel 2014) ne vaut pas au Portugal. */}
-                        <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Retomados em todos os seus orçamentos e faturas: seguro de responsabilidade civil profissional / garantia decenal e entidade de resolução alternativa de litígios (RAL).' : 'Mention obligatoire BTP : RC Pro / Décennale (Loi Pinel 2014) + médiateur de la consommation.'}</div>
+                        <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)' }}>{textesLegaux.assurance}</div>
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Tipo de seguro' : "Type d'assurance"}</label>
@@ -1336,7 +1383,7 @@ export default function SettingsSection({
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Nome da seguradora' : "Nom de l'assureur"}</label>
                         <input type="text" value={settingsForm.insurance_name} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, insurance_name: e.target.value})}
-                          placeholder={isPt ? 'Ex.: Fidelidade' : 'Ex : MAAF Assurances'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
+                          placeholder={textesLegaux.exempleAssureur} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'N.º da apólice' : 'N° de contrat'}</label>
@@ -1346,17 +1393,17 @@ export default function SettingsSection({
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                         <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Cobertura geográfica' : 'Couverture géographique'}</label>
                         <input type="text" value={settingsForm.insurance_coverage} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, insurance_coverage: e.target.value})}
-                          placeholder={isPt ? 'Portugal continental' : 'France métropolitaine'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
+                          placeholder={textesLegaux.exempleCouverture} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
-                        <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Entidade de resolução de litígios (RAL)' : 'Nom du médiateur conso'}</label>
+                        <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{textesLegaux.mediateur}</label>
                         <input type="text" value={settingsForm.mediator_name} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, mediator_name: e.target.value})}
-                          placeholder={isPt ? 'Ex.: Centro de Arbitragem de Conflitos de Consumo' : 'Ex : Médiation de la consommation — CNPM'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
+                          placeholder={textesLegaux.exempleMediateur} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
                       <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
-                        <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Sítio web da entidade RAL' : 'Site web du médiateur'}</label>
+                        <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{textesLegaux.siteMediateur}</label>
                         <input type="text" value={settingsForm.mediator_url} readOnly={lectureSeule} onChange={(e) => setSettingsForm({...settingsForm, mediator_url: e.target.value})}
-                          placeholder={isPt ? 'https://www.exemplo.pt' : 'https://www.cnpm-mediation.fr'} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
+                          placeholder={textesLegaux.exempleSite} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                       </div>
                     </>
                   )}
@@ -1416,8 +1463,8 @@ export default function SettingsSection({
 
           {/* RIGHT COLUMN */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Design du tableau de bord (artisan et société BTP) : Nouveau ou Rétro, choix du compte, retrouvé sur ses autres appareils (06/12/2026). */}
-            {isV5 && <CarteDesign isPt={isPt} />}
+            {/* Design du tableau de bord (artisan et société BTP) : Nouveau ou Rétro, choix du compte, retrouvé sur ses autres appareils (06/12/2026). Le super admin y a aussi Final, dans l'espace société (23/12/2026). */}
+            {isV5 && <CarteDesign isPt={isPt} finalPermis={designFinalPermis} />}
 
             {/* Auto-accept card */}
             {!masquerNonTransmis && (
@@ -1527,6 +1574,7 @@ export default function SettingsSection({
               isV5={isV5}
               lectureSeule={lectureSeule}
               artisanId={idFicheDocuments(artisan)}
+              pays={paysFiche}
               zonesDeLaSociete={estSousCompteSociete(artisan) ? ((artisan as { intervention_zones?: unknown } | null)?.intervention_zones ?? null) : undefined}
             />
             )}

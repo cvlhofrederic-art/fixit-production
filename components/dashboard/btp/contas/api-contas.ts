@@ -22,6 +22,7 @@ import {
   type FichierContaEcran,
   type PayeurConta,
 } from '@/lib/btp/contas'
+import type { Country } from '@/lib/config/companyTypes'
 
 export type ReponseContas<T> = ({ ok: true } & T) | { ok: false; code: string }
 
@@ -201,8 +202,8 @@ function enregistrer(contenu: Blob, nom: string): void {
   setTimeout(() => URL.revokeObjectURL(url), DELAI_REVOCATION_TELECHARGEMENT_MS)
 }
 
-export function telechargerCsv(contas: readonly ContaEcran[], mois: string, isPt: boolean): void {
-  enregistrer(new Blob([csvDesContas(contas, isPt)], { type: 'text/csv;charset=utf-8' }), `${isPt ? 'contas' : 'notes-de-frais'}-${mois}.csv`)
+export function telechargerCsv(contas: readonly ContaEcran[], mois: string, isPt: boolean, pays?: Country): void {
+  enregistrer(new Blob([csvDesContas(contas, isPt, pays)], { type: 'text/csv;charset=utf-8' }), `${isPt ? 'contas' : 'notes-de-frais'}-${mois}.csv`)
 }
 
 /** Octets d'un justificatif à son adresse signée ; null s'il n'a pas pu être lu (compté en échec par l'archive). */
@@ -223,13 +224,13 @@ async function lireOctets(adresse: string): Promise<ArrayBuffer | null> {
  * n'arrête pas les autres.
  */
 export async function telechargerArchiveMois(
-  mois: string, isPt: boolean, onProgression?: (faits: number, total: number) => void,
+  mois: string, isPt: boolean, pays: Country | undefined, onProgression?: (faits: number, total: number) => void,
 ): Promise<ReponseContas<{ telecharges: number; echecs: number }>> {
   const reponse = await requete<MoisContas & { liens?: Record<string, string> }>(`${BASE}?mois=${encodeURIComponent(mois)}&liens=1`)
   if (!reponse.ok) return reponse
   if (!reponse.disponible) return { ok: false, code: 'migration_requise' }
   const langue = isPt ? 'pt' : 'fr'
-  const entrees: Zippable = { [`${isPt ? 'contas' : 'notes-de-frais'}-${mois}.csv`]: new TextEncoder().encode(csvDesContas(reponse.contas, isPt)) }
+  const entrees: Zippable = { [`${isPt ? 'contas' : 'notes-de-frais'}-${mois}.csv`]: new TextEncoder().encode(csvDesContas(reponse.contas, isPt, pays)) }
   const aLire = reponse.contas.flatMap(c => c.fichiers.map((f, rang) => ({ conta: c, fichier: f, rang: rang + 1 })))
   const origines = originesSupabase()
   let telecharges = 0

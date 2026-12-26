@@ -20,6 +20,22 @@ export function paysFicheBtp(fiche: unknown): Country | null {
   return langueDocumentsBtp(fiche, '') === 'pt' ? 'PT' : 'FR'
 }
 
+/**
+ * Pays reçu par un écran, sinon celui de la langue affichée. La page ne passe un pays qu'à une société BTP (celui de sa
+ * fiche) : sans lui, l'artisan et les autres métiers gardent leur règle d'avant, la langue.
+ */
+export function paysOuLangue(pays: Country | null | undefined, isPt: boolean): Country {
+  return pays ?? (isPt ? 'PT' : 'FR')
+}
+
+/**
+ * Pays d'une société BTP pour ses règles (taxes, jours fériés, adresses, documents, catégories…) : celui de sa fiche.
+ * La langue de l'écran ne décide que des mots ; elle ne donne le pays que si la fiche est inconnue.
+ */
+export function paysDeLaSociete(fiche: unknown, isPt: boolean): Country {
+  return paysOuLangue(paysFicheBtp(fiche), isPt)
+}
+
 /** Clés de companyTypes des formes portugaises reconnues par formePortugaise, quand elles diffèrent de son code. */
 const CLES_PT: Readonly<Record<string, string>> = { unipessoal: 'lda_unipessoal', sa: 'sa_pt' }
 

@@ -7,6 +7,8 @@ import {
   getCategoryLabel, getCategoryEmoji, daysRemaining,
 } from './shared'
 import { METIER_CPV_MAP, resolveMetierKeys } from '@/lib/marches-cpv-mapping'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
+import type { Country } from '@/lib/config/companyTypes'
 
 // Union complète des valeurs marche_type :
 //   - 'publics' / 'prives'        → BTP Pro
@@ -36,8 +38,24 @@ function publisherTag(type: string, isPt: boolean) {
   }
 }
 
+/** Filtre par région, propre aux marchés français, dans la langue de l'écran. */
+const TEXTES_REGION = {
+  fr: {
+    region: 'Région', toute: 'Toute la France', departements: 'Départements', tousLesDepartements: 'Tous les départements', nombre: 'départements',
+    choisir: 'Choisir tous', retirer: 'Tout désélectionner', valider: 'Valider', tous: 'tous',
+    enregistre: '✓ Enregistré', enregistrer: '💾 Enregistrer mes préférences',
+  },
+  pt: {
+    region: 'Região', toute: 'Toda a França', departements: 'Departamentos', tousLesDepartements: 'Todos os departamentos', nombre: 'departamentos',
+    choisir: 'Selecionar todos', retirer: 'Desmarcar todos', valider: 'Confirmar', tous: 'todos',
+    enregistre: '✓ Guardado', enregistrer: '💾 Guardar as minhas preferências',
+  },
+} as const
+
 interface BrowseTabViewProps {
   isPt: boolean
+  /** Pays des marchés cherchés (sans lui, celui de la langue) : les régions n'existent que pour la France. */
+  pays?: Country
   locale: string
   marches: any[]
   loading: boolean
@@ -73,12 +91,14 @@ interface BrowseTabViewProps {
 }
 
 export default function BrowseTabView({
-  isPt, locale, marches, loading, scanning, scanResults, scanMeta, scanError,
+  isPt, pays, locale, marches, loading, scanning, scanResults, scanMeta, scanError,
   showScanResults, alerts, prefsLoaded, marchesOptIn,
   filterCategory, filterRegion, filterDepartments, filterMarcheType, hidePublicMarches = false, isArtisan = false, prefsSaved,
   onFilterCategoryChange, onFilterRegionChange, onFilterDepartmentsChange, onFilterMarcheTypeChange,
   onScanMarches, onSaveGeoPrefs, onSelectMarche, onGoToSettings, artisanMetiers = [],
 }: BrowseTabViewProps) {
+  const marchesFrancais = paysOuLangue(pays, isPt) === 'FR'
+  const textesRegion = TEXTES_REGION[isPt ? 'pt' : 'fr']
   const [deptDropdownOpen, setDeptDropdownOpen] = useState(false)
   const deptDropdownRef = useRef<HTMLDivElement>(null)
 
@@ -235,9 +255,9 @@ export default function BrowseTabView({
             </div>
 
             {/* Région filter (FR only) */}
-            {!isPt && (
+            {marchesFrancais && (
               <div>
-                <label className="v22-form-label">Région</label>
+                <label className="v22-form-label">{textesRegion.region}</label>
                 <select
                   value={filterRegion}
                   onChange={e => {
@@ -246,7 +266,7 @@ export default function BrowseTabView({
                   }}
                   className="v22-form-input"
                 >
-                  <option value="">Toute la France</option>
+                  <option value="">{textesRegion.toute}</option>
                   {FR_REGIONS.map(r => (
                     <option key={r.id} value={r.id}>{r.label}</option>
                   ))}
@@ -255,10 +275,10 @@ export default function BrowseTabView({
             )}
 
             {/* Département dropdown with checkboxes (FR only, when region selected) */}
-            {!isPt && filterRegion && (
+            {marchesFrancais && filterRegion && (
               <div style={{ position: 'relative' }} ref={deptDropdownRef}>
                 <label className="v22-form-label">
-                  Départements {filterDepartments.length > 0 && <span style={{ color: 'var(--tv-primary, #f59e0b)', fontWeight: 700 }}>({filterDepartments.length})</span>}
+                  {textesRegion.departements} {filterDepartments.length > 0 && <span style={{ color: 'var(--tv-primary, #f59e0b)', fontWeight: 700 }}>({filterDepartments.length})</span>}
                 </label>
                 <button
                   type="button"
@@ -272,10 +292,10 @@ export default function BrowseTabView({
                 >
                   <span style={{ fontSize: 12, color: filterDepartments.length > 0 ? '#1a1a1a' : '#9ca3af', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {filterDepartments.length === 0
-                      ? 'Tous les départements'
+                      ? textesRegion.tousLesDepartements
                       : filterDepartments.length <= 2
                         ? filterDepartments.map(d => DEPT_LABELS[d]?.split(' - ')[1] || d).join(', ')
-                        : `${filterDepartments.length} départements`}
+                        : `${filterDepartments.length} ${textesRegion.nombre}`}
                   </span>
                   <span style={{ fontSize: 10, marginLeft: 6, color: '#9ca3af' }}>{deptDropdownOpen ? '▲' : '▼'}</span>
                 </button>
@@ -293,7 +313,7 @@ export default function BrowseTabView({
                         onClick={() => onFilterDepartmentsChange(FR_REGIONS.find(r => r.id === filterRegion)?.depts || [])}
                         style={{ fontSize: 11, color: 'var(--tv-primary, #f59e0b)', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
                       >
-                        Choisir tous
+                        {textesRegion.choisir}
                       </button>
                       <span style={{ color: '#d1d5db' }}>|</span>
                       <button
@@ -301,7 +321,7 @@ export default function BrowseTabView({
                         onClick={() => onFilterDepartmentsChange([])}
                         style={{ fontSize: 11, color: '#6b7280', fontWeight: 500, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
                       >
-                        Tout désélectionner
+                        {textesRegion.retirer}
                       </button>
                     </div>
                     <div style={{ maxHeight: 200, overflowY: 'auto' }}>
@@ -353,7 +373,7 @@ export default function BrowseTabView({
                           fontWeight: 700, fontSize: 12, cursor: 'pointer',
                         }}
                       >
-                        Valider ({filterDepartments.length || 'tous'})
+                        {textesRegion.valider} ({filterDepartments.length || textesRegion.tous})
                       </button>
                     </div>
                   </div>
@@ -399,7 +419,7 @@ export default function BrowseTabView({
                   )}
                 </button>
               )}
-              {!isPt && (
+              {marchesFrancais && (
                 <button
                   type="button"
                   onClick={onSaveGeoPrefs}
@@ -411,7 +431,7 @@ export default function BrowseTabView({
                     transition: 'all 0.2s',
                   }}
                 >
-                  {prefsSaved ? '✓ Enregistré' : '💾 Enregistrer mes préférences'}
+                  {prefsSaved ? textesRegion.enregistre : textesRegion.enregistrer}
                 </button>
               )}
             </div>
@@ -444,9 +464,9 @@ export default function BrowseTabView({
           <div style={{ padding: 0 }}>
             {scanMeta && (
               <div style={{ padding: '8px 14px', background: '#f8f9fa', borderBottom: '1px solid var(--v22-border)', fontSize: 11, color: 'var(--v22-text-muted)', display: 'flex', gap: 16 }}>
-                {!isPt && <span>🇫🇷 BOAMP: {(scanMeta.sources?.boamp || 0) + (scanMeta.sources?.marches_online || 0)}</span>}
+                {marchesFrancais && <span>🇫🇷 BOAMP: {(scanMeta.sources?.boamp || 0) + (scanMeta.sources?.marches_online || 0)}</span>}
                 <span>🇪🇺 TED: {scanMeta.sources?.ted || 0}</span>
-                {isPt && <span>🇵🇹 BASE.gov: {scanMeta.sources?.base_gov || 0}</span>}
+                {!marchesFrancais && <span>🇵🇹 BASE.gov: {scanMeta.sources?.base_gov || 0}</span>}
                 {(scanMeta.sources?.stored || 0) > 0 && <span>{isPt ? '📋 Sites e câmaras municipais' : '📋 Sites+Mairies'}: {scanMeta.sources.stored}</span>}
                 <span>{isPt ? '📊 Analisados' : '📊 Scannés'}: {scanMeta.totalScanned}</span>
               </div>

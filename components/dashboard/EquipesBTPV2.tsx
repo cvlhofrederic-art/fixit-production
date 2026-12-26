@@ -5,6 +5,7 @@ import { useLocale } from '@/lib/i18n/context'
 import { useBTPData, useBTPSettings } from '@/lib/hooks/use-btp-data'
 import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { calculateEmployeeCost, grossFromNet, netFromGross, hourlyFromMonthly, monthlyFromHourly, validatePayroll, type PayrollBreakdown } from '@/lib/payroll/engine'
+import { paysDeLaSociete } from '@/lib/btp/pays-societe'
 import { resolveCompanyType, getCompanyTypesByCountry } from '@/lib/config/companyTypes'
 import { Pencil, Trash2, Users, HardHat, Clock, FileText, BarChart3, Wrench, DollarSign, Phone, Mail, Check, Minus, AlertTriangle } from 'lucide-react'
 import { DocumentsSalarieModal, type MembreDocuments } from '@/components/dashboard/btp/espace-salarie/DocumentsSalarieModal'
@@ -341,7 +342,8 @@ export default function EquipesBTPV2({ artisan, orgRole, creationDemandee = fals
 
   const defaultChargesSalariales = Math.round(companyConfig.employee_charge_rate * 100)
   const defaultChargesPatronales = Math.round(companyConfig.employer_charge_rate * 100)
-  const defaultHeuresHebdo = isPt ? 40 : 35
+  // Semaine proposée à une nouvelle fiche : celle du pays de la société, sinon de la langue de l'écran.
+  const defaultHeuresHebdo = paysDeLaSociete(orgRole === 'pro_societe' ? artisan : undefined, isPt) === 'PT' ? 40 : 35
   const [mForm, setMForm] = useState({ ...EMPTY_MFORM, charges_salariales_pct: defaultChargesSalariales, charges_patronales_pct: defaultChargesPatronales, chargesPct: defaultChargesPatronales, heures_hebdo: defaultHeuresHebdo })
   const [eForm, setEForm] = useState({ nom: '', metier: '', chantierId: '', membreIds: [] as string[] })
 

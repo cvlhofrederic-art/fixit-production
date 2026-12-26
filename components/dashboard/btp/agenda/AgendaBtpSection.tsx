@@ -60,6 +60,8 @@ import BulleAgenda, { type ActionsBulle } from './BulleAgenda'
 import ChronogrammeFins from './ChronogrammeFins'
 import ModaleAgendaBtp from './ModaleAgendaBtp'
 import ModaleEvenement, { evenementVide } from './ModaleEvenement'
+import type { PaysObra } from '@/lib/btp/jours-feries'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
 import type { Artisan, Booking } from '@/lib/types'
 
 /** Calques retenus avec les agendas masqués (mêmes clés de l'appareil). */
@@ -99,6 +101,8 @@ export interface AgendaBtpSectionProps {
   setShowBookingDetail?: (v: boolean) => void
   selectedBooking?: Booking | null
   setSelectedBooking?: (v: Booking | null) => void
+  /** Pays de la fiche de la société : fériés d'une obra dont le code postal ne dit pas le pays. */
+  pays?: PaysObra
 }
 
 type ModaleEvt = { id: string | null; initial: EvenementAEnvoyer }
@@ -139,6 +143,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
   } = props
   const tv = useThemeVars(true)
   const isPt = useLocale() === 'pt'
+  const pays = paysOuLangue(props.pays, isPt)
   const dateLocale = isPt ? 'pt-PT' : 'fr-FR'
   const aujourdhui = cleDate(new Date())
   const heuresBase = getCalendarHours()
@@ -324,7 +329,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
   })
   const compteType = (type: EvenementEcran['type']) => duJour.filter(el => el.genre === 'evenement' && el.evenement.type === type).length
   // En retard : un jour de travail perdu (règle d'Obras), pas seulement la date passée.
-  const fins = chronogrammeFins(chantiers, aujourdhui, isPt ? 'PT' : 'FR')
+  const fins = chronogrammeFins(chantiers, aujourdhui, pays)
   const finsProches = fins.filter(l => l.joursRestants >= 0 && l.joursRestants <= 7).length
   const enRetard = fins.filter(l => l.enRetard).length
 
@@ -629,7 +634,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
           {vue === 'month' && grilleMois()}
         </div>
 
-        <ChronogrammeFins chantiers={chantiers} aujourdhui={aujourdhui} isPt={isPt} dateLocale={dateLocale} onOuvrir={ouvrirJalon} />
+        <ChronogrammeFins chantiers={chantiers} aujourdhui={aujourdhui} isPt={isPt} pays={pays} dateLocale={dateLocale} onOuvrir={ouvrirJalon} />
 
         {pendingBookings.length > 0 && (
           <div className="v5-card">
@@ -652,7 +657,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
       </div>
 
       {bulleAffichee && (
-        <BulleAgenda element={bulleAffichee.element} x={bulleAffichee.x} y={bulleAffichee.y} isPt={isPt} dateLocale={dateLocale}
+        <BulleAgenda element={bulleAffichee.element} x={bulleAffichee.x} y={bulleAffichee.y} isPt={isPt} pays={pays} dateLocale={dateLocale}
           chantiers={chantiers} actions={actionsBulle} onFermer={fermerBulle} />
       )}
       {modaleAffichee && (

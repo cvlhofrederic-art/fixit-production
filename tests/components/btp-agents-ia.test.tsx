@@ -190,6 +190,12 @@ describe('page d’un agent BTP — couleurs du BTP pro (29/11/2026)', () => {
 })
 
 describe('page d’un agent BTP — la page agent du syndic v54', () => {
+  it('Max d’une société portugaise lu en français : sujets du Portugal, pas les DTU', () => {
+    render(<AgentsIaBtp agent="max" isPt={false} artisanId="fiche-1" userId="societe-1" pays="PT" />)
+    expect(screen.getByText(/contrats de travaux au Portugal/)).toBeVisible()
+    expect(document.body.textContent).not.toMatch(/DTU|décennale/)
+  })
+
   it('rendu : cadre du BTP (pas celui du syndic), avatar, nom, sous-titre, accueil et questions de l’agent', () => {
     render(<AgentsIaBtp agent="tempo" isPt={false} artisanId="fiche-1" userId="societe-1" />)
     // Thème BTP (29/11/2026) : ni le conteneur #syndic-dashboard-v54, qui porte les couleurs et les polices du syndic.

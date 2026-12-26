@@ -21,7 +21,7 @@
 }
 
 /* ─── LAYOUT ─── */
-.v5-app, .v5-app *, .v5-app *::before, .v5-app *::after {
+.v5-app, .v5-app *:where(:not(.vfx, .vfx *)), .v5-app *:where(:not(.vfx, .vfx *))::before, .v5-app *:where(:not(.vfx, .vfx *))::after {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif !important;
   -webkit-font-smoothing: auto !important;
   -moz-osx-font-smoothing: auto !important;
