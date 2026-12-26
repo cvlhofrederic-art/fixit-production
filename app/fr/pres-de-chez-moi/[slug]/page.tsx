@@ -120,7 +120,7 @@ export default async function FrPresDeChezMoiPage({ params }: { params: Promise<
           address: {
             '@type': 'PostalAddress',
             addressLocality: city.name,
-            addressRegion: 'Bouches-du-Rhône',
+            addressRegion: city.region,
             addressCountry: 'FR',
           },
         }),
