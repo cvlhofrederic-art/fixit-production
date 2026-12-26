@@ -192,8 +192,10 @@ describe('Léa en portugais : réponses de secours (IA indisponible)', () => {
     ]) expect(await reponseDeSecours(pergunta)).toContain('Resultado líquido estimado 2026')
   })
 
-  it('« lucro » et « net » laissent la place à l’IRS et à l’IVA, sujets de la question', async () => {
+  it('« resultado », « lucro » et « net » laissent la place à l’IRS et à l’IVA nommés d’abord', async () => {
     expect(await reponseDeSecours('O IRS paga-se sobre o lucro ou sobre a faturação?')).toContain('IRS — Trabalhadores Independentes (Portugal 2026)')
+    expect(await reponseDeSecours('O IRS é calculado sobre o lucro líquido?')).toContain('IRS — Trabalhadores Independentes (Portugal 2026)')
+    expect(await reponseDeSecours('O IVA entra no resultado líquido?')).toContain('IVA Portugal 2026')
     expect(await reponseDeSecours('Que taxa de IVA na fatura da net?')).toContain('IVA Portugal 2026')
     expect(await reponseDeSecours('Qual foi o meu lucro este ano?')).toContain('Resultado líquido estimado 2026')
     expect(await reponseDeSecours('Posso deduzir a internet do gabinete?')).toContain('Léa — Contabilista IA BTP Portugal 2026')
