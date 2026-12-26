@@ -506,6 +506,39 @@ describe('envoi d’une fenêtre', () => {
     expect(screen.getByRole('textbox', { name: 'Nom' })).toBeInvalid()
   })
 
+  it.each([['fr', 'Vérifiez le champ signalé : la valeur est incomplète.'], ['pt', 'Verifique o campo assinalado: o valor está incompleto.']])(
+    'nombre ou date à moitié tapés, que le navigateur rend vides : rien ne part, le champ est signalé (%s)',
+    async (locale, message) => {
+      etat.locale = locale
+      const valider = vi.fn()
+      ouvrir((fermer) => (
+        <Fenetre icone={User} couleur="v" ecran="Contrats" titre="Nouveau contrat" action="Créer" fermer={fermer} valider={valider}>
+          <Champ libelle="Client" icone={User} couleur="v" />
+          <Champ libelle="Montant" type="number" icone={Pencil} couleur="g" />
+        </Fenetre>
+      ))
+      const montant = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Montant' })
+      // jsdom ne connaît pas `badInput` : voici ce que fait un navigateur après « 12e ».
+      const malTape = (badInput: boolean) => { Object.defineProperty(montant, 'validity', { configurable: true, value: { badInput } }) }
+      montant.checkValidity = () => montant.dispatchEvent(new Event('invalid', { cancelable: true }))
+      malTape(true)
+      await envoyer('Créer')
+      expect(valider).not.toHaveBeenCalled()
+      expect(screen.getByRole('alert')).toHaveTextContent(message)
+      expect(montant).toHaveFocus()
+      expect(montant).toHaveAttribute('aria-invalid', 'true')
+      expect(montant).toHaveClass('err')
+      expect(bouton('Créer')).toBeEnabled()
+      // Dès qu'on reprend la saisie, le rouge et le message s'en vont.
+      malTape(false)
+      fireEvent.input(montant, { target: { value: '12' } })
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(montant).not.toHaveAttribute('aria-invalid')
+      await envoyer('Créer')
+      expect(valider).toHaveBeenCalledTimes(1)
+    },
+  )
+
   it('échec : le message est annoncé, et de nouveau à l’essai suivant', async () => {
     function Formulaire({ fermer }: Readonly<{ fermer: () => void }>) {
       const [erreur, setErreur] = useState('')

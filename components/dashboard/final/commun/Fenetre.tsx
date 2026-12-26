@@ -66,6 +66,7 @@ export function Fenetre({
   const principal = useRef<HTMLButtonElement>(null)
   const [enCours, setEnCours] = useState(false)
   const [echec, setEchec] = useState(false)
+  const [incomplet, setIncomplet] = useState(false)
   const [essais, setEssais] = useState(0)
 
   useFermetureParEchap(!enCours, fermer)
@@ -115,6 +116,15 @@ export function Fenetre({
 
   const envoyer = async () => {
     if (!action || !pret || enCours) return
+    // « 12e » ou une date à moitié tapée : le navigateur rend un champ vide, que l'écran croirait laissé vide.
+    const malRempli = Array.from(voile.current?.querySelectorAll('input') ?? []).find(({ validity }) => validity.badInput)
+    setIncomplet(malRempli !== undefined)
+    if (malRempli) {
+      // Le champ, prévenu, se met en rouge.
+      malRempli.checkValidity()
+      setEssais((n) => n + 1)
+      return
+    }
     setEnCours(true)
     setEchec(false)
     // Un bouton grisé perd le focus : Tab parcourrait la page derrière.
@@ -145,7 +155,8 @@ export function Fenetre({
   }
 
   const messageEchec = isPt ? 'Ocorreu um erro. Tente novamente.' : 'Une erreur est survenue. Réessayez.'
-  const message = erreur || (echec && messageEchec)
+  const messageIncomplet = isPt ? 'Verifique o campo assinalado: o valor está incompleto.' : 'Vérifiez le champ signalé : la valeur est incomplète.'
+  const message = incomplet ? messageIncomplet : erreur || (echec && messageEchec)
 
   return createPortal(
     <div className="vfx">
@@ -155,7 +166,7 @@ export function Fenetre({
         */}
       <div
         className={large ? 'dlg-wrap vfx-dlg wide' : 'dlg-wrap vfx-dlg'} role="presentation" tabIndex={-1} ref={voile}
-        onMouseDown={surVoile} onKeyDown={presser}
+        onMouseDown={surVoile} onKeyDown={presser} onInput={() => setIncomplet(false)}
       >
         <form
           className="dlg" role={suppression ? 'alertdialog' : 'dialog'} aria-modal="true" aria-labelledby={`${id}-titre`}
