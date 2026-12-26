@@ -148,7 +148,9 @@ describe('devis envoyé qu’on corrige', () => {
 
   it('quitté par le menu : la question d’abord, puis l’écran demandé', async () => {
     const { page } = await modifier()
-    const suite = vi.fn()
+    // Une suite qui change elle-même d'écran (« Nouvelle facture » depuis un chantier) : la question ne revient pas.
+    const ecranDemande = vi.fn()
+    const suite = vi.fn(() => quitterLEcran(ecranDemande))
     act(() => quitterLEcran(suite))
     expect(suite).not.toHaveBeenCalled()
     await cliquer('Annuler')
@@ -156,6 +158,7 @@ describe('devis envoyé qu’on corrige', () => {
     act(() => quitterLEcran(suite))
     await cliquer('Quitter sans enregistrer')
     expect(suite).toHaveBeenCalledTimes(1)
+    expect(ecranDemande).toHaveBeenCalledTimes(1)
     expect(page.fermetures).toBe(0)
   })
 
@@ -227,6 +230,12 @@ describe('brouillon automatique', () => {
     await cliquer('Quitter sans enregistrer')
     expect(page.fermetures).toBe(1)
   })
+})
+
+it.each([[-120, true], [0, false]])('avoir, une ligne à %d : « Lignes » complète ? %s', (priceHT, complete) => {
+  const lines = [{ id: 1, description: 'Travaux', qty: 1, unit: 'u', priceHT, tvaRate: 20, totalHT: priceHT }]
+  ouvrir({ genre: 'facture', ouvert: { ...BROUILLON, factureSubType: 'avoir', parentInvoiceNumber: 'FACT-1', lines } })
+  expect(cadre().etats.lignes).toBe(complete)
 })
 
 it('pendant la validation, le document ne se remplit plus ; le numéro refusé, il se remplit de nouveau', async () => {
