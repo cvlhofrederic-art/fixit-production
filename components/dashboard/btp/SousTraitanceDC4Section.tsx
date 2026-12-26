@@ -4,10 +4,13 @@ import { useState } from 'react'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { HardHat, FileText, BarChart3, Check, Minus, Search, FileEdit, Handshake, Loader, Brain, Lightbulb, CheckSquare } from 'lucide-react'
 import { useThemeVars } from '../useThemeVars'
-import { useBTPData } from '@/lib/hooks/use-btp-data'
-import { cleDate } from '@/lib/agenda/dates'
+import { useAnalyseDce } from '@/hooks/dashboard/useAnalyseDce'
+import { useSousTraitance } from '@/hooks/dashboard/useSousTraitance'
+import { libelleTypeProjet, TYPES_PROJET, type AnalyseDce } from '@/lib/btp/analyse-dce'
 import type { PaysObra } from '@/lib/btp/jours-feries'
 import { paysOuLangue } from '@/lib/btp/pays-societe'
+import { cahierDesCharges, caseDe, listeDeControle, structureDuMemoire } from '@/lib/btp/reponse-appel-offres'
+import { tauxDuPays } from '@/lib/btp/sous-traitance'
 import { ChantierSelect } from './ChantierSelect'
 
 interface DCEResult {
@@ -21,51 +24,7 @@ interface DCEResult {
   sous_traitance?: string | Record<string, unknown>
   checklist_depot?: string | Record<string, unknown>
 }
-interface SousTraitant {
-  id: string; entreprise: string; siret: string; responsable: string; email: string
-  telephone: string; adresse: string; chantier: string; chantier_id?: string; lot: string
-  montantMarche: number; tauxTVA: number; statut: 'en_attente' | 'agréé' | 'refusé'; dateAgrement?: string; dc4Genere: boolean
-}
-interface DCEAnalysis {
-  id: string; titre: string; country: 'FR' | 'PT'; projectType: string; createdAt: string
-  result?: DCEResult; status: 'pending' | 'done' | 'error'
-}
-
-// ── Textes portugais (affichage seulement : les valeurs enregistrées et envoyées à l'API restent en français) ──
-
-// Types de projet : la valeur choisie reste le libellé français.
-const TYPES_PROJET_PT: Record<string, string> = {
-  'Rénovation': 'Renovação',
-  'Gros œuvre': 'Estrutura e toscos',
-  'Second œuvre': 'Especialidades e acabamentos',
-  'VRD': 'Arruamentos e redes',
-  'Électricité': 'Eletricidade',
-  'Plomberie/CVC': 'Canalização/AVAC',
-  'Peinture/Finitions': 'Pintura/Acabamentos',
-  'Couverture/Étanchéité': 'Coberturas/Impermeabilização',
-  'Démolition': 'Demolição',
-  'Construction neuve': 'Construção nova',
-}
-
-// Liste « France » traduite : les formulaires français (DC1, DC2, DC4, Kbis, URSSAF, DPGF…) y sont décrits, sans leur
-// sigle. Catégories distinctes de celles de la liste « Portugal » : les cases cochées sont rangées par catégorie.
-const CHECKLIST_FRANCE_PT = [
-  { cat: 'Administrativo', items: ['Carta de candidatura', 'Declaração do candidato', 'Declaração de subempreitada', 'Certificado de seguro de responsabilidade civil profissional', 'Certificado de seguro de responsabilidade decenal', 'Certidão comercial com menos de 3 meses', 'Declaração de situação regularizada perante a Segurança Social', 'Declarações de situação tributária regularizada', 'Certificados de qualificação profissional'] },
-  { cat: 'Proposta técnica', items: ['Memória descritiva completa', 'Planeamento previsto (Gantt)', 'Plano de segurança e saúde ou plano de prevenção', 'Nota metodológica', 'Referências de obras semelhantes (mínimo 3)', 'CV dos principais intervenientes', 'Fichas técnicas dos materiais'] },
-  { cat: 'Proposta financeira', items: ['Mapa de quantidades e lista de preços unitários preenchidos', 'Estimativa de quantidades, se exigida', 'Decomposição dos preços unitários', 'Decomposição do preço global', 'Justificação dos preços anormalmente baixos'] },
-  { cat: 'Antes do envio', items: ['Assinatura do candidato em todos os documentos', 'Declaração de compromisso rubricada e assinada', 'Cumprimento da data limite de entrega', 'Cópia digital conforme', 'Verificação da coerência entre preços e memória descritiva', 'Candidatura e proposta em invólucros separados'] },
-]
-
-// Liste « Portugal » pour une société portugaise qui lit ses écrans en français. Catégories distinctes de celles de la
-// liste « France », pour la même raison.
-const CHECKLIST_PORTUGAL_FR = [
-  { cat: 'Habilitation', items: ['Alvará de construction en cours de validité', 'Attestation de non-dette fiscale (AT)', 'Attestation de non-dette à la Sécurité sociale', 'Certificat permanent du registre du commerce', 'Assurance responsabilité civile', 'Assurance accidents du travail'] },
-  { cat: 'Dossier technique', items: ['Mémoire descriptif technique', 'Plan de travaux', 'Plan de sécurité et de santé', 'Références de chantiers similaires', 'CV de l\'équipe technique', 'Fiches techniques des matériaux'] },
-  { cat: 'Dossier financier', items: ['Bordereau des quantités complété', 'Liste des prix unitaires', 'Échéancier financier', 'Caution provisoire (si exigée)'] },
-  { cat: 'Avant la remise', items: ['Signatures sur tous les documents', 'Respect du délai de remise', 'Copie numérique conforme', 'Vérification de la cohérence entre prix et mémoire descriptif'] },
-]
-
-// Le DC4 est un formulaire français : une société portugaise a une fiche de sous-traitance (lignesFicheSubempreitada).
+// Le DC4 est un formulaire français : une société portugaise a une fiche de sous-traitance (lib/btp/sous-traitance.ts).
 const LIBELLES_FICHE: Record<PaysObra, Record<'pt' | 'fr', { generees: string; nouvelle: string; courte: string }>> = {
   FR: {
     fr: { generees: 'DC4 générés', nouvelle: 'Nouveau DC4', courte: 'DC4' },
@@ -75,48 +34,6 @@ const LIBELLES_FICHE: Record<PaysObra, Record<'pt' | 'fr', { generees: string; n
     fr: { generees: 'Fiches générées', nouvelle: 'Nouveau sous-traitant', courte: 'Fiche' },
     pt: { generees: 'Fichas geradas', nouvelle: 'Novo subempreiteiro', courte: 'Ficha' },
   },
-}
-
-// Documents cités par la structure type du mémoire technique : ceux du pays, dans la langue de l'écran.
-const PIECES_MEMOIRE: Record<PaysObra, Record<'pt' | 'fr', { certifications: string; securite: string; cahier: string }>> = {
-  FR: {
-    fr: { certifications: 'Qualibat, RGE…', securite: 'PPSPS', cahier: 'du CCTP' },
-    pt: { certifications: 'Qualibat, RGE…', securite: 'plano de segurança (PPSPS)', cahier: 'do caderno de encargos (CCTP)' },
-  },
-  PT: {
-    fr: { certifications: 'alvará', securite: 'plan de sécurité et de santé', cahier: 'du cahier des charges' },
-    pt: { certifications: 'alvará', securite: 'plano de segurança e saúde', cahier: 'do caderno de encargos' },
-  },
-}
-
-// Fiche exportée en portugais. Le modèle français (DC4, article 114 du Code de la commande publique, paiement direct
-// de droit) n'existe pas au Portugal : mêmes données, sans référence juridique, paiement direct et fiança à cocher.
-function lignesFicheSubempreitada(st: SousTraitant, ttc: number): string[] {
-  return [
-    '═══════════════════════════════════════════════════════',
-    '                FICHA DE SUBEMPREITADA',
-    '═══════════════════════════════════════════════════════',
-    '', `Data: ${new Date().toLocaleDateString('pt-PT')}`,
-    '', '── IDENTIFICAÇÃO DA OBRA ──',
-    `Obra: ${st.chantier}`, `Lote: ${st.lot}`,
-    '', '── SUBEMPREITEIRO ──',
-    `Empresa: ${st.entreprise}`, `NIF: ${st.siret}`,
-    `Representante: ${st.responsable}`, `Morada: ${st.adresse}`,
-    `Contacto: ${st.email} | ${st.telephone}`,
-    '', '── CONDIÇÕES FINANCEIRAS ──',
-    `Montante s/ IVA: ${st.montantMarche.toLocaleString('pt-PT')} €`,
-    `IVA (${st.tauxTVA}%): ${(st.montantMarche * st.tauxTVA / 100).toLocaleString('pt-PT')} €`,
-    `Montante c/ IVA: ${ttc.toLocaleString('pt-PT')} €`,
-    `Data de aprovação: ${st.dateAgrement || '—'}`,
-    '', '── PAGAMENTO ──',
-    `Pagamento direto ao subempreiteiro: ☐ SIM  ☐ NÃO`,
-    `Fiança pessoal e solidária: ☐ SIM  ☐ NÃO`,
-    '', '── ASSINATURAS ──', '',
-    'O dono de obra: _________________________',
-    '', 'O empreiteiro principal: _________________________',
-    '', 'O subempreiteiro: _________________________',
-    '', '═══════════════════════════════════════════════════════',
-  ]
 }
 
 // userId : fiche société (clés du navigateur) ; authUserId : compte, clé de cache commune aux écrans BTP (donnees-btp-15).
@@ -129,125 +46,31 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole, pays }: {
   const tv = useThemeVars(isV5)
   const dateLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
   const paysSociete = paysOuLangue(pays, !isFR)
-  // Taux de TVA proposés : France (20, 10, 5,5, 0) ; Portugal continental, IVA (23, 13, 6, 0 pour l'autoliquidação).
-  const tauxTvaPossibles = paysSociete === 'FR' ? [20, 10, 5.5, 0] : [23, 13, 6, 0]
-  const tauxTvaDefaut = tauxTvaPossibles[0]
+  const tauxTvaPossibles = tauxDuPays(paysSociete)
   const libellesFiche = LIBELLES_FICHE[paysSociete][isFR ? 'fr' : 'pt']
-  const piecesMemoire = PIECES_MEMOIRE[paysSociete][isFR ? 'fr' : 'pt']
 
-  const { items: soustraitants, add: addDC4, update: updateDC4 } = useBTPData<SousTraitant>({ table: 'dc4', artisanId: userId, userId: authUserId || userId })
-  const { items: analyses, add: addDCE, update: updateDCE } = useBTPData<DCEAnalysis>({ table: 'dce_analyses', artisanId: userId, userId: authUserId || userId })
+  const { contrats: soustraitants, saisie: form, setSaisie: setForm, ajouter, agreer, genererFiche } = useSousTraitance({ userId, authUserId, pays: paysSociete })
+  // Le pays de l'analyse est aussi celui de la liste de vérification. « designation » : nom que la route ne lit pas, gardé tel quel ici.
+  const { analyses, saisie: dceForm, setSaisie: setDceForm, enCours: dceLoading, lancer } = useAnalyseDce({ userId, authUserId, pays: paysSociete, champDuLot: 'designation' })
 
   // ── State ──
   const [tab, setTab] = useState<'sous_traitants' | 'analyse_dce' | 'memoire' | 'checklist'>('sous_traitants')
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ chantier_id: '', entreprise: '', siret: '', responsable: '', email: '', telephone: '', adresse: '', chantier: '', lot: '', montantMarche: 0, tauxTVA: tauxTvaDefaut })
-  // Pays de l'analyse et de la liste de vérification : celui de la société par défaut (modifiable dans le formulaire).
-  const [dceForm, setDceForm] = useState({ titre: '', country: paysSociete, projectType: '', description: '', budget: '', deadline: '', lots: '' })
-  const [dceLoading, setDceLoading] = useState(false)
-  const [selectedAnalysis, setSelectedAnalysis] = useState<DCEAnalysis | null>(null)
+  const [selectedAnalysis, setSelectedAnalysis] = useState<AnalyseDce | null>(null)
 
-  // ── Sous-traitants logic ──
   const addST = async () => {
-    const cree = await addDC4({ ...form, chantier_id: form.chantier_id || undefined, statut: 'en_attente', dc4Genere: false })
-    // Formulaire et saisie gardés si l'enregistrement échoue (le hook en affiche la raison).
-    if (!cree) return
-    setShowForm(false); setForm({ chantier_id: '', entreprise: '', siret: '', responsable: '', email: '', telephone: '', adresse: '', chantier: '', lot: '', montantMarche: 0, tauxTVA: tauxTvaDefaut })
+    if (await ajouter()) setShowForm(false)
   }
-  const agreer = async (id: string) => { await updateDC4(id, { statut: 'agréé', dateAgrement: cleDate(new Date()) }) }
-  // Fiche signée avec le sous-traitant : le formulaire du pays de la société, dans sa langue, comme ses autres documents.
-  const genererDC4 = (st: SousTraitant) => {
-    const ttc = st.montantMarche * (1 + st.tauxTVA / 100)
-    const content = (paysSociete === 'FR' ? [
-      '═══════════════════════════════════════════════════════',
-      '         DC4 — ACTE SPÉCIAL DE SOUS-TRAITANCE',
-      '        (Art. 114 du Code de la commande publique)',
-      '═══════════════════════════════════════════════════════',
-      '', `Date : ${new Date().toLocaleDateString(dateLocale)}`,
-      '', '── IDENTIFICATION DU MARCHÉ ──',
-      `Chantier : ${st.chantier}`, `Lot concerné : ${st.lot}`,
-      '', '── SOUS-TRAITANT DÉSIGNÉ ──',
-      `Entreprise : ${st.entreprise}`, `SIRET : ${st.siret}`,
-      `Représentant : ${st.responsable}`, `Adresse : ${st.adresse}`,
-      `Contact : ${st.email} | ${st.telephone}`,
-      '', '── CONDITIONS FINANCIÈRES ──',
-      `Montant HT : ${st.montantMarche.toLocaleString(dateLocale)} €`,
-      `TVA (${st.tauxTVA}%) : ${(st.montantMarche * st.tauxTVA / 100).toLocaleString(dateLocale)} €`,
-      `Montant TTC : ${ttc.toLocaleString(dateLocale)} €`,
-      `Date agrément : ${st.dateAgrement || '—'}`,
-      '', '── PAIEMENT DIRECT ──',
-      `Le sous-traitant bénéficie du paiement direct.`,
-      `Caution personnelle et solidaire : ☐ OUI  ☐ NON`,
-      '', '── SIGNATURES ──', '',
-      'Le maître d\'ouvrage : _________________________',
-      '', 'L\'entreprise principale : _________________________',
-      '', 'Le sous-traitant : _________________________',
-      '', '═══════════════════════════════════════════════════════',
-    ] : lignesFicheSubempreitada(st, ttc)).join('\n')
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a'); a.href = url; a.download = `${paysSociete === 'FR' ? 'DC4' : 'Ficha_subempreitada'}_${st.entreprise.replace(/\s+/g, '_')}.txt`; a.click()
-    URL.revokeObjectURL(url)
-    updateDC4(st.id, { dc4Genere: true })
-  }
-
-  // ── DCE Analysis via IA ──
   const lancerAnalyse = async () => {
-    if (!dceForm.titre.trim() || !dceForm.description.trim()) return
-    setDceLoading(true)
-    // Create pending analysis in Supabase
-    const created = await addDCE({ titre: dceForm.titre, country: dceForm.country, projectType: dceForm.projectType, status: 'pending' })
-    if (!created) { setDceLoading(false); return }
-    try {
-      const { supabase } = await import('@/lib/supabase')
-      const { data: sess } = await supabase.auth.getSession()
-      const token = sess?.session?.access_token
-      const res = await fetch('/api/dce-analyse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({
-          country: dceForm.country, projectType: dceForm.projectType,
-          projectDescription: dceForm.description, budget: parseFloat(dceForm.budget) || 0,
-          deadline: dceForm.deadline,
-          lots: dceForm.lots.split('\n').filter(Boolean).map((l, i) => ({ numero: String(i + 1), designation: l.trim() })),
-        }),
-      })
-      const json = await res.json()
-      if (res.ok && json.analysis) {
-        await updateDCE(created.id, { result: json.analysis, status: 'done' })
-        setSelectedAnalysis({ ...created, result: json.analysis, status: 'done' })
-      } else {
-        const errResult = { error: json.error || 'Erreur inconnue' }
-        await updateDCE(created.id, { result: errResult, status: 'error' })
-        setSelectedAnalysis({ ...created, result: errResult, status: 'error' })
-      }
-    } catch (err) {
-      const errResult = { error: String(err) }
-      await updateDCE(created.id, { result: errResult, status: 'error' })
-      setSelectedAnalysis({ ...created, result: errResult, status: 'error' })
-    }
-    setDceLoading(false)
+    const analyse = await lancer()
+    if (!analyse) return
+    setSelectedAnalysis(analyse)
     setTab('analyse_dce')
   }
+  const resultat: DCEResult | undefined = selectedAnalysis?.result
 
-  // ── Checklist generator ──
-  const getChecklist = (country: 'FR' | 'PT') => {
-    if (country === 'FR' && !isFR) return CHECKLIST_FRANCE_PT
-    // Une société française garde la liste portugaise dans sa langue d'origine, comme avant.
-    if (country === 'PT' && isFR && paysSociete === 'PT') return CHECKLIST_PORTUGAL_FR
-    if (country === 'FR') return [
-      { cat: 'Administratif', items: ['DC1 — Lettre de candidature', 'DC2 — Déclaration du candidat', 'DC4 — Acte spécial de sous-traitance', 'Attestation assurance RC Pro', 'Attestation assurance Décennale', 'Extrait Kbis < 3 mois', 'Attestation URSSAF à jour', 'Attestations fiscales', 'Certificat Qualibat / Qualifelec'] },
-      { cat: 'Technique', items: ['Mémoire technique complet', 'Planning prévisionnel (Gantt)', 'PPSPS ou Plan de prévention', 'Note méthodologique', 'Références chantiers similaires (3 min)', 'CV des intervenants clés', 'Fiches techniques matériaux'] },
-      { cat: 'Financier', items: ['DPGF / BPU complété', 'DQE si demandé', 'Sous-détail de prix', 'Décomposition du prix global', 'Justification des prix anormalement bas'] },
-      { cat: 'Avant dépôt', items: ['Signature du candidat sur tous les documents', 'Acte d\'engagement paraphé et signé', 'Respect de la date limite de remise', 'Copie numérique conforme', 'Vérification cohérence prix / mémoire', 'Enveloppe séparée candidature / offre'] },
-    ]
-    return [
-      { cat: 'Habilitação', items: ['Alvará de construção válido', 'Declaração de não dívida (AT)', 'Declaração de não dívida à Segurança Social', 'Certidão permanente', 'Seguro de responsabilidade civil', 'Seguro de acidentes de trabalho'] },
-      { cat: 'Técnico', items: ['Memória descritiva técnica', 'Plano de trabalhos', 'Plano de segurança e saúde', 'Referências de obras similares', 'CV da equipa técnica', 'Fichas técnicas dos materiais'] },
-      { cat: 'Financeiro', items: ['Mapa de quantidades preenchido', 'Lista de preços unitários', 'Cronograma financeiro', 'Caução provisória (se exigida)'] },
-      { cat: 'Antes da submissão', items: ['Assinaturas em todos os documentos', 'Cumprimento do prazo de entrega', 'Cópia digital conforme', 'Verificação da coerência entre preços e memória descritiva'] },
-    ]
-  }
+  // ── Checklist ──
+  const checklist = listeDeControle(dceForm.country, paysSociete, !isFR)
   const [checkStates, setCheckStates] = useState<Record<string, boolean>>({})
   const toggleCheck = (key: string) => setCheckStates(prev => ({ ...prev, [key]: !prev[key] }))
 
@@ -415,8 +238,8 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole, pays }: {
                     </td>
                     <td style={isV5 ? undefined : { padding: '8px 12px' }}>
                       <div style={{ display: 'flex', gap: 4 }}>
-                        {s.statut === 'en_attente' && <button className={isV5 ? 'v5-btn v5-btn-s v5-btn-sm' : 'v22-btn v22-btn-sm'} onClick={() => agreer(s.id)}>{isFR ? 'Agréer' : 'Aprovar'}</button>}
-                        {s.statut === 'agréé' && <button className={isV5 ? 'v5-btn v5-btn-p v5-btn-sm' : 'v22-btn v22-btn-sm'} onClick={() => genererDC4(s)}><FileText size={10} /> {libellesFiche.courte}</button>}
+                        {s.statut === 'en_attente' && <button className={isV5 ? 'v5-btn v5-btn-s v5-btn-sm' : 'v22-btn v22-btn-sm'} onClick={() => void agreer(s.id)}>{isFR ? 'Agréer' : 'Aprovar'}</button>}
+                        {s.statut === 'agréé' && <button className={isV5 ? 'v5-btn v5-btn-p v5-btn-sm' : 'v22-btn v22-btn-sm'} onClick={() => void genererFiche(s, !isFR)}><FileText size={10} /> {libellesFiche.courte}</button>}
                       </div>
                     </td>
                   </tr>
@@ -451,7 +274,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole, pays }: {
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isFR ? 'Type de projet' : 'Tipo de projeto'}</label>
                     <select className={isV5 ? 'v5-filter-sel' : 'v22-form-input'} style={{ width: '100%' }} value={dceForm.projectType} onChange={e => setDceForm({...dceForm, projectType: e.target.value})}>
                       <option value="">—</option>
-                      {['Rénovation', 'Gros œuvre', 'Second œuvre', 'VRD', 'Électricité', 'Plomberie/CVC', 'Peinture/Finitions', 'Couverture/Étanchéité', 'Démolition', 'Construction neuve'].map(t => <option key={t} value={t}>{isFR ? t : TYPES_PROJET_PT[t] ?? t}</option>)}
+                      {TYPES_PROJET.map(t => <option key={t} value={t}>{libelleTypeProjet(t, !isFR)}</option>)}
                     </select>
                   </div>
                   <div className={isV5 ? 'v5-fg' : undefined}>
@@ -485,7 +308,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole, pays }: {
                         style={{ cursor: a.status === 'done' ? 'pointer' : 'default', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div>
                           <div style={{ fontWeight: 600, fontSize: 12 }}>{a.titre}</div>
-                          <div style={{ fontSize: 11, color: isV5 ? 'var(--v5-text-light)' : tv.textMid }}>{a.country} {isFR ? a.projectType : TYPES_PROJET_PT[a.projectType] ?? a.projectType} · {new Date(a.createdAt).toLocaleDateString(dateLocale)}</div>
+                          <div style={{ fontSize: 11, color: isV5 ? 'var(--v5-text-light)' : tv.textMid }}>{a.country} {libelleTypeProjet(a.projectType, !isFR)} · {new Date(a.createdAt).toLocaleDateString(dateLocale)}</div>
                         </div>
                         <span className={isV5
                           ? `v5-badge ${a.status === 'done' ? 'v5-badge-green' : a.status === 'error' ? 'v5-badge-red' : 'v5-badge-yellow'}`
@@ -507,45 +330,45 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole, pays }: {
               <div className={isV5 ? 'v5-st' : 'v22-card-title'} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14 }}>
                 <BarChart3 size={16} /> {selectedAnalysis.titre}
               </div>
-              {selectedAnalysis.result?.error ? (
-                <div className={isV5 ? 'v5-al err' : undefined} style={isV5 ? undefined : { background: '#FDEDED', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: '#C62828' }}>{!isFR && selectedAnalysis.result.error === 'Erreur inconnue' ? 'Erro desconhecido' : selectedAnalysis.result.error}</div>
+              {resultat?.error ? (
+                <div className={isV5 ? 'v5-al err' : undefined} style={isV5 ? undefined : { background: '#FDEDED', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: '#C62828' }}>{!isFR && resultat.error === 'Erreur inconnue' ? 'Erro desconhecido' : resultat.error}</div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '.75rem' }}>
-                  {selectedAnalysis.result?.scoring && (
+                  {resultat?.scoring && (
                     isV5 ? (
                       <div className="v5-kpi-g" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
                         <div className="v5-kpi hl">
                           <div className="v5-kpi-l">{isFR ? 'Score technique' : 'Pontuação técnica'}</div>
-                          <div className="v5-kpi-v">{selectedAnalysis.result.scoring.technique || '—'}/100</div>
+                          <div className="v5-kpi-v">{resultat.scoring.technique || '—'}/100</div>
                         </div>
                         <div className="v5-kpi">
                           <div className="v5-kpi-l">{isFR ? 'Compétitivité prix' : 'Competitividade do preço'}</div>
-                          <div className="v5-kpi-v">{selectedAnalysis.result.scoring.prix || '—'}/100</div>
+                          <div className="v5-kpi-v">{resultat.scoring.prix || '—'}/100</div>
                         </div>
                         <div className="v5-kpi">
                           <div className="v5-kpi-l">{isFR ? 'Probabilité de gain' : 'Probabilidade de adjudicação'}</div>
-                          <div className="v5-kpi-v">{selectedAnalysis.result.scoring.probabilite || '—'}%</div>
+                          <div className="v5-kpi-v">{resultat.scoring.probabilite || '—'}%</div>
                         </div>
                       </div>
                     ) : (
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
                         <div className="v22-card" style={{ padding: 12, textAlign: 'center' }}>
                           <div style={{ fontSize: 11, color: tv.textMid, marginBottom: 4 }}>{isFR ? 'Score technique' : 'Pontuação técnica'}</div>
-                          <div style={{ fontSize: 20, fontWeight: 700 }}>{selectedAnalysis.result.scoring.technique || '—'}/100</div>
+                          <div style={{ fontSize: 20, fontWeight: 700 }}>{resultat.scoring.technique || '—'}/100</div>
                         </div>
                         <div className="v22-card" style={{ padding: 12, textAlign: 'center' }}>
                           <div style={{ fontSize: 11, color: tv.textMid, marginBottom: 4 }}>{isFR ? 'Compétitivité prix' : 'Competitividade do preço'}</div>
-                          <div style={{ fontSize: 20, fontWeight: 700 }}>{selectedAnalysis.result.scoring.prix || '—'}/100</div>
+                          <div style={{ fontSize: 20, fontWeight: 700 }}>{resultat.scoring.prix || '—'}/100</div>
                         </div>
                         <div className="v22-card" style={{ padding: 12, textAlign: 'center' }}>
                           <div style={{ fontSize: 11, color: tv.textMid, marginBottom: 4 }}>{isFR ? 'Probabilité de gain' : 'Probabilidade de adjudicação'}</div>
-                          <div style={{ fontSize: 20, fontWeight: 700 }}>{selectedAnalysis.result.scoring.probabilite || '—'}%</div>
+                          <div style={{ fontSize: 20, fontWeight: 700 }}>{resultat.scoring.probabilite || '—'}%</div>
                         </div>
                       </div>
                     )
                   )}
                   {['analyse_marche', 'exigences', 'strategie', 'memoire_technique', 'analyse_financiere', 'sous_traitance', 'checklist_depot'].map(key => {
-                    const section = selectedAnalysis.result ? (selectedAnalysis.result as Record<string, unknown>)[key] : undefined
+                    const section = selectedAnalysis.result?.[key]
                     if (!section) return null
                     const titles: Record<string, string> = isFR
                       ? { analyse_marche: 'Analyse du marché', exigences: 'Exigences', strategie: 'Stratégie de réponse', memoire_technique: 'Mémoire technique', analyse_financiere: 'Analyse financière', sous_traitance: 'Sous-traitance', checklist_depot: 'Checklist avant dépôt' }
@@ -574,21 +397,12 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole, pays }: {
             <p style={{ color: isV5 ? 'var(--v5-text-light)' : tv.textMid, fontSize: 11, marginBottom: '1rem' }}>
               {isFR ? 'Structure recommandée pour maximiser votre note technique.' : 'Estrutura recomendada para maximizar a pontuação técnica.'}
             </p>
-            {[
-              { n: '1', title: isFR ? 'Présentation de l\'entreprise' : 'Apresentação da empresa', desc: isFR ? `Historique, chiffres clés, organigramme, certifications (${piecesMemoire.certifications}), assurances.` : `Histórico, números-chave, organograma, certificações (${piecesMemoire.certifications}), seguros.` },
-              { n: '2', title: isFR ? 'Compréhension du projet' : 'Compreensão do projeto', desc: isFR ? 'Reformulation des enjeux, analyse du site, contraintes identifiées, points de vigilance.' : 'Reformulação dos desafios, análise do local, restrições, pontos de atenção.' },
-              { n: '3', title: isFR ? 'Méthodologie d\'exécution' : 'Metodologia de execução', desc: isFR ? 'Phasage des travaux, méthodes constructives, gestion des interfaces inter-lots, accès chantier.' : 'Faseamento das obras, métodos construtivos, gestão de interfaces, acessos.' },
-              { n: '4', title: isFR ? 'Moyens humains et matériels' : 'Meios humanos e materiais', desc: isFR ? 'Équipe dédiée (CV), matériel spécifique, sous-traitants prévus, planning des effectifs.' : 'Equipa dedicada (CV), equipamento específico, subempreiteiros previstos, planeamento da mão de obra.' },
-              { n: '5', title: isFR ? 'Planning détaillé' : 'Planeamento detalhado', desc: isFR ? 'Gantt prévisionnel, jalons clés, chemin critique, marge de sécurité.' : 'Cronograma Gantt previsto, marcos-chave, caminho crítico, margem de segurança.' },
-              { n: '6', title: isFR ? 'Gestion des risques' : 'Gestão de riscos', desc: isFR ? 'Identification des risques, mesures préventives, plan de contingence, aléas climatiques.' : 'Identificação de riscos, medidas preventivas, plano de contingência, imprevistos climáticos.' },
-              { n: '7', title: isFR ? 'Qualité / Sécurité / Environnement' : 'Qualidade / Segurança / Ambiente', desc: isFR ? `Plan QSE, gestion des déchets, nuisances sonores, ${piecesMemoire.securite}, bilan carbone.` : `Plano QSA, gestão de resíduos, ruído, ${piecesMemoire.securite}, pegada de carbono.` },
-              { n: '8', title: isFR ? 'Références similaires' : 'Referências semelhantes', desc: isFR ? '3 à 5 chantiers comparables avec montants, maîtres d\'ouvrage, photos, attestations de bonne exécution.' : '3 a 5 obras comparáveis com montantes, donos de obra, fotos, certificados de boa execução.' },
-            ].map(s => (
-              <div key={s.n} style={{ display: 'flex', gap: 12, padding: '.65rem 0', borderBottom: '1px solid var(--tv-border, #F0F0F0)' }}>
-                <div style={{ width: 28, height: 28, borderRadius: '50%', background: isV5 ? 'var(--v5-primary-yellow)' : tv.primary, color: '#333', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 11, flexShrink: 0 }}>{s.n}</div>
+            {structureDuMemoire(paysSociete, !isFR).map((s, i) => (
+              <div key={s.titre} style={{ display: 'flex', gap: 12, padding: '.65rem 0', borderBottom: '1px solid var(--tv-border, #F0F0F0)' }}>
+                <div style={{ width: 28, height: 28, borderRadius: '50%', background: isV5 ? 'var(--v5-primary-yellow)' : tv.primary, color: '#333', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 11, flexShrink: 0 }}>{i + 1}</div>
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 2 }}>{s.title}</div>
-                  <div style={{ fontSize: 11, color: isV5 ? 'var(--v5-text-secondary)' : tv.textMid, lineHeight: 1.5 }}>{s.desc}</div>
+                  <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 2 }}>{s.titre}</div>
+                  <div style={{ fontSize: 11, color: isV5 ? 'var(--v5-text-secondary)' : tv.textMid, lineHeight: 1.5 }}>{s.contenu}</div>
                 </div>
               </div>
             ))}
@@ -596,8 +410,8 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole, pays }: {
           <div className={isV5 ? 'v5-al warn' : undefined} style={isV5 ? undefined : { background: '#FFF8E1', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: '#F57F17' }}>
             <Lightbulb size={12} /> <span style={{ fontWeight: 600 }}>{isFR ? 'Conseil expert' : 'Conselho de especialista'}:</span>&nbsp;
             {isFR
-              ? `Personnalisez chaque section au projet spécifique. Un mémoire générique se repère immédiatement. Mentionnez des détails ${piecesMemoire.cahier} et quantifiez vos engagements.`
-              : `Adapte cada secção ao projeto concreto. Uma memória genérica é identificada de imediato. Mencione pormenores ${piecesMemoire.cahier} e quantifique os seus compromissos.`}
+              ? `Personnalisez chaque section au projet spécifique. Un mémoire générique se repère immédiatement. Mentionnez des détails ${cahierDesCharges(paysSociete, !isFR)} et quantifiez vos engagements.`
+              : `Adapte cada secção ao projeto concreto. Uma memória genérica é identificada de imediato. Mencione pormenores ${cahierDesCharges(paysSociete, !isFR)} e quantifique os seus compromissos.`}
           </div>
         </div>
       )}
@@ -610,9 +424,9 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole, pays }: {
             <button onClick={() => setDceForm(f => ({...f, country: 'PT'}))} className={isV5 ? `v5-tab-b${dceForm.country === 'PT' ? ' active' : ''}` : `v22-tab${dceForm.country === 'PT' ? ' active' : ''}`}>Portugal</button>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '.75rem' }}>
-            {getChecklist(dceForm.country).map(cat => {
+            {checklist.map(cat => {
               const total = cat.items.length
-              const checked = cat.items.filter((_, i) => checkStates[`${cat.cat}_${i}`]).length
+              const checked = cat.items.filter((_, i) => checkStates[caseDe(cat.cat, i)]).length
               return (
                 <div key={cat.cat} className={isV5 ? 'v5-card' : 'v22-card'}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '.65rem' }}>
@@ -621,7 +435,7 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole, pays }: {
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     {cat.items.map((item, i) => {
-                      const key = `${cat.cat}_${i}`
+                      const key = caseDe(cat.cat, i)
                       const done = !!checkStates[key]
                       return (
                         <label key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 12, color: done ? (isV5 ? 'var(--v5-text-muted)' : tv.textMid) : (isV5 ? 'var(--v5-text-primary)' : 'inherit'), textDecoration: done ? 'line-through' : 'none', padding: '3px 0' }}>
@@ -636,9 +450,9 @@ export function SousTraitanceDC4Section({ userId, authUserId, orgRole, pays }: {
             })}
             {/* Global progress */}
             {(() => {
-              const allItems = getChecklist(dceForm.country).flatMap(c => c.items)
+              const allItems = checklist.flatMap(c => c.items)
               const totalChecked = allItems.filter((_, i) => {
-                const cat = getChecklist(dceForm.country).find(c => c.items.includes(allItems[i]))
+                const cat = checklist.find(c => c.items.includes(allItems[i]))
                 const catIdx = cat ? cat.items.indexOf(allItems[i]) : i
                 return checkStates[`${cat?.cat}_${catIdx}`]
               }).length
