@@ -1,11 +1,8 @@
 'use client'
 
-import { useState } from 'react'
-import { toast } from 'sonner'
 import { Download, Eye, FileText, Image as IconeImage, Trash2 } from 'lucide-react'
+import { useOuvertureDocument } from '@/hooks/dashboard/useDocumentsSalarie'
 import { moisLisible, tailleLisible, type DocumentSalarieEcran } from '@/lib/btp/documents-salaries'
-import { messageDocumentsSalaries } from '@/lib/btp/espace-salarie'
-import { ouvrirDocument, telechargerDocument } from './api-documents'
 
 // Liste de documents d'un salarié, partagée par son espace (vue « salarié ») et par la fenêtre « Documents » de l'écran
 // Équipes (vue « gestion »). Le salarié voit « Nouveau » sur ce qu'il n'a pas encore ouvert ; la gestion voit si
@@ -32,20 +29,9 @@ interface Props {
 }
 
 export function ListeDocuments({ documents, isPt, vue, peutRetirer, onRetirer, onOuvert, vide }: Props) {
-  const [enCours, setEnCours] = useState<string | null>(null)
+  const { enCours, ouvrir } = useOuvertureDocument(isPt, onOuvert)
 
   if (documents.length === 0) return <p style={{ fontSize: 13, color: 'var(--tv-text-mid, #888)', margin: '.25rem 0' }}>{vide}</p>
-
-  const ouvrir = async (document: DocumentSalarieEcran, telecharger: boolean) => {
-    setEnCours(document.id)
-    const resultat = await (telecharger ? telechargerDocument(document.id) : ouvrirDocument(document.id))
-    setEnCours(null)
-    if (!resultat.ok) {
-      toast.error(messageDocumentsSalaries(resultat.code, isPt))
-      return
-    }
-    onOuvert?.(document)
-  }
 
   return (
     <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
