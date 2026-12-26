@@ -8,10 +8,10 @@ import { useLayoutEffect, useRef, type ComponentProps, type MouseEvent, type Rea
 import { ChevronRight } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
 import type { Artisan } from '@/lib/types'
-import { classes } from './classes'
+import { classes, couperUnMotLong } from './classes'
 import type { DroitsDuCompte } from './droits'
 import { entrerBlocs, entrerEnTete } from './mouvement'
-import { couperUnMotLong } from './classes'
+import { useSecondClicEcarte } from './secondClic'
 
 /** Ouvre un écran de l'espace pro par sa clé d'adresse (`?p=chantiers`) ; `home` pour le tableau de bord. */
 export type Aller = (ecran: string) => void
@@ -117,12 +117,13 @@ interface EcranFinalProps {
  */
 export function EcranFinal({ pret = true, vue: montree, children }: Readonly<EcranFinalProps>) {
   const vue = useRef<HTMLDivElement>(null)
+  const ecarterLeSecondClic = useSecondClicEcarte()
   useLayoutEffect(() => {
     if (vue.current) entrerEnTete(vue.current)
   }, [])
   useLayoutEffect(() => (pret && vue.current ? entrerBlocs(vue.current) : undefined), [pret, montree])
   return (
-    <div className="vfx">
+    <div className="vfx" onClickCapture={ecarterLeSecondClic}>
       <div className="vfx-main">
         <div className="wrap view" ref={vue}>{children}</div>
       </div>
