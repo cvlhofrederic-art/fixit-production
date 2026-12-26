@@ -7,6 +7,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
+import { GROQ_MODEL_PRIMARY } from '@/lib/constants'
 import { LEMBRETE_OBRAS_PT } from '@/lib/droit-travaux-pt'
 import type { FauxBase } from '../helpers/faux-supabase-btp'
 
@@ -105,6 +106,19 @@ describe('comptable IA', () => {
     societe('pt')
     await demander('pt')
     expect(question()).toBe(`Quel est mon résultat ?\n\n${LEMBRETE_OBRAS_PT}`)
+  })
+
+  // Les règles portugaises se lisent aussi sur un écran en français : le petit modèle de Groq s'y trompe autant.
+  it.each([
+    ['portugaise', 'fr', 'pt', true],
+    ['portugaise', 'pt', 'pt', true],
+    ['française', 'pt', 'fr', true],
+    ['française', 'fr', 'fr', false],
+  ])('société %s, écran en %s : repli sur le petit modèle écarté dès que le Portugal est en jeu', async (_societe, locale, pays, ecarte) => {
+    societe(pays)
+    await demander(locale)
+    const prudence = ecarte ? { fallbackModel: GROQ_MODEL_PRIMARY, budgetMs: 55_000 } : {}
+    expect(h.appelerIA.mock.lastCall?.[1]).toEqual({ contexte: 'comptable-ai', ...prudence })
   })
 
   it('le pays annoncé par le navigateur est ignoré ; fiche illisible : la langue', async () => {
