@@ -35,15 +35,12 @@ import { svgToImageDataUrl } from '@/lib/signature-canvas'
 import { messageEmissionArretee, placePourEmettre, StockageNavigateurPleinError } from '@/lib/emission-hors-serveur'
 import { DecimalInput } from '@/components/common/DecimalInput'
 import { ChampRemiseGlobale, ChampRemiseLigne } from '@/components/devis/RemiseCommerciale'
-import {
-  libelleRemiseGlobale, lignesALEchelle, lignesApresRemiseGlobale, lireRemise, montantNetLigne, remiseALEchelle,
-  type Remise,
-} from '@/lib/remise-commerciale'
+import { libelleRemiseGlobale, lignesApresRemiseGlobale, lireRemise, montantNetLigne } from '@/lib/remise-commerciale'
 import { generateDevisPdfV3, type PdfV3Photo } from '@/lib/pdf/devis-pdf-v3'
 import { modeleDocumentSociete } from '@/lib/pdf/modeles-societes'
 import { idFicheDocuments } from '@/lib/documents/identite-documents'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
-import { parseDecimalInput, parseDecimalInput4 } from '@/lib/money'
+import { parseDecimalInput } from '@/lib/money'
 import { champsDocumentBtp, formatDelaiExecution } from '@/lib/devis-btp-libelles'
 import { REGIME_ERROR_MESSAGES, tauxTvaSelecteur } from '@/lib/tva-calculator'
 import * as Sentry from '@sentry/nextjs'
@@ -65,11 +62,13 @@ import { useLanguesDevis } from '@/hooks/dashboard/devis-btp/useLanguesDevis'
 import { useDocumentDevis } from '@/hooks/dashboard/devis-btp/useDocumentDevis'
 import { useEntrepriseDevis } from '@/hooks/dashboard/devis-btp/useEntrepriseDevis'
 import { useClientDevis } from '@/hooks/dashboard/devis-btp/useClientDevis'
+import { useFactureDevis } from '@/hooks/dashboard/devis-btp/useFactureDevis'
 import { useLignesDevis } from '@/hooks/dashboard/devis-btp/useLignesDevis'
 import { useRegimeTvaDevis } from '@/hooks/dashboard/devis-btp/useRegimeTvaDevis'
 import { useNumeroDevis } from '@/hooks/dashboard/devis-btp/useNumeroDevis'
 import { useTotauxDevis } from '@/hooks/dashboard/devis-btp/useTotauxDevis'
 import { useSelecteurClients } from '@/hooks/dashboard/devis-btp/useSelecteurClients'
+import { useConversionAcompte } from '@/hooks/dashboard/devis-btp/useConversionAcompte'
 
 /**
  * Largeurs des colonnes des tableaux de lignes (Désignation, Qté, Unité, Prix, [Remise], TVA,
@@ -87,11 +86,6 @@ function largeursColonnes(avecRemise: boolean, derniere: string): Array<{ cle: s
   return colonnes([derniere === '6%' ? '18%' : '20%', '7%', '9%', '11%', '11%', '12%', '13%', '13%', derniere],
     ['designation', 'quantite', 'unite', 'prix', 'remise', 'tva', 'total-ht', 'total-ttc', 'action'])
 }
-
-// Mode « Acompte » du formulaire : lignes et remises en euros mises à la même échelle que les prix
-// (lib/remise-commerciale.ts ; une remise en % ne bouge pas).
-const scaleRemise = remiseALEchelle
-const scaleLinesBy = (arr: ProductLine[], r: number): ProductLine[] => lignesALEchelle(arr, r)
 
 // fmtN / fmtN4 / fmtQty : extraits dans lib/devis-format.ts (partagés avec le
 // formulaire artisan, audit 2026-06-10). fmt (€) : lib/btp/editeur-devis.ts.
@@ -143,50 +137,12 @@ export default function DevisFactureFormBTP({
     interventionExterieur, setInterventionExterieur, ordreDeService, setOrdreDeService,
   } = client
 
-  // Sous-type facture (méthode pro 2026, cf. lib/devis-types.ts).
-  // 'standard'  = après prestation (cas général)
-  // 'acompte'   = versement avant prestation (TVA exigible à l'encaissement)
-  // 'situation' = facturation à l'avancement (BTP chantier long)
-  // 'avoir'     = note de crédit annulant tout ou partie d'une facture émise
-  type FactureSubType = 'standard' | 'acompte' | 'situation' | 'avoir'
-  const initialSubType = ((initialData as { factureSubType?: FactureSubType } | undefined)?.factureSubType) || 'standard'
-  const [factureSubType, setFactureSubType] = useState<FactureSubType>(initialSubType)
-  const [situationNumber, setSituationNumber] = useState<number | undefined>(
-    (initialData as { situationNumber?: number } | undefined)?.situationNumber
-  )
-  const [situationAvancement, setSituationAvancement] = useState<number | undefined>(
-    (initialData as { situationAvancement?: number } | undefined)?.situationAvancement
-  )
-  // ─── Champs spécifiques acompte fractionné ───
-  const [acompteOrdre, setAcompteOrdre] = useState<number | undefined>(
-    (initialData as { acompteOrdre?: number } | undefined)?.acompteOrdre
-  )
-  const [acompteTotal, setAcompteTotal] = useState<number | undefined>(
-    (initialData as { acompteTotal?: number } | undefined)?.acompteTotal
-  )
-  const [acomptePourcentage, setAcomptePourcentage] = useState<number | undefined>(
-    (initialData as { acomptePourcentage?: number } | undefined)?.acomptePourcentage
-  )
-  // ─── Champs spécifiques avoir ───
-  const [parentInvoiceNumber, setParentInvoiceNumber] = useState<string>(
-    ((initialData as { parentInvoiceNumber?: string } | undefined)?.parentInvoiceNumber) || ''
-  )
-  const [avoirMotif, setAvoirMotif] = useState<string>(
-    ((initialData as { avoirMotif?: string } | undefined)?.avoirMotif) || ''
-  )
-  // Parser prix HT — autorise les valeurs négatives en mode AVOIR (annulation).
-  // Référencé par tous les inputs de prix unitaire HT (labor, matériaux, frais,
-  // custom tables) pour respecter la sémantique de l'avoir (montants négatifs).
-  const priceHtParser = React.useMemo(
-    () => (v: string | number) => parseDecimalInput4(v, undefined, { allowNegative: factureSubType === 'avoir' }),
-    [factureSubType],
-  )
-  // Table « Acomptes déjà facturés (à déduire) » d'une facture de solde : montants négatifs.
-  // Sans cela, retoucher une déduction la remettrait à 0 sans pouvoir la ressaisir.
-  const priceHtParserDeduction = React.useMemo(
-    () => (v: string | number) => parseDecimalInput4(v, undefined, { allowNegative: true }),
-    [],
-  )
+  const facture = useFactureDevis(initialData)
+  const {
+    factureSubType, situationNumber, setSituationNumber, situationAvancement, setSituationAvancement, acompteOrdre,
+    setAcompteOrdre, acompteTotal, setAcompteTotal, acomptePourcentage, setAcomptePourcentage, parentInvoiceNumber,
+    setParentInvoiceNumber, avoirMotif, setAvoirMotif, priceHtParser, priceHtParserDeduction,
+  } = facture
 
   // RIB & coordonnées bancaires — chargés depuis le profil paramètres entreprise
   // (/api/artisan-payment-info) puis injectés dans le PDF V3 (au pied du document
@@ -221,13 +177,13 @@ export default function DevisFactureFormBTP({
 
   const lignes = useLignesDevis({ initialData, langueDoc, tauxTvaDefaut, tx })
   const {
-    lines, setLines, materialLines, setMaterialLines, fraisLines, setFraisLines, customTables, setCustomTables,
-    linesName, setLinesName, materialLinesName, setMaterialLinesName, fraisLinesName, setFraisLinesName,
-    materialLinesEnabled, setMaterialLinesEnabled, fraisLinesEnabled, setFraisLinesEnabled, showAddTableMenu,
-    setShowAddTableMenu, newTableModal, setNewTableModal, openPrestaDrop, setOpenPrestaDrop, remiseDisponible,
-    remiseGlobale, setRemiseGlobale, langueRemise, addLine, removeLine, updateLine, addMaterialLine,
-    removeMaterialLine, updateMaterialLine, addFraisLine, removeFraisLine, updateFraisLine, updateCustomTableName,
-    removeCustomTable, addCustomLine, removeCustomLine, updateCustomLine,
+    lines, setLines, materialLines, setMaterialLines, fraisLines, customTables, setCustomTables, linesName,
+    setLinesName, materialLinesName, setMaterialLinesName, fraisLinesName, setFraisLinesName, materialLinesEnabled,
+    setMaterialLinesEnabled, fraisLinesEnabled, setFraisLinesEnabled, showAddTableMenu, setShowAddTableMenu,
+    newTableModal, setNewTableModal, openPrestaDrop, setOpenPrestaDrop, remiseDisponible, remiseGlobale,
+    setRemiseGlobale, langueRemise, addLine, removeLine, updateLine, addMaterialLine, removeMaterialLine,
+    updateMaterialLine, addFraisLine, removeFraisLine, updateFraisLine, updateCustomTableName, removeCustomTable,
+    addCustomLine, removeCustomLine, updateCustomLine,
   } = lignes
 
   // Acomptes — load saved defaults from localStorage when no initialData.
@@ -729,68 +685,9 @@ export default function DevisFactureFormBTP({
     parentInvoiceNumber, avoirMotif,
   ])
 
-  /* ──────── Conversion acompte (auto X %, méthode pro) ────────
-     Clic « Acompte » dans le sélecteur de type → pourcentage 50 % par défaut +
-     lignes mises à l'échelle (×%) + numéro en série dédiée AC-. On mémorise les
-     lignes PLEINES avant mise à l'échelle pour pouvoir restaurer (zéro double-
-     scaling, zéro dérive d'arrondi) si l'utilisateur ressort du mode acompte. */
-  const acompteScaledRef = React.useRef(false)
-  const acompteOriginalRef = React.useRef<{
-    lines: ProductLine[]; materialLines: ProductLine[]; fraisLines: ProductLine[]
-    customTables: { id: string; name: string; category?: 'labor' | 'material' | 'frais'; lines: ProductLine[] }[]
-    remiseGlobale: Remise | undefined
-  } | null>(null)
-
-  // Met les lignes à l'échelle pct/100 à partir des lignes PLEINES mémorisées.
-  const applyAcompteScale = useCallback((pct: number) => {
-    if (!acompteOriginalRef.current) {
-      acompteOriginalRef.current = {
-        lines: lines.map((l) => ({ ...l })),
-        materialLines: materialLines.map((l) => ({ ...l })),
-        fraisLines: fraisLines.map((l) => ({ ...l })),
-        customTables: customTables.map((t) => ({ ...t, lines: t.lines.map((l) => ({ ...l })) })),
-        remiseGlobale,
-      }
-    }
-    const o = acompteOriginalRef.current
-    const r = (pct || 0) / 100
-    setLines(scaleLinesBy(o.lines, r))
-    setMaterialLines(scaleLinesBy(o.materialLines, r))
-    setFraisLines(scaleLinesBy(o.fraisLines, r))
-    setCustomTables(o.customTables.map((t) => ({ ...t, lines: scaleLinesBy(t.lines, r) })))
-    setRemiseGlobale(scaleRemise(o.remiseGlobale, r))
-    acompteScaledRef.current = true
-  }, [lines, materialLines, fraisLines, customTables, remiseGlobale])
-
-  const restoreAcompteOriginal = useCallback(() => {
-    const o = acompteOriginalRef.current
-    if (!o) return
-    setLines(o.lines); setMaterialLines(o.materialLines); setFraisLines(o.fraisLines); setCustomTables(o.customTables)
-    setRemiseGlobale(o.remiseGlobale)
-    acompteScaledRef.current = false
-    acompteOriginalRef.current = null
-  }, [])
-
-  const handleSelectSubType = useCallback((st: FactureSubType) => {
-    const wasAcompte = factureSubType === 'acompte'
-    if (st === 'acompte' && !wasAcompte) {
-      const pct = acomptePourcentage ?? 50
-      if (acomptePourcentage == null) setAcomptePourcentage(50)
-      applyAcompteScale(pct)
-      // Mention du document source : le doc ouvert (facture/devis) devient le
-      // parent de l'acompte → rendu PDF « (sur facture …) » + traçabilité.
-      const sourceNum = (initialData as { docNumber?: string } | undefined)?.docNumber
-      if (sourceNum && !parentInvoiceNumber) setParentInvoiceNumber(sourceNum)
-      // Acompte = document INDÉPENDANT : on lui attribue un nouveau numéro
-      // provisoire BR- (la facture/devis source garde le sien, jamais écrasé).
-      // Le vrai numéro AC- est attribué à la validation (saveAndSend).
-      docNumberRef.current = ''; setDocNumber('')
-    } else if (st !== 'acompte' && wasAcompte) {
-      if (acompteScaledRef.current) restoreAcompteOriginal()
-      docNumberRef.current = ''; setDocNumber('')
-    }
-    setFactureSubType(st)
-  }, [factureSubType, acomptePourcentage, applyAcompteScale, restoreAcompteOriginal, initialData, parentInvoiceNumber])
+  const {
+    acompteScaledRef, applyAcompteScale, handleSelectSubType,
+  } = useConversionAcompte({ initialData, facture, lignes, docNumberRef, setDocNumber })
 
   const saveDraft = (opts?: { silent?: boolean }) => {
     if (!artisan?.id) {
