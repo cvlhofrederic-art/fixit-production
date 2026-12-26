@@ -1,7 +1,7 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { attendreMarqueur, espionnerFetch } from './aide-envoi-ia'
+import { attendreMarqueur, espionnerFetch, viderBaseEssai } from './aide-envoi-ia'
 import {
   AU_MILIEU,
   FICHES,
@@ -25,7 +25,6 @@ import {
   type Forme,
 } from './corpus-pseudonymes'
 import { lireNomsConnus, oublierNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
-import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 import { ErreurPreparationLocale, posterIA, precisionEnvoiRefuse, type ChoixNom, type Confirmer, type ReponseIA, type RouteIA } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { CLE_LIAISON_COPRO_AJ } from '@/lib/liaison-copro-aj/stockage'
@@ -169,7 +168,7 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
 
   beforeAll(async () => {
     localStorage.removeItem(CLE_LIAISON_COPRO_AJ)
-    await viderBaseLocale()
+    await viderBaseEssai()
     await remplirBase()
     oublierNomsConnus()
   })
@@ -423,7 +422,7 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
 describe('corpus des pseudonymes — reprise n° 5, chaque fiche seule dans sa base, envoi réel', () => {
   /** Base de l'essai réduite à ces lignes ; la lecture des noms est refaite. */
   async function seulesDansLaBase(lignes: { coproprietaire?: string; prestataire?: string; payeur?: string }): Promise<void> {
-    await viderBaseLocale()
+    await viderBaseEssai()
     if (lignes.coproprietaire) await ajDb.table('coproprietaires').put({ ...SUIVI, id: 'cp00', lotId: 'l00', nom: lignes.coproprietaire, tel: '', mail: '', solde: 0, statut: 'À jour' })
     if (lignes.prestataire) await ajDb.table('prestataires').put({ ...SUIVI, id: 'pr00', nom: lignes.prestataire, metier: 'Couvreur', ville: 'Morlaix', siret: '', fiche: { contacts: [] } })
     if (lignes.payeur) await ajDb.table('ecritures').put({ ...SUIVI, id: 'e00', journalId: 'j1', libelle: 'VIR', releve: { releveId: 'r1', payeur: lignes.payeur, beneficiaire: null } })
@@ -500,7 +499,7 @@ describe('corpus des pseudonymes — reprise n° 5, chaque fiche seule dans sa b
 describe('corpus des pseudonymes — fenêtre de confirmation, envoi réel', () => {
   beforeAll(async () => {
     localStorage.removeItem(CLE_LIAISON_COPRO_AJ)
-    await viderBaseLocale()
+    await viderBaseEssai()
     await remplirBase()
     oublierNomsConnus()
   })

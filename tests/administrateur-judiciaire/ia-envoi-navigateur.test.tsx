@@ -2,7 +2,7 @@ import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { attendreMarqueur, espionnerFetch, nomsDeLaBaseDans, replier } from './aide-envoi-ia'
+import { attendreMarqueur, espionnerFetch, nomsDeLaBaseDans, replier, viderBaseEssai } from './aide-envoi-ia'
 import { ouvrirLesDeuxNiveauxIA } from './aide-niveaux-ia'
 import { DEMO_COURRIELS_ALFREDO } from '@/components/administrateur-judiciaire/data/courriels-alfredo'
 import { AlfredoCourriersModule } from '@/components/administrateur-judiciaire/modules/agents-ia/AlfredoCourriersModule'
@@ -19,7 +19,6 @@ import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-stor
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { oublierNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
-import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 import { construireContexteAgent } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
 import { construireContextePv } from '@/lib/administrateur-judiciaire/ia/outils'
@@ -78,7 +77,7 @@ const QUESTION =
 describe('posterIA — pseudonymes posés dans le navigateur', () => {
   beforeEach(async () => {
     localStorage.removeItem(CLE_LIAISON_COPRO_AJ)
-    await viderBaseLocale()
+    await viderBaseEssai()
     await remplirBase()
     oublierNomsConnus()
   })
@@ -396,7 +395,7 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
 async function preparerDemonstration(): Promise<void> {
   localStorage.removeItem(CLE_STOCKAGE_MODE)
   localStorage.removeItem(CLE_LIAISON_COPRO_AJ)
-  await viderBaseLocale()
+  await viderBaseEssai()
   await initialiserBaseDemo()
   const [lot] = await ajDb.lots.toArray()
   const [copropriete] = await ajDb.coproprietes.toArray()
@@ -641,7 +640,7 @@ describe('Alfredo — expéditeur et fil du courriel', () => {
 describe('outils IA — devis, procès-verbal et facture passent par la couche d’envoi', () => {
   beforeEach(async () => {
     localStorage.removeItem(CLE_LIAISON_COPRO_AJ)
-    await viderBaseLocale()
+    await viderBaseEssai()
     await remplirBase()
     oublierNomsConnus()
   })
@@ -758,7 +757,7 @@ describe('outils IA — devis, procès-verbal et facture passent par la couche d
 describe('posterIA — reprise n° 2 : clés du code, champs envoyés tels quels, prestataire d’un seul mot', () => {
   beforeEach(async () => {
     localStorage.removeItem(CLE_LIAISON_COPRO_AJ)
-    await viderBaseLocale()
+    await viderBaseEssai()
     await remplirBase()
     const poser = (table: string, ligne: Record<string, unknown>) => ajDb.table(table).put({ ...SUIVI, ...ligne })
     for (const [i, nom] of ['Wei Lu', 'Jeanne Mode', 'Paul Jour', 'Luc Note', 'Anne Statut'].entries()) {
@@ -876,7 +875,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
 
   beforeEach(async () => {
     localStorage.removeItem(CLE_LIAISON_COPRO_AJ)
-    await viderBaseLocale()
+    await viderBaseEssai()
     await remplirBase()
     await coproprietaire('cp3', 'Rose Petit')
     oublierNomsConnus()
@@ -1616,7 +1615,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       [['Jean P. Duffour', 'Jean Duffour'], ['JEANDUFFOUR', 'JEANPDUFFOUR']],
       [['Marie-Anne Kervella', 'Anne-Marie Kervella'], ['MARIEKERVELLA', 'MARIEANNEKERVELLA']],
     ] as const) {
-      await viderBaseLocale()
+      await viderBaseEssai()
       for (const [i, nom] of noms.entries()) await coproprietaire(`cq${i}`, nom)
       oublierNomsConnus()
       for (const texte of textes) {
@@ -1664,7 +1663,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     const partis: string[] = []
     const fenetres: string[] = []
     for (const [fiche, creer, message, nom, reponses] of envois) {
-      await viderBaseLocale()
+      await viderBaseEssai()
       await creer()
       oublierNomsConnus()
       const lisible = new RegExp(`(?<!\\p{L})${replier(nom)}(?!\\p{L})`, 'u')
@@ -1694,7 +1693,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       [['Jean Duffour', 'Jean-Paul Duffour'], ['Duffour, Jean-Paul a appelé.', 'Duffour : Jean Paul a appelé.', 'Duffour, Jean, Paul ont appelé.']],
       [['Rose Petit', 'Rose-Marie Petit'], ['Petit, Rose Marie a appelé.']],
     ] as const) {
-      await viderBaseLocale()
+      await viderBaseEssai()
       for (const [i, nom] of noms.entries()) await coproprietaire(`cq${i}`, nom)
       oublierNomsConnus()
       for (const texte of textes) {
@@ -1735,7 +1734,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       [() => coproprietaire('cn3', 'Ondine Fils'), /(?<!\p{L})F(?:ils|ILS)(?!\p{L})/u, ['FILS, Ondine a appelé. Fils doit 300 €.', 'Ondine a appelé hier. Mme Fils est d’accord.']],
       [() => coproprietaire('cn4', 'Rémi-Loïc Le'), /(?<!\p{L})L[eE](?!\p{L})/u, ['Rémi-Loïc a appelé hier. Le rappellera demain.', 'Prénom : Rémi-Loïc\nNom : Le']],
     ] as const) {
-      await viderBaseLocale()
+      await viderBaseEssai()
       await creer()
       oublierNomsConnus()
       for (const texte of textes) {
@@ -1766,7 +1765,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       ['Paul Charpentier', 'Charpentier a appelé.', { message: 'Le char&shy;pentier passe lundi.' }],
       ['Ondine Kervaliec', 'KERVALIEC, Ondine a appelé.', { message: 'On&shy;dine rappellera demain.' }],
     ] as const) {
-      await viderBaseLocale()
+      await viderBaseEssai()
       await coproprietaire('cm1', nom)
       oublierNomsConnus()
       const memoire = new Map<string, ChoixNom>()
@@ -1803,7 +1802,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       [['Yann Roux', 'Luc Rouxel'], 'Rouxel conteste. Pièce : courrierRoux.', 'Rouxel', 'Roux'],
       [['Paul Simon', 'Luc Simonet'], 'Simonet a écrit. Voir aussi le fichier impayesSimon.', 'Simonet', 'Simon'],
     ] as const) {
-      await viderBaseLocale()
+      await viderBaseEssai()
       for (const [i, nom] of noms.entries()) await coproprietaire(`cq${i}`, nom)
       oublierNomsConnus()
       let lignes: string[] = []
@@ -1887,7 +1886,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       [fiche('M. et Mme Jean-Louis Majeur'), 'Jean-Louis', 'Majeur'],
       [identite('Marie-Claire', 'Lot'), 'Marie-Claire', 'Lot'],
     ] as const) {
-      await viderBaseLocale()
+      await viderBaseEssai()
       await creer()
       oublierNomsConnus()
       const lisible = new RegExp(`(?<!\\p{L})${replier(nom)}(?!\\p{L})`, 'u')
@@ -1969,7 +1968,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
   it('décision du 25/12/2026 : civilité portée comme nom de famille (« Anne-Sophie Maître »), nom de famille neutre devant une mention (« Minh Lê - LOT 12 ») — tranché « C’est un nom », il part sous pseudonyme', async () => {
     const { appels } = espionnerFetch()
     const envoi = async (nom: string, message: string) => {
-      await viderBaseLocale()
+      await viderBaseEssai()
       await coproprietaire('cp18', nom)
       oublierNomsConnus()
       const avant = appels.length
@@ -2007,7 +2006,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       choix: ChoixNom,
       { autres = {}, options = {} }: { autres?: Record<string, unknown>; options?: Parameters<typeof posterIA>[2] } = {},
     ) => {
-      await viderBaseLocale()
+      await viderBaseEssai()
       await poserFiche()
       oublierNomsConnus()
       const { appels, espion } = espionnerFetch()
@@ -2203,7 +2202,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     type Repondre = (ecrit: string) => ChoixNom | undefined
     /** Envoi sur une base de ces seules fiches : lignes de la fenêtre (null : pas ouverte), texte parti ou « refusé », texte rétabli. */
     const demander = async (noms: readonly string[], message: string, repondre: ChoixNom | Record<string, ChoixNom> | Repondre, { ctx = false, memoire, autres = {} }: { ctx?: boolean; memoire?: Map<string, ChoixNom>; autres?: Record<string, unknown> } = {}) => {
-      await viderBaseLocale()
+      await viderBaseEssai()
       for (const [i, nom] of noms.entries()) await coproprietaire(`cd${i}`, nom)
       oublierNomsConnus()
       const { appels, espion } = espionnerFetch()
@@ -2268,7 +2267,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       expect((await demander(['LE DÛ Minh', 'Awen Le Dû'], 'Le Dû a appelé.', 'nom')).parti).toBe('Copropriétaire 1 ou Copropriétaire 2 a appelé.')
       // La seconde fiche porte « Le » comme article de « Le Dû » : elle est rendue aussi.
       expect((await demander(['Mme Gwendal Le Dû née Kerbrat', 'Awen Le Dû'], 'Gwendal Le Dû a appelé. Le doit 300 €.', 'nom')).retabli).toBe('Mme Gwendal Le Dû née Kerbrat a appelé. Mme Gwendal Le Dû née Kerbrat ou Awen Le Dû doit 300 €.')
-      await viderBaseLocale()
+      await viderBaseEssai()
       await coproprietaire('cd0', 'LE GOFF YANN')
       oublierNomsConnus()
       const confirmer = trancher('nom')
@@ -2305,7 +2304,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       }
       expect(await demander(['Paul Monsieur'], 'Paul a appelé hier, ce monsieur est pressé.', 'nom')).toMatchObject({ lignes: ['Paul'] })
       for (const [nom, famille] of [['Minh Est', 'Est'], ['Minh Plus', 'Plus'], ['Minh Où', 'Où'], ['Mme OÙ Minh', 'Où']]) {
-        await viderBaseLocale()
+        await viderBaseEssai()
         await poser('prestataires', { id: 'pd1', nom, metier: 'Plombier', ville: 'Rocheville', siret: '' })
         oublierNomsConnus()
         const { appels } = espionnerFetch()
@@ -2472,7 +2471,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     })
 
     it('mot gardé « C’est un nom » qui n’est écrit que dans un nom de copropriété : ce nom ne change pas', async () => {
-      await viderBaseLocale()
+      await viderBaseEssai()
       await coproprietaire('cd0', 'Yves Moulin')
       await poser('coproprietes', { id: 'co-moulin', code: 'JM', nom: 'Résidence Jean Moulin', adresse: '', nbLots: 40 })
       oublierNomsConnus()
@@ -2486,7 +2485,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
 
     it('mot collé dans un nom de fichier : une seule fois dans les extraits, avec la phrase autour', async () => {
       const extraits = async (nom: string, message: string) => {
-        await viderBaseLocale()
+        await viderBaseEssai()
         await coproprietaire('cd0', nom)
         oublierNomsConnus()
         espionnerFetch()
@@ -2503,7 +2502,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     })
 
     it('sans fenêtre, le refus cite le mot qui bloque, à son endroit, pas celui qui n’aurait eu qu’une ligne', async () => {
-      await viderBaseLocale()
+      await viderBaseEssai()
       await coproprietaire('cd0', 'Pascal Durand')
       oublierNomsConnus()
       espionnerFetch()
@@ -2678,7 +2677,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     })
 
     it('refus : cite aussi le mot gardé « C’est un nom » écrit collé, pas seulement l’autre', async () => {
-      await viderBaseLocale()
+      await viderBaseEssai()
       await coproprietaire('cc0', 'Yann Fils')
       await coproprietaire('cc1', 'Awen Kerbrat')
       oublierNomsConnus()
@@ -2764,7 +2763,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     /** Envoi sur une base de ces seules fiches : lignes de la fenêtre (ou null) et texte parti, ou « refusé ». */
     const envoi = async (noms: readonly string[], message: string, repondre: (ecrit: string, rang: number) => ChoixNom, memoire?: Map<string, ChoixNom>, autres: Record<string, unknown> = {}) => {
       if (enPlace !== noms.join('|')) {
-        await viderBaseLocale()
+        await viderBaseEssai()
         for (const [i, nom] of noms.entries()) await coproprietaire(`cc${i}`, nom)
         oublierNomsConnus()
         enPlace = noms.join('|')

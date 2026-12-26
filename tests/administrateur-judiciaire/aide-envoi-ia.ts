@@ -1,10 +1,17 @@
 import { expect, vi } from 'vitest'
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
+import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 
 /**
  * Aides des essais de l'envoi à l'IA (décision du 18/12/2026) : `fetch` espionné et contrôle « aucun nom connu de la
  * base ne figure dans le corps envoyé ». Données fictives seulement.
  */
+
+/**
+ * Vide la base d'essai en une opération. `viderBaseLocale` en ouvre une par table, et la base simulée garde et relit
+ * toutes les opérations passées à chaque nouvelle : des centaines de remises à zéro prenaient des minutes.
+ */
+export const viderBaseEssai = () => ajDb.transaction('rw', ajDb.tables, () => Promise.all(ajDb.tables.map((table) => table.clear())))
 
 /** Minuscules, sans accents. */
 export const replier = (texte: string) => texte.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
