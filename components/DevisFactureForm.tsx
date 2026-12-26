@@ -539,12 +539,10 @@ export default function DevisFactureForm({
   const documentEmisRouvert = !!(documentOuvert as { docNumber?: string } | undefined)?.docNumber
     && !!statutOuvert && statutOuvert !== 'brouillon' && statutOuvert !== 'draft'
     && !(documentOuvert as { isDuplicate?: boolean } | undefined)?.isDuplicate
-  // Le numéro appartient à la série du type (DEV ou FACT) : un document numéroté (ou dont un PDF attend le numéro) ou
-  // émis ne change plus de type (25/12/2026). Un devis se facture par « Passer en facture », qui crée la facture à côté.
   const [ouvertEmis] = useState(() => estDocumentEmis(initialData))
-  const typeFige = !!docNumber || pdfLoading || ouvertEmis
-  const docIdRef = useRef<string>((initialData as { id?: string })?.id || stableDocId())
-  const autreTypeIdRef = useRef<string>(stableDocId())
+  const [docId, setDocId] = useState<string>(() => (initialData as { id?: string })?.id || stableDocId())
+  // Document de l'autre onglet : son identifiant, et sa date s'il a déjà été affiché (voir changerDeType).
+  const [autreDoc, setAutreDoc] = useState<{ id: string; date?: string }>(() => ({ id: stableDocId() }))
   // Autosave : timestamp du dernier enregistrement automatique du brouillon.
   const [lastAutosaveAt, setLastAutosaveAt] = useState<number | null>(null)
 
@@ -2061,7 +2059,7 @@ export default function DevisFactureForm({
   }
 
   const buildData = (): DevisFactureData => ({
-    id: docIdRef.current,
+    id: docId,
     docType,
     docNumber: docNumberRef.current || docNumber,
     docTitle,
@@ -2164,19 +2162,22 @@ export default function DevisFactureForm({
   const normalFieldClass = 'v22-form-input'
 
   /**
-   * Onglets : l'autre type a son propre identifiant, et le brouillon laissé reste le sien. Avec un seul, le brouillon de
-   * devis enregistré masquait la facture émise au rechargement (la liste réunit devis et factures par identifiant).
+   * Onglets : l'autre type est un autre document, avec son identifiant et sa date. Avec un seul identifiant, le brouillon
+   * de devis enregistré masquait la facture émise au rechargement (la liste réunit devis et factures par identifiant).
    */
   const changerDeType = (type: 'devis' | 'facture') => {
     if (type === docType) return
-    const id = docIdRef.current
-    docIdRef.current = autreTypeIdRef.current
-    autreTypeIdRef.current = id
+    setDocId(autreDoc.id)
     // Brouillon de devis d'un autre jour : la facture se date du jour (antidatage interdit, initialDocDate).
-    if (type === 'facture') setDocDate(today)
+    setDocDate(autreDoc.date ?? (type === 'facture' ? today : docDate))
+    setAutreDoc({ id: docId, date: docDate })
     setDocType(type)
   }
 
+  // Le numéro appartient à la série du type (DEV ou FACT) : un document émis, numéroté, ou dont un PDF ou un e-mail attend
+  // le numéro, ne change plus de type (25/12/2026). Un devis se facture par « Passer en facture », qui crée la facture à côté.
+  const numeroDemande = pdfLoading || sendingEmail
+  const typeFige = ouvertEmis || !!docNumber || numeroDemande
   /** Onglet de l'autre type quand celui du document est figé : grisé, la raison au survol. */
   const ongletFige = (type: 'devis' | 'facture') => {
     if (!typeFige || docType === type) return {}
@@ -2232,7 +2233,7 @@ export default function DevisFactureForm({
                   notes: [reference, notes].filter(Boolean).join('\n'),
                 })
               }}
-              disabled={pdfLoading}
+              disabled={numeroDemande}
               className="devis-cta-btn green"
             >
               {t('devis.convertToFacture')}

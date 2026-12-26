@@ -84,6 +84,7 @@ async function validerLaFacture() {
   await waitFor(() => expect(enregistres().some((d) => d.docType === 'facture')).toBe(true))
   return enregistres().find((d) => d.docType === 'facture')
 }
+const numeroDemande = () => waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/doc-number', expect.anything()))
 const titre = (type: 'newDevis' | 'newFacture') => screen.queryAllByText(`devis.${type}`).length > 0
 const dateEmission = (container: HTMLElement) => container.querySelector<HTMLInputElement>('input[type="date"]')?.value
 
@@ -170,13 +171,36 @@ describe('artisan : onglets « Devis » et « Facture »', () => {
     expect(titre('newDevis')).toBe(false)
   })
 
-  it('PDF en préparation, numéro DEV demandé : ni onglet « Facture », ni « Passer en facture »', async () => {
+  it.each([
+    ['PDF', async () => { fireEvent.click(screen.getByText('devis.downloadPdf')) }],
+    ['e-mail (fenêtre d’envoi fermée)', async () => {
+      fireEvent.click(screen.getByText('devis.validateAndSend'))
+      fireEvent.click(await screen.findByText('Envoyer par email (PDF joint)'))
+      fireEvent.click(screen.getByText('devis.cancel'))
+    }],
+  ])('%s en préparation, numéro DEV demandé : ni onglet « Facture », ni « Passer en facture »', async (_cas, lancer) => {
     vi.mocked(fetch).mockImplementation(() => new Promise(() => {}))
-    ouvrirLeDevis(BROUILLON)
-    fireEvent.click(screen.getByText('devis.downloadPdf'))
-    await screen.findByText('devis.generatingPdf')
+    ouvrirLeDevis({ ...BROUILLON, clientEmail: 'client@exemple.test' })
+    await lancer()
+    await numeroDemande()
     expect(screen.getByText('devis.factureTab')).toBeDisabled()
     expect(screen.getByText('devis.convertToFacture')).toBeDisabled()
+  })
+
+  it('validation en attente du numéro, fenêtre fermée, onglet « Facture » : un seul devis, émis à sa place', async () => {
+    let repondre = () => {}
+    vi.mocked(fetch).mockImplementation((url) => new Promise((resoudre) => {
+      if (String(url).includes('/api/doc-number')) repondre = () => resoudre(new Response(JSON.stringify({ number: 'DEV-2026-043' })))
+    }))
+    ouvrirLeDevis(BROUILLON)
+    fireEvent.click(screen.getByText('devis.validateAndSend'))
+    fireEvent.click(await screen.findByText('Enregistrer sans envoyer'))
+    await numeroDemande()
+    fireEvent.click(screen.getByText('devis.cancel'))
+    fireEvent.click(screen.getByText('devis.factureTab'))
+    repondre()
+    await waitFor(() => expect(enregistres()).toMatchObject([{ id: BROUILLON.id, docType: 'devis', docNumber: 'DEV-2026-043' }]))
+    expect(lire(CLE_BROUILLONS)).toEqual([])
   })
 
   it('brouillon sans numéro, commencé un autre jour : l’onglet ouvre une facture datée du jour, sous un autre identifiant', async () => {
@@ -192,11 +216,11 @@ describe('artisan : onglets « Devis » et « Facture »', () => {
     expect(lire(CLE_BROUILLONS)).toEqual([BROUILLON])
   })
 
-  it('aller-retour entre les onglets : le devis retrouve son identifiant', () => {
+  it('aller-retour entre les onglets : le devis retrouve son identifiant et sa date', () => {
     ouvrirLeDevis(BROUILLON)
     fireEvent.click(screen.getByText('devis.factureTab'))
     fireEvent.click(screen.getByText('devis.devisTab'))
     fireEvent.click(screen.getByText('devis.saveDraft'))
-    expect(lire(CLE_BROUILLONS)).toMatchObject([{ id: BROUILLON.id, docType: 'devis' }])
+    expect(lire(CLE_BROUILLONS)).toMatchObject([{ id: BROUILLON.id, docType: 'devis', docDate: '2026-12-10' }])
   })
 })
