@@ -66,6 +66,7 @@ import { useReglementDevis } from '@/hooks/dashboard/devis-btp/useReglementDevis
 import { useLignesDevis } from '@/hooks/dashboard/devis-btp/useLignesDevis'
 import { useEcheancierDevis } from '@/hooks/dashboard/devis-btp/useEcheancierDevis'
 import { useRegimeTvaDevis } from '@/hooks/dashboard/devis-btp/useRegimeTvaDevis'
+import { useDechetsDevis } from '@/hooks/dashboard/devis-btp/useDechetsDevis'
 import { useNumeroDevis } from '@/hooks/dashboard/devis-btp/useNumeroDevis'
 import { useTotauxDevis } from '@/hooks/dashboard/devis-btp/useTotauxDevis'
 import { useSelecteurClients } from '@/hooks/dashboard/devis-btp/useSelecteurClients'
@@ -171,30 +172,9 @@ export default function DevisFactureFormBTP({
     maitreOuvrageFinal, setMaitreOuvrageFinal, regimeValidationErrors, blockSaveOnRegimeErrors,
   } = useRegimeTvaDevis({ initialData, clientType, clientSiret, tvaNumber, tx })
 
-  // Gestion des déchets de chantier (loi AGEC, décret 2020-1817).
-  // Art. D.541-45-1 C. env. impose 4 infos précises dans le devis BTP.
-  // Pré-rempli avec defaults raisonnables — utilisateur affine selon chantier.
-  const [dechetsChantier, setDechetsChantier] = useState<{
-    nature: string
-    quantiteEstimee: string
-    unite: string
-    installationNom: string
-    installationAdresse: string
-    modalitesTri: string
-    coutGestion: string
-  }>(() => {
-    const init = (initialData as { dechetsChantier?: Record<string, string> })?.dechetsChantier || {}
-    return {
-      nature: init.nature || 'Inertes et non dangereux non inertes',
-      quantiteEstimee: init.quantiteEstimee || '',
-      unite: init.unite || 'm³',
-      installationNom: init.installationNom || '',
-      installationAdresse: init.installationAdresse || '',
-      modalitesTri: init.modalitesTri || (langueDoc === 'pt' ? 'Triagem seletiva em obra (perigosos separados dos inertes e dos não perigosos)' : 'Tri sélectif sur chantier (dangereux séparés des inertes et non dangereux)'),
-      coutGestion: init.coutGestion || (langueDoc === 'pt' ? 'Incluído na prestação' : 'Inclus dans la prestation'),
-    }
-  })
-  const [dechetsExpanded, setDechetsExpanded] = useState<boolean>(false)
+  const {
+    dechetsChantier, setDechetsChantier, dechetsExpanded, setDechetsExpanded,
+  } = useDechetsDevis({ initialData, langueDoc })
 
   // Rapport d'intervention joint
   const [attachedRapportId, setAttachedRapportId] = useState<string | null>(null)
