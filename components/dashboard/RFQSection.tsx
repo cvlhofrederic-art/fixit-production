@@ -183,7 +183,14 @@ export default function RFQSection({ artisan, orgRole, pays }: Props) {
         body: JSON.stringify(payload),
       })
       if (!res.ok) throw new Error('API error')
-      showToast(isPt ? 'Pedido enviado aos fornecedores!' : 'Demande envoyée aux fournisseurs !')
+      const { fournisseurs, envois }: { fournisseurs?: number; envois?: number } = await res.json()
+      if (fournisseurs === 0) {
+        showToast(isPt ? 'Pedido guardado. Ainda não há fornecedores inscritos: nada foi enviado.' : "Demande enregistrée. Aucun fournisseur n'est encore inscrit : rien n'a été envoyé.", false)
+      } else if (envois === 0) {
+        showToast(isPt ? 'Pedido guardado, mas nenhum e-mail foi enviado.' : "Demande enregistrée, mais aucun e-mail n'est parti.", false)
+      } else {
+        showToast(isPt ? 'Pedido enviado aos fornecedores!' : 'Demande envoyée aux fournisseurs !')
+      }
       setShowCreate(false)
       setTitle('')
       setMessage('')
@@ -360,7 +367,8 @@ export default function RFQSection({ artisan, orgRole, pays }: Props) {
             </div>
             {!selectedRFQ.offers || selectedRFQ.offers.length === 0 ? (
               <p className="vide-court" style={{ fontSize: 12, color: '#999' }}>
-                {isPt ? 'Ainda não recebeu nenhuma proposta. Os fornecedores receberam o seu pedido por e-mail.' : 'Aucune offre reçue pour le moment. Les fournisseurs ont reçu votre demande par email.'}
+                {/* Une offre en attente est créée par fournisseur écrit : sans aucune, la demande n'est partie à personne. */}
+                {isPt ? 'Nenhuma proposta recebida: este pedido não foi enviado a nenhum fornecedor.' : "Aucune offre reçue : cette demande n'a été envoyée à aucun fournisseur."}
               </p>
             ) : (
               <div style={{ overflowX: 'auto' }}>

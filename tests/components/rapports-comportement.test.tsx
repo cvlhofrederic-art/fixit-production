@@ -60,9 +60,10 @@ describe('Rapports : chargement', () => {
     { id: UUID_A, titre: 'RAP-2026-001', date: '2026-11-03', contenu: { clientName: 'Client de la base', rapportNumber: 'RAP-ANCIEN', interventionDate: '2026-11-02' }, photos: ['p1'], status: 'en_cours' },
     { id: UUID_B, titre: null, date: null, contenu: { rapportNumber: 'RAP-2026-003', interventionDate: '2026-11-04' }, photos: 'abîmé', status: null },
   ]
+  // Travaux et matériaux absents en base : deux listes vides, pour que l'écran et le PDF les lisent toujours ainsi.
   const reprisDeLaBase = [
-    { clientName: 'Client de la base', rapportNumber: 'RAP-2026-001', interventionDate: '2026-11-03', id: UUID_A, linkedPhotoIds: ['p1'], status: 'en_cours' },
-    { rapportNumber: 'RAP-2026-003', interventionDate: '2026-11-04', id: UUID_B, linkedPhotoIds: [], status: 'brouillon' },
+    { clientName: 'Client de la base', rapportNumber: 'RAP-2026-001', interventionDate: '2026-11-03', travaux: [], materiaux: [], id: UUID_A, linkedPhotoIds: ['p1'], status: 'en_cours' },
+    { rapportNumber: 'RAP-2026-003', interventionDate: '2026-11-04', travaux: [], materiaux: [], id: UUID_B, linkedPhotoIds: [], status: 'brouillon' },
   ]
 
   it.each([

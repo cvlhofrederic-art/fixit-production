@@ -15,6 +15,7 @@ import { supabase } from '@/lib/supabase'
 import { lireSessionSure } from '@/lib/auth/session-navigateur'
 import { absencesDetaillees, fusionnerAbsences, lireAbsencesArtisan } from '@/lib/absences-artisan'
 import { fetchAllBookings } from '@/lib/bookings-fetch'
+import { signalerReservationNonCreee } from '@/lib/agenda/statut-reservation'
 import { useTranslation } from '@/lib/i18n/context'
 import { SectionErrorBoundary } from '@/components/common/SectionErrorBoundary'
 import { useDashboardMessaging } from '@/hooks/useDashboardMessaging'
@@ -1974,7 +1975,7 @@ function DashboardPage() {
             const service = data.service_id ? services.find((s: Service) => s.id === data.service_id) : services[0]
             const prixClient = service && prestationAuPrixClient(service, artisan)
             const status = autoAccept ? 'confirmed' : 'pending'
-            const { data: newBooking, error } = await supabase.from('bookings').insert({
+            const { data: newBooking, error, status: statutHttp } = await supabase.from('bookings').insert({
               artisan_id: artisan.id,
               service_id: service?.id || services[0]?.id,
               status,
@@ -1986,9 +1987,12 @@ function DashboardPage() {
               price_ht: prixClient?.price_ht || 0,
               price_ttc: prixClient?.price_ttc || 0,
             }).select('*, services(name)').single()
-            if (!error && newBooking) {
-              setBookings(prev => [newBooking, ...prev])
+            if (error || !newBooking) {
+              signalerReservationNonCreee({ status: statutHttp, error }, isPt)
+              return false
             }
+            setBookings(prev => [newBooking, ...prev])
+            return true
           }}
           onCreateDevis={(data) => {
             if (data.docType === 'facture') ouvrirFacturePreremplie(data)

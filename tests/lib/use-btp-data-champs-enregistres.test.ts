@@ -130,3 +130,19 @@ describe('membre, équipe, dépense : rattachements', () => {
     expect(mapToSupabase('depenses', { label: 'Ciment', amount: 120 })).toMatchObject({ chantier_id: null })
   })
 })
+
+// 26/12/2026 : un sous-traitant enregistré en autoliquidation (TVA à 0 %) revenait à 20 %, dans la liste comme dans le
+// DC4 imprimé ; une retenue de garantie enregistrée à 0 % revenait à 5 %.
+describe('un zéro enregistré reste un zéro', () => {
+  it('sous-traitant : TVA à 0 % relue à 0 %, taux absent relu à 20 %', () => {
+    expect(mapFromSupabase('dc4', { id: 's1', taux_tva: 0 }).tauxTVA).toBe(0)
+    expect(mapFromSupabase('dc4', { id: 's2', taux_tva: 10 }).tauxTVA).toBe(10)
+    expect(mapFromSupabase('dc4', { id: 's3', taux_tva: null }).tauxTVA).toBe(20)
+  })
+
+  it('retenue de garantie : taux de 0 % relu à 0 %, taux absent relu à 5 %', () => {
+    expect(mapFromSupabase('retenues', { id: 'r1', taux_retenue: 0 }).tauxRetenue).toBe(0)
+    expect(mapFromSupabase('retenues', { id: 'r2', taux_retenue: 3 }).tauxRetenue).toBe(3)
+    expect(mapFromSupabase('retenues', { id: 'r3', taux_retenue: null }).tauxRetenue).toBe(5)
+  })
+})

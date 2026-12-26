@@ -3,6 +3,8 @@
  * copie dans le navigateur et ce qui s'en tire (numéro, durée, courriel). Partagés par le hook useRapports et les écrans.
  */
 
+import { avecListes } from '@/lib/rapports-listes'
+
 export type StatutRapport = 'termine' | 'en_cours' | 'a_reprendre' | 'sous_garantie'
 
 export interface RapportIntervention {
@@ -83,7 +85,7 @@ export interface LigneRapportEnBase {
 export function rapportDeLaBase(ligne: LigneRapportEnBase): RapportIntervention {
   const contenu: Partial<RapportIntervention> = typeof ligne.contenu === 'object' && ligne.contenu !== null ? ligne.contenu : {}
   return {
-    ...contenu,
+    ...avecListes(contenu),
     id: ligne.id,
     rapportNumber: ligne.titre || contenu.rapportNumber || '',
     interventionDate: ligne.date || contenu.interventionDate || '',
