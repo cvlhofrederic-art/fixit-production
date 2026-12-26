@@ -1,7 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
-import { supabase } from '@/lib/supabase'
+import { useState } from 'react'
 import { useTranslation } from '@/lib/i18n/context'
 import { useThemeVars } from './useThemeVars'
 import { toast } from 'sonner'
@@ -13,32 +12,17 @@ import {
   MODULE_LABELS,
   ALL_PRO_MODULES,
   getDefaultPermissionsForRole,
-  getEffectivePermissions,
 } from '@/lib/permissions'
 import type { Artisan } from '@/lib/types'
 import { CATEGORIES_PROPOSEES, LONGUEUR_MAX_CATEGORIE } from '@/lib/equipe/categorie-professionnelle'
-import { MESSAGES_REFUS_DOCUMENTS } from '@/lib/documents/messages-refus'
 import { texteCorrespond } from '@/lib/recherche/texte-correspond'
+import { adresseInvitee, MESSAGES_EQUIPE, type CompteEquipe, type ReponseEquipe } from '@/lib/btp/comptes-equipe'
+import { useAutorisationsCompte } from '@/hooks/dashboard/useAutorisationsCompte'
+import { useComptesEquipe } from '@/hooks/dashboard/useComptesEquipe'
 
 type ContractType = 'cdi' | 'cdd' | 'sous_traitant' | 'interim' | 'stagiaire' | 'apprenti'
 
-interface TeamMember {
-  id: string
-  email: string
-  full_name: string
-  phone: string
-  role: ProTeamRole
-  /** Catégorie professionnelle affichée (titre libre) ; sans effet sur les droits. */
-  job_title?: string | null
-  contract_type?: ContractType | null
-  assigned_chantiers: string[]
-  invite_sent_at: string | null
-  accepted_at: string | null
-  last_login_at: string | null
-  is_active: boolean
-  created_at: string
-  permission_overrides: { module_id: string; access_level: string }[]
-}
+type TeamMember = CompteEquipe & { contract_type?: ContractType | null }
 
 // Chips colorés par type de contrat (FR/PT)
 const CONTRACT_LABELS: Record<ContractType, { fr: string; pt: string; bg: string; color: string }> = {
@@ -65,41 +49,8 @@ const FORMULAIRE_VIDE = {
 
 const ID_LISTE_CATEGORIES = 'categories-professionnelles-equipe'
 
-/** Refus de /api/pro/team qui portent un code stable (app/api/pro/team/route.ts, REFUS_EQUIPE), traduits ici. */
-const MESSAGES_EQUIPE: Record<string, { pt: string; fr: string }> = {
-  deja_membre: {
-    pt: 'Este e-mail já está na sua equipa (membro ou convite pendente).',
-    fr: 'Cet email est déjà membre de votre équipe',
-  },
-  societe_non_resolue: {
-    pt: 'A sua conta não está associada a nenhuma empresa ativa. Peça ao gerente titular que verifique o seu acesso.',
-    fr: "Votre compte n'est rattaché à aucune société active. Demandez au gérant titulaire de vérifier votre accès.",
-  },
-  perimetre_illisible: {
-    pt: 'Não foi possível verificar o seu acesso à empresa neste momento. Tente novamente dentro de instantes.',
-    fr: "Votre accès à la société n'a pas pu être vérifié pour le moment. Réessayez dans un instant.",
-  },
-  droits_equipe_illisibles: MESSAGES_REFUS_DOCUMENTS.droits_equipe_illisibles,
-  gerant_reserve: {
-    pt: 'Só o gerente titular da empresa pode criar, alterar ou retirar um gerente.',
-    fr: 'Seul le gérant titulaire de la société peut créer, modifier ou retirer un gérant.',
-  },
-  sa_propre_ligne: {
-    pt: 'Não pode alterar as suas próprias permissões nem o seu próprio acesso.',
-    fr: 'Vous ne pouvez pas modifier vos propres droits ni votre propre accès.',
-  },
-  gerant_lie: {
-    pt: 'Um gerente não se elimina: desative-o (a desativação pode ser revertida, a eliminação não).',
-    fr: 'Un gérant ne se supprime pas : désactivez-le (la désactivation se défait, la suppression non).',
-  },
-  gerant_tous_droits: {
-    pt: 'Um gerente tem todas as permissões: não se restringem módulo a módulo.',
-    fr: 'Un gérant a tous les droits : ses permissions ne se restreignent pas module par module.',
-  },
-}
-
 /** Message à afficher pour une réponse en échec : code connu traduit, sinon le message par défaut de l'écran. */
-function messageDErreur(data: { error?: string; code?: string }, isPt: boolean, defaut: { pt: string; fr: string }): string {
+function messageDErreur(data: ReponseEquipe['corps'], isPt: boolean, defaut: { pt: string; fr: string }): string {
   const connu = data.code ? MESSAGES_EQUIPE[data.code] : undefined
   if (connu) return isPt ? connu.pt : connu.fr
   // Les autres messages du serveur sont en français : sur l'écran portugais, le message par défaut.
@@ -107,111 +58,51 @@ function messageDErreur(data: { error?: string; code?: string }, isPt: boolean, 
 }
 
 const ERREUR = { pt: 'Erro. Tente novamente.', fr: 'Erreur. Réessayez.' }
-/** Retire la liste de l'équipe gardée 30 s entre deux ouvertures de l'écran : elle n'est plus sûre. */
-function oublierListeEquipe(cle: string): void {
-  delete (window as unknown as Record<string, unknown>)[cle]
-}
-const ERREUR_CHARGEMENT_EQUIPE = { pt: 'Erro ao carregar a equipa', fr: 'Erreur lors du chargement de l\'équipe' }
-
-/** Mêmes dérogations (module et niveau), dans n'importe quel ordre. */
-function memesDerogations(a: { module_id: string; access_level: string }[], b: { module_id: string; access_level: string }[]): boolean {
-  const cle = (l: { module_id: string; access_level: string }[]) => l.map(d => `${d.module_id}:${d.access_level}`).sort((x, y) => x.localeCompare(y)).join('|')
-  return cle(a) === cle(b)
+/** Refus de l'enregistrement d'un membre : 400 = catégorie ou permissions que le serveur ne reconnaît pas. */
+const ERREUR_ENREGISTREMENT = { pt: 'Erro ao guardar. Tente novamente.', fr: "Erreur lors de l'enregistrement" }
+const SAISIE_REFUSEE = {
+  pt: `Categoria ou permissões inválidas (máximo ${LONGUEUR_MAX_CATEGORIE} caracteres, sem caracteres especiais).`,
+  fr: ERREUR_ENREGISTREMENT.fr,
 }
 
-export default function CompteUtilisateursSection({ artisan, isGerant = false }: Props) {
-  const { t, locale } = useTranslation()
+export default function CompteUtilisateursSection({ isGerant = false }: Props) {
+  const { locale } = useTranslation()
   const isPt = locale === 'pt'
+  const dans = (pt: string, fr: string) => (isPt ? pt : fr)
   const tv = useThemeVars(true)
 
-  // Read cache synchronously on first render to skip "Chargement..." flash on tab switches
-  const CACHE_KEY = '__team_members_cache'
-  const CACHE_TTL = 30_000
-  const initialCache = (() => {
-    if (typeof window === 'undefined') return null
-    const c = (window as any)[CACHE_KEY]
-    if (c && Date.now() - c.at < CACHE_TTL) return c.data as TeamMember[]
-    return null
-  })()
-  const [members, setMembers] = useState<TeamMember[]>(initialCache || [])
-  const [loading, setLoading] = useState(!initialCache)
-  const [chantiersMap, setChantiersMap] = useState<Record<string, string>>({})
+  const { comptes, enLecture: loading, inviter, activer, supprimer, modifier } = useComptesEquipe({ isPt })
+  const members: TeamMember[] = comptes
+  const {
+    compte: showPermsModal, niveaux: editPerms, categorie: editCategorie, setCategorie: setEditCategorie,
+    ouvrir: ouvrirAutorisations, fermer: fermerAutorisations, regler, retablir, modifications,
+  } = useAutorisationsCompte()
   const [showInviteModal, setShowInviteModal] = useState(false)
-  const [showPermsModal, setShowPermsModal] = useState<TeamMember | null>(null)
   const [inviteForm, setInviteForm] = useState(FORMULAIRE_VIDE)
   const [inviting, setInviting] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [editPerms, setEditPerms] = useState<Record<string, AccessLevel>>({})
-  const [editCategorie, setEditCategorie] = useState('')
   // Champ « Rechercher un utilisateur » : il ne filtrait rien (défaut du 06/12/2026).
   const [recherche, setRecherche] = useState('')
 
-  const getAuthToken = useCallback(async () => {
-    const { data: { session } } = await supabase.auth.getSession()
-    return session?.access_token || null
-  }, [])
+  const erreurSansReponse = isPt ? 'Erro' : 'Erreur'
+  /** Annonce une écriture. Sans ce message, un refus (ligne d'un gérant, sa propre ligne) laissait croire que le bouton ne faisait rien. */
+  const annoncer = (reponse: ReponseEquipe, succes: string, defaut = ERREUR) => {
+    if (reponse.reussi) toast.success(succes)
+    else toast.error(reponse.statut === 0 ? erreurSansReponse : messageDErreur(reponse.corps, isPt, defaut))
+  }
 
-  const fetchMembers = useCallback(async (skipCache = false) => {
-    if (!skipCache) {
-      const cached = (window as any)[CACHE_KEY]
-      if (cached && Date.now() - cached.at < CACHE_TTL) {
-        setMembers(cached.data)
-        setLoading(false)
-        return
-      }
+  /** Message écrit ici, dans la langue de l'écran : celui du serveur est toujours en français. */
+  const annoncerInvitation = (reponse: ReponseEquipe) => {
+    const email = adresseInvitee(reponse, inviteForm.email)
+    if (reponse.corps.email_sent !== false) {
+      toast.success(isPt ? `Convite enviado por e-mail para ${email}` : `Invitation envoyée par email à ${email}`)
+      return
     }
-    try {
-      const token = await getAuthToken()
-      if (!token) return
-      const res = await fetch('/api/pro/team', {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
-      })
-      if (res.ok) {
-        const data = await res.json()
-        const list = data.members || []
-        setMembers(list)
-        ;(window as any)[CACHE_KEY] = { data: list, at: Date.now() }
-      } else {
-        // Sans ce message, une erreur du serveur affichait « aucun membre » comme une équipe vide. Panne (503) : le
-        // motif traduit, qui dit de réessayer.
-        // Le cache de 30 s n'est plus sûr : revenir sur l'écran relirait la liste au lieu de rouvrir l'ancienne.
-        oublierListeEquipe(CACHE_KEY)
-        const corps = await res.json().catch(() => ({})) as { code?: string }
-        const message = (corps.code ? MESSAGES_EQUIPE[corps.code] : undefined) ?? ERREUR_CHARGEMENT_EQUIPE
-        toast.error(isPt ? message.pt : message.fr)
-      }
-    } catch {
-      oublierListeEquipe(CACHE_KEY)
-      toast.error(isPt ? ERREUR_CHARGEMENT_EQUIPE.pt : ERREUR_CHARGEMENT_EQUIPE.fr)
-    } finally {
-      setLoading(false)
-    }
-  }, [getAuthToken, isPt])
-
-  useEffect(() => { fetchMembers() }, [fetchMembers])
-
-  // Charger les chantiers pour résoudre UUID → titre
-  // On interroge toujours Supabase directement : assigned_chantiers contient des UUIDs Supabase
-  // (le localStorage peut avoir des IDs demo comme "demo-ch-001" qui ne matchent pas)
-  useEffect(() => {
-    const loadChantiers = async () => {
-      const artisanId = artisan?.id
-      if (!artisanId) return
-      try {
-        const { data } = await supabase
-          .from('chantiers_btp')
-          .select('id, titre')
-          .eq('artisan_id', artisanId)
-        if (data && data.length > 0) {
-          const map: Record<string, string> = {}
-          data.forEach((c: { id: string; titre?: string }) => { map[c.id] = c.titre || c.id })
-          setChantiersMap(map)
-        }
-      } catch { /* ignore */ }
-    }
-    loadChantiers()
-  }, [artisan?.id])
+    // L'écran n'a pas de bouton « renvoyer » : la seule voie est de supprimer l'invitation puis d'inviter de nouveau.
+    toast.warning(isPt
+      ? `O convite para ${email} foi criado, mas o e-mail não pôde ser enviado. Verifique o endereço. Para o enviar de novo, elimine este convite e convide outra vez.`
+      : `L'invitation pour ${email} est créée, mais l'e-mail n'a pas pu être envoyé. Vérifiez l'adresse. Pour la renvoyer, supprimez cette invitation puis invitez de nouveau.`)
+  }
 
   const handleInvite = async () => {
     if (!inviteForm.email || !inviteForm.full_name) {
@@ -219,58 +110,21 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
       return
     }
     setInviting(true)
-    try {
-      const token = await getAuthToken()
-      const res = await fetch('/api/pro/team', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(inviteForm),
-      })
-      const data = await res.json()
-      if (res.ok) {
-        // Message écrit ici, dans la langue de l'écran : celui du serveur est toujours en français.
-        const email = typeof data.member?.email === 'string' ? data.member.email : inviteForm.email.trim().toLowerCase()
-        if (data.email_sent === false) {
-          // L'écran n'a pas de bouton « renvoyer » : la seule voie est de supprimer l'invitation puis d'inviter de nouveau.
-          toast.warning(isPt
-            ? `O convite para ${email} foi criado, mas o e-mail não pôde ser enviado. Verifique o endereço. Para o enviar de novo, elimine este convite e convide outra vez.`
-            : `L'invitation pour ${email} est créée, mais l'e-mail n'a pas pu être envoyé. Vérifiez l'adresse. Pour la renvoyer, supprimez cette invitation puis invitez de nouveau.`)
-        } else {
-          toast.success(isPt ? `Convite enviado por e-mail para ${email}` : `Invitation envoyée par email à ${email}`)
-        }
-        setShowInviteModal(false)
-        setInviteForm(FORMULAIRE_VIDE)
-        fetchMembers(true)
-      } else {
-        toast.error(messageDErreur(data, isPt, ERREUR))
-      }
-    } catch {
-      toast.error(isPt ? 'Erro de rede' : 'Erreur réseau')
-    } finally {
-      setInviting(false)
+    const reponse = await inviter(inviteForm)
+    if (reponse.reussi) {
+      annoncerInvitation(reponse)
+      setShowInviteModal(false)
+      setInviteForm(FORMULAIRE_VIDE)
+    } else {
+      toast.error(reponse.statut === 0 ? dans('Erro de rede', 'Erreur réseau') : messageDErreur(reponse.corps, isPt, ERREUR))
     }
+    setInviting(false)
   }
 
   const handleToggleActive = async (member: TeamMember) => {
-    try {
-      const token = await getAuthToken()
-      const res = await fetch('/api/pro/team', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ member_id: member.id, is_active: !member.is_active }),
-      })
-      if (res.ok) {
-        toast.success(member.is_active
-          ? (isPt ? 'Conta desativada' : 'Compte désactivé')
-          : (isPt ? 'Conta reativada' : 'Compte réactivé'))
-        fetchMembers(true)
-      } else {
-        // Sans ce message, un refus (ligne d'un gérant, sa propre ligne) laissait croire que le bouton ne faisait rien.
-        toast.error(messageDErreur(await res.json().catch(() => ({})), isPt, ERREUR))
-      }
-    } catch {
-      toast.error(isPt ? 'Erro' : 'Erreur')
-    }
+    annoncer(await activer(member, !member.is_active), member.is_active
+      ? dans('Conta desativada', 'Compte désactivé')
+      : dans('Conta reativada', 'Compte réactivé'))
   }
 
   const handleDelete = async (member: TeamMember) => {
@@ -278,132 +132,21 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
       ? `Tem a certeza que deseja eliminar ${member.full_name}?`
       : `Supprimer ${member.full_name} de l'équipe ?`
     if (!confirm(confirmMsg)) return
-    try {
-      const token = await getAuthToken()
-      const res = await fetch(`/api/pro/team?member_id=${member.id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (res.ok) {
-        toast.success(isPt ? 'Membro eliminado' : 'Membre supprimé')
-        fetchMembers(true)
-      } else {
-        toast.error(messageDErreur(await res.json().catch(() => ({})), isPt, ERREUR))
-      }
-    } catch {
-      toast.error(isPt ? 'Erro' : 'Erreur')
-    }
-  }
-
-  const handleResendInvite = async (member: TeamMember) => {
-    // Re-create the invitation (delete + re-invite)
-    try {
-      const token = await getAuthToken()
-      await fetch(`/api/pro/team?member_id=${member.id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      const res = await fetch('/api/pro/team', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          email: member.email,
-          full_name: member.full_name,
-          phone: member.phone,
-          memberRole: member.role,
-          job_title: member.job_title ?? null,
-        }),
-      })
-      if (res.ok) {
-        toast.success(isPt ? 'Convite reenviado' : 'Invitation renvoyée')
-        fetchMembers(true)
-      }
-    } catch {
-      toast.error(isPt ? 'Erro' : 'Erreur')
-    }
-  }
-
-  const openPermsModal = (member: TeamMember) => {
-    const defaults = getDefaultPermissionsForRole(member.role)
-    const effective = getEffectivePermissions(
-      member.role,
-      member.permission_overrides.map(o => ({
-        module_id: o.module_id,
-        access_level: o.access_level as AccessLevel,
-      }))
-    )
-    setEditPerms(effective)
-    setEditCategorie(member.job_title ?? '')
-    setShowPermsModal(member)
+    annoncer(await supprimer(member), isPt ? 'Membro eliminado' : 'Membre supprimé')
   }
 
   const handleSavePerms = async () => {
     if (!showPermsModal) return
+    const aEnvoyer = modifications()
+    if (!aEnvoyer) {
+      fermerAutorisations()
+      return
+    }
     setSaving(true)
-    try {
-      const defaults = getDefaultPermissionsForRole(showPermsModal.role)
-      // Only send overrides where the value differs from default
-      const overrides = Object.entries(editPerms)
-        .filter(([moduleId, level]) => defaults[moduleId] !== level)
-        .map(([module_id, access_level]) => ({ module_id, access_level }))
-
-      // N'est envoyé que ce qui a changé : la catégorie (texte vide = retirée) et les dérogations. Les renvoyer
-      // inchangées comptait comme une modification de droits, refusée sur sa propre ligne : le titulaire ne pouvait plus
-      // saisir sa propre catégorie.
-      const categorieModifiee = editCategorie.trim() !== (showPermsModal.job_title ?? '')
-      const derogationsModifiees = !memesDerogations(overrides, showPermsModal.permission_overrides ?? [])
-      if (!categorieModifiee && !derogationsModifiees) {
-        setShowPermsModal(null)
-        return
-      }
-      const token = await getAuthToken()
-      const res = await fetch('/api/pro/team', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          member_id: showPermsModal.id,
-          ...(derogationsModifiees ? { permissions: overrides } : {}),
-          ...(categorieModifiee ? { job_title: editCategorie } : {}),
-        }),
-      })
-      if (res.ok) {
-        // La liste suit ce qui vient d'être enregistré, même si la relecture qui suit tombe en panne : rouvrir
-        // « Modifier » sur les dérogations d'avant, puis enregistrer, aurait défait ce changement sans le dire.
-        if (derogationsModifiees) {
-          const id = showPermsModal.id
-          setMembers(prev => prev.map(m => (m.id === id ? { ...m, permission_overrides: overrides } : m)))
-        }
-        oublierListeEquipe(CACHE_KEY)
-        toast.success(isPt ? 'Alterações guardadas' : 'Modifications enregistrées')
-        setShowPermsModal(null)
-        fetchMembers(true)
-      } else {
-        toast.error(messageDErreur(await res.json().catch(() => ({})), isPt, res.status === 400
-          ? { pt: `Categoria ou permissões inválidas (máximo ${LONGUEUR_MAX_CATEGORIE} caracteres, sem caracteres especiais).`, fr: "Erreur lors de l'enregistrement" }
-          : { pt: 'Erro ao guardar. Tente novamente.', fr: "Erreur lors de l'enregistrement" }))
-      }
-    } catch {
-      toast.error(isPt ? 'Erro' : 'Erreur')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const handleRoleChange = async (member: TeamMember, newRole: ProTeamRole) => {
-    try {
-      const token = await getAuthToken()
-      const res = await fetch('/api/pro/team', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ member_id: member.id, role: newRole }),
-      })
-      if (res.ok) {
-        toast.success(isPt ? 'Papel atualizado' : 'Rôle mis à jour')
-        fetchMembers(true)
-      }
-    } catch {
-      toast.error(isPt ? 'Erro' : 'Erreur')
-    }
+    const reponse = await modifier(showPermsModal, aEnvoyer)
+    annoncer(reponse, isPt ? 'Alterações guardadas' : 'Modifications enregistrées', reponse.statut === 400 ? SAISIE_REFUSEE : ERREUR_ENREGISTREMENT)
+    if (reponse.reussi) fermerAutorisations()
+    setSaving(false)
   }
 
   const getRoleLabel = (role: ProTeamRole) => ROLE_LABELS[role][isPt ? 'pt' : 'fr']
@@ -433,23 +176,6 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
   const droitsResponsable = isPt
     ? 'por defeito, só as suas obras (consulta), a meteorologia, o registo de horas, as suas contas, o dicionário de materiais e a verificação das ferramentas e viaturas à sexta-feira.'
     : 'par défaut, seulement ses chantiers (consultation), la météo, le pointage, ses notes de frais, le dictionnaire de matériaux et la vérification de l’outillage et des véhicules le vendredi.'
-
-  const formatDate = (dateStr: string | null) => {
-    if (!dateStr) return '—'
-    return new Date(dateStr).toLocaleDateString(isPt ? 'pt-PT' : 'fr-FR', {
-      day: '2-digit', month: 'short', year: 'numeric',
-    })
-  }
-
-  const getStatusBadge = (member: TeamMember) => {
-    if (!member.is_active) {
-      return <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase" style={{ background: 'var(--tv-red-bg, #fee2e2)', color: 'var(--tv-red, #dc2626)' }}>{isPt ? 'Desativado' : 'Désactivé'}</span>
-    }
-    if (!member.accepted_at) {
-      return <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase" style={{ background: 'var(--tv-pending-bg, #FFF8E1)', color: 'var(--tv-text, #F59E0B)' }}>{isPt ? 'Pendente' : 'En attente'}</span>
-    }
-    return <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase" style={{ background: 'var(--tv-green-light, #dcfce7)', color: 'var(--tv-green, #16a34a)' }}>{isPt ? 'Ativo' : 'Actif'}</span>
-  }
 
   // Tous les modules sont réglables, compte par compte (24/11/2026). `settings` l'était resté « par rôle », donc
   // figé : la secrétaire, à qui les valeurs par défaut donnent FULL, lisait et modifiait les réglages de la société —
@@ -574,7 +300,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
                   <td>
                     {!isGerant ? '—' : (
                       <div style={{ display: 'flex', gap: 5 }}>
-                        <button className="v5-btn v5-btn-sm" onClick={() => { setEditPerms(getEffectivePermissions(member.role, member.permission_overrides?.map(o => ({ module_id: o.module_id, access_level: o.access_level as AccessLevel })) || [])); setEditCategorie(member.job_title ?? ''); setShowPermsModal(member) }}>{isPt ? 'Editar' : 'Modifier'}</button>
+                        <button className="v5-btn v5-btn-sm" onClick={() => ouvrirAutorisations(member)}>{isPt ? 'Editar' : 'Modifier'}</button>
                         <button className="v5-btn v5-btn-sm v5-btn-d" onClick={() => handleToggleActive(member)}>{member.is_active ? (isPt ? 'Desativar' : 'Désactiver') : (isPt ? 'Ativar' : 'Activer')}</button>
                         <button className="v5-btn v5-btn-sm" style={{ color: '#dc2626', borderColor: '#fca5a5' }} onClick={() => handleDelete(member)}>{isPt ? 'Eliminar' : 'Supprimer'}</button>
                       </div>
@@ -664,7 +390,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
 
       {/* ═══ PERMISSIONS MODAL ═══ */}
       {showPermsModal && (
-        <div className="v22-modal-overlay" onClick={() => setShowPermsModal(null)}>
+        <div className="v22-modal-overlay" role="presentation" onClick={fermerAutorisations}>
           <div className="v22-modal" style={{ maxWidth: 640, maxHeight: '85vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }} onClick={e => e.stopPropagation()}>
             <div className="v22-modal-head">
               <div>
@@ -686,7 +412,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
               </div>
               <div style={{ marginBottom: 12 }}>
                 <button
-                  onClick={() => setEditPerms(getDefaultPermissionsForRole(showPermsModal.role))}
+                  onClick={retablir}
                   className="v22-btn comptes-restaurer"
                   style={{ fontSize: 10, padding: '4px 12px' }}
                 >
@@ -724,7 +450,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
                                 type="radio"
                                 name={`perm_${moduleId}`}
                                 checked={currentLevel === level}
-                                onChange={() => setEditPerms(prev => ({ ...prev, [moduleId]: level }))}
+                                onChange={() => regler(moduleId, level)}
                                 style={{ width: 14, height: 14, cursor: 'pointer', accentColor: level === 'FULL' ? '#16a34a' : level === 'READ' ? '#f59e0b' : '#dc2626' }}
                               />
                             </td>
@@ -737,7 +463,7 @@ export default function CompteUtilisateursSection({ artisan, isGerant = false }:
               </div>
             </div>
             <div className="v22-modal-foot">
-              <button onClick={() => setShowPermsModal(null)} className="v22-btn">
+              <button onClick={fermerAutorisations} className="v22-btn">
                 {isPt ? 'Cancelar' : 'Annuler'}
               </button>
               <button
