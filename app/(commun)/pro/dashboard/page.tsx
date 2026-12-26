@@ -175,6 +175,7 @@ const SituationsFinal = dynamic(() => import('@/components/dashboard/final/situa
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { ssr: false, loading: SectionLoader })
 const StatistiquesFinal = dynamic(() => import('@/components/dashboard/final/statistiques/StatistiquesFinal'), { ssr: false, loading: SectionLoader })
 const RfqFinal = dynamic(() => import('@/components/dashboard/final/rfq/RfqFinal'), { ssr: false, loading: SectionLoader })
+const MarketplaceFinal = dynamic(() => import('@/components/dashboard/final/marketplace/MarketplaceFinal'), { ssr: false, loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
 const RappelsAgendaBtp = dynamic(() => import('@/components/dashboard/btp/agenda/RappelsAgendaBtp'), { ssr: false })
 
@@ -1631,7 +1632,7 @@ function DashboardPage() {
           {/* ────── MARKETPLACE PRO BTP ────── */}
           {activePage === 'marketplace_btp' && artisan && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro no Marketplace da construção' : 'Erreur dans le Marketplace BTP'}>
-              <MarketplaceProBTPSection artisan={artisan!} orgRole={orgRole} pays={paysSociete} />
+              {designFinal ? <MarketplaceFinal artisan={artisan} {...entreeEcranFinal} /> : <MarketplaceProBTPSection artisan={artisan!} orgRole={orgRole} pays={paysSociete} />}
             </SectionErrorBoundary>
           )}
 

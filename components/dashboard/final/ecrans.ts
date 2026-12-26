@@ -35,6 +35,7 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   pipeline: () => import('./pipeline/PipelineFinal'),
   marches: () => import('./bolsa/BolsaFinal'),
   sous_traitance_offres: () => import('./recrutar/RecrutarFinal'),
+  marketplace_btp: () => import('./marketplace/MarketplaceFinal'),
 }
 
 /** Un écran refait a son propre en-tête, avec son fil « Tableau de bord › rubrique ». */
