@@ -17,11 +17,10 @@
  * `lib/pdf/build-v2-input.ts` + `lib/pdf/devis-pdf-v3.ts`.
  */
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useEffect } from 'react'
 import NextImage from 'next/image'
 import { toast } from 'sonner'
 import type { DevisFactureFormProps } from '@/lib/devis-types'
-import { isStableDocId } from '@/lib/devis-utils'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
 import {
   codeStatutJuridiqueBtp, mentionIdentificationBtp, statutAvecCapitalSocial, statutPortugais,
@@ -29,7 +28,6 @@ import {
 import { formaterImmatriculationRcs } from '@/lib/devis-btp-affichage'
 import { fmtQty, fmtN, fmtN4 } from '@/lib/devis-format'
 import { svgToImageDataUrl } from '@/lib/signature-canvas'
-import { messageEmissionArretee, placePourEmettre, StockageNavigateurPleinError } from '@/lib/emission-hors-serveur'
 import { DecimalInput } from '@/components/common/DecimalInput'
 import { ChampRemiseGlobale, ChampRemiseLigne } from '@/components/devis/RemiseCommerciale'
 import { libelleRemiseGlobale, lignesApresRemiseGlobale, lireRemise, montantNetLigne } from '@/lib/remise-commerciale'
@@ -45,8 +43,6 @@ import { traducteurPour } from '@/lib/i18n/context'
 import { ChantierSelect } from '@/components/dashboard/btp/ChantierSelect'
 import { phrasePhotosAnnexePt } from '@/lib/devis-btp-traduction'
 import { supabase } from '@/lib/supabase'
-import { syncDocumentSafe } from '@/lib/document-sync'
-import { factureEmise } from '@/lib/documents/date-facture'
 import RentabiliteDevisModal from '@/components/dashboard/btp/RentabiliteDevisModal'
 import {
   UNITES_TABLEAU, DECLENCHEURS_ACOMPTE, MODES_PAIEMENT, DELAIS_PAIEMENT, ESCOMPTES, TYPES_ASSURANCE, fmt,
@@ -65,10 +61,13 @@ import { useDechetsDevis } from '@/hooks/dashboard/devis-btp/useDechetsDevis'
 import { useCatalogueDevis } from '@/hooks/dashboard/devis-btp/useCatalogueDevis'
 import { useNumeroDevis } from '@/hooks/dashboard/devis-btp/useNumeroDevis'
 import { useTotauxDevis } from '@/hooks/dashboard/devis-btp/useTotauxDevis'
+import { useConformiteDevis } from '@/hooks/dashboard/devis-btp/useConformiteDevis'
 import { useImportFournisseur } from '@/hooks/dashboard/devis-btp/useImportFournisseur'
 import { useSelecteurClients } from '@/hooks/dashboard/devis-btp/useSelecteurClients'
 import { useImportIntervention } from '@/hooks/dashboard/devis-btp/useImportIntervention'
+import { useContenuDevis } from '@/hooks/dashboard/devis-btp/useContenuDevis'
 import { useConversionAcompte } from '@/hooks/dashboard/devis-btp/useConversionAcompte'
+import { useEnregistrementDevis } from '@/hooks/dashboard/devis-btp/useEnregistrementDevis'
 import { useJointsDevis } from '@/hooks/dashboard/devis-btp/useJointsDevis'
 
 /**
@@ -112,20 +111,22 @@ export default function DevisFactureFormBTP({
     today, t, locale, tx, langueDoc, txDoc, paysTva, tauxTvaDefaut, tauxTvaTableAjoutee,
   } = useLanguesDevis(artisan)
 
+  const doc = useDocumentDevis({ initialData, initialDocType, today, tx })
   const {
     docType, docNumber, setDocNumber, docNumberRef, ongletFige, changerDeType, chantierId, setChantierId,
-    chantierChoisiRef, docId, docTitle, setDocTitle, docDate, setDocDate, docValidity, setDocValidity,
-    executionDelayDays, setExecutionDelayDays, executionDelayType, setExecutionDelayType, prestationDate,
-    setPrestationDate, debutChantierAffiche,
-  } = useDocumentDevis({ initialData, initialDocType, today, tx })
+    chantierChoisiRef, docTitle, setDocTitle, docDate, setDocDate, docValidity, setDocValidity, executionDelayDays,
+    setExecutionDelayDays, executionDelayType, setExecutionDelayType, prestationDate, setPrestationDate,
+    debutChantierAffiche,
+  } = doc
 
+  const entreprise = useEntrepriseDevis({ artisan, initialData, langueDoc })
   const {
     statutJuridique, companyName, companySiret, companyAddress, setCompanyAddress, companyRCS, setCompanyRCS,
     companyPhone, setCompanyPhone, companyEmail, setCompanyEmail, tvaNumber, setTvaNumber, companyAPE, setCompanyAPE,
     companyCapital, setCompanyCapital, insuranceType, setInsuranceType, insuranceName, setInsuranceName,
     insuranceNumber, setInsuranceNumber, insuranceCoverage, setInsuranceCoverage, mediatorName, setMediatorName,
     mediatorUrl, setMediatorUrl,
-  } = useEntrepriseDevis({ artisan, initialData, langueDoc })
+  } = entreprise
 
   const client = useClientDevis({ initialData, langueDoc, txDoc })
   const {
@@ -145,10 +146,11 @@ export default function DevisFactureFormBTP({
     setParentInvoiceNumber, avoirMotif, setAvoirMotif, priceHtParser, priceHtParserDeduction,
   } = facture
 
+  const reglement = useReglementDevis({ initialData, docType, langueDoc })
   const {
     ribMasque, profileIban, profileBic, paymentMode, setPaymentMode, paymentDelay, setPaymentDelay, penaltyRate,
     setPenaltyRate, recoveryFee, setRecoveryFee, escompte, setEscompte, notes, setNotes,
-  } = useReglementDevis({ initialData, docType, langueDoc })
+  } = reglement
 
   const lignes = useLignesDevis({ initialData, langueDoc, tauxTvaDefaut, tx })
   const {
@@ -161,25 +163,21 @@ export default function DevisFactureFormBTP({
     addCustomLine, removeCustomLine, updateCustomLine,
   } = lignes
 
+  const echeancier = useEcheancierDevis({ artisan, initialData, docType, tx })
   const {
     acomptesEnabled, setAcomptesEnabled, acomptes, addAcompte, updateAcompte, removeAcompte, saveEcheancierAsDefault,
     totalAcomptePct,
-  } = useEcheancierDevis({ artisan, initialData, docType, tx })
+  } = echeancier
 
+  const regime = useRegimeTvaDevis({ initialData, clientType, clientSiret, tvaNumber, tx })
   const {
     tvaEnabled, regimeTva, setRegimeTva, autoliquidationBTP, marchePrincipalRef, setMarchePrincipalRef,
     maitreOuvrageFinal, setMaitreOuvrageFinal, regimeValidationErrors, blockSaveOnRegimeErrors,
-  } = useRegimeTvaDevis({ initialData, clientType, clientSiret, tvaNumber, tx })
+  } = regime
 
-  const {
-    dechetsChantier, setDechetsChantier, dechetsExpanded, setDechetsExpanded,
-  } = useDechetsDevis({ initialData, langueDoc })
+  const dechets = useDechetsDevis({ initialData, langueDoc })
+  const { dechetsChantier, setDechetsChantier, dechetsExpanded, setDechetsExpanded } = dechets
 
-  // Saving / loading flags
-  const [saving, setSaving] = useState(false)
-  // Autosave : timestamp du dernier enregistrement automatique du brouillon
-  // (affiché en libellé discret « Enregistré » près du bouton brouillon).
-  const [lastAutosaveAt, setLastAutosaveAt] = useState<number | null>(null)
   const [pdfLoading, setPdfLoading] = useState(false)
 
   const { allServices, allMaterials, selectMotif } = useCatalogueDevis({ artisan, services, tauxTvaDefaut, setLines })
@@ -205,24 +203,7 @@ export default function DevisFactureFormBTP({
 
   const { totaux, ligneTvaResume } = useTotauxDevis({ lignes, regimeTva, paysTva })
 
-  const conformite = useMemo(() => {
-    return {
-      // Sur /pt, le champ s'appelle NIF (9 chiffres) : accepté, comme le SIRET d'une société française (14)
-      siret: langueDoc === 'pt' ? [9, 14].includes(companySiret.replace(/\s/g, '').length) : companySiret.replace(/\s/g, '').length === 14,
-      rcs: companyRCS.trim().length > 0,
-      assurance: insuranceName.trim().length > 0 && insuranceNumber.trim().length > 0,
-      mediateur: mediatorName.trim().length > 0 && mediatorUrl.trim().length > 0,
-      client: clientName.trim().length > 0,
-      prestations: [
-        ...lines,
-        ...(materialLinesEnabled ? materialLines : []),
-        ...(fraisLinesEnabled ? fraisLines : []),
-        ...customTables.flatMap(t => t.lines || []),
-      ].some((l) => (l.description || '').trim().length > 0 && l.priceHT > 0),
-      penalites: true, // mention auto dans bloc légal
-      escompte: true,  // mention auto dans bloc légal
-    }
-  }, [companySiret, companyRCS, insuranceName, insuranceNumber, mediatorName, mediatorUrl, clientName, lines, materialLines, fraisLines, langueDoc])
+  const { conformite } = useConformiteDevis({ langueDoc, entreprise, clientName, lignes })
 
   const {
     supplierScanning, supplierFileRef, handleSupplierImport,
@@ -237,333 +218,22 @@ export default function DevisFactureFormBTP({
     selectedBookingId, setSelectedBookingId, importableBookings, importFromBooking,
   } = useImportIntervention({ artisan, services, bookings, tx, tauxTvaDefaut, client, setLines })
 
-  const buildPayload = useCallback(() => {
-    return {
-      id: docId,
-      docType,
-      docNumber,
-      docTitle,
-      docDate,
-      docValidity,
-      executionDelayDays,
-      executionDelayType,
-      prestationDate,
-      factureSubType,
-      situationNumber,
-      situationAvancement,
-      // Acompte fractionné (méthode pro BTP 2026)
-      acompteOrdre,
-      acompteTotal,
-      acomptePourcentage,
-      // Avoir / note de crédit
-      parentInvoiceNumber: parentInvoiceNumber || undefined,
-      avoirMotif: avoirMotif || undefined,
-      // Entreprise
-      companyStatus: statutJuridique,
-      companyName,
-      companySiret,
-      companyAddress,
-      companyRCS,
-      companyCapital,
-      companyPhone,
-      companyEmail,
-      tvaEnabled,
-      tvaNumber,
-      companyAPE,
-      // Assurance
-      insuranceType,
-      insuranceName,
-      insuranceNumber,
-      insuranceCoverage,
-      mediatorName,
-      mediatorUrl,
-      isHorsEtablissement: clientType === 'particulier',
-      // Client
-      clientType,
-      clientName,
-      clientEmail,
-      clientPhone,
-      clientSiret,
-      clientAddress,
-      // BTP — champs identité et adresse détaillés (persistés pour l'édition et la base clients)
-      clientFirstName,
-      clientLastName,
-      clientStreet,
-      clientFloor,
-      clientApartmentNumber,
-      clientPostalCode,
-      clientCity,
-      clientCountry,
-      interventionAddress,
-      interventionBatiment,
-      interventionEtage,
-      interventionEspacesCommuns,
-      interventionExterieur,
-      ordreDeService,
-      // Lignes — les sections masquées sont persistées vides pour exclure
-      // leurs montants du total côté API et de la liste devis (bug : sinon
-      // les sections cachées étaient sommées par computeDocumentTotalHtCents
-      // et le total enregistré ne correspondait pas au RÉSUMÉ affiché).
-      lines,
-      materialLines: materialLinesEnabled ? materialLines : [],
-      fraisLines: fraisLinesEnabled ? fraisLines : [],
-      // BTP — tables personnalisables (noms, masquage doux, tables custom additionnelles)
-      linesName,
-      materialLinesName,
-      fraisLinesName,
-      materialLinesEnabled,
-      fraisLinesEnabled,
-      customTables,
-      // Acomptes
-      acomptesEnabled,
-      acomptes,
-      // Lien devis → facture (méthode pro 2026) : conserve la référence du devis
-      // source à travers l'émission, pour la traçabilité et l'échéancier d'acomptes.
-      sourceDevisNumber: (initialData as { sourceDevisNumber?: string } | undefined)?.sourceDevisNumber,
-      sourceDevisId: (initialData as { sourceDevisId?: string } | undefined)?.sourceDevisId,
-      // Paiement
-      paymentMode,
-      paymentDelay,
-      penaltyRate,
-      recoveryFee,
-      escompte,
-      // Remise commerciale sur le total (lib/remise-commerciale.ts) — absente sans remise.
-      remiseGlobale: remiseGlobale,
-      // Régime TVA — source unique de vérité pour le PDF et la sync DB
-      regimeTva,
-      // Rétro-compat : flag boolean utilisé par PDF V3 (devis-pdf-v3.ts)
-      autoliquidationBTP,
-      // SIREN du donneur d'ordre (extrait du SIRET, 9 premiers chiffres) —
-      // requis pour la mention autoliquidation. Persisté pour ré-affichage
-      // dans la liste factures et export CA3 ultérieur.
-      clientSiren: (clientSiret || '').replace(/\s/g, '').slice(0, 9) || undefined,
-      // Gestion des déchets (loi AGEC art. D.541-45-1 C. env.)
-      dechetsChantier,
-      // Caractérisation sous-traitance (loi n°75-1334 du 31/12/1975)
-      marchePrincipalRef,
-      maitreOuvrageFinal,
-      // N° TVA intracommunautaire émetteur (snapshot) — obligatoire pour
-      // autoliquidation BTP.
-      tvaIntraEmetteur: tvaNumber || undefined,
-      // RIB & coordonnées bancaires — verrouillés au moment de l'émission.
-      // Sans persistance, le téléchargement depuis la liste devis ne disposait
-      // pas de l'IBAN (form fetch /api/artisan-payment-info au montage, mais le
-      // payload sauvegardé n'incluait pas iban/bic) → RIB visible en aperçu,
-      // absent en download. Bug 06/05/2026.
-      iban: profileIban,
-      bic: profileBic,
-      // Notes
-      notes,
-      // Rattachement au chantier. Sans cette ligne, l'enregistrement effaçait la liaison : voir l'état plus haut.
-      //
-      // Un chantier choisi part tel quel. La chaîne vide part seulement si elle a été CHOISIE dans le sélecteur :
-      // c'est le seul moyen de délier (aucun autre écran ne le sait, et la clé étrangère sans ON DELETE rendrait
-      // le chantier impossible à supprimer). Un vide jamais touché reste absent du corps JSON (`undefined`) : la
-      // route ne touche pas la colonne, et un rattachement que cette copie ignore n'est plus défait.
-      chantierId: chantierId || (chantierChoisiRef.current ? '' : undefined),
-    }
-  }, [
-    initialData, docId, docNumber, docType, docTitle, docDate, docValidity, executionDelayDays, executionDelayType, prestationDate, chantierId,
-    statutJuridique, companyName, companySiret, companyAddress, companyRCS, companyCapital, companyPhone, companyEmail,
-    tvaEnabled, tvaNumber, companyAPE,
-    insuranceType, insuranceName, insuranceNumber, insuranceCoverage, mediatorName, mediatorUrl,
-    clientName, clientEmail, clientPhone, clientSiret, clientAddress, clientType,
-    clientFirstName, clientLastName, clientStreet, clientFloor, clientApartmentNumber, clientPostalCode, clientCity, clientCountry,
-    interventionAddress, interventionBatiment, interventionEtage, interventionEspacesCommuns, interventionExterieur, ordreDeService,
-    lines, materialLines, fraisLines,
-    linesName, materialLinesName, fraisLinesName, materialLinesEnabled, fraisLinesEnabled, customTables,
-    acomptesEnabled, acomptes,
-    paymentMode, paymentDelay, penaltyRate, recoveryFee, escompte, autoliquidationBTP, regimeTva, remiseGlobale,
-    profileIban, profileBic,
-    notes, dechetsChantier, marchePrincipalRef, maitreOuvrageFinal,
-    // Sous-type facture + champs acompte fractionné + avoir (méthode pro BTP 2026)
-    factureSubType, situationNumber, situationAvancement,
-    acompteOrdre, acompteTotal, acomptePourcentage,
-    parentInvoiceNumber, avoirMotif,
-  ])
+  const {
+    buildPayload,
+  } = useContenuDevis({
+    initialData, doc, entreprise, client, regime, facture, reglement, lignes, echeancier, dechets,
+  })
 
   const {
     acompteScaledRef, applyAcompteScale, handleSelectSubType,
   } = useConversionAcompte({ initialData, facture, lignes, docNumberRef, setDocNumber })
 
-  const saveDraft = (opts?: { silent?: boolean }) => {
-    if (!artisan?.id) {
-      if (!opts?.silent) toast.error(tx('Compte non identifié'))
-      return
-    }
-    if (!opts?.silent) setSaving(true)
-    try {
-      // Statut effectif :
-      //   - Nouveau doc (jamais émis)        → 'brouillon'
-      //   - Doc déjà émis (envoye/signe/...) → conserve le statut courant
-      //     pour éviter le rejet 409 "Invalid status transition" côté sync API
-      //     (transitions descendantes interdites par doc-status-transition).
-      //     Le user "modifie" un devis envoyé sans le rétrograder en brouillon.
-      const existingStatus = (initialData as { status?: string } | undefined)?.status
-      const isExistingEmitted = existingStatus && existingStatus !== 'brouillon' && existingStatus !== 'draft'
-      const effectiveStatus = isExistingEmitted ? existingStatus : 'brouillon'
-
-      const payload = {
-        ...buildPayload(), status: effectiveStatus, savedAt: new Date().toISOString(),
-        // Moment de l'émission gardé : sans lui, une facture émise passe pour une facture à émettre, datée du jour. Un
-        // devis émis basculé en facture n'a pas émis cette facture : elle ne reprend pas le sien.
-        ...(isExistingEmitted && initialData?.docType === docType ? { sentAt: (initialData as { sentAt?: string }).sentAt } : {}),
-      }
-
-      if (isExistingEmitted) {
-        // Mise à jour d'un devis déjà émis : écrit dans `fixit_documents_<id>`
-        // (pas dans drafts) pour rester cohérent avec la liste affichée.
-        const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan.id}`) || '[]')
-        const filtered = docs.filter((d: { id?: string }) => d.id !== payload.id)
-        filtered.push(payload)
-        localStorage.setItem(`fixit_documents_${artisan.id}`, JSON.stringify(filtered))
-      } else {
-        const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan.id}`) || '[]')
-        const filtered = drafts.filter((d: { id?: string }) => d.id !== payload.id)
-        filtered.push(payload)
-        localStorage.setItem(`fixit_drafts_${artisan.id}`, JSON.stringify(filtered))
-      }
-      // Ancien brouillon à identifiant horodaté et sans numéro (conversion devis → facture
-      // d'avant, duplication) : la synchronisation exige un UUID ou un numéro et répondrait 400
-      // (« Document invalide — sync refusée »). Il reste local jusqu'à sa validation, qui lui
-      // attribue un numéro.
-      if (isStableDocId(payload.id) || payload.docNumber) {
-        // Fiche de la SOCIÉTÉ pour un salarié invité : /api/devis/sync n'accepte qu'un `profiles_artisan.id` de
-        // sa société. Avec `artisan.id` (son compte), chaque enregistrement répondait 403 APRÈS avoir consommé
-        // un numéro légal — un trou définitif dans la série du gérant, et un écran qui disait « enregistré ».
-        void syncDocumentSafe(payload as Record<string, unknown>, idFicheDocuments(artisan) || artisan.id)
-      }
-      if (opts?.silent) {
-        setLastAutosaveAt(Date.now())
-      } else {
-        toast.success(isExistingEmitted ? (docType === 'facture' ? tx('Facture mise à jour') : tx('Devis mis à jour')) : tx('Brouillon enregistré'))
-      }
-      onSave?.(payload as never)
-    } catch (err) {
-      console.error('[DevisBTP] saveDraft failed', err)
-      if (!opts?.silent) toast.error(tx('Impossible d\'enregistrer le brouillon'))
-    } finally {
-      if (!opts?.silent) setSaving(false)
-    }
-  }
-
-  // ── Autosave (méthode pro Stripe) ──
-  // Enregistre le brouillon 1,5 s après la dernière modification, en silence
-  // (ni toast ni spinner). Jamais de saisie perdue, même sans clic « Enregistrer ».
-  // Ne touche JAMAIS un document déjà émis (status ≠ brouillon/draft) ni un
-  // formulaire vide. saveDraft écrit localStorage + sync cloud via l'id stable.
-  // Déclencheur : le contenu que le brouillon enregistre (buildPayload), et non une liste de champs
-  // tenue à la main — elle oubliait les tables personnalisées, l'adresse, les notes, les acomptes…
-  // (saisie perdue si l'utilisateur quittait sans « Enregistrer »). Le numéro n'est pas une saisie.
-  const contenuBrouillon = JSON.stringify({ ...buildPayload(), docNumber: undefined })
-  const saveDraftRef = React.useRef(saveDraft)
-  saveDraftRef.current = saveDraft
-  useEffect(() => {
-    const st = (initialData as { status?: string } | undefined)?.status
-    const isEmitted = !!st && st !== 'brouillon' && st !== 'draft'
-    if (isEmitted || !artisan?.id) return
-    const hasContent = clientName.trim().length > 0 ||
-      [...lines, ...materialLines, ...fraisLines, ...customTables.flatMap((tbl) => tbl.lines || [])]
-        .some((l) => (l.description || '').trim().length > 0)
-    if (!hasContent) return
-    const t = setTimeout(() => { saveDraftRef.current({ silent: true }) }, 1500)
-    return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contenuBrouillon])
-
-  const saveAndSend = async () => {
-    if (!artisan?.id) return
-    if (!clientName.trim()) { toast.error(tx('Renseignez le nom du client')); return }
-    // Avoir : prix négatifs autorisés (annulation). Le check ≠ 0 reste.
-    const isAvoir = factureSubType === 'avoir'
-    const hasChiffredLine = [...lines, ...materialLines, ...fraisLines].some((l) =>
-      (l.description || '').trim().length > 0 && (isAvoir ? l.priceHT !== 0 : l.priceHT > 0),
-    )
-    if (!hasChiffredLine) {
-      toast.error(isAvoir
-        ? tx('Ajoutez au moins une ligne avec un montant négatif (annulation)')
-        : tx('Ajoutez au moins une prestation ou un matériau chiffré'),
-      )
-      return
-    }
-    if (isAvoir) {
-      if (!parentInvoiceNumber.trim()) {
-        toast.error(tx('Renseignez le numéro de la facture annulée par cet avoir')); return
-      }
-      if (avoirMotif.trim().length < 5 || avoirMotif.trim().length > 500) {
-        toast.error(tx('Motif d\'annulation requis (5–500 caractères, preuve fiscale L123-22)')); return
-      }
-    }
-    // Hard block : régime TVA incohérent (autoliquidation B2C, SIREN absent, etc.)
-    // Bloque l'émission pour éviter une redevabilité indue (art. 283-3 CGI).
-    if (blockSaveOnRegimeErrors()) return
-    setSaving(true)
-    try {
-      // ── Attribution du numéro DÉFINITIF (méthode pro) ──
-      // Jusqu'ici le document portait un numéro provisoire BR-AAAA-NNN (non
-      // comptable). C'est SEULEMENT ici, à la validation, qu'on consomme le vrai
-      // numéro de séquence (next_doc_number serveur, jamais un compteur du navigateur) —
-      // d'où une numérotation comptable continue, sans trou (242 nonies A I 2°).
-      // Un brouillon ouvert puis abandonné ne consomme donc aucun numéro légal.
-      const provisional = docNumberRef.current || docNumber
-      let finalNumber = provisional
-      if (!provisional || provisional.toUpperCase().startsWith('BR-')) {
-        const sujet = docType === 'facture' ? 'facture' : 'devis'
-        // Les messages détaillés (lib/emission-hors-serveur.ts) sont en français seulement : en portugais, le message
-        // traduit « Impossible de valider… » du formulaire, comme dans DevisSection.
-        const enPortugais = locale === 'pt'
-        // Place dans le navigateur vérifiée AVANT de consommer un numéro du serveur : un stockage plein faisait
-        // échouer l'enregistrement après coup, et le numéro tiré était perdu (trou dans la série).
-        if (!placePourEmettre(`fixit_documents_${artisan.id}`, buildPayload())) {
-          toast.error(enPortugais
-            ? (docType === 'facture' ? tx('Impossible de valider la facture') : tx('Impossible de valider le devis'))
-            : messageEmissionArretee(new StockageNavigateurPleinError(), sujet, 'validation'))
-          return
-        }
-        docNumberRef.current = '' // purge le provisoire pour forcer le vrai numéro
-        try {
-          finalNumber = await fetchDocNumber()
-        } catch (err) {
-          // Serveur muet : aucun numéro attribué, le document reste un brouillon (enregistré par la sauvegarde
-          // automatique) et l'utilisateur le lit.
-          const message = enPortugais ? null : messageEmissionArretee(err, sujet, 'validation')
-          if (!message) throw err
-          toast.error(message)
-          return
-        }
-      }
-      // Facture déjà émise, validée une nouvelle fois sous le même numéro : son émission reste celle d'origine, et une
-      // facture payée ne redevient pas « envoyée ». Un devis émis basculé en facture n'est pas une facture émise.
-      const origine = initialData as { docType?: string; docNumber?: string; status?: string; sentAt?: string } | undefined
-      const dejaEmise = docType === 'facture' && origine?.docType === 'facture' && origine.docNumber === finalNumber && factureEmise(origine)
-      const maintenant = new Date().toISOString()
-      const payload = {
-        ...buildPayload(), docNumber: finalNumber, savedAt: maintenant,
-        status: dejaEmise ? origine.status : 'envoye', sentAt: dejaEmise ? origine.sentAt : maintenant,
-      }
-      // Identité = id stable : le doc passe de brouillon (sans numéro) à émis
-      // (numéro légal attribué). On déduplique par id — retiré des brouillons,
-      // (ré)inséré dans les documents émis.
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan.id}`) || '[]')
-      const filtered = docs.filter((d: { id?: string }) => d.id !== payload.id)
-      filtered.push(payload)
-      localStorage.setItem(`fixit_documents_${artisan.id}`, JSON.stringify(filtered))
-      // Fiche de la SOCIÉTÉ pour un salarié invité (voir saveDraft) ; les clés du navigateur ci-dessus restent
-      // les siennes.
-      void syncDocumentSafe(payload as Record<string, unknown>, idFicheDocuments(artisan) || artisan.id)
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan.id}`) || '[]')
-      const newDrafts = drafts.filter((d: { id?: string }) => d.id !== payload.id)
-      localStorage.setItem(`fixit_drafts_${artisan.id}`, JSON.stringify(newDrafts))
-      toast.success(docType === 'facture' ? tx('Facture validée') : tx('Devis validé'))
-      onSave?.(payload as never)
-      onBack()
-    } catch (err) {
-      console.error('[DevisBTP] saveAndSend failed', err)
-      toast.error(docType === 'facture' ? tx('Impossible de valider la facture') : tx('Impossible de valider le devis'))
-    } finally {
-      setSaving(false)
-    }
-  }
+  const {
+    saving, lastAutosaveAt, saveDraft, saveAndSend,
+  } = useEnregistrementDevis({
+    artisan, initialData, onBack, onSave, tx, locale, doc, facture, lignes, clientName, buildPayload, fetchDocNumber,
+    blockSaveOnRegimeErrors,
+  })
 
   const {
     attachedRapportId, setAttachedRapportId, availableRapports, attachedRapport, availablePhotos, selectedPhotoIds,
