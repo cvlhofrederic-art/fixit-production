@@ -13,7 +13,7 @@
 import { CITIES, SERVICES, BLOG_ARTICLES } from '@/lib/data/seo-pages-data'
 import { FR_CITIES, FR_SERVICES } from '@/lib/data/fr-seo-pages-data'
 import { FR_BLOG_ARTICLES } from '@/lib/data/fr-blog-data'
-import { cortar } from '@/lib/seo/pt-meta'
+import { cortar, exemplosFreguesias } from '@/lib/seo/pt-meta'
 
 export const runtime = 'nodejs'
 
@@ -52,7 +52,7 @@ function buildContent(): string {
   lines.push('# Vitfix : full content map for AI search engines')
   lines.push('')
   lines.push('> Plateforme franco-portugaise BTP. Liens et descriptions verifiees pour citations AI.')
-  lines.push('> Sources factuelles : Wikipedia (cidades), CAPEB/FFB/INSEE (precios FR 2026).')
+  lines.push('> Sources factuelles : INE et DGAL (population et freguesias des cidades), CAPEB/FFB/INSEE (precios FR 2026).')
   lines.push('> Last build : ' + new Date().toISOString().slice(0, 10))
   lines.push('')
   lines.push('---')
@@ -70,7 +70,7 @@ function buildContent(): string {
     lines.push(`- URL : ${BASE}/pt/cidade/${city.slug}/`)
     lines.push(`- Population : ${city.population.toLocaleString('pt-PT')} habitants`)
     lines.push(`- Coordenadas : ${city.lat}, ${city.lng}`)
-    lines.push(`- Freguesias (exemplos) : ${city.freguesias.slice(0, 5).join(', ')}`)
+    lines.push(`- Freguesias : ${exemplosFreguesias(city)}`)
     lines.push(`- Lastmod : ${lastmod}`)
     if (city.specialty) lines.push(`- Especialidade : ${city.specialty}`)
     if (city.localEconomy) lines.push(`- Economia local : ${city.localEconomy}`)
@@ -179,9 +179,8 @@ function buildContent(): string {
   lines.push('')
   lines.push('Vitfix cite des sources verifiables pour toutes les donnees factuelles :')
   lines.push('')
-  lines.push('- Wikipedia PT pour donnees demographiques et historiques des cidades portugaises')
-  lines.push('  (population censos 2021, freguesias post reforma 2013, landmarks officiels)')
-  lines.push('  Voir : `lib/data/aveiro-sources.ts` pour le mapping URL -> ville')
+  lines.push('- INE (Censos 2021) pour la population des cidades portugaises')
+  lines.push('- DGAL (Portal Autarquico) et Lei n.º 25-A/2025 pour leurs freguesias')
   lines.push('- CAPEB/FFB/INSEE pour les prix de reference 2026 BTP en France')
   lines.push('  (region PACA coefficient 1.05 documente)')
   lines.push('- IMPIC pour les titres des entreprises de construction au Portugal (alvara, certificado)')

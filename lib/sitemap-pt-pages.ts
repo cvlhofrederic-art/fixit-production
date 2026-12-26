@@ -16,7 +16,7 @@
 // de build ; pas de changefreq ni de priority (ignorés par Google).
 
 import { type SitemapUrl } from './sitemap-helpers'
-import { DATAS_PT, DATA_AUDITORIA_SEO, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_FONTES_BLOG, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from './seo/pt-datas'
+import { DATAS_PT, DATA_AUDITORIA_SEO, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FACTOS_CIDADES, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_FONTES_BLOG, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from './seo/pt-datas'
 import { METIERS_URGENCIA, QUALIFICATIVO_SERVICO, nomeServicoNaCidade, preposicaoEm, tituloServico } from './seo/pt-meta'
 import { getAllPageCombos, BLOG_ARTICLES, CITIES, SERVICES, type CityData, type ServiceData } from './data/seo-pages-data'
 import { SERVICOS_DISTRITO, cobreLocal, servicosDistritoLigados, servicosDistritoRelacionados, paginasConcelhoDistrito, dataModificacaoDistrito, dataLigacoesGrelha, dataLigacoesServicos, dataChantier } from './data/pt-servicos-distrito'
@@ -192,6 +192,29 @@ export function comPrecosSemFonte(caminho: string, data: string): string {
   else if (hub) alterada = hub.slug !== METIER_PRECO_REAL && hub.slug !== 'canalizador'
   else alterada = CITIES.some((c) => caminho === `/pt/cidade/${c.slug}/`) || PAGINAS_PRECOS_SEM_FONTE.has(caminho)
   return alterada ? maisRecente([data, DATA_PRECOS_SEM_FONTE]) : data
+}
+
+/**
+ * Pages dont un fait faux ou périmé sur la ville a été corrigé, avec une source (DATA_FACTOS_CIDADES) : fiche de la ville, ou
+ * introduction propre à la ville d'une page métier x ville (serviceCityOverrides).
+ */
+const PAGINAS_FACTOS_CIDADES = new Set<string>([
+  ...[
+    'marco-de-canaveses', 'penafiel', 'amarante', 'baiao', 'felgueiras', 'lousada', 'pacos-de-ferreira', 'paredes', 'porto',
+    'vila-nova-de-gaia', 'braga', 'maia', 'aveiro', 'ovar', 'matosinhos', 'gondomar', 'valongo', 'vila-do-conde', 'santo-tirso',
+    'povoa-de-varzim', 'trofa',
+  ].map((cidade) => `/pt/cidade/${cidade}/`),
+  ...[
+    'eletricista-marco-de-canaveses', 'eletricista-penafiel', 'eletricista-amarante', 'eletricista-baiao',
+    'eletricista-felgueiras', 'pintor-lousada', 'pintor-paredes', 'eletricista-porto', 'canalizador-porto', 'pintor-porto',
+    'pintor-vila-nova-de-gaia', 'eletricista-braga', 'pintor-braga', 'eletricista-maia', 'canalizador-maia', 'pintor-maia',
+    'eletricista-vila-do-conde', 'canalizador-trofa',
+  ].map((pagina) => `/pt/servicos/${pagina}/`),
+])
+
+/** DATA_FACTOS_CIDADES l'emporte sur une page de PAGINAS_FACTOS_CIDADES. */
+export function comFactosCidades(caminho: string, data: string): string {
+  return PAGINAS_FACTOS_CIDADES.has(caminho) ? maisRecente([data, DATA_FACTOS_CIDADES]) : data
 }
 
 /** Pages statiques qui lient les pages de district (section de /pt/servicos/, entrée du plan du site). */
@@ -374,10 +397,10 @@ export function sitemapsPt(baseUrl: string): Record<GroupeSitemapPt, SitemapUrl[
   // Águeda) : même fichier que la grille, date propre à chaque page.
   const servicos = [
     // Titre, H1 ou JSON-LD changés par l'audit SEO de décembre 2026 : sa date (comAuditoriaSeo) ; réponse « Quanto custa… »
-    // sans prix sans source (comPrecosSemFonte).
+    // sans prix sans source (comPrecosSemFonte) ; introduction dont un fait a été corrigé (comFactosCidades).
     ...getAllPageCombos().map(combo => {
       const caminho = `/pt/servicos/${combo.slug}/`
-      return url(caminho, comPrecosSemFonte(caminho, comAuditoriaSeo(caminho, comChantiersGrelha(combo.service.slug, combo.city.slug, comPrecoCapoto(combo.service.slug, dataPaginaServico(combo.service.slug, combo.city))))))
+      return url(caminho, comFactosCidades(caminho, comPrecosSemFonte(caminho, comAuditoriaSeo(caminho, comChantiersGrelha(combo.service.slug, combo.city.slug, comPrecoCapoto(combo.service.slug, dataPaginaServico(combo.service.slug, combo.city)))))))
     }),
     // Page de district : sa date, ou celle du dernier chantier ajouté ; pages concelho ouvertes par des chantiers réels.
     ...SERVICOS_DISTRITO.map(servico => url(`/pt/servicos/${servico.slug}/`, dataModificacaoDistrito(servico))),
@@ -400,7 +423,8 @@ export function sitemapsPt(baseUrl: string): Record<GroupeSitemapPt, SitemapUrl[
   // freguesias corrigées, section qui les lie) prend la plus récente de cette date et de celle de ses pages (Águeda : aussi sa
   // réécriture avec la base géographique, DATA_CIDADE_AGUEDA_LOCALIDADES) ; celle d'une ville ajoutée à la grille
   // (ABERTURA_CIDADE) ou dont les villes voisines ont changé (VIZINHAS_ALTERADAS), au plus tôt ce jour-là. Le hub /pt/cidade/
-  // liste toutes les villes. Toutes les pages ville : bloc des guides de prix sans fourchette (comPrecosSemFonte).
+  // liste toutes les villes. Toutes les pages ville : bloc des guides de prix sans fourchette (comPrecosSemFonte), puis faits
+  // corrigés de la fiche (comFactosCidades).
   const dataCidade = (city: CityData): string => {
     const cobertos = SERVICOS_DISTRITO.filter((s) => cobreLocal(s, city)).map((s) => s.slug)
     const ligacoes = cobertos.length ? dataLigacoesConcelho(city.slug, cobertos) : ''
@@ -409,7 +433,10 @@ export function sitemapsPt(baseUrl: string): Record<GroupeSitemapPt, SitemapUrl[
     if (CIDADES_PAGINAS_CONCELHO.has(city.slug)) return maisRecente([DATA_PAGINAS_AGUEDA, ligacoes, abertura])
     return maisRecente([ligacoes || DATAS_PT.cidades, abertura])
   }
-  const cidades = [url('/pt/cidade/', maisRecente([DATAS_PT.cidades, DATA_ZONA_GRELHA])), ...CITIES.map(city => url(`/pt/cidade/${city.slug}/`, comPrecosSemFonte(`/pt/cidade/${city.slug}/`, comAuditoriaSeo(`/pt/cidade/${city.slug}/`, dataCidade(city)))))]
+  const cidades = [url('/pt/cidade/', maisRecente([DATAS_PT.cidades, DATA_ZONA_GRELHA])), ...CITIES.map((city) => {
+    const caminho = `/pt/cidade/${city.slug}/`
+    return url(caminho, comFactosCidades(caminho, comPrecosSemFonte(caminho, comAuditoriaSeo(caminho, dataCidade(city)))))
+  })]
 
   // Articles : date propre à chaque article (dateModified, sinon datePublished) ; l'index /pt/blog/ porte
   // la date de la phase 1 (title et description changés), puis celle des titres d'articles sans prix (comPrecosSemFonte),
