@@ -2600,6 +2600,9 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       // Nom d'usage double.
       ['Paul Le Dû-Kerbrat', 'Le Dû'],
       ['Kerbrat-Le Dû Anne', 'Le Dû'],
+      ['Paul Le Dû-Saint-Martin', 'Le Dû'],
+      ['Anne Le Dû--Kerbrat', 'Le Dû'],
+      ['Kerbrat-Martin-Le Dû Paul', 'Le Dû'],
     ])('fiche « %s » : « %s » n’est jamais envoyé sans question', async (nom, cite) => {
       for (const ecrit of [cite, cite.replace(' ', '')]) {
         const message = `Relancer pour la pièce ${ecrit}.pdf.`
@@ -2643,6 +2646,32 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     ])('petits mots de la fiche « %s » : « %s » tranché « Mot ordinaire » part tel quel', async (nom, message) => {
       const { lignes, parti } = await demander([nom], message, 'ordinaire')
       expect({ question: lignes !== null, parti }).toEqual({ question: true, parti: message })
+    })
+
+    // Relecture du 26/12/2026 (1ba977a2c) : le nom entier partait « Copropriétaire 1 DE VOS », ou l'envoi était refusé.
+    it.each([
+      ['Paul De Vos - LOT 12', 'RELEVÉ DE VOS CHARGES\nDESTINATAIRE : PAUL DE VOS', 'RELEVÉ DE VOS CHARGES\nDESTINATAIRE : Copropriétaire 1'],
+      ['DE VOS Paul (locataire)', 'RELEVÉ DE VOS CHARGES\nDESTINATAIRE : DE VOS PAUL', 'RELEVÉ DE VOS CHARGES\nDESTINATAIRE : Copropriétaire 1'],
+      ['Awen Le Dû et son épouse', 'Le Dû est de 300 €. Awen Le Dû a payé.', 'Le Dû est de 300 €. Copropriétaire 1 a payé.'],
+    ])('fiche « %s » : ses petits mots tranchés « Mot ordinaire » ailleurs, le nom entier part sous pseudonyme', async (nom, message, attendu) => {
+      const repondre: Repondre = (ecrit) => (/^(?:de vos|le dû)$/iu.test(ecrit) ? 'ordinaire' : 'nom')
+      expect(await demander([nom], message, repondre)).toMatchObject({ parti: attendu })
+      // En deux tours aussi : la réponse gardée ne laisse pas le nom à côté du pseudonyme.
+      const memoire = new Map<string, ChoixNom>()
+      const [premier, second] = message.split(/(?<=CHARGES|€\.)\s/u)
+      expect(await demander([nom], premier, repondre, { memoire })).toMatchObject({ parti: premier })
+      expect(await demander([nom], second, repondre, { memoire })).toMatchObject({ parti: attendu.split(/(?<=CHARGES|€\.)\s/u)[1] })
+    })
+
+    it.each([
+      ['Paul Le Dû', 'Dossier Le Dû :\nPaul a appelé hier.'],
+      ['Awen Le Dû', 'Relancer Le Dû. Awen, son fils, paiera.'],
+      ['Paul Le Dû', 'Nom;Prénom;Lot\nLe Dû;Paul;12\nKerbrat;Marie;14'],
+    ])('fiche « %s », « %s » : le prénom après une fin de phrase ou de ligne pose la question, sans refus', async (nom, message) => {
+      const { lignes, parti } = await demander([nom], message, 'nom')
+      expect(lignes).not.toBeNull()
+      expect(parti).toMatch(/Copropriétaire 1/)
+      expect(parti).not.toMatch(/Dû|Paul|Awen/u)
     })
 
     it('refus : cite aussi le mot gardé « C’est un nom » écrit collé, pas seulement l’autre', async () => {

@@ -72,6 +72,12 @@ export interface MotEnCause {
   mot: string
   regle: 'mot' | 'suite' | 'collé' | 'prénom'
   /**
+   * Règle « suite » seulement : deux mots neutres d'un nom de famille, cités seuls (« Le Dû », « De La »). « Mot ordinaire »
+   * est accepté aussi, comme pour « Le Goff » : ce sont aussi les mots d'une note de la fiche (« UN DES » de « l'un des
+   * héritiers »), que « C'est un nom » seul faisait récrire (relecture du 26/12/2026).
+   */
+  deuxReponses?: true
+  /**
    * Signalé pour la mesure, il NE bloque PAS (points à valider). Règle « mot » : ce mot n'est porté que par des sociétés
    * à plusieurs mots propres ou par des sources « nom complet seulement ». Règle « collé » : nom écrit en morceaux que
    * rien ne distingue d'un texte ordinaire (minuscules, séparés par une espace : « la porte » pour « Laporte »).
@@ -456,8 +462,7 @@ interface Index {
   /**
    * « mot voisin » → graphie : deux mots neutres qui se suivent dans le nom de famille d'une personne (« Le Dû », « Le
    * Bien »). Ils ne bloquent que si le second est écrit avec une majuscule (« le dû », « le bien » sont du texte ordinaire).
-   * Seuls, une ligne à deux réponses, comme « Le Goff » (`composes`) : ce sont aussi les mots d'une note (« UN DES » de
-   * « l'un des héritiers »), que « C'est un nom » seul faisait récrire (relecture du 26/12/2026).
+   * Seuls, une suite à deux réponses (`MotEnCause.deuxReponses`).
    */
   suitesNeutres: Map<string, string>
   /** Mots distincts de chaque nom, initiales comprises, pour lire un mot collé ; `plein` : ni neutre ni lettre seule. */
@@ -729,8 +734,8 @@ const OUVREURS_DE_MENTION: ReadonlySet<string> = new Set(
 const SEPARATEURS_DE_FICHE = /[^\p{L}\p{M}\s.'’\-\u2010\u2011]+|\s[-\u2010\u2011]|[-\u2010\u2011]\s/u
 /** « de la 2e tranche » : une mention, que le chiffre couperait après « de la ». */
 const DE_LA_CHIFFREE = /(?<!\p{L})de la\s+(?=\p{N})/giu
-/** Trait seul de son mot, devant une majuscule : « Le Dû-Kerbrat », pas « SOUS-SOL » ni « Saint-Jean-de-la-Ruelle ». */
-const TRAIT_DE_NOM_DOUBLE = /(?<![-\u2010\u2011][\p{L}\p{M}]*|(?<!\p{L})[Ss](?:ous|OUS))[-\u2010\u2011](?=\p{Lu}[\p{L}\p{M}]*(?![\p{L}\p{M}\-\u2010\u2011]))/gu
+/** Trait devant une majuscule (« Le Dû-Kerbrat », « Le Dû-Saint-Martin ») ; « SOUS-SOL » et « -de-la-Ruelle » restent entiers. */
+const TRAIT_DE_NOM_DOUBLE = /(?<![-\u2010\u2011]\p{Ll}[\p{L}\p{M}]*|(?<!\p{L})[Ss](?:ous|OUS))[-\u2010\u2011]+(?=\p{Lu})/gu
 
 /** Rangs des mots qui ne sont pas du nom dans un morceau de fiche : civilité, « et », « gérant », « de la société », « par »… */
 function lireMentions(mots: readonly MotEcrit[], poids: (mot: string) => Poids): (rang: number) => boolean {
@@ -1398,7 +1403,7 @@ function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>, noms
     regle: MotEnCause['regle'],
     premiers: number,
     derniers: number,
-    { secondaire = false, lu, noms, numeros = [] }: { secondaire?: boolean; lu?: string; noms?: readonly string[]; numeros?: Iterable<number> } = {},
+    { secondaire = false, lu, noms, numeros = [], neutres = false }: { secondaire?: boolean; lu?: string; noms?: readonly string[]; numeros?: Iterable<number>; neutres?: boolean } = {},
   ) => {
     const { bornes, retenus, ecartes, douteux } = regle === 'suite' ? etendue(suite, abri, premiers, derniers, index) : { bornes: [premiers, derniers], retenus: [], ecartes: false, douteux: false }
     // Reprise n° 4 du contrôle adverse : la suite étendue désigne les noms qui portent tous ses mots, pas ceux de `mot`.
@@ -1406,6 +1411,8 @@ function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>, noms
     if (douteux) designes = []
     else if (ecartes) designes = [...new Set(retenus.map((numero) => index.nomsEnregistres[numero]))]
     const [premier, dernier] = bornes
+    // « Awen Le Dû », étendue à un autre mot du même nom, n'admet que « C'est un nom », comme toute suite.
+    const deuxReponses = neutres && premier === premiers && dernier === derniers
     const debut = suite.debuts[premier]
     let fin = suite.fins[dernier]
     // « KERBRAT YANN (usufruitier) », enregistré ainsi : la parenthèse qui le ferme en est.
@@ -1415,7 +1422,7 @@ function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>, noms
     const cle = `${regle}\u0000${mot}\u0000${ecrit}`
     const connu = trouves.get(cle)
     if (connu && (secondaire || !connu.secondaire)) return
-    trouves.set(cle, { mot, regle, ...(secondaire ? { secondaire } : {}), ...(lu === undefined ? {} : { lu }), ...(designes ? { noms: designes } : {}), ecrit, extrait: extraitAutour(suite.source, debut, fin) })
+    trouves.set(cle, { mot, regle, ...(secondaire ? { secondaire } : {}), ...(deuxReponses ? { deuxReponses } : {}), ...(lu === undefined ? {} : { lu }), ...(designes ? { noms: designes } : {}), ecrit, extrait: extraitAutour(suite.source, debut, fin) })
   }
   const passage = (premier: number, dernier: number) => suite.source.slice(suite.debuts[premier], suite.fins[dernier]).replaceAll(/\s+/g, ' ').slice(0, PASSAGE_MAX)
   // Dernier mot couvert par un nom à particule (« Goff » de « Le Goff ») : il n'a pas sa propre ligne à cet endroit (R3).
@@ -1431,13 +1438,7 @@ function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>, noms
     if (abri[i]) continue
     // Nom de famille fait de mots neutres : sa suite ne bloque que si le second mot porte une majuscule (« Le Dû »).
     const neutres = i > 0 && index.suitesNeutres.size > 0 && (traits[i] & MAJUSCULE) !== 0 ? index.suitesNeutres.get(`${mots[i - 1]} ${mot}`) : undefined
-    if (neutres) {
-      const { bornes, retenus } = etendue(suite, abri, i - 1, i, index)
-      // « Awen Le Dû » : avec un autre mot du même nom, une suite comme les autres ; « Le Dû » seul a une ligne à deux réponses.
-      if (bornes[0] < i - 1 || bornes[1] > i) signaler(neutres, 'suite', i - 1, i)
-      // Toutes les fiches qui portent les deux mots (C2), « LE DÛ Minh » comprise.
-      else signaler(neutres, 'mot', i - 1, i, { noms: retenus.map((numero) => index.nomsEnregistres[numero]), numeros: retenus })
-    }
+    if (neutres) signaler(neutres, 'suite', i - 1, i, { neutres: true })
     const compose = composeA(suite, i, abri, index)
     if (compose && compose.dernier > couvert) {
       couvert = compose.dernier
@@ -1495,9 +1496,10 @@ export interface OptionsControle {
   /**
    * Graphies exactes (`MotEnCause.ecrit`) que la personne a tranchées « mot ordinaire » (décision du 23/12/2026) : un
    * signalement dont la graphie y figure n'est pas rendu. Une suite de deux mots d'un même nom (règle « suite ») reste
-   * rendue : un nom complet lisible n'est pas un doute. Sauf si une partie seulement de ses mots y figure et que les
-   * autres ont leur propre signalement (« Garnier, lot » quand « lot » est ordinaire) : « Garnier » se tranche seul, la
-   * suite n'admettrait que « C'est un nom » et récrirait « lot » (reprise des contrôles du 25/12/2026).
+   * rendue : un nom complet lisible n'est pas un doute. Sauf « Le Dû » cité seul (`deuxReponses`), et si une partie
+   * seulement de ses mots y figure et que les autres ont leur propre signalement (« Garnier, lot » quand « lot » est
+   * ordinaire) : « Garnier » se tranche seul, la suite n'admettrait que « C'est un nom » et récrirait « lot » (reprise
+   * des contrôles du 25/12/2026).
    */
   admis?: ReadonlySet<string>
 }
@@ -1521,7 +1523,7 @@ export function motsEnCause(repertoire: RepertoireNoms, valeur: unknown, options
     const ordinaires = siens.filter((ecrit) => admises.has(ecrit)).length
     return ordinaires > 0 && ordinaires < siens.length && motsEcrits(suite).every((mot) => siens.some((ecrit) => motsEcrits(ecrit).includes(mot)))
   }
-  return lus.filter(({ regle, ecrit }) => (regle === 'suite' ? !enPartieOrdinaire(ecrit) : !admises.has(ecrit)))
+  return lus.filter(({ regle, ecrit, deuxReponses }) => (regle === 'suite' ? !enPartieOrdinaire(ecrit) && !(deuxReponses && admises.has(ecrit)) : !admises.has(ecrit)))
 }
 
 /** Lecture de `motsEnCause` : signalements par clé ; `nomsLus` rempli comme par `lire`. */

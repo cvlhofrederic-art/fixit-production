@@ -134,7 +134,7 @@ export interface Doute {
   origine: OrigineRefus
   /** Règle « collé » : le nom lu (« Laporte » pour « la porte ») ; passage écrit autrement (`affiche`) : sa lecture. */
   lu?: string
-  /** Règle « suite » (deux mots d'un même nom) : seul « C'est un nom » est accepté (C3). */
+  /** Règle « suite » (deux mots d'un même nom) : seul « C'est un nom » est accepté (C3), sauf « Le Dû » cité seul. */
   nomSeulement: boolean
 }
 
@@ -481,7 +481,7 @@ function doutesDe(ecrit: string, signales: readonly Signale[]): { doutes: Doute[
   for (const origine of ORDRE_DES_ORIGINES) {
     for (const signale of signales) if (signale.origine === origine) parGraphie.set(signale.ecrit, [...(parGraphie.get(signale.ecrit) ?? []), signale])
   }
-  const lignes = [...parGraphie].map(([graphie, lus], rang) => ({ graphie, lus, rang, ici: endroits(textes, graphie), suite: lus.some(({ regle }) => regle === 'suite') }))
+  const lignes = [...parGraphie].map(([graphie, lus], rang) => ({ graphie, lus, rang, ici: endroits(textes, graphie), suite: lus.some(({ regle, deuxReponses }) => regle === 'suite' && !deuxReponses) }))
   const gardees: typeof lignes = []
   const rattachees = new Map<string, string[]>()
   for (const ligne of [...lignes].sort((a, b) => etendueDe(b.ici) - etendueDe(a.ici) || Number(b.suite) - Number(a.suite))) {
