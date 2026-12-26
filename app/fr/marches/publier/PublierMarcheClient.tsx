@@ -1427,7 +1427,7 @@ export default function PublierMarcheClient({ isPt }: { isPt: boolean }) {
               {([
                 { n: '1', text: isPt ? '<strong>Publique o seu pedido</strong>, descreva o projeto gratuitamente em menos de 5 minutos.' : '<strong>Publiez votre appel</strong>, décrivez votre projet en moins de 5 minutes.' },
                 { n: '2', text: isPt ? '<strong>Receba propostas</strong>, profissionais qualificados próximos de si respondem em menos de 2h.' : '<strong>Recevez des devis</strong>, artisans qualifiés proches de vous répondent sous 2h.' },
-                { n: '3', text: isPt ? '<strong>Compare e escolha</strong>, analise preços e perfis antes de decidir.' : '<strong>Comparez et choisissez</strong>, analysez prix, profils et avis.' },
+                { n: '3', text: isPt ? '<strong>Compare e escolha</strong>, analise preços e perfis antes de decidir.' : '<strong>Comparez et choisissez</strong>, analysez les prix et les profils avant de décider.' },
                 { n: '4', text: isPt ? '<strong>Avalie a obra</strong>, partilhe a sua experiência com a comunidade.' : '<strong>Évaluez</strong>, partagez votre expérience avec la communauté.' },
               ]).map(step => (
                 <div key={step.n} className="flex gap-3.5 items-start">

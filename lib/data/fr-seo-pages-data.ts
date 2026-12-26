@@ -337,7 +337,7 @@ export const FR_SERVICES: FrServiceData[] = [
       },
       {
         question: 'Comment trouver un plombier de confiance à {city} ?',
-        answer: 'Pour trouver un plombier fiable à {city}, vérifiez que l\'artisan est couvert par une assurance décennale et responsabilité civile professionnelle, et qu\'il remet un devis écrit avant toute intervention. Sur VITFIX, tous nos plombiers sont vérifiés, assurés et notés par les clients après chaque passage. Nous affichons les certifications, les avis vérifiés et des tarifs transparents, pour que vous choisissiez en toute confiance sans mauvaise surprise.',
+        answer: 'Pour trouver un plombier fiable à {city}, vérifiez que l\'artisan est couvert par une assurance décennale et responsabilité civile professionnelle, et qu\'il remet un devis écrit avant toute intervention. Sur VITFIX, tous nos plombiers sont vérifiés et assurés. Nous affichons les certifications et des tarifs transparents, pour que vous choisissiez en toute confiance sans mauvaise surprise.',
       },
     ],
   },
@@ -413,7 +413,7 @@ export const FR_SERVICES: FrServiceData[] = [
       },
       {
         question: 'Comment trouver un électricien de confiance à {city} ?',
-        answer: 'Pour trouver un électricien fiable à {city}, vérifiez ces points : certification Qualifelec ou RGE (obligatoire pour les aides MaPrimeRénov\'), assurance décennale valide, devis écrit détaillé avant toute intervention, et avis clients vérifiés. Méfiez-vous des prix anormalement bas qui cachent souvent des travaux bâclés. VITFIX sélectionne ses électriciens selon ces critères stricts et vous remet une attestation de conformité après chaque intervention.',
+        answer: 'Pour trouver un électricien fiable à {city}, vérifiez ces points : certification Qualifelec ou RGE (obligatoire pour les aides MaPrimeRénov\'), assurance décennale valide et devis écrit détaillé avant toute intervention. Méfiez-vous des prix anormalement bas qui cachent souvent des travaux bâclés. VITFIX sélectionne ses électriciens selon ces critères stricts et vous remet une attestation de conformité après chaque intervention.',
       },
     ],
   },
@@ -633,7 +633,7 @@ export const FR_SERVICES: FrServiceData[] = [
       },
       {
         question: 'Comment être sûr de choisir une entreprise sérieuse pour l\'enlèvement d\'encombrants à {city} ?',
-        answer: 'Pour choisir une entreprise fiable de nettoyage et débarras à {city}, demandez un devis écrit détaillant les prestations et le tarif, vérifiez que l\'entreprise est déclarée et assurée, et assurez-vous qu\'elle évacue les déchets en déchetteries agréées (un bordereau de dépôt peut vous être remis). Méfiez-vous des entreprises qui proposent des prix anormalement bas et ne fournissent pas de justificatif. Sur VITFIX, toutes nos équipes sont vérifiées, assurées et notées par les clients après chaque intervention.',
+        answer: 'Pour choisir une entreprise fiable de nettoyage et débarras à {city}, demandez un devis écrit détaillant les prestations et le tarif, vérifiez que l\'entreprise est déclarée et assurée, et assurez-vous qu\'elle évacue les déchets en déchetteries agréées (un bordereau de dépôt peut vous être remis). Méfiez-vous des entreprises qui proposent des prix anormalement bas et ne fournissent pas de justificatif. Sur VITFIX, toutes nos équipes sont vérifiées et assurées.',
       },
     ],
   },
@@ -709,7 +709,7 @@ export const FR_SERVICES: FrServiceData[] = [
       },
       {
         question: 'Comment choisir un jardinier ou élagueur de confiance à {city} ?',
-        answer: 'Pour choisir un jardinier ou élagueur sérieux à {city}, privilégiez un professionnel déclaré avec une assurance responsabilité civile, qui remet un devis détaillé avant de commencer. Pour les travaux d\'élagage, vérifiez la certification CS (Certificat de Spécialisation élagage), c\'est la garantie d\'un grimpeur formé aux techniques sécurisées. Méfiez-vous des rabatteurs qui proposent des interventions à très bas prix sans devis ni assurance. Sur VITFIX, tous nos jardiniers et élagueurs sont qualifiés, assurés et évalués par nos clients.',
+        answer: 'Pour choisir un jardinier ou élagueur sérieux à {city}, privilégiez un professionnel déclaré avec une assurance responsabilité civile, qui remet un devis détaillé avant de commencer. Pour les travaux d\'élagage, vérifiez la certification CS (Certificat de Spécialisation élagage), c\'est la garantie d\'un grimpeur formé aux techniques sécurisées. Méfiez-vous des rabatteurs qui proposent des interventions à très bas prix sans devis ni assurance. Sur VITFIX, tous nos jardiniers et élagueurs sont qualifiés et assurés.',
       },
     ],
   },
@@ -785,7 +785,7 @@ export const FR_SERVICES: FrServiceData[] = [
       },
       {
         question: 'Comment trouver un paysagiste sérieux et de confiance à {city} ?',
-        answer: 'Pour choisir un paysagiste fiable à {city}, vérifiez qu\'il est professionnel déclaré (SIRET), couvert par une assurance RC professionnelle, et qu\'il vous remet un devis détaillé avec plan ou descriptif des travaux avant de commencer. Un bon paysagiste vous conseille sur les essences adaptées au climat méditerranéen et respecte les délais convenus. Sur VITFIX, nos paysagistes sont qualifiés, assurés et évalués par les clients après chaque chantier. Photos avant/après disponibles sur demande.',
+        answer: 'Pour choisir un paysagiste fiable à {city}, vérifiez qu\'il est professionnel déclaré (SIRET), couvert par une assurance RC professionnelle, et qu\'il vous remet un devis détaillé avec plan ou descriptif des travaux avant de commencer. Un bon paysagiste vous conseille sur les essences adaptées au climat méditerranéen et respecte les délais convenus. Sur VITFIX, nos paysagistes sont qualifiés et assurés. Photos avant/après disponibles sur demande.',
       },
     ],
   },
@@ -861,7 +861,7 @@ export const FR_SERVICES: FrServiceData[] = [
       },
       {
         question: 'Comment reconnaître un élagueur qualifié et de confiance à {city} ?',
-        answer: 'Un élagueur sérieux à {city} possède le CS (Certificat de Spécialisation élagage), signe d\'une formation reconnue aux techniques de grimpe et de taille raisonnée. Il est couvert par une assurance RC professionnelle et remet systématiquement un devis écrit avant intervention. Méfiez-vous des propositions spontanées sans devis ni justificatif. Sur VITFIX, nos élagueurs sont certifiés CS, assurés, et évalués après chaque intervention par les clients, pour un travail soigné et sécurisé en toute confiance.',
+        answer: 'Un élagueur sérieux à {city} possède le CS (Certificat de Spécialisation élagage), signe d\'une formation reconnue aux techniques de grimpe et de taille raisonnée. Il est couvert par une assurance RC professionnelle et remet systématiquement un devis écrit avant intervention. Méfiez-vous des propositions spontanées sans devis ni justificatif. Sur VITFIX, nos élagueurs sont certifiés CS et assurés, pour un travail soigné et sécurisé en toute confiance.',
       },
     ],
   },
@@ -2043,7 +2043,7 @@ export const FR_SERVICES: FrServiceData[] = [
       },
       {
         question: 'Comment trouver un bricoleur fiable à {city} ?',
-        answer: 'Sur VITFIX, tous les artisans bricoleurs à {city} sont vérifiés : identité, assurance RC Pro, et avis clients certifiés. Vous recevez un devis détaillé avant intervention, vous choisissez l\'artisan selon ses avis et disponibilités, et vous ne payez qu\'après satisfaction. En cas de problème, notre service client intervient sous 24h.',
+        answer: 'Sur VITFIX, tous les artisans bricoleurs à {city} sont vérifiés : identité et assurance RC Pro. Vous recevez un devis détaillé avant intervention, vous choisissez l\'artisan selon son profil et ses disponibilités, et vous ne payez qu\'après satisfaction. En cas de problème, notre service client intervient sous 24h.',
       },
       {
         question: 'Faut-il être en auto-entrepreneur pour faire des petits travaux à {city} ?',

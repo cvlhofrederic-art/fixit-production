@@ -8,19 +8,28 @@
 // encore publiés. Le délai « < 2 h » reste : le propriétaire l'a confirmé réel le 13/10/2026 (docs/seo/journal-pt.md).
 
 import React from 'react'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import HomePage from '@/app/(commun)/page'
 import AProposPage from '@/app/fr/a-propos/page'
 import ArtisansVerifiesPage, { metadata as metadataArtisansVerifies } from '@/app/fr/artisans-verifies/page'
+import CommentCaMarchePage, { metadata as metadataCommentCaMarche } from '@/app/fr/comment-ca-marche/page'
 import DevenirPartenairePage from '@/app/fr/devenir-partenaire/page'
 import PublierMarcheClient from '@/app/fr/marches/publier/PublierMarcheClient'
+import { metadata as metadataAccueil } from '@/app/fr/page'
+import ServicePage from '@/app/fr/services/[slug]/page'
+import { FR_BLOG_ARTICLES } from '@/lib/data/fr-blog-data'
+import { FR_SERVICES } from '@/lib/data/fr-seo-pages-data'
 import { LanguageProvider } from '@/lib/i18n/context'
 import fr from '@/locales/fr.json'
 
 // next.config.ts déclare trailingSlash: true ; next/link lit cette variable pour normaliser les href rendus.
 vi.stubEnv('__NEXT_TRAILING_SLASH', 'true')
 vi.stubGlobal('IntersectionObserver', class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
+// Les pages de service interrogent le catalogue : aucun artisan ici, seul leur texte est lu.
+vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({ artisans: [] }) })))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
   usePathname: () => '/',
@@ -45,6 +54,15 @@ const INVENTES: Array<[string, RegExp]> = [
 function inventes(texte: string): string[] {
   return INVENTES.filter(([, motif]) => motif.test(texte)).map(([nom]) => nom)
 }
+
+// Avis et notes affirmés en toutes lettres alors qu'aucun n'est encore publié. Ni les conseils généraux (« vérifiez les avis
+// Google ») ni la règle « Avis vérifiés » de /fr/comment-ca-marche/ ne sont visés.
+const AFFIRMES = [
+  /(notée?s|évaluée?s) (par|après)/gi,
+  /avis clients (vérifiés|authentifiés|certifiés)/gi,
+  /(les|des) avis vérifiés|selon ses avis|comparez les avis|profils et avis/gi,
+]
+const affirmes = (texte: string): string[] => AFFIRMES.flatMap((motif) => texte.match(motif) ?? [])
 
 describe('avis, notes et compteurs des pages françaises : rien d’inventé', () => {
   it('accueil /fr/ : ni avis, ni note, ni compteur ; délai confirmé gardé ; renvoi vers /fr/avis/ et carte pro dite « Exemple illustratif »', () => {
@@ -98,5 +116,31 @@ describe('avis, notes et compteurs des pages françaises : rien d’inventé', (
   it('locales/fr.json : les textes des avis fabriqués et les libellés des compteurs n’y restent pas', () => {
     expect(Object.keys(fr.home).filter((cle) => /^review\dText$/.test(cle))).toEqual([])
     expect(inventes(JSON.stringify([fr.home, fr.about]))).toEqual([])
+  })
+
+  it('pages métier x ville : ni « Avis clients vérifiés » ni artisans « notés par les clients », délai confirmé annoncé à la place', async () => {
+    const { container } = render(await ServicePage({ params: Promise.resolve({ slug: 'plombier-marseille' }) }))
+    expect(affirmes(container.textContent ?? '')).toEqual([])
+    // Pastille de l'en-tête : le bouton « WhatsApp, Réponse rapide » du bas de page existait déjà.
+    expect(within(container).getByText('Réponse rapide')).not.toBeNull()
+    // Questions et réponses de tous les métiers, rendues sur chacune de leurs villes.
+    expect(affirmes(JSON.stringify(FR_SERVICES))).toEqual([])
+  })
+
+  it('/fr/comment-ca-marche/, /fr/marches/publier/, blog et description de /fr/ : aucun avis à comparer ni artisan « noté »', () => {
+    expect(affirmes(render(<CommentCaMarchePage />).container.textContent ?? '')).toEqual([])
+    expect(affirmes(render(<PublierMarcheClient isPt={false} />).container.textContent ?? '')).toEqual([])
+    expect(`${metadataCommentCaMarche.description} ${metadataAccueil.description}`).not.toMatch(/avis/i)
+    // Les articles conseillent de lire des avis (Google, plateformes) : seules leurs phrases sur Vitfix sont visées.
+    const phrasesVitfix = JSON.stringify(FR_BLOG_ARTICLES).split(/(?<=[.!?]) /).filter((phrase) => /vitfix/i.test(phrase))
+    expect(phrasesVitfix.length).toBeGreaterThan(0)
+    expect(phrasesVitfix.filter((phrase) => /avis|notée?s|évaluée?s/.test(phrase))).toEqual([])
+  })
+
+  it('/landing-v2 (maquette statique de l’accueil, en ligne) : mêmes retraits que sur l’accueil', () => {
+    const html = readFileSync(join(process.cwd(), 'public/landing-v2.html'), 'utf8')
+    expect(inventes(html)).toEqual([])
+    expect(html).toContain('Nous ne publions aucun avis fabriqué.')
+    expect(html).toContain('Exemple illustratif')
   })
 })
