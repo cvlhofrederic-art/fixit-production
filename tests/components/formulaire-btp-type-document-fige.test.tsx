@@ -95,13 +95,30 @@ describe('société BTP : type d’un document déjà validé', () => {
     },
   )
 
-  it('aller-retour entre les onglets : le devis retrouve son identifiant', () => {
+  it('facture en brouillon, onglet « Devis » cliqué pendant la validation : une seule facture, sans brouillon en double', async () => {
+    const facture = { ...FACTURE, docNumber: 'BR-2026-001', status: 'brouillon', sentAt: undefined }
+    localStorage.setItem(CLE_BROUILLONS, JSON.stringify([facture]))
+    let repondre = () => {}
+    vi.stubGlobal('fetch', vi.fn((url: unknown) => new Promise((resoudre) => {
+      if (String(url).includes('/api/doc-number')) repondre = () => resoudre(new Response(JSON.stringify({ number: 'FACT-2026-121' })))
+    })))
+    const { onBack } = ouvrir(facture)
+    fireEvent.click(bouton('Valider et enregistrer'))
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/doc-number', expect.anything()))
+    fireEvent.click(onglet('Devis'))
+    repondre()
+    await waitFor(() => expect(onBack).toHaveBeenCalled())
+    expect(JSON.parse(localStorage.getItem(CLE_DOCS) || '[]')).toMatchObject([{ id: facture.id, docType: 'facture', docNumber: 'FACT-2026-121' }])
+    expect(JSON.parse(localStorage.getItem(CLE_BROUILLONS) || '[]')).toEqual([])
+  })
+
+  it('aller-retour entre les onglets : le devis retrouve son identifiant et sa date', () => {
     localStorage.setItem(CLE_BROUILLONS, JSON.stringify([BROUILLON]))
     ouvrir(BROUILLON)
     fireEvent.click(onglet('Facture proforma'))
     fireEvent.click(onglet('Devis'))
     fireEvent.click(bouton('Enregistrer brouillon'))
     const documents = JSON.parse(localStorage.getItem(CLE_BROUILLONS) || '[]') as Array<Record<string, unknown>>
-    expect(documents).toMatchObject([{ id: BROUILLON.id, docType: 'devis' }])
+    expect(documents).toMatchObject([{ id: BROUILLON.id, docType: 'devis', docDate: '2026-12-10' }])
   })
 })
