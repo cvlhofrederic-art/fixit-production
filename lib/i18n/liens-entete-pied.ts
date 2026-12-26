@@ -15,7 +15,7 @@ import { getLocaleFromPathname, isValidLocale, type Locale } from './config'
 // - versPagePt : la page PT, ces sections visant Porto ;
 // - versPageLegale : la page légale EN en EN et en NL, dont l'accueil annonce une communication en anglais ; la page PT
 //   en ES, le portugais étant plus proche de l'espagnol (choix du 22/12/2026).
-// Jamais de chemin sans langue : le middleware le préfixerait par la langue du cookie (/en/…), soit une 404.
+// Jamais de chemin sans langue : le middleware le préfixerait d'après le cookie, pas d'après la page (/en/recherche/ : 404).
 // Test : tests/seo/liens-entete-pied-langues.test.tsx.
 
 type CheminsParLangue = Record<Locale, string>
@@ -38,6 +38,7 @@ export const LIENS_ENTETE_PIED = {
   espaceArtisan: versPagePt('/artisan/dashboard', '/artisan/dashboard'),
   espacePro: versPagePt('/pro/dashboard', '/pro/dashboard'),
   espaceClient: versPagePt('/client/dashboard', '/client/dashboard'),
+  espaceCopropriete: versPagePt('/coproprietaire/dashboard', '/coproprietaire/dashboard'),
   // Légal
   mentionsLegales: versPageLegale('/mentions-legales', '/avisos-legais', '/legal-notices'),
   cgu: versPageLegale('/cgu', '/termos', '/terms'),
