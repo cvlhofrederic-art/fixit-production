@@ -1,11 +1,11 @@
-import { useLayoutEffect, type ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Check, Download, FileText, ReceiptText, Save, type LucideIcon } from 'lucide-react'
 import type { EditeurDevisBtp } from '@/hooks/dashboard/devis-btp/useEditeurDevisBtp'
 import { uneFois } from '../commun/BoutonsDeLigne'
 import { classes } from '../commun/classes'
 import { Statut, Tuile } from '../commun/Etiquettes'
 import { euros } from '../commun/formats'
-import { LARGEUR_TELEPHONE } from '../commun/largeurs'
+import { useTelephone } from '../commun/useTelephone'
 import { libelleDuTotal, mot, pointsManquants, tailleDuTotalDuBas } from './chiffres'
 import type { DocumentOuvert } from './documentOuvert'
 
@@ -53,22 +53,8 @@ export function BoutonsDeSaisie({ ed, modification, valider, isPt }: Readonly<Bo
   )
 }
 
-/** Au téléphone, la barre occupe le bas de l'écran : la bulle de l'assistant monte au-dessus, sinon elle couvre « Valider ». */
-function useBulleAuDessus(): void {
-  useLayoutEffect(() => {
-    const page = document.documentElement.style
-    const ranger = () => {
-      if (window.innerWidth <= LARGEUR_TELEPHONE) page.setProperty('--fixy-remontee', '0 -64px')
-      else page.removeProperty('--fixy-remontee')
-    }
-    ranger()
-    window.addEventListener('resize', ranger)
-    return () => {
-      window.removeEventListener('resize', ranger)
-      page.removeProperty('--fixy-remontee')
-    }
-  }, [])
-}
+/** Au téléphone, la barre occupe le bas de l'écran : la bulle de l'assistant se pose au-dessus, sinon elle couvre « Valider ». */
+const HAUTEUR_AU_TELEPHONE = 88
 
 interface BarreDuBasProps {
   ed: EditeurDevisBtp
@@ -76,14 +62,19 @@ interface BarreDuBasProps {
   lecture: boolean
   /** Nombre de points de conformité qui manquent. */
   manquants: number
+  degagerLeBas: (hauteur: number) => void
   isPt: boolean
   /** Boutons. */
   children: ReactNode
 }
 
 /** Barre toujours visible sous l'éditeur : le total, où en est le document, et ce qu'on peut en faire. */
-export function BarreDuBas({ ed, ouvert: { etat }, lecture, manquants, isPt, children }: Readonly<BarreDuBasProps>) {
-  useBulleAuDessus()
+export function BarreDuBas({ ed, ouvert: { etat }, lecture, manquants, degagerLeBas, isPt, children }: Readonly<BarreDuBasProps>) {
+  const telephone = useTelephone()
+  useEffect(() => {
+    degagerLeBas(telephone ? HAUTEUR_AU_TELEPHONE : 0)
+    return () => degagerLeBas(0)
+  }, [telephone, degagerLeBas])
   const total = euros(ed.totaux.totalTTC)
   return (
     <div className="card oc-barra">

@@ -399,18 +399,18 @@ describe('barre du bas', () => {
 })
 
 describe('bulle de l’assistant', () => {
-  const remontee = () => document.documentElement.style.getPropertyValue('--fixy-remontee')
-  it('au téléphone, elle passe au-dessus de la barre, puis redescend à la fermeture ; ailleurs, elle ne bouge pas', () => {
+  it('au téléphone, elle laisse la barre libre, puis redescend à la fermeture ; ailleurs, elle ne bouge pas', () => {
     const largeur = vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(390)
-    const { unmount } = ouvrir()
-    expect(remontee()).toBe('0 -64px')
+    const { unmount, page: { degagerLeBas } } = ouvrir()
+    expect(degagerLeBas).toHaveBeenLastCalledWith(88)
     largeur.mockReturnValue(1366)
     fireEvent(window, new Event('resize'))
-    expect(remontee()).toBe('')
+    expect(degagerLeBas).toHaveBeenLastCalledWith(0)
     largeur.mockReturnValue(390)
     fireEvent(window, new Event('resize'))
+    expect(degagerLeBas).toHaveBeenLastCalledWith(88)
     unmount()
-    expect(remontee()).toBe('')
+    expect(degagerLeBas).toHaveBeenLastCalledWith(0)
   })
 })
 

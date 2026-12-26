@@ -278,6 +278,8 @@ function DashboardPage() {
   const creationServie = useCallback(() => setCreationDemandee(null), [])
   // Chantier qu'un écran du design final demande de montrer dans la liste des chantiers.
   const [chantierDemande, setChantierDemande] = useState<string | null>(null)
+  // Barre du bas de l'éditeur, au téléphone (design final) : le bouton de Fixy se pose au-dessus.
+  const [basOccupe, setBasOccupe] = useState(0)
   const chantierServi = useCallback(() => setChantierDemande(null), [])
 
   // ── Dynamic tab title: show company name (reset on unmount) ──
@@ -1502,7 +1504,7 @@ function DashboardPage() {
                 cle={cleDeLEditeur} artisan={artisan} {...entreeEcranFinal} services={services as unknown as ServiceBasic[]} bookings={bookings as unknown as BookingBasic[]}
                 genre={editeurDeDevis ? 'devis' : 'facture'} ouvert={documentDeLEditeur} garder={(doc) => setConvertingDevis(doc as typeof convertingDevis)}
                 ouvrirEditeur={(doc) => (editeurDeDevis ? openDevisForm : openFactureForm)(doc as typeof convertingDevis)}
-                modifierDocuments={setSavedDocuments} fermer={fermerLEditeur}
+                modifierDocuments={setSavedDocuments} fermer={fermerLEditeur} degagerLeBas={setBasOccupe}
               />
             </SectionErrorBoundary>
           )}
@@ -2121,6 +2123,7 @@ function DashboardPage() {
           onNavigate={navigateTo}
           // Fixy d'une société : l'avatar du BTP Pro (30/11/2026) ; l'artisan garde le sien.
           avatarFixy={orgRole === 'pro_societe' ? AVATARS_AGENTS_BTP.fixy : undefined}
+          basOccupe={basOccupe}
           onDataRefresh={async () => {
             // Refresh all data after Fixy executes server-side actions
             const numero = ++relecturesRef.current.lancee

@@ -53,6 +53,8 @@ export type EditeurFinalProps = EntreeEcran & Pick<PropsEditeurDevis, 'services'
   documents: SavedDocument[]
   modifierDocuments: (maj: (documents: SavedDocument[]) => SavedDocument[]) => void
   fermer: () => void
+  /** Le bouton de l'assistant laisse libre cette hauteur, en bas de l'écran. */
+  degagerLeBas: (hauteur: number) => void
 }
 
 /** Rend faux si l'éditeur reste ouvert : une question est posée avant de perdre des changements. `suite` : où l'on allait. */
@@ -109,7 +111,7 @@ function versionQuiPrime(courant: ReturnType<typeof useDocumentOuvert>, charge: 
   return chargeEmis && !modifie ? null : depassePar(ecrit, chargeEmis, courant.documents)
 }
 
-function Editeur({ genre, ouvert = null, garder, enSaisie, repartirDe, ouvrirEditeur, documents, modifierDocuments, fermer, artisan, services, bookings, droits, rubrique, aller, ref }: Readonly<EntreeEditeur>) {
+function Editeur({ genre, ouvert = null, garder, enSaisie, repartirDe, ouvrirEditeur, documents, modifierDocuments, fermer, artisan, services, bookings, droits, rubrique, aller, degagerLeBas, ref }: Readonly<EntreeEditeur>) {
   const isPt = useLocale() === 'pt'
   const affiche = useAffiche()
   const page = useRef<HTMLDivElement>(null)
@@ -251,7 +253,7 @@ function Editeur({ genre, ouvert = null, garder, enSaisie, repartirDe, ouvrirEdi
           <aside className="oc-side"><Cote ouvrirLePdf={ouvrirLePdf} /></aside>
         </div>
       </CadreDeLEditeur>
-      <BarreDuBas ed={ed} ouvert={courant} lecture={lecture} manquants={points.filter(({ ok }) => !ok).length} isPt={isPt}>
+      <BarreDuBas ed={ed} ouvert={courant} lecture={lecture} degagerLeBas={degagerLeBas} manquants={points.filter(({ ok }) => !ok).length} isPt={isPt}>
         {!lecture && <BoutonsDeSaisie ed={ed} modification={modification} valider={() => { void valider() }} isPt={isPt} />}
         {lecture && genre === 'devis' && <SuitesDuDevis ouvert={courant} gestes={gestesDeDevis} droits={droits} isPt={isPt} />}
         {lecture && genre === 'facture' && <SuitesDeLaFacture ouvert={courant} gestes={gestesDeFacture} droits={droits} isPt={isPt} />}

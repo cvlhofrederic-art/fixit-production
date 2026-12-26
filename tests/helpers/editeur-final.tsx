@@ -29,7 +29,7 @@ export const cliquer = (nom: string | RegExp) => act(async () => {
 })
 
 export function ouvrir({ genre = 'devis', ouvert = null, documents = ouvert ? [ouvert] : [], fiche = SOCIETE, droits = toutOuvrir }: Ouverture = {}) {
-  const page = { liste: documents, ouvert, fermetures: 0, ouvertures: [] as Doc[], rouvrir: (_doc: Doc) => {}, recevoir: (_liste: Doc[]) => {} }
+  const page = { liste: documents, ouvert, fermetures: 0, ouvertures: [] as Doc[], rouvrir: (_doc: Doc) => {}, recevoir: (_liste: Doc[]) => {}, degagerLeBas: vi.fn() }
   stockageDe(documents)
   function Page() {
     const [liste, setListe] = useState(documents)
@@ -43,7 +43,7 @@ export function ouvrir({ genre = 'devis', ouvert = null, documents = ouvert ? [o
         cle={String(courant?.id || courant?.docNumber || 'neuf')} ouvert={courant as EditeurFinalProps['ouvert']} documents={liste as unknown as EditeurFinalProps['documents']}
         garder={(doc) => setCourant(doc as Doc)} modifierDocuments={setListe as unknown as EditeurFinalProps['modifierDocuments']}
         ouvrirEditeur={(doc) => { page.ouvertures.push(doc as Doc); setCourant(doc as Doc) }}
-        fermer={() => { page.fermetures += 1; setAffiche(false) }}
+        fermer={() => { page.fermetures += 1; setAffiche(false) }} degagerLeBas={page.degagerLeBas}
       />
     )
   }
