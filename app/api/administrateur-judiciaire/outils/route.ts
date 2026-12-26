@@ -4,14 +4,21 @@
 // - « analyse-devis » : contrôle d'un devis ou d'une facture collé(e) en texte (Technique & travaux) ;
 // - « redaction-pv » : projet de procès-verbal d'assemblée générale (Outils IA › Rédaction de PV) ;
 // - « saisie-facture » : lecture d'une facture fournisseur, image ou PDF de 4 Mo au plus (Outils IA › Saisie de factures).
-// Même garde que la route des agents (app/api/administrateur-judiciaire/agent) : session Supabase avec rôle syndic,
-// limite de débit, données personnelles masquées avant le modèle et rétablies dans la réponse. Le fichier de la
-// facture n'est pas masqué (le base64 serait altéré) ; il ne part ni dans les journaux ni dans Langfuse, qui ne
-// reçoit, pour chaque outil, que des métadonnées (tâche, longueurs, nombres, jetons, statut, latence).
+// Même garde que la route des agents (app/api/administrateur-judiciaire/agent) : accès réservé au cabinet
+// (lib/administrateur-judiciaire/acces-cabinet-serveur.ts), limite de débit, données personnelles masquées avant le
+// modèle et rétablies dans la réponse. Le fichier de la facture n'est pas masqué (le base64 serait altéré) ; il ne part
+// ni dans les journaux ni dans Langfuse, qui ne reçoit, pour chaque outil, que des métadonnées (tâche, longueurs,
+// nombres, jetons, statut, latence).
+// IA par cabinet, en deux niveaux (décision du 18/12/2026, lib/administrateur-judiciaire/autorisation-ia-serveur.ts) :
+// le projet de PV demande la liste AJ_CABINETS_IA_TEXTE ; la lecture de facture et l'analyse de devis (pièce entière)
+// demandent AJ_CABINETS_IA_PIECES ; compte super administrateur compris. Sinon 403 ia_non_activee : avant toute
+// lecture du corps quand les deux niveaux sont fermés, sinon juste après la lecture du seul champ « tache » (elle est
+// dans le corps), et toujours avant le masquage, le test de clé, la trace et l'appel au modèle.
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
-import { createServerSupabaseClient } from '@/lib/supabase-server-component'
-import { isSyndicRole } from '@/lib/auth-helpers'
+import { controlerAccesRouteAJ } from '@/lib/administrateur-judiciaire/acces-cabinet-serveur'
+import { NIVEAU_IA_PAR_FONCTION } from '@/lib/administrateur-judiciaire/autorisation-ia'
+import { niveauxIAOuverts, refusIANonActivee } from '@/lib/administrateur-judiciaire/autorisation-ia-serveur'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { getSecret } from '@/lib/env'
@@ -80,6 +87,9 @@ const BodySchema = z.discriminatedUnion('tache', [
 
 type Corps = z.infer<typeof BodySchema>
 
+/** Le seul champ lu avant le contrôle du niveau d'IA : la tâche demandée. */
+const TacheSchema = z.object({ tache: z.enum(['analyse-devis', 'redaction-pv', 'saisie-facture']) })
+
 /**
  * Requête prête pour Claude : messages, configuration, table des jetons PII et métadonnées de trace (des nombres et
  * des types, aucun texte de la demande).
@@ -97,11 +107,14 @@ export async function POST(req: NextRequest) {
   const ip = getClientIP(req)
   if (!(await checkRateLimit(`aj-outils:${ip}`, 20, 60_000))) return rateLimitResponse()
 
-  const supabase = await createServerSupabaseClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user || !isSyndicRole(user)) return erreur('non_autorise', 401)
+  // Accès réservé au cabinet : 401 sans session ou hors syndic, 403 pour un compte refusé.
+  const acces = await controlerAccesRouteAJ('outils')
+  if (!acces.ok) return acces.reponse
+  const { user } = acces
+
+  // IA par cabinet : les deux niveaux fermés → refus avant toute lecture du corps.
+  const ia = await niveauxIAOuverts(acces.cabinetId)
+  if (!ia.texte && !ia.pieces) return refusIANonActivee('outils', 'tous')
 
   if (Number(req.headers.get('content-length') ?? 0) > TAILLE_MAX_CORPS) return erreur('fichier_trop_volumineux', 413)
   const brut = await req.text().catch(() => '')
@@ -110,8 +123,15 @@ export async function POST(req: NextRequest) {
   try {
     json = JSON.parse(brut)
   } catch (err) {
-    logger.warn('[administrateur-judiciaire/outils] corps JSON illisible', { erreur: err instanceof Error ? err.message.slice(0, 120) : '' })
+    // Ni le message de l'erreur ni le corps : le message de JSON.parse cite les premiers caractères du corps.
+    logger.warn('[administrateur-judiciaire/outils] corps JSON illisible', { type: err instanceof Error ? err.name : 'inconnu', longueur: brut.length })
   }
+
+  // Niveau de la tâche fermé → refus avant le schéma complet, le masquage, le test de clé, la trace et le modèle.
+  const tache = TacheSchema.safeParse(json)
+  if (!tache.success) return erreur('requete_invalide', 400)
+  const niveau = NIVEAU_IA_PAR_FONCTION[tache.data.tache]
+  if (!ia[niveau]) return refusIANonActivee('outils', niveau)
 
   const parsed = BodySchema.safeParse(json)
   if (!parsed.success) return erreur('requete_invalide', 400)

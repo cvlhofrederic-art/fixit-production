@@ -2,6 +2,7 @@
 // 20/11/2026 : sur /pt, la ligne préparée partait à 20 % et le montant dicté (TTC) était divisé par 1,2. Elle part
 // désormais au taux normal portugais (23 %, montant ÷ 1,23) ; en France, 20 % et ÷ 1,2 comme avant.
 // Le 18/12/2026 : la croix qui ferme Fixy n'avait pas de nom pour les lecteurs d'écran (une icône seule).
+// Le 23/12/2026 : entre 0 h et 1 h en France (2 h l'été), « Mon agenda » listait encore les rendez-vous de la veille.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 
@@ -20,6 +21,7 @@ vi.mock('@/lib/fetch-authentifie', () => ({
 
 import AiChatBot from '@/components/chat/AiChatBot'
 import type { Artisan } from '@/lib/types'
+import { dansLeFuseau } from '../helpers/fuseau'
 
 const TEXTES = {
   pt: { bouton: 'Fixy, o seu assistente', champ: 'Mensagem para o assistente IA', oui: 'sim' },
@@ -27,15 +29,22 @@ const TEXTES = {
 }
 
 /** Ouvre la fenêtre de Fixy dans la langue de l'écran. */
-async function ouvrirFixy(onCreateDevis = vi.fn()) {
+async function ouvrirFixy(onCreateDevis = vi.fn(), bookings: Array<Record<string, unknown>> = []) {
   render(
     <AiChatBot
       artisan={{ id: 'art-fixy-iva', company_name: 'Canalizações Exemplo' } as unknown as Artisan}
-      bookings={[]} services={[]} availability={[]} dayServices={{}} absences={[]}
+      bookings={bookings as never} services={[]} availability={[]} dayServices={{}} absences={[]}
       onCreateRdv={vi.fn()} onCreateDevis={onCreateDevis} onNavigate={vi.fn()}
     />,
   )
   fireEvent.keyDown(await screen.findByTitle(TEXTES[langue.locale].bouton), { key: 'Enter' })
+}
+
+/** Écrit un message à Fixy et l'envoie. */
+function envoyer(texte: string) {
+  const champ = screen.getByLabelText(TEXTES[langue.locale].champ)
+  fireEvent.change(champ, { target: { value: texte } })
+  fireEvent.submit(champ.closest('form')!)
 }
 
 /** Dicte un devis à Fixy, confirme, et rend les données transmises au formulaire. */
@@ -43,11 +52,6 @@ async function dicterDevis(message: string): Promise<{ lines?: Array<Record<stri
   const onCreateDevis = vi.fn()
   const textes = TEXTES[langue.locale]
   await ouvrirFixy(onCreateDevis)
-  const envoyer = (texte: string) => {
-    const champ = screen.getByLabelText(textes.champ)
-    fireEvent.change(champ, { target: { value: texte } })
-    fireEvent.submit(champ.closest('form')!)
-  }
   envoyer(message)
   await waitFor(() => expect(screen.getByLabelText(textes.champ)).not.toBeDisabled())
   await waitFor(() => expect(document.body.textContent).toMatch(/\((sim\/não|oui\/non)\)/))
@@ -81,6 +85,22 @@ describe('Fixy : devis dicté, taux de la ligne préparée', () => {
     const devis = await dicterDevis('Fais un devis pour Dupont de 120 euros')
     expect(devis.lines).toHaveLength(1)
     expect(devis.lines![0]).toMatchObject({ tvaRate: 20, priceHT: 100, totalHT: 100 })
+  })
+})
+
+describe('Fixy : « Mon agenda » à 0 h 30, heure de Paris', () => {
+  dansLeFuseau('Europe/Paris')
+  afterEach(() => { vi.useRealTimers() })
+
+  it('les rendez-vous de la veille ne sont plus à venir', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-21T23:30:00Z') })
+    langue.locale = 'fr'
+    const rdv = (booking_date: string, client: string) => ({ id: client, booking_date, booking_time: '10:00', status: 'confirmed', notes: `Client: ${client}` })
+    await ouvrirFixy(undefined, [rdv('2026-12-21', 'Mme Hier'), rdv('2026-12-22', 'Mme Jour')])
+    envoyer('Mon agenda')
+    await waitFor(() => expect(document.body.textContent).toContain('Mme Jour'))
+    expect(document.body.textContent).toContain('mardi 22 décembre 2026')
+    expect(document.body.textContent).not.toContain('Mme Hier')
   })
 })
 

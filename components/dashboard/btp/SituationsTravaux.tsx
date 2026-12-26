@@ -5,6 +5,7 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { BarChart3 } from 'lucide-react'
 import { useThemeVars } from '../useThemeVars'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
+import { cleDate } from '@/lib/agenda/dates'
 import { ChantierSelect } from './ChantierSelect'
 
 interface Poste { poste: string; quantite: number; unite: string; prixUnit: number; avancement: number }
@@ -46,7 +47,7 @@ export function SituationsTravaux({ userId, authUserId, orgRole }: { userId: str
   const createSit = async () => {
     const existing = situations.filter(s => s.chantier === form.chantier)
     const numero = existing.length > 0 ? Math.max(...existing.map(s => s.numero)) + 1 : 1
-    const created = await add({ ...form, chantier_id: form.chantier_id || undefined, numero, date: new Date().toISOString().split('T')[0], travaux: [], statut: 'brouillon' })
+    const created = await add({ ...form, chantier_id: form.chantier_id || undefined, numero, date: cleDate(new Date()), travaux: [], statut: 'brouillon' })
     if (created) { setSelected(created); setShowForm(false) }
   }
   const addPoste = async () => {

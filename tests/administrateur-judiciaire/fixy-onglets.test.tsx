@@ -11,6 +11,7 @@ import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-stor
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
+import { ouvrirLesDeuxNiveauxIA } from './aide-niveaux-ia'
 
 /**
  * Écran Fixy à deux onglets, comme Tempo (demande de Frédéric) :
@@ -23,6 +24,7 @@ const etat = () => useDonneesStore.getState()
 
 /** Base vidée, mode démo, jeu de démonstration inséré, store rechargé. */
 async function reinitialiser(): Promise<void> {
+  ouvrirLesDeuxNiveauxIA()
   localStorage.removeItem(CLE_STOCKAGE_MODE)
   await viderBaseLocale()
   await initialiserBaseDemo()

@@ -134,7 +134,7 @@ describe('redirections depuis EN, NL et ES : vers les pages PT', () => {
   it.each([
     ['/en/artisan/dashboard/', '/pt/auth/login'],
     ['/nl/syndic/dashboard/', '/pt/syndic/login'],
-    ['/es/coproprietaire/dashboard/', '/pt/coproprietaire/portail'],
+    ['/es/coproprietaire/dashboard/', '/pt/auth/login'],
   ])('sans session, %s → %s', async (chemin, attendu) => {
     expect(await visiter(chemin)).toMatchObject({ statut: 307, vers: attendu })
   })

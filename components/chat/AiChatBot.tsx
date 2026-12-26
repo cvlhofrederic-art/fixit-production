@@ -17,6 +17,7 @@ import DocumentPreviewCard from './DocumentPreviewCard'
 import type { Artisan } from '@/lib/types'
 import { reservationsPourFixy } from '@/lib/agenda/reservations-fixy'
 import { cleDate } from '@/lib/agenda/dates'
+import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { lignesDemandeesAFixy, prestationDeMemeNom, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
 
@@ -423,15 +424,16 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           id: s.id, name: s.name, active: s.active !== false,
           price_ht: s.price_ht, price_ttc: s.price_ttc, duration_minutes: s.duration_minutes, description: s.description,
         })),
-        availability: (availability || []).map((a: AvailabilitySlot) => ({
+        // Plage RDV directe seulement : c'est celle que Fixy lit et modifie (app/api/fixy-ai/tools.ts).
+        availability: (availability || []).filter((a) => (a.slot_type || 'rdv') === 'rdv').map((a: AvailabilitySlot) => ({
           id: a.id, day_of_week: a.day_of_week, is_available: a.is_available,
           start_time: a.start_time, end_time: a.end_time,
         })),
         dayServices: dayServices || {},
         bookings: reservationsPourFixy(bookings, aujourdhui).map((b: BookingItem) => ({
           id: b.id, booking_date: b.booking_date, booking_time: b.booking_time,
-          status: b.status, service_name: b.services?.name || 'Intervention',
-          client_name: (b.notes || '').match(/Client:\s*([^|.]+)/)?.[1]?.trim() || 'Client',
+          status: b.status, service_name: b.services?.name || (locale === 'pt' ? 'Intervenção' : 'Intervention'),
+          client_name: coordonneesDeLaNote(b.notes).nom || (locale === 'pt' ? 'Cliente' : 'Client'),
         })),
         clients: clients.map(c => ({ name: c.name, email: c.email, phone: c.phone, address: c.address })),
         absences: (absences || []).map((a: AbsenceItem) => ({
@@ -469,7 +471,12 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
       // Save assistant response in conversation history
       if (response) {
-        conversationHistoryRef.current.push({ role: 'assistant', content: response })
+        // Une phrase d'échec ou une question ne dit pas ce qui a abouti : sans ce bilan, « réessaie » referait tout.
+        const faites: Array<{ tool: string; result: string }> = actions_executed ?? []
+        const bilan = faites.length > 0 && (pending_confirmation || faites.some(a => a.result === 'error'))
+          ? ` (${faites.map(a => `${a.result === 'success' ? '✓' : '✗'} ${a.tool}`).join(', ')})`
+          : ''
+        conversationHistoryRef.current.push({ role: 'assistant', content: `${response}${bilan}` })
         saveConversationHistory()
       }
 
@@ -484,6 +491,8 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         }
         setMessages(prev => [...prev, msg])
         setPendingAction(msg)
+        // Les actions faites avec la question sont déjà en base, quelle que soit la réponse.
+        if (Array.isArray(client_actions) && client_actions.some(ca => ca.type === 'refresh_data')) onDataRefresh?.()
         return true
       }
 
@@ -666,7 +675,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
       case 'list_rdv': {
         const upcoming = bookings
-          .filter(b => b.booking_date >= new Date().toISOString().split('T')[0] && b.status !== 'cancelled')
+          .filter(b => b.booking_date >= cleDate(new Date()) && b.status !== 'cancelled')
           .sort((a, b) => a.booking_date.localeCompare(b.booking_date) || (a.booking_time || '').localeCompare(b.booking_time || ''))
           .slice(0, 5)
 
@@ -752,6 +761,8 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           onDataRefresh?.()
         } else {
           addMessage('assistant', `❌ ${result.detail || (locale === 'pt' ? 'Erro na execução.' : 'Erreur lors de l\'exécution.')}`)
+          // Supprimé ailleurs entre-temps : la page le montre encore.
+          if (result.detail?.endsWith('introuvable.')) onDataRefresh?.()
         }
       } catch (error) {
         console.error('[AiChatBot] Confirmation request failed:', error instanceof Error ? error.message : error)

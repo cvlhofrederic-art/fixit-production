@@ -28,6 +28,7 @@ import { aUneRemiseDeLigne, appliquerRemiseGlobale, libelleRemiseGlobale, lireRe
 import { modeleDocumentSociete } from '@/lib/pdf/modeles-societes'
 import { champsDocumentBtp } from '@/lib/devis-btp-libelles'
 import { renduComplet } from '@/lib/version-rendu'
+import { dateDuJourLocale } from '@/lib/documents/date-paiement'
 import { lignesDocumentArtisan, ventilationTvaDocumentArtisan } from '@/lib/totaux-artisan'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { traducteurPour } from '@/lib/i18n/context'
@@ -315,7 +316,7 @@ async function produireFichierV2(
     // Henrri/EBP/Pennylane/Sage. Une facture déjà émise (sentAt présent) garde
     // sa date historique pour l'archivage probant (arrêté 22 mars 2017).
     docDate: (() => {
-      const today = new Date().toISOString().split('T')[0]
+      const today = dateDuJourLocale()
       const sentAt = (doc as { sentAt?: string }).sentAt
       if (doc.docType === 'facture' && !sentAt) return today
       return doc.docDate || today
@@ -581,7 +582,7 @@ async function genererAvecV3(
     // Une facture déjà émise (sentAt) garde sa date historique (arrêté
     // 22 mars 2017 — archivage probant).
     docDate: (() => {
-      const today = new Date().toISOString().split('T')[0]
+      const today = dateDuJourLocale()
       const sentAt = (doc as { sentAt?: string }).sentAt
       if (doc.docType === 'facture' && !sentAt) return today
       return doc.docDate || today

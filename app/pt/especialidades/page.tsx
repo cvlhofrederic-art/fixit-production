@@ -30,10 +30,10 @@ const ESPECIALIDADES_PT = [
   },
   {
     icon: '🧱',
-    name: 'Capoto ETICS : IVA 6%',
+    name: 'Capoto ETICS',
     slug: 'capoto-etics-iva-6',
-    description: 'Isolamento térmico exterior pelo sistema ETICS (capoto). Benefício fiscal IVA reduzido a 6% para reabilitação. Poupança energética.',
-    keywords: ['capoto ETICS', 'isolamento térmico exterior', 'IVA 6% reabilitação'],
+    description: 'Isolamento térmico exterior pelo sistema ETICS (capoto). IVA a 6% só nas condições do Código do IVA. Poupança energética.',
+    keywords: ['capoto ETICS', 'isolamento térmico exterior', 'IVA a 6% em certas obras'],
   },
   {
     icon: '📋',
@@ -46,7 +46,7 @@ const ESPECIALIDADES_PT = [
     icon: '🏠',
     name: 'Reabilitação Urbana Centro Histórico',
     slug: 'reabilitacao-urbana-centro-historico',
-    description: 'Obras de reabilitação em centros históricos do Porto e de Braga. Benefícios fiscais (IVA 6%, isenção IMI). Respeito pelo património.',
+    description: 'Obras de reabilitação em centros históricos do Porto e de Braga. Benefícios fiscais em certos casos (IVA a 6%, isenção de IMI). Respeito pelo património.',
     keywords: ['reabilitação urbana Porto', 'obras centro histórico', 'benefícios fiscais reabilitação'],
   },
   {

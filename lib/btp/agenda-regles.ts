@@ -14,6 +14,7 @@ import { cleDate, dateDeCle, dateValide, joursEntre } from '@/lib/agenda/dates'
 import { avancementSelonStatut, calendrierDeLaFiche, joursOuvresEntre, libelleJoursTravail, obraEnRetard } from '@/lib/btp/calendrier-obra'
 import { jourSuivant } from '@/lib/btp/equipe-par-jour'
 import type { PaysObra } from '@/lib/btp/jours-feries'
+import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
 
 export { cleDate, dateDeCle, dateValide, joursEntre }
 
@@ -272,7 +273,7 @@ export type ElementAgenda =
 
 /** Nom du client d'une réservation (porté par ses notes : « Client: … | Tél: … »). */
 export function clientDeReservation(r: Pick<ReservationAgenda, 'notes'>): string | null {
-  return r.notes?.match(/Client:\s*([^|.\n]+)/i)?.[1]?.trim() || null
+  return coordonneesDeLaNote(r.notes).nom || null
 }
 
 export function telephoneDeReservation(r: Pick<ReservationAgenda, 'notes'>): string | null {

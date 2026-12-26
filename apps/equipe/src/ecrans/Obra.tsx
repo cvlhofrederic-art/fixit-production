@@ -1,0 +1,358 @@
+// Fiche d'une obra (version 1.1 de l'appli ; demande de Frédéric du 18/12/2026) : le salarié touche une obra de
+// l'onglet Obras et retrouve ce que la direction lui a préparé : l'adresse et « Abrir no mapa », le planning jour par
+// jour tiré du Gantt, et les documents rangés par catégorie (matériaux à acheter, planning, fiches techniques…).
+//
+// Tout vient de GET /api/btp/equipa/obra, qui ne rend que les obras affectées au salarié ce jour-là. Un document
+// s'ouvre par son adresse signée (GET /api/btp/documents-obra/{id}, valable 10 minutes) dans la feuille Safari
+// (Browser.open), qui affiche les PDF et les photos ; les documents restent désactivés le temps de demander l'adresse,
+// pour n'en ouvrir qu'un à la fois. Seule une adresse https du stockage Supabase de l'appli est ouverte : le site
+// signe avec le même projet (NEXT_PUBLIC_SUPABASE_URL de wrangler.toml, que lit aussi le build de l'appli).
+//
+// La carte s'ouvre par un lien target="_blank", jamais par Browser.open : Capacitor confie au système toute
+// navigation hors de l'appli, et iOS ouvre Plans pour une adresse maps.apple.com (la feuille Safari l'afficherait
+// comme une page web).
+//
+// Un échec se dit là où le salarié regarde, et chacun a sa place : aucun n'efface l'autre.
+//   - Lecture de la fiche : au-dessus du pied pour « Atualizar », en haut sinon (premier chargement, retour au premier
+//     plan ou du réseau, fiche retirée). Deux lectures qui se croisent : la fiche affichée n'est jamais remplacée par
+//     celle d'une lecture lancée avant elle, et seule la dernière lancée dit son échec, ou l'efface.
+//   - Document : sous le document touché. Le geste suivant l'efface ; une lecture lancée après lui aussi, en
+//     réussissant, sauf s'il nomme un document retiré : la fiche relue ne le fait pas revenir.
+// Un refus qui ne passera pas en relisant (obra plus affectée, compte sans accès) retire la fiche gardée ; une coupure
+// de réseau, une session expirée, un 429 ou un 5xx la gardent, encore utile hors ligne.
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { Browser } from '@capacitor/browser'
+import type { ChantierDuTelephone } from '@/lib/btp/pointage-regles'
+import {
+  documentsParCategorie,
+  LIBELLES_CATEGORIE_OBRA,
+  tailleDocumentObra,
+  type DocumentObraEcran,
+  type FicheObraEquipa,
+  type LienDocumentObra,
+} from '@/lib/btp/documents-obra'
+import { appelApi, fuseauDuTelephone } from '../api'
+import { documentRetire, echecApi, ErreurApi, STATUT_SESSION, type EchecLisible } from '../erreurs'
+import { Marque } from '../Marque'
+import {
+  avancementEtape,
+  horaireEtape,
+  jourDuTelephone,
+  libelleJour,
+  lienCarte,
+  periodeObra,
+  planningVide,
+  responsableEtape,
+} from '../obra'
+import { texte, type Langue } from '../textes'
+
+interface Props {
+  langue: Langue
+  /** L'obra touchée dans l'onglet Obras : son titre et son adresse s'affichent avant la réponse du serveur. */
+  chantier: ChantierDuTelephone
+  surRetour: () => void
+  /** Déconnexion de ce téléphone seulement (Pointage.tsx) : « Entrar de novo » après une session expirée. */
+  seDeconnecter: () => void
+}
+
+/** Vrai pour une adresse https du stockage Supabase de l'appli : rien d'autre ne s'ouvre. */
+function adresseDuStockage(url: unknown): url is string {
+  if (typeof url !== 'string') return false
+  try {
+    const adresse = new URL(url)
+    return adresse.protocol === 'https:' && adresse.origin === new URL(__SUPABASE_URL__).origin
+  } catch {
+    // Adresse illisible : refusée.
+    return false
+  }
+}
+
+/** Où dire l'échec d'une lecture : en haut, ou au-dessus du pied pour « Atualizar », là où le salarié a touché. */
+type LieuLecture = 'haut' | 'pied'
+
+/**
+ * Échec du document touché. `documents` : ce document, puis ceux affichés avant lui, du plus proche au premier ;
+ * `retire` : la direction l'a retiré, et le message le nomme ; `apres` : la dernière lecture lancée quand il s'est dit.
+ */
+interface EchecDocument extends EchecLisible {
+  documents: string[]
+  retire: boolean
+  apres: number
+}
+
+/**
+ * Le document sous lequel dire l'échec : celui touché. Disparu de la fiche, le message qui le nomme prend sa place (sous
+ * le document affiché juste avant lui) ; un autre semblerait parler du document au-dessus de lui. null : en tête de la
+ * section.
+ */
+function documentDeLEchec(echec: EchecDocument, fiche: FicheObraEquipa): string | null {
+  const candidats = echec.retire ? echec.documents : echec.documents.slice(0, 1)
+  return candidats.find(id => fiche.documents.some(d => d.id === id)) ?? null
+}
+
+/** Refus qui ne passera pas en relisant (obra plus affectée, compte sans accès…) : ni une session expirée, ni un 429. */
+function refusDefinitif(cause: unknown): boolean {
+  if (!(cause instanceof ErreurApi)) return false
+  return cause.statut >= 400 && cause.statut < 500 && cause.statut !== STATUT_SESSION && cause.statut !== 429
+}
+
+export function Obra({ langue, chantier, surRetour, seDeconnecter }: Props) {
+  const [fiche, setFiche] = useState<FicheObraEquipa | null>(null)
+  const [chargement, setChargement] = useState(true)
+  const [rafraichissement, setRafraichissement] = useState(false)
+  const [echecLecture, setEchecLecture] = useState<(EchecLisible & { lieu: LieuLecture }) | null>(null)
+  const [echecDocument, setEchecDocument] = useState<EchecDocument | null>(null)
+  // Document dont l'adresse est demandée ou dont la feuille s'ouvre : un seul à la fois.
+  const [ouverture, setOuverture] = useState<string | null>(null)
+  // Faux une fois la fiche quittée (« ‹ Obras ») : une adresse arrivée ensuite n'ouvre rien par-dessus la liste.
+  const montee = useRef(true)
+  // Lectures de la fiche, numérotées : la dernière lancée, et celle dont la fiche est affichée.
+  const lancee = useRef(0)
+  const affichee = useRef(0)
+
+  // Lit la fiche. Deux lectures qui se croisent : la fiche reçue (ou retirée par un refus définitif, qui dit toujours
+  // pourquoi) s'applique si aucune lecture lancée après elle ne l'a déjà fait ; sinon, seule la dernière lancée dit son
+  // échec, ou l'efface, et termine l'attente.
+  const charger = useCallback(async (lieu: LieuLecture = 'haut') => {
+    const numero = ++lancee.current
+    const derniere = () => numero === lancee.current
+    const plusRecente = () => {
+      if (numero < affichee.current) return false
+      affichee.current = numero
+      return true
+    }
+    setRafraichissement(true)
+    try {
+      const recue = await appelApi<FicheObraEquipa>('/api/btp/equipa/obra', {
+        // La langue choisit les jours fériés d'une obra sans code postal (Portugal ou France).
+        requete: { obra: chantier.id, fuseau: fuseauDuTelephone(), langue },
+      })
+      if (plusRecente()) {
+        setFiche(recue)
+        setChargement(false)
+        // Lue après l'échec d'un document, la fiche l'efface ; un document retiré reste dit tant qu'il y manque.
+        const manque = (id: string) => !recue.documents.some(d => d.id === id)
+        setEchecDocument(dit => (dit === null || numero <= dit.apres || (dit.retire && manque(dit.documents[0])) ? dit : null))
+      }
+      if (derniere()) setEchecLecture(null)
+    } catch (cause) {
+      const retiree = refusDefinitif(cause) && plusRecente()
+      if (retiree) {
+        setFiche(null)
+        setEchecDocument(null)
+      }
+      if (retiree || derniere()) setEchecLecture({ ...echecApi(cause, 'obra', langue), lieu })
+    } finally {
+      if (derniere()) {
+        setChargement(false)
+        setRafraichissement(false)
+      }
+    }
+  }, [chantier.id, langue])
+
+  // Ouverte depuis le bas de la liste : la fiche commence en haut.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [])
+
+  useEffect(() => {
+    montee.current = true
+    return () => {
+      montee.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    void charger()
+  }, [charger])
+
+  // Retour au premier plan et retour du réseau : relire, comme l'écran des heures.
+  useEffect(() => {
+    const auRetour = () => {
+      if (document.visibilityState === 'visible') void charger()
+    }
+    const auReseau = () => void charger()
+    document.addEventListener('visibilitychange', auRetour)
+    window.addEventListener('online', auReseau)
+    return () => {
+      document.removeEventListener('visibilitychange', auRetour)
+      window.removeEventListener('online', auReseau)
+    }
+  }, [charger])
+
+  const ouvrirDocument = async (choisi: DocumentObraEcran) => {
+    if (ouverture !== null) return
+    setOuverture(choisi.id)
+    setEchecLecture(null)
+    setEchecDocument(null)
+    const ordre = documentsParCategorie(fiche?.documents ?? []).flatMap(groupe => groupe.documents.map(d => d.id))
+    const documents = ordre.slice(0, ordre.indexOf(choisi.id) + 1).reverse()
+    const signaler = (lisible: EchecLisible, retire = false) =>
+      setEchecDocument({ ...lisible, documents, retire, apres: lancee.current })
+    try {
+      let adresse: string
+      try {
+        const lien = await appelApi<LienDocumentObra>(`/api/btp/documents-obra/${encodeURIComponent(choisi.id)}`, {
+          requete: { fuseau: fuseauDuTelephone() },
+        })
+        if (!adresseDuStockage(lien.url)) {
+          signaler({ message: texte('documentIllisible', langue), reconnexion: false })
+          return
+        }
+        adresse = lien.url
+      } catch (cause) {
+        // Document retiré, ou obra plus affectée : la fiche affichée est périmée, on la relit. Une obra plus affectée
+        // la retire, avec le message du document, et dit pourquoi.
+        if (cause instanceof ErreurApi && cause.statut === 404) {
+          signaler(documentRetire(choisi.titre, langue), true)
+          void charger()
+        } else {
+          signaler(echecApi(cause, 'obra', langue))
+        }
+        return
+      }
+      // Fiche quittée pendant la demande : rien ne s'ouvre par-dessus la liste des obras.
+      if (!montee.current) return
+      try {
+        await Browser.open({ url: adresse })
+      } catch {
+        // Feuille Safari indisponible : le dire, sans rien ouvrir d'autre.
+        signaler({ message: texte('navigateurIndisponible', langue), reconnexion: false })
+      }
+    } finally {
+      setOuverture(null)
+    }
+  }
+
+  const actualiser = () => {
+    setEchecDocument(null)
+    void charger('pied')
+  }
+
+  const obra = fiche?.obra
+  const adresse = obra?.adresse ?? chantier.adresse
+  const periode = obra === undefined ? null : periodeObra(obra, langue)
+  const carte = lienCarte(obra ?? chantier)
+  // « Hoje » et « Amanhã » seulement si la fiche est du jour du téléphone : gardée d'un autre jour (relecture
+  // impossible hors réseau), elle montre ses dates.
+  const reference = fiche !== null && fiche.aujourdhui === jourDuTelephone() ? fiche.aujourdhui : null
+  // Sans fiche affichée, l'échec de la lecture se dit toujours en haut.
+  const lieuLecture = fiche === null ? 'haut' : echecLecture?.lieu
+  const documentEnEchec = echecDocument === null || fiche === null ? null : documentDeLEchec(echecDocument, fiche)
+  const reconnexion = echecLecture?.reconnexion === true || (fiche !== null && echecDocument?.reconnexion === true)
+  const alerte = (echec: EchecLisible | null) =>
+    echec !== null && (
+      <p className="message message-erreur" role="alert">
+        {echec.message}
+      </p>
+    )
+
+  return (
+    <main className="ecran">
+      <button type="button" className="lien lien-retour" onClick={surRetour} aria-label={texte('retourObrasNom', langue)}>
+        {texte('retourObras', langue)}
+      </button>
+      <header className="entete">
+        <Marque />
+        <h1>{obra?.titre ?? chantier.titre}</h1>
+      </header>
+
+      {lieuLecture === 'haut' && alerte(echecLecture)}
+
+      {(adresse !== '' || periode !== null || carte !== null) && (
+        <section className="carte obra-infos">
+          {adresse !== '' && <p className="carte-detail">{adresse}</p>}
+          {periode !== null && <p className="carte-detail">{periode}</p>}
+          {carte !== null && (
+            <a className="bouton bouton-principal bouton-carte" href={carte} target="_blank" rel="noopener noreferrer">
+              {texte('ouvrirCarte', langue)}
+            </a>
+          )}
+        </section>
+      )}
+
+      {chargement && <p className="message message-discret">{texte('chargement', langue)}</p>}
+
+      {fiche !== null && (
+        <>
+          <section className="bloc">
+            <h2 className="bloc-titre">{texte('titrePlanning', langue)}</h2>
+            {fiche.planning.length === 0 ? (
+              <p className="message message-info">{planningVide(fiche.horizonJours, langue)}</p>
+            ) : (
+              <ul className="planning">
+                {fiche.planning.map(jour => (
+                  <li key={jour.jour} className="carte planning-jour">
+                    <h3 className="planning-date">{libelleJour(jour.jour, reference, langue)}</h3>
+                    <ul className="etapes">
+                      {jour.taches.map(etape => {
+                        const horaire = horaireEtape(etape)
+                        const avance = avancementEtape(etape, langue)
+                        return (
+                          <li key={etape.id} className="etape">
+                            <span className="etape-nom">{etape.nom}</span>
+                            {horaire !== '' && <span className="etape-detail">{horaire}</span>}
+                            {etape.responsable !== '' && (
+                              <span className="etape-detail">{responsableEtape(etape.responsable, langue)}</span>
+                            )}
+                            {avance !== '' && <span className="etape-detail">{avance}</span>}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="bloc">
+            <h2 className="bloc-titre">{texte('titreDocuments', langue)}</h2>
+            {documentEnEchec === null && alerte(echecDocument)}
+            {fiche.documents.length === 0 ? (
+              <p className="message message-info">{texte('aucunDocument', langue)}</p>
+            ) : (
+              documentsParCategorie(fiche.documents).map(groupe => (
+                <div key={groupe.categorie} className="documents">
+                  <h3 className="documents-categorie">{LIBELLES_CATEGORIE_OBRA[groupe.categorie][langue]}</h3>
+                  {groupe.documents.map(choisi => (
+                    <Fragment key={choisi.id}>
+                      <button
+                        type="button"
+                        className="carte document"
+                        onClick={() => void ouvrirDocument(choisi)}
+                        disabled={ouverture !== null}
+                        aria-busy={ouverture === choisi.id}
+                      >
+                        <span className="carte-titre">{choisi.titre}</span>
+                        <span className="carte-detail">
+                          {ouverture === choisi.id
+                            ? texte('ouvertureDocument', langue)
+                            : `${choisi.typeMime === 'application/pdf' ? 'PDF' : texte('image', langue)} · ${tailleDocumentObra(choisi.taille, langue === 'pt')}`}
+                        </span>
+                      </button>
+                      {documentEnEchec === choisi.id && alerte(echecDocument)}
+                    </Fragment>
+                  ))}
+                </div>
+              ))
+            )}
+          </section>
+        </>
+      )}
+
+      {lieuLecture === 'pied' && alerte(echecLecture)}
+      <footer className="pied">
+        {reconnexion ? (
+          <button type="button" className="lien" onClick={seDeconnecter}>
+            {texte('reconnexion', langue)}
+          </button>
+        ) : (
+          <button type="button" className="lien" onClick={actualiser} disabled={rafraichissement}>
+            {rafraichissement ? texte('rafraichissement', langue) : texte('rafraichir', langue)}
+          </button>
+        )}
+      </footer>
+    </main>
+  )
+}

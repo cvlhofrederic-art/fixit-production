@@ -161,7 +161,7 @@
 |--------|----------|-------------|--------|
 | `POST` | `/api/copro-ai` | — | `AUTH` `RL` `ZOD` |
 | `GET` | `/api/coproprietaire/signalement` | Requiert email exact (pas de wildcard) + rate limiting | `RL` `ZOD` |
-| `POST` | `/api/coproprietaire/signalement` | Rate-limité pour éviter le spam (pas d'auth car copropriétaires non-inscrits) | `RL` `ZOD` |
+| `POST` | `/api/coproprietaire/signalement` | Rate-limité pour éviter le spam (pas d'auth car copropriétaires non-inscrits) ; sans compte, `cabinetId` obligatoire et immeuble géré par ce cabinet, sinon 404 `immeuble_inconnu` ; jeton refusé : 401 `non_authentifie` | `RL` `ZOD` |
 
 ## Cron & Sync
 

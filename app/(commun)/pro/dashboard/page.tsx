@@ -31,6 +31,7 @@ import { OrgRoleProvider } from '@/lib/hooks/useOrgRoleContext'
 import { avoirsEmisHorsBase, fetchDocumentsFromSupabase, fusionnerDocumentsDeLaBase, renvoyerAvoirsHorsBase } from '@/lib/document-sync'
 import { lireDocumentsSociete, lireTitulaireSociete } from '@/lib/documents/societe-client'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { dateDuJourLocale } from '@/lib/documents/date-paiement'
 import { estFicheEnTeteSeulement, estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { dedupeDocsByIdentity, optionsFusionPourRole, stableDocId } from '@/lib/devis-utils'
 import { seedDemoLocalStorage } from '@/lib/seed-demo-localStorage'
@@ -52,11 +53,12 @@ import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { notesOrdreDeMission } from '@/lib/btp/notes-ordre-de-mission'
-import { lignePreremplie, prerempliDepuisClient, preremplissageSociete, prestationPourMotif, type ClientPourDevis } from '@/lib/devis-prerempli'
+import { lignePreremplie, prerempliDepuisClient, preremplissageSociete, prestationPourMotif, uniteDuCatalogue, type ClientPourDevis } from '@/lib/devis-prerempli'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { annulerNotification } from '@/lib/notifications'
 import { annulerRappelsTelephone } from '@/lib/btp/rappels-agenda'
 import { SELECT_PROPRE_FICHE } from '@/lib/fiche-publique'
+import { prestationAuPrixClient } from '@/lib/prix-client'
 // Menu de la conciergerie et du gestionnaire (coquille V22), chargé avec la page comme le menu qu'il remplace.
 import V22Sidebar from '@/components/dashboard/V22Sidebar'
 import { estRoleV22 } from '@/components/dashboard/menu-pro/menu-v22'
@@ -251,7 +253,7 @@ function DashboardPage() {
   const { absences, setAbsences, showAbsenceModal, setShowAbsenceModal, newAbsence, setNewAbsence, createAbsence, deleteAbsence, isDateAbsent } = absHook
 
   const availHook = useAvailability(artisan, setArtisan)
-  const { availability, setAvailability, dayServices, setDayServices, autoAccept, setAutoAccept, savingAvail, toggleAutoAccept, toggleDayAvailability, updateAvailabilityTime, toggleDayService, loadCalendarData, getCalendarHours } = availHook
+  const { availability, dayServices, setDayServices, autoAccept, setAutoAccept, savingAvail, toggleAutoAccept, toggleDayAvailability, updateAvailabilityTime, toggleDayService, loadCalendarData, rafraichirHoraires, getCalendarHours } = availHook
 
   const bkHook = useBookings(artisan, services, isPt)
   const {
@@ -313,7 +315,7 @@ function DashboardPage() {
   const calHook = useCalendar(bookings, availability, dateFmtLocale, t)
   const { calendarView, setCalendarView, selectedDay, setSelectedDay, getBookingsForDate, getWorkingWeekDates, getCalendarTitle, navigateCalendar, getMonthDays } = calHook
 
-  const setHook = useSettings(artisan, setArtisan, dayServices, isPt, t)
+  const setHook = useSettings(artisan, setArtisan, isPt, t)
   const { settingsForm, setSettingsForm, savingSettings, profilePhotoFile, setProfilePhotoFile, profilePhotoPreview, setProfilePhotoPreview, profilePhotoUploading, setProfilePhotoUploading, uploadMsg, setUploadMsg, saveSettings, uploadDocument, initSettingsForm } = setHook
 
   // ── Modules config ──
@@ -381,6 +383,8 @@ function DashboardPage() {
 
   // ══════════ AUTH INIT + DATA LOAD ══════════
   const isMountedRef = useRef(true)
+  /** Relectures demandées par Fixy : numéro de la dernière lancée, et de la dernière affichée. */
+  const relecturesRef = useRef({ lancee: 0, affichee: 0 })
   useEffect(() => {
     isMountedRef.current = true
     let didLoad = false
@@ -508,7 +512,7 @@ function DashboardPage() {
       // « Mon profil » part de la fiche de la société, comme pour le gérant. Sans cela le formulaire restait vide, sans
       // valeurs de référence, et son premier enregistrement aurait effacé nom, coordonnées et mentions légales de la
       // fiche. Aucune adresse de connexion en repli : celle du salarié n'est pas celle de l'entreprise.
-      initSettingsForm(ficheSociete, '', role)
+      initSettingsForm(ficheSociete, '')
       // État de l'interrupteur « Validation automatique » : celui de la société (absent de la fiche d'en-tête d'un
       // salarié de terrain, qui ne peut de toute façon pas le changer).
       setAutoAccept(!!(ficheSociete as { auto_accept?: unknown }).auto_accept)
@@ -574,7 +578,7 @@ function DashboardPage() {
     }
     setArtisan(artisanData)
     supabase.from('profiles_artisan').update({ last_seen_at: new Date().toISOString() }).eq('id', artisanData.id).then()
-    initSettingsForm(artisanData, user.email || '', role)
+    initSettingsForm(artisanData, user.email || '')
     if (artisanData.auto_accept !== undefined) setAutoAccept(!!artisanData.auto_accept)
 
     const aid = artisanData.id
@@ -792,7 +796,7 @@ function DashboardPage() {
     // (art. 289 CGI + BOFIP-TVA-DECLA-30-20-10-40). Avant prestation, le bon
     // type est facture d'acompte (versement reçu) ou facture de situation
     // (BTP, avancement). On suggère le type adapté.
-    const todayStr = new Date().toISOString().split('T')[0]
+    const todayStr = dateDuJourLocale()
     const prestationStr = String((devis as { prestationDate?: string }).prestationDate || '').slice(0, 10)
     if (prestationStr && prestationStr > todayStr) {
       const fmtDate = (s: string) => new Date(s).toLocaleDateString(locale === 'pt' ? 'pt-PT' : 'fr-FR')
@@ -859,7 +863,7 @@ function DashboardPage() {
         // la date de génération (today), conformément à l'art. 289 CGI et à la
         // pratique des SaaS comptables (Henrri, EBP, Pennylane, Sage). Le cas
         // prestation > today est intercepté en amont par handleConvertDevisToFacture.
-        const factureDocDate = new Date().toISOString().split('T')[0]
+        const factureDocDate = dateDuJourLocale()
         // Sous-type pré-sélectionné par le garde-fou (acompte si prestation
         // future, standard sinon). Le form garde la possibilité de changer.
         const suggestedSubType = pendingFactureSubTypeRef.current || 'standard'
@@ -1278,7 +1282,7 @@ function DashboardPage() {
                 savingMotif={savingMotif} openNewMotif={openNewMotif} openEditMotif={openEditMotif}
                 saveMotif={saveMotif} toggleMotifActive={toggleMotifActive} deleteMotif={deleteMotif}
                 getPriceRangeLabel={(s: Service) => getPriceRangeLabel(s, t('proDash.onQuote'))} getPricingUnit={getPricingUnit} getCleanDescription={getCleanDescription}
-                orgRole={orgRole}
+                orgRole={orgRole} artisan={artisan}
               />
             )}
             </SectionErrorBoundary>
@@ -1305,16 +1309,6 @@ function DashboardPage() {
                 // ── Motif de la mission → prestation du catalogue (prix, unité) : lib/devis-prerempli.ts. Motif vide :
                 // aucune (la première du catalogue était prise) ; un mot doit être identique, pas seulement contenu.
                 const matchedService = prestationPourMotif(missionData.description || missionData.titre || '', services)
-
-                // Unité de la prestation trouvée dans le catalogue
-                let lineUnit = 'forfait'
-                if (matchedService) {
-                  const unitMatch = (matchedService.description || '').match(/\[unit:([^|]+)\|/)
-                  if (unitMatch) {
-                    const unitMap: Record<string, string> = { 'm2': 'm²', 'ml': 'ml', 'm3': 'm³', 'heure': 'h', 'forfait': 'forfait', 'unite': 'u', 'arbre': 'u', 'tonne': 'kg', 'kg': 'kg', 'lot': 'lot' }
-                    lineUnit = unitMap[unitMatch[1]] || 'u'
-                  }
-                }
 
                 // ── Matching client : chercher email/téléphone dans bookings existants ──
                 const contactLower = (missionData.contactName || '').toLowerCase()
@@ -1346,7 +1340,7 @@ function DashboardPage() {
                   lines: [lignePreremplie({
                     id: 1,
                     description: matchedService?.name || missionData.description || missionData.titre || '',
-                    unite: lineUnit,
+                    unite: matchedService ? uniteDuCatalogue(matchedService) : 'f',
                     tauxTva: orgRole === 'pro_societe' ? tauxTvaSociete : tauxTvaParDefaut(localeTva(locale)),
                     prestation: matchedService,
                   })],
@@ -1917,6 +1911,7 @@ function DashboardPage() {
           absences={absences as any}
           onCreateRdv={async (data) => {
             const service = data.service_id ? services.find((s: Service) => s.id === data.service_id) : services[0]
+            const prixClient = service && prestationAuPrixClient(service, artisan)
             const status = autoAccept ? 'confirmed' : 'pending'
             const { data: newBooking, error } = await supabase.from('bookings').insert({
               artisan_id: artisan.id,
@@ -1927,8 +1922,8 @@ function DashboardPage() {
               duration_minutes: service?.duration_minutes || 60,
               address: data.address || 'A definir',
               notes: data.client_name ? `Client: ${data.client_name}. ${data.notes || ''}` : data.notes || '',
-              price_ht: service?.price_ht || 0,
-              price_ttc: service?.price_ttc || 0,
+              price_ht: prixClient?.price_ht || 0,
+              price_ttc: prixClient?.price_ttc || 0,
             }).select('*, services(name)').single()
             if (!error && newBooking) {
               setBookings(prev => [newBooking, ...prev])
@@ -1943,26 +1938,30 @@ function DashboardPage() {
           avatarFixy={orgRole === 'pro_societe' ? AVATARS_AGENTS_BTP.fixy : undefined}
           onDataRefresh={async () => {
             // Refresh all data after Fixy executes server-side actions
-            const [availRes, svcRes, bkRes, dsRes, absRes] = await Promise.all([
-              // Créneaux, prestations par jour et absences : ceux de la fiche affichée (la société pour un compte invité).
-              fetch(`/api/availability?artisan_id=${ficheAgenda ?? artisan.id}`),
+            const numero = ++relecturesRef.current.lancee
+            // Créneaux, prestations par jour et absences : ceux de la fiche affichée (la société pour un compte invité).
+            void rafraichirHoraires(ficheAgenda ?? artisan.id)
+            const [svcRes, bkRes, absRes, ficheRes] = await Promise.all([
               supabase.from('services').select('*').eq('artisan_id', artisan.id).order('created_at'),
               // Historique complet (paginé, borné) — parité avec le chargement
               // initial, sinon le refresh Fixy re-tronquerait CA/compteurs.
               fetchAllBookings(supabase, artisan.id),
-              fetch(`/api/availability-services?artisan_id=${ficheAgenda ?? artisan.id}`),
               // Avec la session : le motif et le libellé des absences ne sont rendus qu'au propriétaire de la fiche.
               lireAbsencesArtisan(ficheAgenda ?? artisan.id),
+              supabase.from('profiles_artisan').select(SELECT_PROPRE_FICHE).eq('id', artisan.id).single(),
             ])
-            const availJson = await availRes.json()
-            setAvailability(availJson.data || [])
+            // Finie après une plus récente, celle-ci remettrait ce que Fixy vient de supprimer.
+            if (numero < relecturesRef.current.affichee) return
+            relecturesRef.current.affichee = numero
             if (svcRes.data) setServices(svcRes.data)
             if (bkRes.data) setBookings(bkRes.data)
-            try {
-              const dsJson = await dsRes.json()
-              // La route rend { data } : `dayServices` n'y a jamais figuré, les prestations par jour n'étaient pas relues.
-              if (dsJson.data) setDayServices(dsJson.data)
-            } catch { toast.error('Erreur lors du chargement des disponibilités') }
+            // Présentation, nom ou rayon changés par Fixy : « Mon profil » les montre, au lieu de ceux de l'ouverture. Le nom
+            // vaut aussi pour l'en-tête, les devis et les factures.
+            const fiche = ficheRes.data
+            if (fiche) {
+              initSettingsForm(fiche, '')
+              setArtisan(prev => prev && prev.company_name !== fiche.company_name ? { ...prev, company_name: fiche.company_name } : prev)
+            }
             try {
               const absJson = await absRes.json()
               // Une réponse « dates seules » (session illisible ou non reconnue) ne remplace pas les absences affichées.

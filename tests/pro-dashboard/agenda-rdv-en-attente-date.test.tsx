@@ -7,6 +7,8 @@
  * Puis, décision de Frédéric du 18/12/2026 : l'année s'affiche quand le rendez-vous n'est pas de l'année en cours, dans
  * l'encadré comme sur la fiche du rendez-vous. Le test fige la date du jour au 18/12/2026.
  * Relecture adverse du même soir : le premier du mois s'écrit « 1er » en français, « 1 » en portugais.
+ * Puis le prix du menu « Prestation » d'un nouveau rendez-vous (23/12/2026, lib/prix-client.ts) : celui que paie le client,
+ * que le rendez-vous enregistre, et non plus le prix hors taxe d'un professionnel qui facture la TVA.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
@@ -26,6 +28,7 @@ vi.mock('@/lib/i18n/context', () => ({ useTranslation: () => ({ t: (k: string) =
 vi.mock('@/lib/api-client', () => ({ authFetch: vi.fn(async () => Response.json({})) }))
 vi.mock('@/lib/supabase', () => ({ supabase: { auth: { getSession: vi.fn(async () => ({ data: { session: null } })) } } }))
 
+import type { ComponentProps } from 'react'
 import CalendarSection from '@/components/dashboard/CalendarSection'
 
 const EN_ATTENTE = {
@@ -33,7 +36,7 @@ const EN_ATTENTE = {
   address: '1 rue Exemple, Marseille', services: { name: 'Diagnostic fuite' },
 }
 
-function monter(enAttente: object = EN_ATTENTE, fiche: object | null = null) {
+function monter(enAttente: object = EN_ATTENTE, fiche: object | null = null, autres: Partial<ComponentProps<typeof CalendarSection>> = {}) {
   const rien = vi.fn()
   render(
     <CalendarSection
@@ -47,7 +50,7 @@ function monter(enAttente: object = EN_ATTENTE, fiche: object | null = null) {
       getWorkingWeekDates={() => []} getMonthDays={() => ({ days: [], firstDay: new Date(), lastDay: new Date() })}
       handleEmptyCellClick={rien} handleBookingClick={rien} createRdvManual={rien} createAbsence={rien} deleteAbsence={rien}
       updateBookingStatus={rien} transformBookingToDevis={rien} openDashMessages={rien}
-      DAY_NAMES={['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam']} DAY_SHORT={['d', 'l', 'm', 'm', 'j', 'v', 's']} orgRole="artisan"
+      DAY_NAMES={['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam']} DAY_SHORT={['d', 'l', 'm', 'm', 'j', 'v', 's']} orgRole="artisan" {...autres}
     />,
   )
 }
@@ -89,6 +92,38 @@ describe('encadré des rendez-vous en attente de validation : date lisible', () 
     cleanup()
     monter(JANVIER, { ...EN_ATTENTE, id: 'f2', status: 'confirmed' })
     expect(screen.getByText('vendredi 18 décembre')).toBeInTheDocument()
+    cleanup()
+  })
+
+  it('fiche d’une demande sans montant (« Sur devis », 0 en base) : ni ligne « Montant » ni « 0 » isolé (22/12/2026)', () => {
+    h.locale = 'fr'
+    monter(EN_ATTENTE, { ...EN_ATTENTE, id: 'f4', price_ttc: 80 })
+    expect(screen.getByText('Montant')).toBeInTheDocument()
+    const compteurs = screen.queryAllByText('0').length // chiffres clés de l'agenda à zéro
+    cleanup()
+    monter(EN_ATTENTE, { ...EN_ATTENTE, id: 'f5', price_ttc: 0 })
+    expect(screen.queryByText('Montant')).toBeNull()
+    expect(screen.queryAllByText('0')).toHaveLength(compteurs)
+    cleanup()
+  })
+
+  it('fiche d’une demande venue de la fiche publique : e-mail et téléphone du client entiers (22/12/2026)', () => {
+    h.locale = 'fr'
+    const notes = 'Client: Marie Exemple | Tel: 06.00.00.00.00 | Email: marie.exemple@exemple.test | Portail vert'
+    monter(EN_ATTENTE, { ...EN_ATTENTE, id: 'f6', notes })
+    for (const texte of ['Marie Exemple', '06.00.00.00.00', 'marie.exemple@exemple.test', 'Portail vert']) expect(screen.getByText(texte)).toBeInTheDocument()
+    cleanup()
+  })
+
+  it.each([
+    ['société en France', 'fr', { legal_form: 'SARL', language: 'fr' }, /180 € TTC$/],
+    ['société au Portugal', 'pt', { legal_form: 'Lda', language: 'pt' }, /184,50 € c\/ IVA$/],
+    ['sans TVA', 'fr', { legal_form: 'EI', language: 'fr' }, /150 €$/],
+  ])('nouveau rendez-vous, professionnel : %s : le menu montre le prix que paie le client', (_cas, langue, forme, prix) => {
+    h.locale = langue
+    const prestation = { id: 's1', name: 'Pose de prise', description: '[unit:forfait|min:100|max:150]', price_ht: 100, price_ttc: 150, active: true }
+    monter(EN_ATTENTE, null, { showNewRdv: true, services: [prestation] as never, artisan: { id: 'fiche-1', ...forme } as never })
+    expect(screen.getByRole('option', { name: /^Pose de prise/ }).textContent?.replaceAll('\u00a0', ' ')).toMatch(prix)
     cleanup()
   })
 

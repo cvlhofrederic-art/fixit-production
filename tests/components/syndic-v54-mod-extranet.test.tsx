@@ -14,7 +14,7 @@ describe('ModExtranet', () => {
     expect(screen.getByRole('heading', { name: 'Extranet Condóminos', level: 1 })).toBeInTheDocument()
     expect(screen.getByText('Registo vazio')).toBeInTheDocument()
     expect(screen.getByText('Portal Condóminos')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('https://vitfix.io/coproprietaire/portail')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('https://vitfix.io/pt/coproprietaire/portail/')).toBeInTheDocument()
   })
 
   it('ouvre le modal au clic sur « Condómino »', () => {

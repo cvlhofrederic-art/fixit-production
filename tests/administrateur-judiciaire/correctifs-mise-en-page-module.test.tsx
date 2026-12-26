@@ -4,6 +4,7 @@ import 'fake-indexeddb/auto'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { AgElectiveModule } from '@/components/administrateur-judiciaire/modules/mandat/AgElectiveModule'
+import { OrdonnancesMissionsModule } from '@/components/administrateur-judiciaire/modules/mandat/OrdonnancesMissions'
 import { ToastProvider } from '@/components/administrateur-judiciaire/ui/toast'
 import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
 
@@ -16,7 +17,9 @@ import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
  * - l'écran « AG élective » gardait ses deux panneaux côte à côte sur téléphone (grille écrite en ligne) ;
  * - « Suivi budgétaire cumulé » gardait quatre colonnes serrées sur téléphone ; « Échéances prioritaires » passe son lien
  *   sous le titre quand la place manque ; la première colonne des tableaux reste blanche au survol sous 1025 px ;
- * - l'icône des en-têtes de panneau n'est plus écrasée, à toutes les largeurs (téléphone le 28/11/2026, au-dessus le 02/12/2026).
+ * - l'icône des en-têtes de panneau n'est plus écrasée, à toutes les largeurs (téléphone le 28/11/2026, au-dessus le 02/12/2026) ;
+ * - l'icône des tuiles d'« Ordonnances & missions » garde sa taille, la mention passe à la ligne à côté (réponses du
+ *   référent métier du 14/12/2026, #986 · d4 A).
  * jsdom ne calcule pas la mise en page : ces tests vérifient les déclarations qui s'appliquent à chaque largeur ; la mise
  * en page a été mesurée dans Chrome avant et après (captures de la PR).
  */
@@ -255,4 +258,42 @@ describe('« Échéances prioritaires » entre 1025 et 1100 px (point 6, défaut
     const source = lireSource('modules', 'mandat', 'TableauDeBordModule.tsx')
     expect(source).toMatch(/<div className="vfx-grille-echeances-mandats">\r?\n\s*<Panel\r?\n\s*title="Échéances prioritaires"/)
   })
+})
+
+describe('icône des tuiles d’« Ordonnances & missions » écrasée par une mention longue (#986 · d4 A, réponses du référent métier du 14/12/2026)', () => {
+  // Réservé aux tuiles de cet écran, comme la correction simulée sur la page de validation : la règle d'aj.css vaut pour
+  // toutes les tuiles du module, mais les autres écrans n'ont pas été vérifiés ni montrés.
+  const ICONE = '#aj-root .vfx-tuiles-missions .kpi .ico'
+  const ICONE_DES_TUILES = '#aj-root .kpi .ico'
+
+  it('constat sans le correctif : l’icône fait 32 px de large mais rien ne l’empêche de rétrécir', () => {
+    feuillesALargeur(375, SANS_CORRECTIF)
+    expect(valeur(ICONE_DES_TUILES, 'width')).toBe('32px')
+    expect(valeur(ICONE_DES_TUILES, 'flex-shrink')).toBe('')
+    expect(valeur(ICONE, 'flex-shrink')).toBe('')
+  })
+
+  it('le sélecteur de la règle trouve les quatre tuiles de l’écran, « Mission expirée » comprise', () => {
+    render(
+      <div id="aj-root" lang="fr">
+        <ToastProvider>
+          <OrdonnancesMissionsModule />
+        </ToastProvider>
+      </div>,
+    )
+    const icones = Array.from(document.querySelectorAll(ICONE.replace('#aj-root ', '')))
+    expect(icones).toHaveLength(4)
+    expect(icones).toHaveLength(document.querySelectorAll('.kpi .ico').length)
+    expect(icones.map((icone) => icone.closest('.kpi')?.querySelector('.lbl')?.textContent)).toContainEqual(
+      expect.stringMatching(/^Missions? expirées?$/),
+    )
+  })
+
+  for (const largeur of [320, 375, 414, 768, 1024, 1440])
+    it(`à ${largeur} px : l’icône des tuiles de l’écran garde ses 32 px ; les tuiles des autres écrans ne changent pas`, () => {
+      feuillesALargeur(largeur)
+      expect(valeur(ICONE, 'flex-shrink')).toBe('0')
+      expect(valeur(ICONE_DES_TUILES, 'width')).toBe('32px')
+      expect(valeur(ICONE_DES_TUILES, 'flex-shrink')).toBe('')
+    })
 })

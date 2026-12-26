@@ -66,7 +66,11 @@ import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/form
 
 const FONDEMENT_FONDS_TRAVAUX = citerFondement(refLoi1965('18, II, al. 4'))
 
-/** Nature d'un compte bancaire : décide des contrôles applicables (comme `Compte.nature` chez Gestéam). */
+/**
+ * Nature d'un compte bancaire : décide des contrôles applicables (comme `Compte.nature` chez Gestéam). Seule la clé est
+ * enregistrée ; le libellé n'est qu'affiché. Apostrophe courbe dans le libellé, partout où il s'affiche (réponses du
+ * référent métier du 14/12/2026, #997 · c1, choix B).
+ */
 export const NATURES_COMPTE_BANCAIRE = {
   courant: { libelle: 'Compte courant au nom du syndicat' },
   fonds_travaux: { libelle: 'Compte séparé du fonds de travaux' },
@@ -74,7 +78,7 @@ export const NATURES_COMPTE_BANCAIRE = {
   placement: { libelle: 'Compte de placement' },
   caisse_depots: { libelle: 'Compte à la Caisse des dépôts' },
   sous_compte_centralisateur: { libelle: 'Sous-compte du compte centralisateur du cabinet' },
-  repris_ancien_gestionnaire: { libelle: "Compte repris de l'ancien syndic ou administrateur" },
+  repris_ancien_gestionnaire: { libelle: 'Compte repris de l’ancien syndic ou administrateur' },
 } as const satisfies Record<string, { libelle: string }>
 export type NatureCompteBancaire = keyof typeof NATURES_COMPTE_BANCAIRE
 
@@ -406,8 +410,9 @@ export interface AnomalieComptes {
 function rappelCompteRepris(c: CompteBancaireMandat): AnomalieComptes | null {
   if (c.nature !== 'repris_ancien_gestionnaire' || c.soldeCentimes === null) return null
   // Apostrophes courbes dans tout le rappel, nature du compte comprise (réponses du référent métier du 07/12/2026,
-  // #959 · c4 (2)) ; le nom saisi pour le compte (c.nom) reste tel qu'il a été saisi.
-  const nature = apostrophesCourbes(NATURES_COMPTE_BANCAIRE.repris_ancien_gestionnaire.libelle)
+  // #959 · c4 (2) ; libellé de la nature en courbe partout depuis #997 · c1 B) ; le nom saisi pour le compte (c.nom) reste
+  // tel qu'il a été saisi.
+  const nature = NATURES_COMPTE_BANCAIRE.repris_ancien_gestionnaire.libelle
   const nom = c.nom?.trim()
   const compte = nom ? `${nom} : ${nature.charAt(0).toLowerCase()}${nature.slice(1)}` : nature
   // Séparateur des milliers visible dans la police du texte, U+00A0 de formatEurosCentimes (décision du 02/12/2026, #909 · 5).
@@ -419,14 +424,6 @@ function rappelCompteRepris(c: CompteBancaireMandat): AnomalieComptes | null {
     fondement: null,
   }
 }
-
-/**
- * Apostrophes droites passées en courbes, comme dans les textes de l'écran (« qu’aucun ») : réponses du référent métier
- * du 07/12/2026, #959 · c4 (2), proposition validée (dans « s'il », l'apostrophe était droite, au rappel comme à la
- * confirmation « Clôturer le compte » ; tout en courbe). Pour le libellé de la nature cité dans le rappel, écrit ailleurs
- * (tableau, formulaire, bandeaux) tel quel.
- */
-const apostrophesCourbes = (texte: string): string => texte.replaceAll("'", '’')
 
 /**
  * Consigne propre à un compte repris qui tenait le fonds de travaux (#912 point 3), la même au rappel (etatEtConsigne)
@@ -523,7 +520,7 @@ export function controlerComptesMandat(contexte: ContexteComptesMandat): Anomali
     anomalies.push({
       code: 'fonds_travaux_confondu',
       gravite: 'bloquant',
-      message: "Fonds de travaux : même IBAN qu'un autre compte du mandat. Le fonds doit être déposé sur un compte séparé.",
+      message: 'Fonds de travaux : même IBAN qu’un autre compte du mandat. Le fonds doit être déposé sur un compte séparé.',
       fondement: FONDEMENT_FONDS_TRAVAUX,
     })
 
@@ -562,7 +559,7 @@ export function informationsComptesMandat(comptes: readonly Pick<CompteBancaireM
     {
       code: 'caisse_depots_articulation_non_etablie',
       message:
-        "Compte à la Caisse des dépôts : compte au nom de l'administrateur (C. com. R. 814-41) ; compte séparé au nom du syndicat (L. 1965 art. 18, II, al. 3) : articulation non établie. Information seulement, à faire préciser par un juriste ou le CNAJMJ.",
+        'Compte à la Caisse des dépôts : compte au nom de l’administrateur (C. com. R. 814-41) ; compte séparé au nom du syndicat (L. 1965 art. 18, II, al. 3) : articulation non établie. Information seulement, à faire préciser par un juriste ou le CNAJMJ.',
       fondement: 'C. com. R. 814-41 ; L. 1965 art. 18, II, al. 3',
     },
   ]

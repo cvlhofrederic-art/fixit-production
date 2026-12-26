@@ -5,6 +5,7 @@
 //   - 'public'   → badge « Formulaire public » (dépôt sans compte, e-mail non vérifié) ;
 //   - inconnue (null / absente : colonne pas encore en base) → aucun badge.
 // Le badge figure dans la liste et dans l'en-tête de la demande ouverte, en FR et en PT.
+// Demande déposée sans compte : l'écran ne dit pas au syndic que le demandeur lit ses réponses, il l'invite à le joindre autrement.
 
 import React, { useState } from 'react'
 import { describe, it, expect, afterEach, vi } from 'vitest'
@@ -14,7 +15,7 @@ import { ToastProvider } from '@/components/syndic-dashboard/v54/primitives/toas
 import { V54LocaleProvider, type V54Locale } from '@/lib/syndic/v54/i18n'
 import type { Signalement } from '@/lib/syndic/v54/api'
 
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 const signalement = (id: string, demandeurNom: string, createdAt: string, over: Partial<Signalement> = {}): Signalement => ({
   id, immeuble: 'Le Prado', demandeurNom, demandeurRole: 'coproprio', demandeurEmail: `${id}@example.fr`, typeIntervention: 'Plomberie',
@@ -76,5 +77,27 @@ describe('Canal — provenance des demandes', () => {
     expect(within(carte('Jean Durand')).getByText('Formulário público')).toBeInTheDocument()
     expect(within(enTete()).getByText('Portal')).toBeInTheDocument()
     expect(screen.getAllByTitle('Pedido enviado a partir do portal do condómino — identidade verificada.')).toHaveLength(2)
+  })
+})
+
+describe('Canal — réponse du syndic', () => {
+  it.each([
+    ['fr-FR', 'Marie Coste', /^Vos réponses sont visibles par le demandeur/, 'Réponse envoyée', 'Visible par le copropriétaire'],
+    ['fr-FR', 'Jean Durand', /^Demande déposée sans compte.*Contactez-le aussi par téléphone ou par e-mail/, 'Réponse enregistrée', 'Contactez aussi le demandeur'],
+    ['pt-PT', 'Marie Coste', /^As suas respostas são visíveis pelo requerente/, 'Resposta enviada', 'Visível pelo condómino'],
+    ['pt-PT', 'Jean Durand', /^Pedido enviado sem conta.*Contacte-o também por telefone ou por e-mail/, 'Resposta registada', 'Contacte também o requerente'],
+  ] as const)('%s, demande de %s : la mention et l’annonce disent si le demandeur la lira', async (locale, nom, mention, titre, suite) => {
+    const envoi = vi.fn(async () => Response.json({ message: {} }))
+    vi.stubGlobal('fetch', envoi)
+    rendre(LISTE, locale)
+    fireEvent.click(carte(nom))
+    expect(screen.getByText(mention)).toBeInTheDocument()
+
+    const reponse = document.querySelector('.canal-chat-input') as HTMLInputElement
+    fireEvent.change(reponse, { target: { value: 'Le plombier passe demain matin.' } })
+    fireEvent.submit(reponse.form as HTMLFormElement)
+    const annonce = (await screen.findByText(titre)).closest('[role="status"]')
+    expect(annonce?.textContent).toContain(suite)
+    expect(envoi).toHaveBeenCalledTimes(1)
   })
 })

@@ -360,7 +360,8 @@ describe('J67, R95 — compte à la Caisse des dépôts : une information, sans 
     const [information, ...autres] = informationsComptesMandat(comptes)
     expect(autres).toEqual([])
     expect(information).toMatchObject({ code: 'caisse_depots_articulation_non_etablie', fondement: 'C. com. R. 814-41 ; L. 1965 art. 18, II, al. 3' })
-    expect(information.message).toMatch(/compte au nom de l'administrateur \(C\. com\. R\. 814-41\)/)
+    // Apostrophe courbe (réponses du référent métier du 14/12/2026, #997 · c1, choix B).
+    expect(information.message).toMatch(/compte au nom de l’administrateur \(C\. com\. R\. 814-41\)/)
     expect(information.message).toMatch(/compte séparé au nom du syndicat \(L\. 1965 art\. 18, II, al\. 3\) : articulation non établie/)
     expect(information.message).not.toMatch(/bloqu|interdit|refus/i)
   })
