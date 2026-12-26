@@ -456,6 +456,8 @@ interface Index {
   /**
    * « mot voisin » → graphie : deux mots neutres qui se suivent dans le nom de famille d'une personne (« Le Dû », « Le
    * Bien »). Ils ne bloquent que si le second est écrit avec une majuscule (« le dû », « le bien » sont du texte ordinaire).
+   * Seuls, une ligne à deux réponses, comme « Le Goff » (`composes`) : ce sont aussi les mots d'une note (« UN DES » de
+   * « l'un des héritiers »), que « C'est un nom » seul faisait récrire (relecture du 26/12/2026).
    */
   suitesNeutres: Map<string, string>
   /** Mots distincts de chaque nom, initiales comprises, pour lire un mot collé ; `plein` : ni neutre ni lettre seule. */
@@ -727,8 +729,8 @@ const OUVREURS_DE_MENTION: ReadonlySet<string> = new Set(
 const SEPARATEURS_DE_FICHE = /[^\p{L}\p{M}\s.'’\-\u2010\u2011]+|\s[-\u2010\u2011]|[-\u2010\u2011]\s/u
 /** « de la 2e tranche » : une mention, que le chiffre couperait après « de la ». */
 const DE_LA_CHIFFREE = /(?<!\p{L})de la\s+(?=\p{N})/giu
-/** Trait d'un nom double (« Le Dû-Kerbrat »), pas de « sous-location ». */
-const TRAIT_DE_NOM_DOUBLE = /[-\u2010\u2011](?=\p{Lu})/gu
+/** Trait seul de son mot, devant une majuscule : « Le Dû-Kerbrat », pas « SOUS-SOL » ni « Saint-Jean-de-la-Ruelle ». */
+const TRAIT_DE_NOM_DOUBLE = /(?<![-\u2010\u2011][\p{L}\p{M}]*|(?<!\p{L})[Ss](?:ous|OUS))[-\u2010\u2011](?=\p{Lu}[\p{L}\p{M}]*(?![\p{L}\p{M}\-\u2010\u2011]))/gu
 
 /** Rangs des mots qui ne sont pas du nom dans un morceau de fiche : civilité, « et », « gérant », « de la société », « par »… */
 function lireMentions(mots: readonly MotEcrit[], poids: (mot: string) => Poids): (rang: number) => boolean {
@@ -751,7 +753,7 @@ function lireMentions(mots: readonly MotEcrit[], poids: (mot: string) => Poids):
  * Noms de famille d'une fiche de personne faits de mots neutres seulement, lus entre deux séparateurs : chaque suite de
  * mots neutres qui finit le morceau, ou que suit une mention ou une civilité (« Paul Le Dû », « Awen Le Dû, son fils »,
  * « M. Le Dû et Mme Le Bien »), ou que suit un prénom, en tête du morceau ou après une mention (« LE DU Paul »,
- * « Succession de LE DU Paul »). Jamais les mots d'une mention : rien d'« Indivision de la famille Kerbrat » ni de
+ * « Succession de LE DU Paul »). Pas les mots des mentions reconnues : rien d'« Indivision de la famille Kerbrat » ni de
  * « gérant de la société » (relecture du 26/12/2026 : « DE LA TOITURE » était récrit). Ni les particules d'un mot propre
  * (« De La Fontaine Jean »). Une suite d'un seul mot ne compte pas (l'appelant).
  */
@@ -1429,7 +1431,13 @@ function lire(suite: Suite, index: Index, trouves: Map<string, MotEnCause>, noms
     if (abri[i]) continue
     // Nom de famille fait de mots neutres : sa suite ne bloque que si le second mot porte une majuscule (« Le Dû »).
     const neutres = i > 0 && index.suitesNeutres.size > 0 && (traits[i] & MAJUSCULE) !== 0 ? index.suitesNeutres.get(`${mots[i - 1]} ${mot}`) : undefined
-    if (neutres) signaler(neutres, 'suite', i - 1, i)
+    if (neutres) {
+      const { bornes, retenus } = etendue(suite, abri, i - 1, i, index)
+      // « Awen Le Dû » : avec un autre mot du même nom, une suite comme les autres ; « Le Dû » seul a une ligne à deux réponses.
+      if (bornes[0] < i - 1 || bornes[1] > i) signaler(neutres, 'suite', i - 1, i)
+      // Toutes les fiches qui portent les deux mots (C2), « LE DÛ Minh » comprise.
+      else signaler(neutres, 'mot', i - 1, i, { noms: retenus.map((numero) => index.nomsEnregistres[numero]), numeros: retenus })
+    }
     const compose = composeA(suite, i, abri, index)
     if (compose && compose.dernier > couvert) {
       couvert = compose.dernier

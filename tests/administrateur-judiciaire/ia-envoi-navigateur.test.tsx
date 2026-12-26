@@ -2265,6 +2265,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       expect((await demander(noms, 'Minh a appelé hier. Lê doit 300 €.', 'nom')).parti).toBe('Copropriétaire 1 a appelé hier. Copropriétaire 1 ou Copropriétaire 2 doit 300 €.')
       expect((await demander(['LÊ Minh'], 'Minh a appelé hier. Lê doit 300 €.', { Lê: 'nom' })).parti).toBe('Minh a appelé hier. Copropriétaire 1 doit 300 €.')
       expect((await demander(['Yann Le Goff', 'Yves Legoff'], 'Le Goff a appelé.', 'nom')).parti).toBe('Copropriétaire 1 ou Copropriétaire 2 a appelé.')
+      expect((await demander(['LE DÛ Minh', 'Awen Le Dû'], 'Le Dû a appelé.', 'nom')).parti).toBe('Copropriétaire 1 ou Copropriétaire 2 a appelé.')
       // La seconde fiche porte « Le » comme article de « Le Dû » : elle est rendue aussi.
       expect((await demander(['Mme Gwendal Le Dû née Kerbrat', 'Awen Le Dû'], 'Gwendal Le Dû a appelé. Le doit 300 €.', 'nom')).retabli).toBe('Mme Gwendal Le Dû née Kerbrat a appelé. Mme Gwendal Le Dû née Kerbrat ou Awen Le Dû doit 300 €.')
       await viderBaseLocale()
@@ -2625,8 +2626,23 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       ['Awen Le Dû sous tutelle', 'Nettoyage du Sous-Sol à prévoir.'],
       ['Mme Anne Kerbrat pour le lot 12', 'DEVIS POUR LE HALL'],
       ['MME KERBRAT ANNE PAR SON FILS', 'TRAVAUX PAR SON PLOMBIER'],
+      ['Commune de Saint-Jean-de-la-Ruelle', 'RÉFECTION DE LA TOITURE'],
+      ['Commune de Saint-Jean-de-la-Ruelle', 'Avis de passage de La Poste du 12 mars.'],
     ])('mention de la fiche « %s » : « %s » part tel quel, sans question', async (nom, message) => {
       expect(await demander([nom], message, 'nom')).toEqual({ lignes: null, parti: message, retabli: message })
+    })
+
+    // Relecture du 26/12/2026 (335f56b25) : « DU SOUS », « UN DES » n'avaient que « C'est un nom », le texte était récrit.
+    it.each([
+      ['KERBRAT ANNE (LOCAL DU SOUS-SOL)', 'TRAVAUX DU SOUS-SOL'],
+      ['Kerbrat Anne - voir le sous-locataire', 'LE SOUS-SOL EST INONDÉ'],
+      ['Kerbrat Anne (l’un des héritiers)', 'FUITE DANS UN DES LOTS'],
+      ['Kerbrat Anne au nom de ses 2 enfants mineurs', 'LE SYNDIC REND COMPTE DE SES DILIGENCES'],
+      ['Institut du Bien-Être', 'Adresse du Bien : 3 rue Haute'],
+      ['Paul De La', 'Avis de passage de La Poste du 12 mars.'],
+    ])('petits mots de la fiche « %s » : « %s » tranché « Mot ordinaire » part tel quel', async (nom, message) => {
+      const { lignes, parti } = await demander([nom], message, 'ordinaire')
+      expect({ question: lignes !== null, parti }).toEqual({ question: true, parti: message })
     })
 
     it('refus : cite aussi le mot gardé « C’est un nom » écrit collé, pas seulement l’autre', async () => {
