@@ -281,6 +281,9 @@ export function creerBaseQr() {
         return filtrer(`${c}=not.${o}.${String(v)}`, (l) => !f(l))
       },
       in: (c: string, v: unknown[]) => filtrer(`${c}=in.(${v.join(',')})`, (l) => v.includes(l[c])),
+      // Motif sans joker (echapperMotifLike) : égalité sans tenir compte de la casse.
+      ilike: (c: string, motif: string) => filtrer(`${c}=ilike.${motif}`,
+        (l) => typeof l[c] === 'string' && l[c].toLowerCase() === motif.replace(/\\(.)/g, '$1').toLowerCase()),
       contains: (c: string, v: unknown[]) => filtrer(`${c}=cs.{${v.join(',')}}`, (l) => Array.isArray(l[c]) && v.every((x) => (l[c] as unknown[]).includes(x))),
       or: (expression: string) => filtrer(`or=(${expression})`, arbre(expression, 'or'), colonnesDeLExpression(expression)),
       order(c: string, o: { ascending?: boolean } = {}) { ordres.push({ colonne: c, croissant: o.ascending !== false }); return q },

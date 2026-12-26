@@ -22,15 +22,23 @@
 // « /constat/# » deviennent « [jeton] », ainsi que ceux qui suivent « /constat/liens/ » ou « /constat/ » (forme des
 // adresses d'avant le 10/12/2026, quand le jeton était dans le chemin : effacement gardé en défense en profondeur) ; le
 // reste de l'adresse reste lisible. Et, serveur et edge, un événement d'une route de l'API du constat perd request.data
-// et request.cookies (jeton, réponses, noms, signature), quelle que soit la version du SDK ; les autres routes gardent
-// les leurs. Le jeton est effacé AVANT le caviardage des numéros de téléphone (beforeSend du serveur et du navigateur),
-// qui couperait ses suites de chiffres en morceaux que la forme fixe ne reconnaîtrait plus.
+// (jeton, réponses, noms, signature), quelle que soit la version du SDK ; les autres routes gardent le leur. Le jeton
+// est effacé AVANT le caviardage des numéros de téléphone (beforeSend du serveur et du navigateur), qui couperait ses
+// suites de chiffres en morceaux que la forme fixe ne reconnaîtrait plus.
+//
+// Toute route, serveur et edge : le SDK joint la requête à chaque événement, en clair. Les cookies et les en-têtes qui ne
+// servent pas au diagnostic (session du visiteur, secret d'une tâche planifiée) sont retirés. Depuis le Worker, le SDK du
+// serveur n'envoie rien (docs/conformite/sentry-alerts.md) ; celui de l'edge (middleware) a son propre transport.
+//
+// Pages communes du site : les mêmes fonctions effacent les secrets des autres adresses (invitation d'équipe ou de résident,
+// suivi, offre d'un fournisseur… : lib/securite/secrets-adresse.ts).
 //
 // Module pur, sans dépendance serveur : importé par sentry.server.config.ts, sentry.edge.config.ts (beforeSend et
 // beforeSendTransaction : effacerJetonsServeurSentryQr), instrumentation-client.ts (beforeBreadcrumb, beforeSend,
-// beforeSendTransaction : effacerJetonsNavigateurSentryQr), et par les tests.
+// beforeSendTransaction, beforeSendSpan : effacerJetonsNavigateurSentryQr), et par les tests.
 
-// Chemin relatif : ce module est chargé par sentry.server.config.ts et sentry.edge.config.ts, hors de l'alias « @/ ».
+// Chemins relatifs : ce module est chargé par sentry.server.config.ts et sentry.edge.config.ts, hors de l'alias « @/ ».
+import { effacerSecretsAdresse } from '../securite/secrets-adresse'
 import { ANCIEN_PREFIXE_API_QR } from './ancien-nom'
 
 /**
@@ -58,6 +66,12 @@ const MOTIF_JETON_CONSTAT = /(\/constat\/(?:liens\/|#)?)[a-f0-9]{64}/gi
 /** Profondeur au-delà de laquelle l'événement n'est plus parcouru (un événement Sentry est peu profond). */
 const PROFONDEUR_MAX = 64
 
+/**
+ * Portées que le SDK joint à toute transaction (sdkProcessingMetadata) et retire avant l'envoi. Elles mènent à son client,
+ * en partie en lecture seule : les parcourir levait une exception, et aucune transaction n'arrivait chez Sentry.
+ */
+const PORTEES_DU_SDK = new Set(['capturedSpanScope', 'capturedSpanIsolationScope'])
+
 /** Le texte, jeton un clic remplacé par « [jeton] » (toutes ses occurrences). */
 export function effacerJetonsUnClicQr(texte: string): string {
   return texte.replace(MOTIF_JETON_UN_CLIC, '$1[jeton]')
@@ -73,11 +87,13 @@ export function effacerJetonsConstatQr(texte: string): string {
   return texte.replace(MOTIF_JETON_CONSTAT, '$1[jeton]')
 }
 
-/** Serveur : jeton un clic et jeton du constat. */
-const effacerJetonsServeurQr = (texte: string): string => effacerJetonsConstatQr(effacerJetonsUnClicQr(texte))
+/** Serveur : jeton un clic, jeton du constat et secrets des autres adresses du site. */
+const effacerJetonsServeurQr = (texte: string): string =>
+  effacerSecretsAdresse(effacerJetonsConstatQr(effacerJetonsUnClicQr(texte)))
 
-/** Navigateur : tout jeton de lien de diffusion (fragment compris) et jeton du constat. */
-const effacerJetonsNavigateurQr = (texte: string): string => effacerJetonsConstatQr(effacerJetonsDesinscriptionQr(texte))
+/** Navigateur : tout jeton de lien de diffusion (fragment compris), jeton du constat et secrets des autres adresses. */
+const effacerJetonsNavigateurQr = (texte: string): string =>
+  effacerSecretsAdresse(effacerJetonsConstatQr(effacerJetonsDesinscriptionQr(texte)))
 
 function parcourir(valeur: unknown, effacer: (texte: string) => string, vus: WeakSet<object>, profondeur: number): unknown {
   if (typeof valeur === 'string') return effacer(valeur)
@@ -88,7 +104,9 @@ function parcourir(valeur: unknown, effacer: (texte: string) => string, vus: Wea
     return valeur
   }
   const objet = valeur as Record<string, unknown>
-  for (const cle of Object.keys(objet)) objet[cle] = parcourir(objet[cle], effacer, vus, profondeur + 1)
+  for (const cle of Object.keys(objet)) {
+    if (!PORTEES_DU_SDK.has(cle)) objet[cle] = parcourir(objet[cle], effacer, vus, profondeur + 1)
+  }
   return objet
 }
 
@@ -98,35 +116,47 @@ function parcourir(valeur: unknown, effacer: (texte: string) => string, vus: Wea
  */
 const ROUTES_API_CONSTAT = ['/vitfixsignal/constat/', `${ANCIEN_PREFIXE_API_QR}/constat/`] as const
 
+/** En-têtes gardés, pour le diagnostic : une liste de ce qui reste, pour qu'un nouvel en-tête secret ne parte pas. */
+const ENTETES_GARDES = new Set(['accept-language', 'content-type', 'referer', 'user-agent'])
+
 /**
- * Corps et cookies de la requête retirés d'un événement d'une route de l'API du constat (adresse de la requête, ou nom
- * de la transaction à défaut) : ni sendDefaultPii ni la taille de corps capturée ne sont fixés, et selon la version du
- * SDK un événement du serveur peut emporter request.data. Tout autre événement est laissé tel quel.
+ * Requête d'un événement du serveur : cookies retirés, en-têtes réduits à ceux du diagnostic, et leur copie retirée des
+ * attributs de la trace (@sentry/nextjs, addHeadersAsAttributes). Le corps est retiré aussi pour une route de l'API du
+ * constat (adresse de la requête, ou nom de la transaction à défaut) : ni sendDefaultPii ni la taille de corps capturée ne
+ * sont fixés, et selon la version du SDK un événement du serveur peut emporter request.data.
  */
-function retirerCorpsRequeteConstat(evenement: unknown): void {
+function allegerRequete(evenement: unknown): void {
   if (typeof evenement !== 'object' || evenement === null) return
-  const { request, transaction } = evenement as { request?: unknown; transaction?: unknown }
+  const { contexts, request, transaction } = evenement as {
+    contexts?: { trace?: { data?: Record<string, unknown> } }; request?: unknown; transaction?: unknown
+  }
+  const trace = contexts?.trace
+  if (trace?.data) {
+    trace.data = Object.fromEntries(Object.entries(trace.data).filter(([cle]) => !cle.startsWith('http.request.header.')))
+  }
   if (typeof request !== 'object' || request === null) return
   const requete = request as Record<string, unknown>
-  const adresses = [requete.url, transaction].filter((adresse): adresse is string => typeof adresse === 'string')
-  if (!adresses.some((adresse) => ROUTES_API_CONSTAT.some((route) => adresse.includes(route)))) return
-  delete requete.data
   delete requete.cookies
+  if (requete.headers) {
+    requete.headers = Object.fromEntries(Object.entries(requete.headers).filter(([nom]) => ENTETES_GARDES.has(nom.toLowerCase())))
+  }
+  const adresses = [requete.url, transaction].filter((adresse): adresse is string => typeof adresse === 'string')
+  if (adresses.some((adresse) => ROUTES_API_CONSTAT.some((route) => adresse.includes(route)))) delete requete.data
 }
 
 /**
  * Serveur et edge : événement Sentry (erreur ou transaction) modifié EN PLACE puis rendu ; chaque chaîne, à toute
- * profondeur (structure cyclique comprise), a son jeton un clic et son jeton du constat effacés, et l'événement d'une
- * route de l'API du constat perd le corps et les cookies de sa requête. Jamais d'exception.
+ * profondeur (structure cyclique comprise), a son jeton un clic et son jeton du constat effacés ; la requête perd ses
+ * cookies et ses en-têtes inutiles au diagnostic, et son corps pour une route de l'API du constat.
  */
 export function effacerJetonsServeurSentryQr<E>(evenement: E): E {
-  retirerCorpsRequeteConstat(evenement)
+  allegerRequete(evenement)
   return parcourir(evenement, effacerJetonsServeurQr, new WeakSet<object>(), 0) as E
 }
 
 /**
  * Navigateur : événement, transaction ou fil d'Ariane Sentry modifié EN PLACE puis rendu ; tout jeton de lien de diffusion
- * (fragment de l'adresse compris) et tout jeton du constat effacés de chaque chaîne, à toute profondeur. Jamais d'exception.
+ * (fragment de l'adresse compris) et tout jeton du constat effacés de chaque chaîne, à toute profondeur.
  */
 export function effacerJetonsNavigateurSentryQr<E>(evenement: E): E {
   return parcourir(evenement, effacerJetonsNavigateurQr, new WeakSet<object>(), 0) as E

@@ -40,6 +40,19 @@ describe('syndic v54 — api fetchers (Phase 2)', () => {
     expect(res[0].ocupado).toBe(true)
   })
 
+  it('fetchCoproprios : invitation en attente seulement tant que son lien est valable', async () => {
+    const dans = (ms: number) => new Date(Date.now() + ms).toISOString()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ coproprios: [
+        { id: 'valable', invitation_portail_expire_le: dans(60_000) },
+        { id: 'expiree', invitation_portail_expire_le: dans(-60_000) },
+        { id: 'jamais', invitation_portail_expire_le: null },
+        { id: 'colonne-absente' },
+      ] }), { status: 200 }),
+    )
+    expect((await fetchCoproprios('tok')).map((c) => c.convitePendente)).toEqual([true, false, false, false])
+  })
+
   it('askAgent : POST le bon endpoint et lit la clé `response`', async () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ response: 'Olá!' }), { status: 200 }))
     const r = await askAgent('fixy', 'oi', 'tok')

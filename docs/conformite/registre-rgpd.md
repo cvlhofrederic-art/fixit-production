@@ -115,6 +115,59 @@
 | Durée de conservation | Aucune chez Vitfix : description et photos ne sont ni enregistrées ni journalisées ; conservation chez Anthropic selon sa politique |
 | Mesures de sécurité | Compte pro connecté obligatoire, limite de débit par adresse et par compte, e-mails / téléphones / IBAN de la description masqués avant l'envoi, photos réduites dans le navigateur (1 568 px, JPEG), 4 photos au plus par message |
 
+## Traitements effectués pour le compte des sociétés BTP (Vitfix sous-traitant, art. 30.2)
+
+> Pour ces trois traitements, chaque société BTP inscrite (compte professionnel de société) est responsable du
+> traitement ; Vitfix (SAS Kinnova Group, ci-dessus) est son sous-traitant (art. 28). Décision du 06/12/2026 pour les
+> notes de frais (`app/api/user/export-data/route.ts`), étendue le 19/12/2026 aux deux autres. Les sociétés pour le
+> compte desquelles Vitfix agit sont celles qui ont un compte de société ; la liste se lit dans la base, pas ici.
+> À la fin du service, la société choisit : elle télécharge ses documents, puis la suppression de son compte les efface
+> (art. 28.3.g) ; un salarié qui supprime son compte n'efface rien de ce qui est à la société. Les clauses que
+> l'art. 28.3 exige dans le contrat avec la société restent à formaliser (annexe de sous-traitance en projet, à faire
+> valider par le juriste).
+
+### Traitement BTP-1 — Documents des salariés et de l'entreprise
+
+| Item | Valeur |
+|---|---|
+| Responsable du traitement | La société, employeur ; Vitfix sous-traitant |
+| Finalité | Remettre à chaque salarié ses documents de travail (fiches de paie, contrat, avenants, attestations, formations, santé au travail…), recevoir ses justificatifs (absence, arrêt de travail) et mettre à la disposition de toute l'équipe les documents de l'entreprise (règlement intérieur, sécurité, notes de service, convention) |
+| Base légale | Celle de la société (obligations de l'employeur, contrat de travail) ; pour Vitfix, le contrat avec la société (art. 28 ; clauses de sous-traitance à formaliser, voir ci-dessus) |
+| Catégories de personnes | Salariés de la société |
+| Catégories de données | Fichiers déposés (PDF, images), titre, catégorie, mois d'une fiche de paie, date de dépôt et de première lecture ; données de paie, et données de santé possibles (catégorie « Médecine du travail », arrêts de travail : art. 9) |
+| Destinataires | La gestion de la société (compte de la société, co-gérant, secrétaire, ou salarié à qui le gérant a ouvert Équipes en « Complet ») ; chaque salarié pour sa fiche, tant qu'elle est active ; tous les salariés pour les documents de l'entreprise |
+| Transferts hors UE | Supabase Storage (Frankfurt, seau privé `documents-salaries`), Cloudflare |
+| Durée de conservation | Celle du compte de la société : effacés avec lui (table `documents_salaries_btp`, migration 20261204), jamais avec le compte d'un salarié ; leur conservation légale (bulletins de paie) est l'obligation de la société, qui les télécharge avant |
+| Mesures de sécurité | RLS activée sans aucune politique (aucun accès direct d'un client), table lue et écrite par le serveur seul ; seau privé, liens signés de 10 minutes ; droit d'accès vérifié par le serveur à chaque demande (fiche du salarié, rôle) |
+
+### Traitement BTP-2 — Notes de frais (Contas)
+
+| Item | Valeur |
+|---|---|
+| Responsable du traitement | La société ; Vitfix sous-traitant |
+| Finalité | Enregistrer les dépenses faites pour la société (péages, carburant, matériaux, repas…) avec la photo de leur justificatif, pour leur remboursement et pour la comptabilité de la société |
+| Base légale | Celle de la société (comptabilité, remboursement des frais) ; pour Vitfix, le contrat avec la société (art. 28 ; clauses de sous-traitance à formaliser, voir ci-dessus) |
+| Catégories de personnes | Salariés de la société, auteurs des dépenses |
+| Catégories de données | Nom de l'employé, date, catégorie, montant, fournisseur, description, chantier, payée par la société ou par l'employé, date de remboursement ; photos ou PDF des justificatifs |
+| Destinataires | La gestion de la société (compte de la société, co-gérant, secrétaire, comptable, ou salarié à qui le gérant a ouvert Notes de frais en « Complet ») : toutes ; chaque autre salarié : les siennes (enregistrées par lui, ou par le bureau au nom de sa fiche). Une note rattachée à un chantier compte aussi dans les dépenses que lisent deux agents IA de la gestion, Fixy et Léa : son fournisseur ou sa description, son montant, sa date, sa catégorie et son chantier (ni le nom de l'employé, ni le justificatif) sont transmis à Groq ou, en relais, à Cloudflare Workers AI |
+| Transferts hors UE | Supabase Storage (Frankfurt, seau privé `contas-btp`), Cloudflare ; Groq (USA) pour les agents IA — garanties à vérifier |
+| Durée de conservation | Celle du compte de la société : effacées avec lui (tables `contas_btp` et `contas_btp_fichiers`, migration 20261204c), jamais avec le compte d'un salarié ; la société garde ses pièces justificatives (archive « Télécharger le mois ») |
+| Mesures de sécurité | RLS activée sans aucune politique (aucun accès direct d'un client), tables lues et écrites par le serveur seul ; seau privé, liens signés de 10 minutes ; droit d'accès vérifié par le serveur à chaque demande |
+
+### Traitement BTP-3 — Documents pour l'équipe d'un chantier
+
+| Item | Valeur |
+|---|---|
+| Responsable du traitement | La société ; Vitfix sous-traitant |
+| Finalité | Mettre à la disposition de l'équipe d'un chantier ses documents de travail (listes de matériaux, planning, fiches techniques) |
+| Base légale | Celle de la société (organisation du travail) ; pour Vitfix, le contrat avec la société (art. 28 ; clauses de sous-traitance à formaliser, voir ci-dessus) |
+| Catégories de personnes | Salariés de la société ; indirectement le client du chantier, si un document le nomme |
+| Catégories de données | Fichiers déposés (PDF, images), titre, catégorie, chantier, date de dépôt |
+| Destinataires | La gestion de la société ; les salariés affectés ce jour-là au chantier en cours, dans l'appli Vitfix Equipa |
+| Transferts hors UE | Supabase Storage (Frankfurt, seau privé `documents-obra`), Cloudflare |
+| Durée de conservation | Celle du compte de la société : effacés avec lui (table `documents_obra_btp`, migration 20261218), jamais avec le compte d'un salarié |
+| Mesures de sécurité | RLS activée sans aucune politique (aucun accès direct d'un client), table lue et écrite par le serveur seul ; seau privé, liens signés de 10 minutes ; droit d'accès vérifié par le serveur à chaque demande |
+
 ## Sous-traitants — registre des DPA signés
 
 | Sous-traitant | Localisation | DPA | Certification |
