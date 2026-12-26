@@ -7,7 +7,7 @@ import ArtisansCatalogueSection from '@/components/ArtisansCatalogueSection'
 import LocalPricingSection from '@/components/seo/LocalPricingSection'
 import ProblemsGrid from '@/components/seo/ProblemsGrid'
 import { getLocalPricesForService, buildPriceSpecificationsSchema } from '@/lib/seo/service-prices'
-import { PHONE_FR } from '@/lib/constants'
+import { LOGO_URL, PHONE_FR } from '@/lib/constants'
 import { avecDe, avecVille, nomDuMetier, nomDuMetierAuPluriel } from '@/lib/seo/fr-nom-du-metier'
 
 // ── Generate all 32 static pages (4 services × 8 cities) ──
@@ -84,7 +84,7 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
         serviceType: service.name,
         priceRange: '€€',
         image: 'https://vitfix.io/api/og/?locale=fr',
-        logo: 'https://vitfix.io/api/og/?locale=fr',
+        logo: LOGO_URL,
         telephone: PHONE_FR,
         inLanguage: 'fr-FR',
         address: {

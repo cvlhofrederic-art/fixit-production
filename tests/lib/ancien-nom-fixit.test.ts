@@ -15,6 +15,7 @@ const PERMIS = /^components\/syndic-dashboard\/(?!v54|config\.ts|types\.tsx)|^li
 const MOTIFS = {
   nom: /(?<![a-z])fixit(?![a-z_]|:[a-z])/gi,
   adresse: /(?<![\w.-])(?!(?:contact|dpo|conformite|noreply|sync)@vitfix\.io\b)[\w.-]+@vitfix\.[a-z]+/gi,
+  logo: /\blogo['"]?\s*:\s*(?:\{[^}]*?\burl['"]?\s*:\s*)?['"`](?:https?:|\/|\$\{)/g,
 }
 
 const fichiers = ['app', 'components', 'data', 'hooks', 'lib', 'locales', 'public', 'worker']
@@ -32,7 +33,7 @@ const releves = fichiers.flatMap(f => {
 })
 const restes = (motif: keyof typeof MOTIFS) => releves.filter(r => r.startsWith(`${motif} `))
 
-describe('nom et adresse de Vitfix', () => {
+describe('nom, adresse et logo de Vitfix', () => {
   it('l’ancien nom « Fixit » ne se lit plus nulle part (hors clés fixit_*, préfixes fixit:cache et identifiants du code)', () => {
     expect(fichiers.length).toBeGreaterThan(1000)
     expect(restes('nom')).toEqual([])
@@ -40,5 +41,9 @@ describe('nom et adresse de Vitfix', () => {
 
   it('l’adresse de contact est contact@vitfix.io (à part : données personnelles, conformité, envois automatiques)', () => {
     expect(restes('adresse')).toEqual([])
+  })
+
+  it('aucune page ne déclare aux moteurs de recherche un logo écrit en dur, à la place de LOGO_URL', () => {
+    expect(restes('logo')).toEqual([])
   })
 })

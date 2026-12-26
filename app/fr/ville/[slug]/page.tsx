@@ -3,7 +3,7 @@ import { ogImageMeta } from '@/lib/og'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { FR_CITIES, FR_SERVICES, getFrCityBySlug } from '@/lib/data/fr-seo-pages-data'
-import { PHONE_FR } from '@/lib/constants'
+import { LOGO_URL, PHONE_FR } from '@/lib/constants'
 import { buildBreadcrumbSchema } from '@/lib/schemas'
 import { avecDe } from '@/lib/seo/fr-nom-du-metier'
 
@@ -45,7 +45,7 @@ export default async function FrVillePage({ params }: { params: Promise<{ slug: 
         description: `Services artisans à ${city.name} : plombier, électricien, peintre, serrurier, chauffagiste. Professionnels vérifiés, devis gratuit, réponse en 2h.`,
         url: `https://vitfix.io/fr/ville/${slug}/`,
         image: 'https://vitfix.io/api/og/?locale=fr',
-        logo: 'https://vitfix.io/api/og/?locale=fr',
+        logo: LOGO_URL,
         areaServed: { '@type': 'City', name: city.name },
         telephone: PHONE_FR,
         address: {

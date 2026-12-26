@@ -3,7 +3,7 @@ import { ogImageMeta } from '@/lib/og'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { getAllFrUrgencyCombos, getFrUrgencyCombo, FR_SERVICES } from '@/lib/data/fr-seo-pages-data'
-import { PHONE_FR } from '@/lib/constants'
+import { LOGO_URL, PHONE_FR } from '@/lib/constants'
 import { avecDe, avecVille, nomDuMetier, nomDuMetierAuPluriel } from '@/lib/seo/fr-nom-du-metier'
 
 export function generateStaticParams() {
@@ -54,7 +54,7 @@ export default async function FrUrgenceCityPage({ params }: { params: Promise<{ 
         description: service.urgencyData.urgencyMetaDesc.replace('{city}', city.name),
         url: `https://vitfix.io/fr/urgence/${slug}/`,
         image: 'https://vitfix.io/api/og/?locale=fr',
-        logo: 'https://vitfix.io/api/og/?locale=fr',
+        logo: LOGO_URL,
         telephone: PHONE_FR,
         areaServed: { '@type': 'City', name: city.name },
         address: {
