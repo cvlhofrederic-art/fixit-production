@@ -1289,8 +1289,9 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
 
     const resultadoLiquido = `📊 **Resultado líquido estimado ${ano}**\n\nFaturação líquida (s/IVA): **${fmt(ht)}**\n− Despesas dedutíveis: **${fmt(totalExpenses)}**\n− Seg. Social (~${ssPt.rotulo}): **${fmt(segSocial)}**\n− IRS retido (est. ${percentPt(taxaRetencao)}, atividades da tabela do art.º 151.º): **${fmt(irs)}**\n\n**= Resultado líquido: ${fmt(net)}**\n\n💡 Margem líquida: ${ht > 0 ? ((net / ht) * 100).toFixed(1) : 0}%. Referência construção PT: 12-22%.\n\n*⚠️ Informação indicativa. Consulte um TOC/ROC.*`
 
-    // En premier : les boutons « Resultado líquido real » et « Este mês » nomment aussi les contributions et l'IRS.
-    if (/resultado|lucro líquido/.test(msgLower)) return resultadoLiquido
+    // Le sujet est nommé d'abord : les boutons « Resultado líquido real » et « Este mês » ne citent les contributions et l'IRS qu'ensuite.
+    const antesDosImpostos = msgLower.split(/segurança social|seg\. social|cotização|contribui|irs|retenç|iva|taxa/)[0]
+    if (/resultado|lucro líquido/.test(antesDosImpostos)) return resultadoLiquido
 
     if (msgLower.includes('segurança social') || msgLower.includes('seg. social') || msgLower.includes('cotização') || msgLower.includes('contribui')) {
       return `💳 **Contribuições Segurança Social ${ano} (Portugal)**\n\nFaturação anual s/IVA: **${fmt(ht)}**\nRendimento relevante (70%): **${fmt(ht * 0.70)}**\nTaxa SS (${ssPt.estatuto}): **${percentPt(ssPt.taxa)}**\n\n**Total SS estimado: ${fmt(segSocial)}**\n\n💡 **Atenção:** As contribuições são calculadas sobre o rendimento relevante (70% das prestações de serviços). Taxas: ${REGRA_SS_PT}. Pagamento **mensal até ao dia 20** do mês seguinte. Declaração trimestral via Portal da Segurança Social Direta (jan/abr/jul/out).\n\n*⚠️ Valores indicativos. Consulte um TOC/ROC para validação oficial.*`
