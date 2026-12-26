@@ -14,10 +14,12 @@ interface ChampChantierProps extends ObrasLues {
   required?: boolean
   /** Aucun chantier choisi au moment d'enregistrer : bord rouge. */
   enErreur?: boolean
+  /** Première ligne, quand ne rien choisir est une réponse : « Aucun ». */
+  sansChoix?: string
 }
 
 /** Choix d'un chantier de la société dans une fenêtre, par son numéro et son nom. Les chantiers annulés viennent à la fin. */
-export function ChampChantier({ obras, toutesLesObras, numeros, valeur, onChoisir, required, enErreur }: Readonly<ChampChantierProps>) {
+export function ChampChantier({ obras, toutesLesObras, numeros, valeur, onChoisir, required, enErreur, sansChoix }: Readonly<ChampChantierProps>) {
   const isPt = useLocale() === 'pt'
   // Sans numéro, le nom entier : deux chantiers peuvent avoir les mêmes travaux.
   const nomDe = ({ id, titre }: Obra) => (numeros.has(id) ? `${numeros.get(id)} · ${nomCourt(titre)}` : titre)
@@ -32,7 +34,7 @@ export function ChampChantier({ obras, toutesLesObras, numeros, valeur, onChoisi
       aide={obras.length === 0 && (estManque(toutesLesObras) ? phraseDuManque(toutesLesObras, isPt) : aucun)}
       onChange={(e) => onChoisir(obras.find(({ id }) => id === e.target.value))}
     >
-      <option value="">{isPt ? 'Selecionar uma obra...' : 'Sélectionner un chantier...'}</option>
+      <option value="">{sansChoix ?? (isPt ? 'Selecionar uma obra...' : 'Sélectionner un chantier...')}</option>
       {options(false)}
       {annulees.length > 0 && <optgroup label={isPt ? 'Anuladas' : 'Annulés'}>{annulees}</optgroup>}
     </Champ>

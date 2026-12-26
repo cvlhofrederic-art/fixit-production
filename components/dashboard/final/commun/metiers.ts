@@ -45,7 +45,7 @@ const METIERS: readonly { icone: LucideIcon; teinte: Exclude<TeinteTuile, 'r'>; 
   { icone: Construction, teinte: 'a', mots: ['andaime', 'echafaud'] },
   { icone: Wrench, teinte: 'm', mots: ['guarda corpos', 'serralh', 'linha de vida', 'garde corps', 'serrurerie', 'metallerie', 'ligne de vie'] },
   { icone: Layers, teinte: 'v', mots: ['capoto', 'etics', 'isolamento', ' eps ', 'malha', 'isolation', ' ite ', ' pse ', 'treillis'] },
-  { icone: Bath, teinte: 'p', mots: ['casa de banho', 'casas de banho', 'duche', 'balnear', 'loica', 'sanitari', 'salle de bain', 'salles de bain', 'salle d eau', 'douche', 'sanitaire'] },
+  { icone: Bath, teinte: 'p', mots: ['casa de banho', 'casas de banho', 'duche', 'balnear', 'vestiaire', 'loica', 'sanitari', 'salle de bain', 'salles de bain', 'salle d eau', 'douche', 'sanitaire'] },
   { icone: PaintRoller, teinte: 'p', mots: ['pintura', 'tinta', 'esmalte', 'peinture', 'peindre'] },
   { icone: House, teinte: 't', mots: ['caleira', 'cobertura', 'telha', 'beirad', 'sandwich', 'gouttiere', 'couverture', 'couvreur', 'toiture', 'tuile', 'zinguerie', 'bac acier'] },
   { icone: Building, teinte: 'a', mots: ['fachada', 'facade', 'varanda', 'ravalement', 'balcon'] },

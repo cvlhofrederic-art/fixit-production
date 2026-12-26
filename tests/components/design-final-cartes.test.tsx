@@ -1,7 +1,7 @@
 /** Cartes chiffrées des écrans de liste (barres, anneau), métier d'un intitulé et pastille aux initiales. */
 import { describe, expect, it } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { BrickWall, Construction, Fan, HardHat, House, ShieldCheck, Truck, Umbrella, Warehouse, Wrench, Zap } from 'lucide-react'
+import { Bath, BrickWall, Construction, Fan, HardHat, House, ShieldCheck, Truck, Umbrella, Warehouse, Wrench, Zap } from 'lucide-react'
 import { Avatar, initiales } from '@/components/dashboard/final/commun/Avatar'
 import { CarteAnneau } from '@/components/dashboard/final/commun/CarteAnneau'
 import { CarteBarres } from '@/components/dashboard/final/commun/CarteBarres'
@@ -96,6 +96,7 @@ describe('metierDe', () => {
     [ShieldCheck, ['Seguro de responsabilidade civil', 'Assurance décennale']], [Truck, ['Viatura de serviço', 'Location longue durée du fourgon']],
     [Warehouse, ['Arrendamento do armazém', 'Location de l’entrepôt']], [Fan, ['Ventilação', 'VMC double flux']], [Construction, ['Andaime de fachada', 'Échafaudage de façade']],
     [Wrench, ['Linha de vida na cobertura', 'Serrurerie']], [House, ['Tela asfáltica APP', 'Membrane bitumineuse APP']], [Umbrella, ['Membrana de EPDM', 'Membrane EPDM']],
+    [Bath, ['Remodelação de balneários', 'Rénovation des vestiaires']],
   ])('l’icône de ce qui a la sienne, la même dans les deux langues (%#)', (icone, intitules) => {
     expect(intitules.map((intitule) => metierDe(intitule).icone)).toEqual([icone, icone])
   })

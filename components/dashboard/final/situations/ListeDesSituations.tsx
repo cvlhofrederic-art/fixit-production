@@ -11,6 +11,7 @@ import { Statut, Tuile } from '../commun/Etiquettes'
 import { ABSENT, euros, jourMoisAnnee, nomCourt } from '../commun/formats'
 import { phraseDuManque } from '../commun/manque'
 import { metierDe } from '../commun/metiers'
+import { montrerLeDetail } from '../commun/montrerLeDetail'
 import { etapeDe, numeroDe } from './etapes'
 
 interface ListeDesSituationsProps {
@@ -58,15 +59,4 @@ export function ListeDesSituations({ chantiers, numeros, coupee, ouverte, onOuvr
       {coupee && <p className="vazio">{phraseDuManque('incomplète', isPt)}</p>}
     </div>
   )
-}
-
-/** Quand le détail est sous la liste (tablette, téléphone), l'écran défile jusqu'à lui : sinon l'appui semblerait sans effet. */
-function montrerLeDetail(liste: HTMLElement | null): void {
-  const detail = liste?.nextElementSibling
-  const zone = liste?.closest('.v5-ct')
-  if (!detail || !zone) return
-  const haut = detail.getBoundingClientRect().top
-  if (haut < liste.getBoundingClientRect().bottom) return
-  // Seule la zone de l'écran défile : scrollIntoView ferait aussi glisser la page derrière elle.
-  zone.scrollTop += haut - zone.getBoundingClientRect().top
 }
