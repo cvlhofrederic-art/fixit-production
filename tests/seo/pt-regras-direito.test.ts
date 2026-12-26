@@ -157,11 +157,11 @@ describe('TVA à 6 % (verba 2.27 da Lista I anexa ao Código do IVA)', () => {
   })
 
   it('travaux hors de la verba 2.27, et les deux autres verbas, sans les confondre', () => {
-    const obras = seccao(ARTIGO_IVA, 'Que obras qualificam para IVA de 6%')
+    const obras = seccao(ARTIGO_IVA, 'Que obras têm direito ao IVA de 6%')
     expect(obras).toMatch(/Ficam também fora da verba 2\.27 as ampliações[^.]*, a reconstrução, a construção nova/)
     expect(obras).toContain('A 2.23 abrange a reabilitação de edifícios em área de reabilitação urbana (ARU)')
     expect(obras).toMatch(/A 2\.42, criada pelo Decreto-Lei n\.º 97\/2026, de 20 de maio, abrange a construção ou a reabilitação de habitação para venda ou arrendamento/)
-    expect(obras).not.toContain('Não qualificam')
+    expect(obras).not.toMatch(/Não (?:qualificam|têm direito)/)
   })
 
   it('exemple chiffré : 3 000 € de matériaux sur 10 000 € à 23 %, 7 000 € de main-d’œuvre à 6 %, si la facture les sépare', () => {
