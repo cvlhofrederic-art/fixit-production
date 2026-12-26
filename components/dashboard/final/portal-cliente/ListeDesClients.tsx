@@ -6,13 +6,12 @@ import { libelleStatut } from '@/lib/btp/liste-chantiers'
 import { montantDe } from '../chantiers/lignes'
 import { FAMILLES, type Famille } from '../clients/lignes'
 import { Avatar } from '../commun/Avatar'
-import { CelluleChantier } from '../commun/CelluleChantier'
 import { TONS_DES_STATUTS, type Chantier } from '../commun/chantier'
 import { classes, COUPER, couperUnMotLong } from '../commun/classes'
 import { gestesDeDepliage } from '../commun/depliage'
 import { EtatVide } from '../commun/EtatVide'
 import { Categorie, Statut, Tuile } from '../commun/Etiquettes'
-import { ABSENT, compte, euros, jourMoisAnnee } from '../commun/formats'
+import { ABSENT, compte, euros, jourMoisAnnee, nomCourt, POINT } from '../commun/formats'
 import { phraseDuManque, type Manque } from '../commun/manque'
 import { metierDe } from '../commun/metiers'
 import { ouverture } from '../commun/TableauAdaptatif'
@@ -116,14 +115,17 @@ function Detail({ ligne, manqueDesContacts, ouvrirChantier, isPt }: Readonly<Opt
 }
 
 function LigneChantier({ chantier, ouvrir, isPt }: Readonly<{ chantier: Chantier; ouvrir?: (id: string) => void; isPt: boolean }>) {
-  const { id, numero, titre, adresse, statut } = chantier
+  const { id, numero, titre, adresse, statut, fiche } = chantier
   const montant = montantDe(chantier)
-  const nom = titre || (isPt ? 'Obra' : 'Chantier')
+  const nom = [numero, nomCourt(titre) || (isPt ? 'Obra' : 'Chantier')].filter(Boolean).join(POINT)
+  // Comme la maquette, sans le code postal : l'adresse entière se lit au survol.
+  const lieu = [fiche.adresse, fiche.ville].filter(Boolean).join(', ')
+  const precisions = [lieu, periodeDe(chantier, isPt), montant > 0 && euros(montant)].filter(Boolean).join(POINT)
   const { icone, teinte } = metierDe(titre)
   return (
     <div className={classes('cl-h', ouvrir && 'ax-abre')} style={couperUnMotLong(`${nom} ${adresse}`)} {...(ouvrir && { ...ouverture(() => ouvrir(id)), role: 'button' })}>
       <Tuile icone={icone} teinte={teinte} />
-      <CelluleChantier nom={nom} precisions={[numero, adresse, periodeDe(chantier, isPt), montant > 0 && euros(montant)]} />
+      <span><b>{nom}</b>{precisions && <small title={adresse || undefined}>{precisions}</small>}</span>
       <Statut ton={TONS_DES_STATUTS[statut]}>{libelleStatut(statut, isPt)}</Statut>
     </div>
   )

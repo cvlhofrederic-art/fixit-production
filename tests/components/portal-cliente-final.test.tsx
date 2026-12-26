@@ -157,24 +157,26 @@ describe('les clients', () => {
   })
 
   it.each([
-    ['fr', ['Téléphone | 910 000 001', 'E-mail | —', 'Siège social | Rua da Sede 9, 4000-001 Porto', 'Pintura 2 | CH-002 · Rua do Ensaio 2, 1000-001 Lisboa · début 02/01/2030 · 500,50 € | Terminé']],
-    ['pt', ['Telefone | 910 000 001', 'Email | —', 'Sede social | Rua da Sede 9, 4000-001 Porto', 'Pintura 2 | CH-002 · Rua do Ensaio 2, 1000-001 Lisboa · início 02/01/2030 · 500,50 € | Concluída']],
+    ['fr', ['Téléphone | 910 000 001', 'E-mail | —', 'Siège social | Rua da Sede 9, 4000-001 Porto', 'CH-002 · Pintura 2 | Rua do Ensaio 2, Lisboa · début 02/01/2030 · 500,50 € | Terminé']],
+    ['pt', ['Telefone | 910 000 001', 'Email | —', 'Sede social | Rua da Sede 9, 4000-001 Porto', 'CH-002 · Pintura 2 | Rua do Ensaio 2, Lisboa · início 02/01/2030 · 500,50 € | Concluída']],
   ] as const)('%s : la ligne dépliée montre les contacts de la fiche et les chantiers', async (langue, attendu) => {
     const { container } = await ouvrir(langue)
     await deplier('Alfa Teste, Lda')
     expect(detail(container)).toEqual(attendu)
+    // L'adresse entière, code postal compris, se lit au survol.
+    expect(container.querySelector('.cl-h small')).toHaveAttribute('title', 'Rua do Ensaio 2, 1000-001 Lisboa')
   })
 
   it('les chantiers annulés n’y sont pas ; sans date ni montant, rien n’est inventé', async () => {
     const { container } = await ouvrir('pt')
     await deplier('Zélia Exemplo')
     expect(detail(container).slice(3)).toEqual([
-      'Pintura | CH-001 · Rua do Ensaio 1, 1000-001 Lisboa · 02/01/2030 a 03/02/2030 · 1 000 € | Em curso',
-      'Pintura 3 | CH-003 · Rua do Ensaio 3, 1000-001 Lisboa · 02/01/2030 a 03/02/2030 | Pendente',
+      'CH-001 · Pintura | Rua do Ensaio 1, Lisboa · 02/01/2030 a 03/02/2030 · 1 000 € | Em curso',
+      'CH-003 · Pintura 3 | Rua do Ensaio 3, Lisboa · 02/01/2030 a 03/02/2030 | Pendente',
     ])
     await deplier('Condomínio Beta')
     expect(detail(container)).toEqual([
-      'Telefone | —', 'Email | beta@exemplo.example', 'Morada principal | —', 'Pintura 5 | CH-005 · Rua do Ensaio 5, 1000-001 Lisboa | Em curso',
+      'Telefone | —', 'Email | beta@exemplo.example', 'Morada principal | —', 'CH-005 · Pintura 5 | Rua do Ensaio 5, Lisboa | Em curso',
     ])
   })
 
@@ -250,7 +252,7 @@ describe('les clients', () => {
     const { container } = await ouvrir('fr')
     expect(lignes(container)).toEqual(['910 | 1 chantier · 1 000 € | Particulier', 'Alfa Teste, Lda | 1 chantier | Particulier'])
     await deplier('Alfa Teste, Lda')
-    expect(detail(container)).toEqual(['Téléphone | 910000001', 'E-mail | —', 'Adresse principale | —', 'Chantier | CH-001 · fin 03/02/2030 | En attente'])
+    expect(detail(container)).toEqual(['Téléphone | 910000001', 'E-mail | —', 'Adresse principale | —', 'CH-001 · Chantier | fin 03/02/2030 | En attente'])
     // Rien de ce qui était rangé n'est retiré, et aucun des deux clients n'y est ajouté une seconde fois.
     expect(rangees()).toHaveLength(6)
   })
