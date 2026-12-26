@@ -16,20 +16,20 @@ import { useTranslation } from '@/lib/i18n/context'
 import { docRevenueHT } from '@/lib/stats-doc-total'
 import type { SavedDocument } from '@/lib/types'
 import { BarreOutils, Filtres, Recherche } from '../commun/BarreOutils'
+import { cleDuDocument } from '../commun/cleDuDocument'
 import { EcranFinal, EnLecture, EnTeteEcran, type EntreeEcran } from '../commun/EcranFinal'
 import { FenetreAnnulation, FenetreBrouillon } from '../commun/FenetresDeRetrait'
 import { donneeOuManque, estManque, phraseDuManque } from '../commun/manque'
 import { ecrireOuRien, NON_ENREGISTRE } from '../commun/stockage'
 import { Telechargements, useUnParUn } from '../commun/Telechargements'
+import { uneSeuleEmission } from '../commun/uneSeuleEmission'
 import { useFacturation, usePatienceEpuisee, type EntreeFacturation } from '../commun/useFacturation'
 import { useObras } from '../commun/useObras'
 import { FenetreFacturer } from './FenetreFacturer'
 import { FenetreRefus } from './FenetreRefus'
 import { filtrer } from './filtres'
 import { IndicateursDevis } from './IndicateursDevis'
-import { cleDuDevis } from './libelles'
 import { ListeDesDevis } from './ListeDesDevis'
-import { uneSeuleEmission } from './uneSeuleEmission'
 import { useMotifsDeRefus } from './useMotifsDeRefus'
 
 type DevisFinalProps = EntreeEcran & EntreeFacturation & {
@@ -68,7 +68,7 @@ export default function DevisFinal({ rubrique, aller, droits, modifierDocuments:
   })
   const { devisDocs } = actions
   const emettre = (devis: DevisDocument, envoyer: () => Promise<boolean>) => uneSeuleEmission({
-    compte: artisan.id, devis, connus: documents as unknown as DevisDocument[], langue: isPt ? 'pt' : 'fr',
+    compte: artisan.id, parent: devis, connus: documents as unknown as DevisDocument[], langue: isPt ? 'pt' : 'fr',
     ajouter: (emis) => changerDocuments((avant) => [...avant, ...emis as unknown as SavedDocument[]]),
   }, envoyer)
   const suivis = useMemo(() => suivreDevis(devisDocs, aujourdhui), [devisDocs, aujourdhui])
@@ -87,7 +87,7 @@ export default function DevisFinal({ rubrique, aller, droits, modifierDocuments:
     return filtrer(suivis.filter(({ doc }) => trouves.has(doc)), filtre, isPt)
   }, [suivis, recherche.documents, filtre, isPt])
   const affiches = useMemo(() => liste.devis.map(({ doc }) => doc), [liste])
-  const selection = useSelectionDocuments(affiches, cleDuDevis)
+  const selection = useSelectionDocuments(affiches, cleDuDocument)
   const unParUn = useUnParUn()
 
   // Les factures disent si un devis est déjà facturé : elles arrivent avec les devis, dans la même lecture.
@@ -99,7 +99,7 @@ export default function DevisFinal({ rubrique, aller, droits, modifierDocuments:
   const demander = (genre: Demande['genre']) => ({ doc }: DevisSuivi) => {
     // Le motif ne se demande pas pour un refus qui ne partirait pas : deux devis portent ce numéro.
     if (genre === 'refus' && actions.refuserLeChangementDeStatut(doc)) return
-    setDemande({ genre, cle: cleDuDevis(doc) })
+    setDemande({ genre, cle: cleDuDocument(doc) })
   }
   // Un brouillon n'a rien à envoyer : il s'émet dans l'éditeur. Sans destinataire, un message ouvert ne prouve aucun
   // envoi : l'état et la date d'envoi ne bougent pas.
@@ -173,7 +173,7 @@ interface FenetreDemandeeProps {
 
 /** Fenêtre d'un devis de la liste ; rien s'il l'a quittée. */
 function FenetreDemandee({ demande, suivis, actions, fermer }: Readonly<FenetreDemandeeProps>) {
-  const devis = demande && suivis.find(({ doc }) => cleDuDevis(doc) === demande.cle)
+  const devis = demande && suivis.find(({ doc }) => cleDuDocument(doc) === demande.cle)
   if (!devis) return null
   if (demande.genre === 'facture') return <FenetreFacturer devis={devis} actions={actions} fermer={fermer} />
   const { doc } = devis
@@ -194,7 +194,7 @@ function FenetreDeRetrait({ suivis, actions, enregistrerIci }: Readonly<FenetreD
     return (
       <FenetreAnnulation
         genre="devis" document={{ id: aAnnuler.id, docNumber: aAnnuler.docNumber }}
-        dejaAccepte={suivis.some((devis) => cleDuDevis(devis.doc) === cleDuDevis(aAnnuler) && estGagne(devis))}
+        dejaAccepte={suivis.some((devis) => cleDuDocument(devis.doc) === cleDuDocument(aAnnuler) && estGagne(devis))}
         annule={actions.noterAnnulation} fermer={() => actions.setCancellingDoc(null)}
       />
     )

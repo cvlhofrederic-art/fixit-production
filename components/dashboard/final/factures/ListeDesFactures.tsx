@@ -1,6 +1,5 @@
 'use client'
 
-import { cleDocumentBtp } from '@/components/dashboard/documents/OutilsListeDocuments'
 import type { Facture, FactureSuivie } from '@/lib/btp/factures'
 import { jourDe } from '@/lib/btp/painel'
 import { dateDeCle } from '@/lib/agenda/dates'
@@ -9,6 +8,7 @@ import { totalTtcListe } from '@/lib/documents/liste-factures'
 import type { IndiceRecherche } from '@/lib/documents/recherche-documents'
 import { useTranslation } from '@/lib/i18n/context'
 import { couperUnMotLong } from '../commun/classes'
+import { cleDuDocument } from '../commun/cleDuDocument'
 import { Categorie, Statut, Tuile } from '../commun/Etiquettes'
 import { ABSENT, accorder, euros, jourMois, jourMoisAnnee } from '../commun/formats'
 import { metierDe } from '../commun/metiers'
@@ -42,7 +42,7 @@ export function ListeDesFactures({ factures, filtre, ouvrir, vide, ...suite }: R
     <article className="card tcard">
       <TableauAdaptatif
         libelle={isPt ? 'Faturas' : 'Factures'} className="tbl oc-tbl ft-tbl" colonnes={colonnesDe({ ...suite, isPt, t })} lignes={factures}
-        cleDe={({ doc }) => cleDocumentBtp(doc)} filtre={filtre} onOuvrir={ouvrir} vide={vide}
+        cleDe={({ doc }) => cleDuDocument(doc)} filtre={filtre} onOuvrir={ouvrir} vide={vide}
         attributsLigne={({ doc }) => ({ className: suite.selection.estSelectionne(doc) ? 'ft-row sel' : 'ft-row' })}
       />
     </article>

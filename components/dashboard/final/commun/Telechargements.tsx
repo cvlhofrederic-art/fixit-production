@@ -2,19 +2,20 @@
 
 import { useRef } from 'react'
 import { Download, X } from 'lucide-react'
-import { cleDocumentBtp, useTelechargementGroupe } from '@/components/dashboard/documents/OutilsListeDocuments'
+import { useTelechargementGroupe } from '@/components/dashboard/documents/OutilsListeDocuments'
 import { useTranslation } from '@/lib/i18n/context'
 import type { Artisan } from '@/lib/types'
+import { cleDuDocument } from './cleDuDocument'
 import { rendreLeFocus } from './focus'
 
 /** Devis ou facture enregistrés, tels que les outils de liste les reconnaissent. */
-type DocumentDeListe = Parameters<typeof cleDocumentBtp>[0]
+type DocumentDeListe = Parameters<typeof cleDuDocument>[0]
 
 /** Un même geste à la fois par document : un double clic n'ouvre pas deux onglets et ne télécharge pas deux fichiers. */
 export function useUnParUn() {
   const enCours = useRef(new Set<string>())
   return <T extends DocumentDeListe>(doc: T, produire: (doc: T) => Promise<unknown>) => {
-    const cle = cleDocumentBtp(doc)
+    const cle = cleDuDocument(doc)
     if (enCours.current.has(cle)) return
     enCours.current.add(cle)
     void produire(doc).finally(() => enCours.current.delete(cle))

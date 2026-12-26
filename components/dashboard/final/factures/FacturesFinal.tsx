@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { cleDocumentBtp, useRechercheDocuments, useSelectionDocuments } from '@/components/dashboard/documents/OutilsListeDocuments'
+import { useRechercheDocuments, useSelectionDocuments } from '@/components/dashboard/documents/OutilsListeDocuments'
 import { useFactures, type EntreeFactures } from '@/hooks/dashboard/useFactures'
 import { dateDeCle } from '@/lib/agenda/dates'
 import { jourLocal } from '@/lib/btp/accueil'
@@ -13,11 +13,13 @@ import type { ChampRecherche } from '@/lib/documents/recherche-documents'
 import { useTranslation } from '@/lib/i18n/context'
 import type { SavedDocument } from '@/lib/types'
 import { BarreOutils, Filtres, Recherche } from '../commun/BarreOutils'
+import { cleDuDocument } from '../commun/cleDuDocument'
 import { EcranFinal, EnLecture, EnTeteEcran, type EntreeEcran } from '../commun/EcranFinal'
 import { FenetreAnnulation, FenetreBrouillon } from '../commun/FenetresDeRetrait'
 import { donneeOuManque, estManque, phraseDuManque } from '../commun/manque'
 import { ecrireOuRien, NON_ENREGISTRE } from '../commun/stockage'
 import { Telechargements, useUnParUn } from '../commun/Telechargements'
+import { uneSeuleEmission } from '../commun/uneSeuleEmission'
 import { useFacturation, usePatienceEpuisee, type EntreeFacturation } from '../commun/useFacturation'
 import { FenetreAcompte } from './FenetreAcompte'
 import { FenetreAvoir } from './FenetreAvoir'
@@ -56,6 +58,10 @@ export default function FacturesFinal({ rubrique, aller, droits, modifierDocumen
     artisan, savedDocuments: documents, openFactureForm: ouvrirEditeur, orgRole: 'pro_societe', useBtpDesign: true,
     setSavedDocuments: (maj) => changerDocuments((avant) => modifierDocuments(avant, (lus) => (typeof maj === 'function' ? maj(lus) : maj) as Facture[])),
   })
+  const emettre = (facture: Facture, envoyer: () => Promise<boolean>) => uneSeuleEmission({
+    compte: artisan.id, parent: facture, connus: documents, langue: isPt ? 'pt' : 'fr',
+    ajouter: (emis) => changerDocuments((avant) => [...avant, ...emis as unknown as SavedDocument[]]),
+  }, envoyer)
   const factures = actions.factureDocs as Facture[]
   const suivies = useMemo(() => suivreFactures(factures, lecture.facturation.ouvertes, aujourdhui), [factures, lecture.facturation, aujourdhui])
 
@@ -69,13 +75,13 @@ export default function FacturesFinal({ rubrique, aller, droits, modifierDocumen
     return filtrer(suivies.filter(({ doc }) => trouvees.has(doc)), type, etat, isPt)
   }, [suivies, recherche.documents, type, etat, isPt])
   const affichees = useMemo(() => liste.factures.map(({ doc }) => doc), [liste])
-  const selection = useSelectionDocuments(affichees, cleDocumentBtp)
+  const selection = useSelectionDocuments(affichees, cleDuDocument)
   const pdf = useUnParUn()
 
   const lisibles = donneeOuManque(droits.ouvre('factures'), lecture.lues || (lecture.surLaCopie && factures.length > 0), suivies)
   const pret = patienceEpuisee || lecture.repondu
   const lectureSeule = !droits.modifie('factures')
-  const demander = (genre: Demande['genre']) => ({ doc }: FactureSuivie) => setDemande({ genre, cle: cleDocumentBtp(doc) })
+  const demander = (genre: Demande['genre']) => ({ doc }: FactureSuivie) => setDemande({ genre, cle: cleDuDocument(doc) })
   const ouvrir = ({ doc }: FactureSuivie) => {
     if (estBrouillon(doc) && !lectureSeule) ouvrirEditeur(doc)
     else pdf(doc, actions.apercevoirFacture)
@@ -133,7 +139,8 @@ export default function FacturesFinal({ rubrique, aller, droits, modifierDocumen
         </>
       )}
       <FenetreDemandee
-        demande={demande} suivies={suivies} factures={factures} actions={actions} artisan={artisan}
+        demande={demande} suivies={suivies} factures={factures} artisan={artisan}
+        actions={{ ...actions, emettreAcompte: (facture, acompte) => emettre(facture as Facture, () => actions.emettreAcompte(facture, acompte)) }}
         // Une réponse tardive ne ferme que sa propre fenêtre, pas celle ouverte depuis sur une autre facture.
         fermer={() => setDemande((ouverte) => (ouverte === demande ? null : ouverte))}
       />
@@ -161,7 +168,7 @@ interface FenetreDemandeeProps {
 /** Fenêtre d'une facture de la liste ; rien si elle l'a quittée. */
 function FenetreDemandee({ demande, suivies, factures, actions, artisan, fermer }: Readonly<FenetreDemandeeProps>) {
   const { locale } = useTranslation()
-  const facture = demande && suivies.find(({ doc }) => cleDocumentBtp(doc) === demande.cle)
+  const facture = demande && suivies.find(({ doc }) => cleDuDocument(doc) === demande.cle)
   if (!facture) return null
   const { doc } = facture
   if (demande.genre === 'paiement') return <FenetrePaiement facture={facture} factures={factures} enregistrer={actions.enregistrerPaiements} fermer={fermer} />

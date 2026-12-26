@@ -1,8 +1,6 @@
 import { estDevisBrouillon } from '@/hooks/dashboard/useDevis'
-import { cleDocumentBtp } from '@/components/dashboard/documents/OutilsListeDocuments'
 import { estDevisTerminal } from '@/components/dashboard/useDocumentCancel'
 import type { DevisSuivi, EtatDevis } from '@/lib/btp/devis'
-import type { DevisDocument } from '@/lib/documents/liste-devis'
 import { aNumeroDefinitif } from '@/lib/documents/liste-effective'
 import type { TonStatut } from '../commun/Etiquettes'
 
@@ -21,15 +19,6 @@ export const nomDe = (mots: Mots, isPt: boolean): string => (isPt ? mots.pt : mo
 
 /** Nom d'un devis pour un lecteur d'écran : son numéro ; un brouillon n'en a pas, il se reconnaît à ses travaux ou à son client. */
 export const nomDuDevis = ({ doc, objet, client }: DevisSuivi): string => (aNumeroDefinitif(doc) ? doc.docNumber ?? '' : objet || client)
-
-/**
- * Ce qui distingue un devis des autres dans cette liste. Deux devis enregistrés par un ancien navigateur, sans identifiant
- * de base, peuvent porter le même numéro : la clé des listes les confondrait, et « Facturer » partirait sur le premier.
- */
-export function cleDuDevis(doc: DevisDocument): string {
-  const cle = cleDocumentBtp(doc)
-  return cle.startsWith('id:') ? cle : [cle, doc.id || doc.savedAt].filter(Boolean).join(' ')
-}
 
 /** « 1 234 € HT », « 1 234 € s/ IVA ». */
 export const horsTaxes = (montant: string, isPt: boolean): string => `${montant} ${isPt ? 's/ IVA' : 'HT'}`

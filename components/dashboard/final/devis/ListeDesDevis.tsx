@@ -7,13 +7,14 @@ import { aNumeroDefinitif } from '@/lib/documents/liste-effective'
 import type { IndiceRecherche } from '@/lib/documents/recherche-documents'
 import { useTranslation } from '@/lib/i18n/context'
 import { couperUnMotLong } from '../commun/classes'
+import { cleDuDocument } from '../commun/cleDuDocument'
 import { Statut, Tuile } from '../commun/Etiquettes'
 import { ABSENT, euros, jourMoisAnnee } from '../commun/formats'
 import { metierDe } from '../commun/metiers'
 import { colonneDeChoix, phraseDeLIndice, type Selection } from '../commun/OutilsDeListe'
 import { TableauAdaptatif, type Colonne } from '../commun/TableauAdaptatif'
 import { ActionsDeDevis, type DroitsSurLesDevis, type GestesDeDevis } from './ActionsDeDevis'
-import { cleDuDevis, ETATS, nomDe, nomDuDevis } from './libelles'
+import { ETATS, nomDe, nomDuDevis } from './libelles'
 import { lireMotif } from './motifs'
 import type { Motifs } from './useMotifsDeRefus'
 
@@ -39,7 +40,7 @@ export function ListeDesDevis({ devis, filtre, ...suite }: Readonly<ListeProps>)
     <article className="card tcard">
       <TableauAdaptatif
         libelle={isPt ? 'Orçamentos' : 'Devis'} className="tbl oc-tbl oc-l" colonnes={colonnesDe({ ...suite, isPt, t })} lignes={devis}
-        cleDe={({ doc }) => cleDuDevis(doc)} filtre={filtre} vide={isPt ? 'Nenhum orçamento encontrado' : 'Aucun devis trouvé'}
+        cleDe={({ doc }) => cleDuDocument(doc)} filtre={filtre} vide={isPt ? 'Nenhum orçamento encontrado' : 'Aucun devis trouvé'}
         attributsLigne={({ doc }) => ({ className: suite.selection.estSelectionne(doc) ? 'sel' : undefined })}
       />
     </article>
