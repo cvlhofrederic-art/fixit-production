@@ -2026,7 +2026,6 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       ['LÊ, Minh', 'Minh', 'Lê'],
       ['Mme LÊ Minh', 'Minh', 'Lê'],
       ['Le Minh', 'Minh', 'Le'],
-      ['Marie Le Dû et son épouse', 'Marie', 'Le Dû'],
       ['Paul Fils ou sa fille', 'Paul', 'Fils'],
       ['LÊ Gwendal - LOT 12', 'Gwendal', 'Lê'],
       ['LE BIEN Gwendal (locataire)', 'Gwendal', 'Le Bien'],
@@ -2535,6 +2534,8 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       ['M. et Mme Pascal Durand', 'Prévenir Durand et le conseil.', { Durand: 'nom' }, 'Prévenir Copropriétaire 1 et le conseil.'],
       ['M. et Mme Pascal Durand', 'Pascal a rappelé. Prévenir Durand et le conseil.', { Durand: 'nom', Pascal: 'nom' }, 'Copropriétaire 1 a rappelé. Prévenir Copropriétaire 1 et le conseil.'],
       ['M. ou Mme Pascal Durand', 'Prévenir Durand ou le conseil.', { Durand: 'nom' }, 'Prévenir Copropriétaire 1 ou le conseil.'],
+      ['M. & Mme DURAND Pascal', 'Prévenir Durand et le conseil.', { Durand: 'nom' }, 'Prévenir Copropriétaire 1 et le conseil.'],
+      ['M. Durand et son épouse', 'Prévenir Durand et le conseil.', { Durand: 'nom' }, 'Prévenir Copropriétaire 1 et le conseil.'],
       ['Mme et M. Jean Petit', 'Le petit et le grand hall sont sales.', { petit: 'ordinaire' }, 'Le petit et le grand hall sont sales.'],
       ['M. et Mme Paul Blanc', 'Peindre le mur en blanc et gris, Paul est d’accord.', { blanc: 'ordinaire', Paul: 'nom' }, 'Peindre le mur en blanc et gris, Copropriétaire 1 est d’accord.'],
       // « Ou » reste un nom de famille derrière une seule civilité.
@@ -2542,6 +2543,39 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
     ] as ReadonlyArray<readonly [string, string, Record<string, ChoixNom>, string]>)('« et », « ou » de la civilité d’un couple ne sont pas un nom : « %s », « %s »', async (nom, message, reponses, attendu) => {
       const { lignes, parti } = await demander([nom], message, reponses)
       expect({ lignes: lignes?.toSorted(), parti }).toEqual({ lignes: Object.keys(reponses).toSorted(), parti: attendu })
+    })
+
+    // Relecture du 26/12/2026 : sans prénom, « Le Dû » de « M. et Mme Le Dû » partait sans question, collé ou coupé.
+    it.each(['M. et Mme Le Dû', 'Mme et M. Le Dû', 'M. & Mme Le Dû', 'MR ET MME LE DÛ', 'M. Le Dû', 'Consorts Le Dû', 'M. et Mme Awen Le Dû', 'M. & Mme Awen Le Dû', 'Awen Le Dû - LOT 12', 'Awen Le Dû et son épouse', 'Awen Le Dû (locataire)'])(
+      'nom de famille fait de mots courants, fiche « %s » : jamais envoyé sans question',
+      async (nom) => {
+        for (const message of ['Relancer Le Dû pour le solde.', 'Relancer Le\nDû pour le solde.', 'Le&nbsp;Dû a rappelé.', 'Voir la pièce LeDû.pdf.']) {
+          const { parti } = await demander([nom], message, 'nom')
+          expect(parti, message).not.toMatch(/D[ûu](?!\p{L})/u)
+        }
+      },
+    )
+
+    it('« Le Dû » gardé « C’est un nom » : « Awen Le Dû a rappelé. » garde sa question au tour suivant', async () => {
+      for (const nom of ['Awen Le Dû et son épouse', 'LE DÛ Awen et son fils']) {
+        const memoire = new Map<string, ChoixNom>([['Le Dû', 'nom']])
+        expect(await demander([nom], 'Awen Le Dû a rappelé.', 'nom', { memoire }), nom).toMatchObject({ parti: 'Copropriétaire 1 a rappelé.' })
+      }
+      expect(await demander(['Marie Le Dû et son épouse'], 'Marie a appelé hier. Le Dû doit 300 €.', 'nom')).toMatchObject({ parti: 'Copropriétaire 1 a appelé hier. Copropriétaire 1 doit 300 €.' })
+    })
+
+    it.each([
+      ['Jeanne Durand', 'Relancer Durand. Je sais que Jean ne doit rien.', 'Relancer Copropriétaire 1. Je sais que Jean ne doit rien.'],
+      ['Michelle Durand', 'Durand a écrit. Michel, le gardien, confirme.', 'Copropriétaire 1 a écrit. Michel, le gardien, confirme.'],
+      ['Michelle Durand', 'Durand a écrit. J’ai vu Michel. Le gardien confirme.', 'Copropriétaire 1 a écrit. J’ai vu Michel. Le gardien confirme.'],
+    ])('prénom suivi d’un petit mot : « %s », « %s » — ce n’est pas un prénom plus long écrit en morceaux', async (nom, message, attendu) => {
+      expect(await demander([nom], message, 'nom')).toMatchObject({ lignes: ['Durand'], parti: attendu })
+    })
+
+    it('prénom coupé par une espace, tranché « C’est un nom » : refus, jamais récrit comme un seul mot', async () => {
+      expect(await demander(['Pascal Durand'], 'Durand a écrit. Vu Pas\ncal hier.', 'nom')).toMatchObject({ parti: 'refusé' })
+      expect(await demander(['Rose Petit'], 'Vu Ro\nse pour le petit mur.', { petit: 'ordinaire', 'Ro\nse': 'nom' })).toMatchObject({ parti: 'refusé' })
+      expect(await demander(['Anna Durand'], 'Durand a écrit. Je sais que Ann a payé.', 'nom')).toMatchObject({ parti: 'refusé' })
     })
 
     it('reprise des contrôles : un mot du nom lui-même déjà tranché « Mot ordinaire » — refus sans fenêtre, jamais une fenêtre sans issue', async () => {
@@ -2590,11 +2624,20 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
   // des réponses contraires et l'envoi partait, un passage tranché « Mot ordinaire » récrit (« La Marche pied » → « La
   // Copropriétaire 1 »). Règle : réponses contraires, ou deux noms qui se coupent, l'envoi est refusé.
   describe('réponses contraires sur des passages qui se chevauchent (décision du 25/12/2026)', () => {
+    // Base préparée une fois par essai tant que les fiches ne changent pas : la vider avant chacune des seize réponses
+    // prenait plus de 30 s sur une machine lente de GitHub.
+    let enPlace: string | null = null
+    beforeEach(() => {
+      enPlace = null
+    })
     /** Envoi sur une base de ces seules fiches : lignes de la fenêtre (ou null) et texte parti, ou « refusé ». */
     const envoi = async (noms: readonly string[], message: string, repondre: (ecrit: string, rang: number) => ChoixNom, memoire?: Map<string, ChoixNom>, autres: Record<string, unknown> = {}) => {
-      await viderBaseLocale()
-      for (const [i, nom] of noms.entries()) await coproprietaire(`cc${i}`, nom)
-      oublierNomsConnus()
+      if (enPlace !== noms.join('|')) {
+        await viderBaseLocale()
+        for (const [i, nom] of noms.entries()) await coproprietaire(`cc${i}`, nom)
+        oublierNomsConnus()
+        enPlace = noms.join('|')
+      }
       const { appels, espion } = espionnerFetch()
       const confirmer = vi.fn<Confirmer>(async (doutes) => new Map(doutes.map(({ ecrit }, rang) => [ecrit, repondre(ecrit, rang)])))
       const erreur = await echec(posterIA('agent', { agent: 'lea', message, ...autres }, { confirmer, memoire }))

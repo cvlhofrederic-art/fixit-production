@@ -721,18 +721,22 @@ const MENTIONS_LUES: ReadonlySet<string> = new Set('et ou epouse epoux ep nee ct
 
 /**
  * Nom de famille d'une personne fait de mots neutres seulement (« Paul Le Dû », « Erwan Le Bien », « LE DU Paul ») : la
- * suite d'au moins deux mots neutres qui finit le nom, ou qui l'ouvre devant un prénom. Jamais une mention (« et son
- * épouse »), ni les particules d'un mot propre (« De La Fontaine Jean »).
+ * suite d'au moins deux mots neutres qui finit le nom, devant une mention ou non (« Awen Le Dû - LOT 12 », « M. et Mme Le
+ * Dû »), ou qui l'ouvre devant un prénom. Jamais une mention (« et son épouse »), ni les particules d'un mot propre (« De
+ * La Fontaine Jean »).
  */
 function nomDeFamilleFaitDeNeutres(ecrits: readonly MotEcrit[], poids: (mot: string) => Poids): MotEcrit[] {
   const mots = ecrits.filter(({ mot }) => mot.length >= 2 && !TITRES_LUS.has(mot))
   const admis = ({ mot }: MotEcrit) => poids(mot) === 'neutre' && !MENTIONS_LUES.has(mot)
-  let debut = mots.length
-  while (debut > 0 && admis(mots[debut - 1])) debut -= 1
-  if (debut > 0 && mots.length - debut >= 2) return mots.slice(debut)
-  let fin = 0
-  while (fin < mots.length && admis(mots[fin])) fin += 1
-  return fin >= 2 && fin < mots.length && poids(mots[fin].mot) === 'prénom' ? mots.slice(0, fin) : []
+  const ouvre = (debut: number) => debut === 0 || ['et', 'ou'].includes(mots[debut - 1].mot)
+  let debut = 0
+  for (const [fin, suivant] of [...mots, undefined].entries()) {
+    if (suivant && admis(suivant)) continue
+    const finit = !suivant || MENTIONS_LUES.has(suivant.mot) || MENTIONS_SANS_NOM.has(suivant.mot)
+    if (fin - debut >= 2 && (finit || (ouvre(debut) && poids(suivant.mot) === 'prénom'))) return mots.slice(debut, fin)
+    debut = fin + 1
+  }
+  return []
 }
 
 /**
@@ -1031,11 +1035,11 @@ function construire(repertoire: RepertoireNoms): Index {
     // Suites : deux mots pleins du nom ; si le nom n'en a qu'un, ce mot et chacun de ses autres mots (« Anne Le »).
     // S'il en a plusieurs : pour une personne, chacun avec le mot neutre qui peut être son nom de famille (« Pierre Le »
     // de « Jean-Pierre Le ») ; pour une société ou un libellé, chacun avec ses mots de métier (« Hall Propreté »).
-    // « et », « ou » entre deux civilités (« M. et Mme Durand ») ne sont pas du nom : « Prévenir Durand et le conseil »
-    // n'en cite pas deux mots. « Ou » de « M. Ou Pascal », ou écrit une seconde fois, en est un.
+    // « et » n'est pas du nom (« M. et Mme Durand », « Kerbrat & Fils ») : « Prévenir Durand et le conseil » n'en cite pas
+    // deux mots. Ni « ou » entre deux civilités (« M. ou Mme Durand ») ; « Ou » de « M. Ou Pascal », ou écrit deux fois, si.
     const tous = motsDe(nom)
-    const conjonctions = tous.filter((mot, i) => (mot === 'et' || mot === 'ou') && TITRES_LUS.has(tous[i - 1]) && TITRES_LUS.has(tous[i + 1]))
-    const duNom = ({ mot }: MotEcrit) => !conjonctions.includes(mot) || tous.filter((autre) => autre === mot).length > 1
+    const conjonction = tous.some((mot, i) => mot === 'ou' && TITRES_LUS.has(tous[i - 1]) && TITRES_LUS.has(tous[i + 1])) && tous.filter((mot) => mot === 'ou').length === 1
+    const duNom = ({ mot }: MotEcrit) => mot !== 'et' && !(mot === 'ou' && conjonction)
     let voisins: MotEcrit[]
     if (pleins.length === 1) voisins = mots.filter((ecrit) => ecrit.mot.length >= 2 && duNom(ecrit))
     else if (personne) voisins = [...pleins, ...nomsDeFamilleNeutres(ecrits.filter(duNom), poids)]
@@ -1048,7 +1052,7 @@ function construire(repertoire: RepertoireNoms): Index {
       }
     }
     if (!personne) continue
-    const neutres = nomDeFamilleFaitDeNeutres(ecrits.filter(duNom), poids)
+    const neutres = nomDeFamilleFaitDeNeutres(ecrits, poids)
     for (let i = 1; i < neutres.length; i++) index.suitesNeutres.set(`${neutres[i - 1].mot} ${neutres[i].mot}`, `${neutres[i - 1].affiche} ${neutres[i].affiche}`)
   }
   for (const protege of source.proteges) {
@@ -1582,7 +1586,7 @@ export function fichesDuNeutre(repertoire: RepertoireNoms, ecrit: string): strin
   return [...new Set(index.nomsEnregistres.filter((_nom, numero) => formes.some((forme) => index.neutres[numero].has(forme))))]
 }
 
-/** Mot d'un nom de la base écrit en morceaux dans `ecrit` (« Ro-se », « R-o-s-e » → « rose ») ; aucun pour deux mots (« Durand, Pascal »). */
+/** Mot d'un nom de la base écrit en morceaux dans `ecrit` (« Ro-se », « R-o-s-e », « R O S E » → « rose »). */
 export function motEnMorceaux(repertoire: RepertoireNoms, ecrit: string): string | undefined {
   const { mots } = indexDe(repertoire)
   const recolle = motsDe(ecrit).join('')
@@ -1631,6 +1635,13 @@ function neutreColle({ source, debuts, fins }: Suite, debut: number, fin: number
   })
 }
 
+/** « Jean ne doit rien », « Michel, le gardien » : un prénom courant et les petits mots qui le suivent, pas « Jeanne » en morceaux. */
+function prenomPuisMotsOutils({ mots, source, debuts, fins }: Suite, debut: number, fin: number): boolean {
+  if (poidsDe(mots[debut]) !== 'prénom') return false
+  for (let i = debut + 1; i <= fin; i++) if (poidsDe(mots[i]) !== 'neutre' || !/^[^\r\n]*[ \t]$/.test(source.slice(fins[i - 1], debuts[i]))) return false
+  return true
+}
+
 /**
  * Mots d'un nom (`motsDesSuites`) qui se lisent encore dans `valeur`, sous chacune des lectures du contrôle final
  * (invisibles retirés, NFKC — ponctuation pleine chasse comprise —, espace insécable, entités, balises, octets d'une
@@ -1655,7 +1666,7 @@ export function motsLisibles(repertoire: RepertoireNoms, valeur: unknown, { plei
         if (abri[i]) continue
         if (plein(mot)) lire(i, i)
         const morcele = enMorceaux(suite, i, abri, (recolle) => (plein(recolle) ? recolle : undefined))
-        if (morcele?.admis) lire(i, morcele.dernier)
+        if (morcele?.admis && !prenomPuisMotsOutils(suite, i, morcele.dernier)) lire(i, morcele.dernier)
       }
       const roles = lesMots.flatMap((mot, i) => (ROLES_DE_PSEUDONYME.has(mot) && NUMERO_DE_PSEUDONYME.test(source.slice(fins[i], fins[i] + 6)) ? [i] : []))
       if (roles.length === 0) continue
