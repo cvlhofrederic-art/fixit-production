@@ -132,7 +132,7 @@ O plano Pro por 49€/mês não tem limite de reservas — e inclui tudo o que p
 
 Um único trabalho extra por mês já cobre o custo do plano.
 
-→ [Experimentar o Pro gratuitamente durante 14 dias](https://vitfix.io/pt/pro/tarifs/)
+→ [Experimentar o Pro gratuitamente durante 30 dias](https://vitfix.io/pt/pro/tarifs/)
 
 Obrigado por fazeres parte da Vitfix.io.
 A equipa Vitfix.io

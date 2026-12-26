@@ -6,7 +6,7 @@ interface DefinicoesTextes {
   abonnement: {
     titre: string
     essai: string
-    restant: string
+    acces: string
     pastille: string
     choisir: string
     formules: string
@@ -53,7 +53,7 @@ export const DEFINICOES_MESSAGES = defineMessages<DefinicoesTextes>({
     abonnement: {
       titre: 'Subscrição',
       essai: 'Teste gratuito',
-      restant: '30 dias restantes · Acesso completo',
+      acces: 'Acesso completo',
       pastille: 'TRIAL',
       choisir: 'Escolher uma subscrição → a partir de 49 €/mês',
       formules: 'Planos a partir de 49 €/mês — em breve',
@@ -107,7 +107,7 @@ export const DEFINICOES_MESSAGES = defineMessages<DefinicoesTextes>({
     abonnement: {
       titre: 'Abonnement',
       essai: 'Essai gratuit',
-      restant: '30 jours restants · Accès complet',
+      acces: 'Accès complet',
       pastille: 'ESSAI',
       choisir: 'Choisir un abonnement → à partir de 49 €/mois',
       formules: 'Formules à partir de 49 €/mois — bientôt disponibles',
