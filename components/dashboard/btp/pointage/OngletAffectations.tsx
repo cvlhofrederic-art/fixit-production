@@ -1,23 +1,13 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { MapPin } from 'lucide-react'
-import { useBTPData } from '@/lib/hooks/use-btp-data'
-import { adresseComplete, geocoderAdresse, lienCarte, paysDeLAdresse } from '@/lib/btp/geocodage'
+import { adresseComplete, lienCarte } from '@/lib/btp/geocodage'
 import type { PaysObra } from '@/lib/btp/jours-feries'
-import { RAYON_PAR_DEFAUT_M, RAYONS_PROPOSES_M, coordonneesValides } from '@/lib/btp/pointage-geo'
-import { STATUT_EN_COURS, type StatutCompte } from '@/lib/btp/pointage-regles'
-import type { Artisan } from '@/lib/types'
+import { RAYONS_PROPOSES_M, coordonneesValides } from '@/lib/btp/pointage-geo'
+import type { StatutCompte } from '@/lib/btp/pointage-regles'
 import type { EnvoyerPointage } from './useContextePointage'
-import { arrierePlanRetireIci } from './arrierePlan'
-import {
-  arrondiCoordonnee, ecartAvecPositionEnregistreeM, mesurerPositionSurPlace, type EcartPlacement, type MesurePosition,
-} from './positionSurPlace'
-import {
-  annonceMesure, confirmationPlacement, confirmationRelocaliser, libelleBoutonPlacer, messageAutoActive, messageChantierPlace,
-  messageErreurPointage, messagePlacementImpossible, rappelActivation,
-} from './textes'
+import { annonceMesure, libelleBoutonPlacer, messageAutoActive, messageErreurPointage } from './textes'
+import { nomMembre, useAffectations, useReglageAuto, type EntreeAffectations } from './useAffectations'
 
 // Onglet « Affectations » (gérant) : relier employés et équipes aux chantiers en cours, régler le rayon de
 // déclenchement et la position GPS de chaque chantier (adresse géocodée, ou position du téléphone du gérant sur place :
@@ -25,50 +15,17 @@ import {
 // Affectations écrites par /api/btp comme les écrans Chantiers et Équipes : chantiers_btp.membres_ids et geo_rayon_m,
 // equipes_btp.chantier_id (une équipe est sur un chantier à la fois). Interrupteur : /api/btp/pointage.
 
-interface ChantierLu {
-  id: string
-  titre: string
-  adresse?: string
-  ville?: string
-  codePostal?: string
-  statut?: string
-  latitude?: number | null
-  longitude?: number | null
-  geoRayonM?: number
-  membres_ids?: string[]
-}
-
-interface MembreLu { id: string; prenom?: string; nom?: string; actif?: boolean }
-interface EquipeLue { id: string; nom?: string; chantierId?: string }
-
-interface Brouillon { membres: string[]; equipes: string[]; rayon: number }
-
-interface Props {
-  artisan: Artisan
-  isPt: boolean
-  /** Pays de la société : obligations de l'employeur, et recherche d'une adresse sans code postal. */
-  pays: PaysObra
+interface Props extends Omit<EntreeAffectations, 'confirmer'> {
   /** null : comptes de l'équipe illisibles (panne) ; aucun état n'est affiché plutôt qu'un faux « Sans compte ». */
   comptes: Record<string, StatutCompte> | null
-  affectationIndividuelle: boolean
   pointageAutoActive: boolean
   /** Faux tant que la migration 20261116 n'est pas appliquée : l'interrupteur attend. */
   reglageDisponible: boolean
   envoyer: EnvoyerPointage
-  onModifie: () => Promise<void>
-  /**
-   * Prévient l'écran Pointage qu'il reste des affectations modifiées mais pas enregistrées, ou une position en cours de
-   * mesure : « Registar horas » de la recherche rapide ne quitte alors pas l'onglet, pour ne rien perdre.
-   */
-  signalerNonEnregistre?: (oui: boolean) => void
 }
 
 /** Texte secondaire : gris assez foncé pour un contraste lisible en petite taille. */
 const GRIS = '#555'
-
-const parNom = (a: string, b: string) => a.localeCompare(b, 'fr', { sensitivity: 'base' })
-const memes = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every(x => b.includes(x))
-const nomMembre = (m: MembreLu) => [m.prenom, m.nom].filter(Boolean).join(' ') || '—'
 
 function libelleLocaliser(dejaLocalise: boolean, isPt: boolean): string {
   if (dejaLocalise) return isPt ? 'Relocalizar a morada' : 'Relocaliser l’adresse'
@@ -85,29 +42,7 @@ function puceCompte(statut: StatutCompte | undefined, isPt: boolean) {
 function InterrupteurPointageAuto({ actif, disponible, isPt, pays, envoyer, onModifie }: {
   actif: boolean; disponible: boolean; isPt: boolean; pays: PaysObra; envoyer: EnvoyerPointage; onModifie: () => Promise<void>
 }) {
-  const [confirme, setConfirme] = useState(false)
-  const [occupe, setOccupe] = useState(false)
-  // Appli Android : le téléphone en poche en est retiré, ni le rappel ni l'état ne l'annoncent.
-  const enPoche = !useMemo(arrierePlanRetireIci, [])
-  const rappel = rappelActivation(isPt, enPoche, pays)
-
-  const basculer = async (valeur: boolean) => {
-    setOccupe(true)
-    try {
-      const resultat = await envoyer({ action: 'reglage_auto', actif: valeur, confirmation: valeur ? confirme : undefined })
-      if (!resultat.ok) {
-        toast.error(messageErreurPointage(resultat.code, isPt))
-        return
-      }
-      const active = isPt ? 'Registo automático ativado' : 'Pointage automatique activé'
-      const coupee = isPt ? 'Registo automático desativado' : 'Pointage automatique désactivé'
-      toast.success(valeur ? active : coupee)
-      setConfirme(false)
-      await onModifie()
-    } finally {
-      setOccupe(false)
-    }
-  }
+  const { confirme, setConfirme, occupe, basculer, enPoche, rappel } = useReglageAuto({ isPt, pays, envoyer, onModifie })
 
   let contenu
   if (!disponible) {
@@ -154,163 +89,12 @@ export function OngletAffectations({
   artisan, isPt, pays, comptes, affectationIndividuelle, pointageAutoActive, reglageDisponible, envoyer, onModifie,
   signalerNonEnregistre,
 }: Props) {
-  const userId = artisan?.user_id || ''
-  const chantiersBtp = useBTPData<ChantierLu>({ table: 'chantiers', artisanId: artisan?.id || '', userId })
-  const membresBtp = useBTPData<MembreLu>({ table: 'membres', artisanId: artisan?.id || '', userId })
-  const equipesBtp = useBTPData<EquipeLue>({ table: 'equipes', artisanId: artisan?.id || '', userId })
-  const [brouillons, setBrouillons] = useState<Record<string, Brouillon>>({})
-  const [occupe, setOccupe] = useState<string | null>(null)
-  /** Chantier dont la position est en cours de mesure par « Placer à ma position actuelle » (une seule à la fois). */
-  const [mesureEnCours, setMesureEnCours] = useState<string | null>(null)
-  /** Arrêt de la mesure en cours : onglet quitté, plus de question ni d'écriture. */
-  const abandonRef = useRef<AbortController | null>(null)
-  useEffect(() => () => abandonRef.current?.abort(), [])
+  const {
+    enLecture, chantiers, membres, equipes, titreChantier, brouillon, modifie, changerRayon, basculerMembre, basculerEquipe,
+    oublier, enregistrer, localiser, placerIci, occupe, mesureEnCours, lienEmployes,
+  } = useAffectations({ artisan, isPt, pays, affectationIndividuelle, onModifie, signalerNonEnregistre })
 
-  const chantiers = useMemo(
-    () => chantiersBtp.items.filter(c => c.statut === STATUT_EN_COURS).sort((a, b) => parNom(a.titre || '', b.titre || '')),
-    [chantiersBtp.items],
-  )
-  const membres = useMemo(
-    () => membresBtp.items.filter(m => m.actif !== false).sort((a, b) => parNom(nomMembre(a), nomMembre(b))),
-    [membresBtp.items],
-  )
-  const equipes = useMemo(() => [...equipesBtp.items].sort((a, b) => parNom(a.nom || '', b.nom || '')), [equipesBtp.items])
-  const titreChantier = (id: string | undefined) => chantiersBtp.items.find(c => c.id === id)?.titre || '—'
-
-  const initial = (c: ChantierLu): Brouillon => ({
-    membres: Array.isArray(c.membres_ids) ? c.membres_ids : [],
-    equipes: equipes.filter(e => e.chantierId === c.id).map(e => e.id),
-    rayon: c.geoRayonM || RAYON_PAR_DEFAUT_M,
-  })
-  const brouillon = (c: ChantierLu) => brouillons[c.id] ?? initial(c)
-  const modifie = (c: ChantierLu) => {
-    const b = brouillons[c.id]
-    if (!b) return false
-    const i = initial(c)
-    return !memes(b.membres, i.membres) || !memes(b.equipes, i.equipes) || b.rayon !== i.rayon
-  }
-  const changer = (c: ChantierLu, modification: (b: Brouillon) => Brouillon) =>
-    setBrouillons(prev => ({ ...prev, [c.id]: modification(prev[c.id] ?? initial(c)) }))
-  const basculer = (liste: string[], id: string) => (liste.includes(id) ? liste.filter(x => x !== id) : [...liste, id])
-  const oublier = (id: string) => setBrouillons(prev => {
-    const reste = { ...prev }
-    delete reste[id]
-    return reste
-  })
-
-  const enregistrer = async (c: ChantierLu) => {
-    const b = brouillon(c)
-    const i = initial(c)
-    setOccupe(c.id)
-    try {
-      let ok = true
-      const changements: Partial<ChantierLu> = {}
-      if (b.rayon !== i.rayon) changements.geoRayonM = b.rayon
-      if (affectationIndividuelle && !memes(b.membres, i.membres)) changements.membres_ids = b.membres
-      if (Object.keys(changements).length > 0) ok = await chantiersBtp.update(c.id, changements)
-      for (const equipe of equipes) {
-        const avant = i.equipes.includes(equipe.id)
-        const apres = b.equipes.includes(equipe.id)
-        if (avant !== apres) ok = (await equipesBtp.update(equipe.id, { chantierId: apres ? c.id : '' })) && ok
-      }
-      if (!ok) {
-        toast.error(isPt ? 'Algumas alterações não foram guardadas.' : 'Certaines modifications n’ont pas été enregistrées.')
-        return
-      }
-      oublier(c.id)
-      toast.success(isPt ? 'Atribuições guardadas' : 'Affectations enregistrées')
-      await onModifie()
-    } finally {
-      setOccupe(null)
-    }
-  }
-
-  const localiser = async (c: ChantierLu) => {
-    const adresse = adresseComplete(c)
-    if (!adresse) {
-      toast.error(isPt ? 'Indique a morada da obra no módulo Obras.' : 'Indiquez l’adresse du chantier dans le module Chantiers.')
-      return
-    }
-    // Une position existante, peut-être posée sur place, ne se remplace pas sur un toucher à côté.
-    if (coordonneesValides(c.latitude, c.longitude) && !window.confirm(confirmationRelocaliser(c.titre, isPt))) return
-    setOccupe(c.id)
-    try {
-      const position = await geocoderAdresse(c, paysDeLAdresse(c, pays))
-      if (!position?.precise) {
-        // Introuvable, centre de la commune ou rue d'une autre commune : le pointage se déclencherait au mauvais endroit.
-        toast.error(isPt
-          ? 'Morada não encontrada com precisão: indique o número, a rua e o código postal no módulo Obras.'
-          : 'Adresse introuvable avec précision : indiquez le numéro, la rue et le code postal dans le module Chantiers.')
-        return
-      }
-      if (await chantiersBtp.update(c.id, { latitude: position.latitude, longitude: position.longitude })) {
-        toast.success(isPt ? 'Posição GPS registada' : 'Position GPS enregistrée')
-        await onModifie()
-      } else {
-        toast.error(isPt ? 'A posição não foi guardada.' : 'La position n’a pas été enregistrée.')
-      }
-    } finally {
-      setOccupe(null)
-    }
-  }
-
-  /**
-   * Repère de la confirmation : la position enregistrée du chantier ; à défaut, son adresse géocodée avec précision,
-   * pour ne pas placer par mégarde au bureau un chantier qui n'a pas encore de position.
-   */
-  const ecartPourConfirmation = async (c: ChantierLu, mesure: MesurePosition): Promise<EcartPlacement | null> => {
-    const depuisPosition = ecartAvecPositionEnregistreeM(mesure, c.latitude, c.longitude)
-    if (depuisPosition !== null) return { metres: depuisPosition, reference: 'position' }
-    if (!adresseComplete(c)) return null
-    const adresse = await geocoderAdresse(c, paysDeLAdresse(c, pays))
-    if (!adresse?.precise) return null
-    const depuisAdresse = ecartAvecPositionEnregistreeM(mesure, adresse.latitude, adresse.longitude)
-    return depuisAdresse === null ? null : { metres: depuisAdresse, reference: 'adresse' }
-  }
-
-  /** Le gérant, sur le chantier, en pose le point GPS là où il se trouve (plus juste que l'adresse pour 50 m). */
-  const placerIci = async (c: ChantierLu) => {
-    const abandon = new AbortController()
-    abandonRef.current = abandon
-    setOccupe(c.id)
-    setMesureEnCours(c.id)
-    try {
-      const resultat = await mesurerPositionSurPlace(typeof navigator === 'undefined' ? undefined : navigator.geolocation, abandon.signal)
-      if (abandon.signal.aborted) return
-      setMesureEnCours(null)
-      if (!resultat.ok) {
-        toast.error(messagePlacementImpossible(resultat.raison, resultat.precisionM, isPt))
-        return
-      }
-      const { mesure } = resultat
-      const ecart = await ecartPourConfirmation(c, mesure)
-      if (abandon.signal.aborted || !window.confirm(confirmationPlacement(c.titre, mesure.precisionM, ecart, isPt))) return
-      const position = { latitude: arrondiCoordonnee(mesure.latitude), longitude: arrondiCoordonnee(mesure.longitude) }
-      if (await chantiersBtp.update(c.id, position)) {
-        toast.success(messageChantierPlace(mesure.precisionM, isPt))
-        await onModifie()
-      } else {
-        toast.error(isPt ? 'A posição não foi guardada.' : 'La position n’a pas été enregistrée.')
-      }
-    } finally {
-      if (abandonRef.current === abandon) abandonRef.current = null
-      if (!abandon.signal.aborted) {
-        setMesureEnCours(null)
-        setOccupe(null)
-      }
-    }
-  }
-
-  const lienEmployes = typeof window === 'undefined' ? '' : `${window.location.origin}/${isPt ? 'pt' : 'fr'}/pro/dashboard/?p=pointage`
-
-  // Remis à faux quand l'onglet se ferme : rien ne reste alors à perdre.
-  const nonEnregistre = chantiers.some(modifie) || mesureEnCours !== null
-  useEffect(() => {
-    signalerNonEnregistre?.(nonEnregistre)
-    return () => signalerNonEnregistre?.(false)
-  }, [nonEnregistre, signalerNonEnregistre])
-
-  if (chantiersBtp.loading || membresBtp.loading || equipesBtp.loading) {
+  if (enLecture) {
     return <div className="v5-card" style={{ textAlign: 'center', color: GRIS, fontSize: 13 }}>{isPt ? 'A carregar…' : 'Chargement…'}</div>
   }
 
@@ -381,7 +165,7 @@ export function OngletAffectations({
                   <select
                     className="v5-filter-sel"
                     value={b.rayon}
-                    onChange={e => changer(c, prev => ({ ...prev, rayon: Number(e.target.value) }))}
+                    onChange={e => changerRayon(c, Number(e.target.value))}
                   >
                     {rayons.map(r => <option key={r} value={r}>{r} m</option>)}
                   </select>
@@ -412,7 +196,7 @@ export function OngletAffectations({
                         type="checkbox"
                         disabled={!affectationIndividuelle}
                         checked={b.membres.includes(m.id)}
-                        onChange={() => changer(c, prev => ({ ...prev, membres: basculer(prev.membres, m.id) }))}
+                        onChange={() => basculerMembre(c, m.id)}
                       />
                       {nomMembre(m)} {comptes ? puceCompte(comptes[m.id], isPt) : null}
                     </label>
@@ -434,7 +218,7 @@ export function OngletAffectations({
                         <input
                           type="checkbox"
                           checked={b.equipes.includes(e.id)}
-                          onChange={() => changer(c, prev => ({ ...prev, equipes: basculer(prev.equipes, e.id) }))}
+                          onChange={() => basculerEquipe(c, e.id)}
                         />
                         {e.nom || '—'}
                         {ailleurs && <span style={{ color: GRIS }}>({isPt ? 'atualmente em' : 'actuellement sur'} « {titreChantier(e.chantierId)} »)</span>}

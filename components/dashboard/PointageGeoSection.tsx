@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
 import type { Artisan } from '@/lib/types'
 import type { PaysObra } from '@/lib/btp/jours-feries'
 import { paysOuLangue } from '@/lib/btp/pays-societe'
-import { useContextePointage } from './btp/pointage/useContextePointage'
+import { useEcranPointage, type DemandeDeSaisie, type OngletPointage } from './btp/pointage/useEcranPointage'
 import { OngletPointer } from './btp/pointage/OngletPointer'
 import { OngletAffectations } from './btp/pointage/OngletAffectations'
 import { OngletHistorique } from './btp/pointage/OngletHistorique'
@@ -21,52 +21,19 @@ import { OngletHistorique } from './btp/pointage/OngletHistorique'
 // Données : /api/btp/pointage (société résolue côté serveur) et /api/btp pour le gérant.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-type Onglet = 'pointer' | 'affectations' | 'historique'
-
-export function PointageGeoSection({ artisan, pays, saisieDemandee = false, saisieServie }: {
+export function PointageGeoSection({ artisan, pays, saisieDemandee, saisieServie }: DemandeDeSaisie & {
   artisan: Artisan
   orgRole?: string
   /** Pays de la fiche de la société (onglet Affectations). */
   pays?: PaysObra
-  /**
-   * « Registar horas » de la recherche rapide (nouveau design, 06/12/2026) : le gérant arrive sur Historique, saisie à la
-   * main ouverte ; un salarié sur son onglet Pointer. Le gérant qui a des affectations modifiées et pas encore
-   * enregistrées reste sur Affectations, pour ne pas les perdre. saisieServie prévient le tableau de bord que la demande
-   * est prise (ou sans objet : registo de horas illisible, affectations à enregistrer).
-   */
-  saisieDemandee?: boolean
-  saisieServie?: () => void
 }) {
   const isPt = useLocale() === 'pt'
-  const { contexte, chargement, erreur, recharger, envoyer } = useContextePointage()
-  const [onglet, setOnglet] = useState<Onglet>('pointer')
-  // Saisie à la main demandée à l'onglet Historique (gérant), le temps qu'il l'ouvre.
-  const [saisieHistorique, setSaisieHistorique] = useState(false)
-  // Affectations modifiées mais pas enregistrées (signalées par l'onglet) : quitter l'onglet les perdrait.
-  const [affectationsNonEnregistrees, setAffectationsNonEnregistrees] = useState(false)
-  const gerant = contexte?.gerant === true
+  const {
+    contexte, chargement, erreur, recharger, envoyer, gerant, onglet, setOnglet, saisieHistorique, saisieHistoriqueServie,
+    setAffectationsNonEnregistrees,
+  } = useEcranPointage({ saisieDemandee, saisieServie })
 
-  // La demande est servie pendant le rendu où elle devient possible (état ajusté sur changement de prop, sans effet qui
-  // rendrait l'écran deux fois). Elle attend la fin du chargement : on ne sait qu'alors si le compte est gérant.
-  const saisiePrete = saisieDemandee && !chargement
-  const [saisieVue, setSaisieVue] = useState(false)
-  if (saisiePrete !== saisieVue) {
-    setSaisieVue(saisiePrete)
-    if (saisiePrete && contexte?.gerant === true) {
-      if (onglet !== 'affectations' || !affectationsNonEnregistrees) {
-        setOnglet('historique')
-        setSaisieHistorique(true)
-      }
-    } else if (saisiePrete && contexte) {
-      setOnglet('pointer')
-    }
-  }
-  // Le tableau de bord est prévenu ensuite que la demande est prise (ou sans objet).
-  useEffect(() => {
-    if (saisiePrete) saisieServie?.()
-  }, [saisiePrete, saisieServie])
-
-  const onglets: Array<[Onglet, string]> = [
+  const onglets: Array<[OngletPointage, string]> = [
     ['pointer', isPt ? 'Registar ponto' : 'Pointer'],
     ['affectations', isPt ? 'Atribuições' : 'Affectations'],
     ['historique', isPt ? 'Histórico' : 'Historique'],
@@ -129,7 +96,7 @@ export function PointageGeoSection({ artisan, pays, saisieDemandee = false, sais
           />
         )}
         {gerant && onglet === 'historique' && (
-          <OngletHistorique artisan={artisan} isPt={isPt} saisieDemandee={saisieHistorique} saisieServie={() => setSaisieHistorique(false)} />
+          <OngletHistorique artisan={artisan} isPt={isPt} saisieDemandee={saisieHistorique} saisieServie={saisieHistoriqueServie} />
         )}
       </>
     )
