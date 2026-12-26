@@ -72,6 +72,7 @@ import {
 } from '../helpers/cles-suppression-compte'
 import { COLONNES_PROFILES_ARTISAN_PRODUCTION } from '../helpers/colonnes-profiles-artisan'
 import { DOSSIERS_RACINE, SEAUX_DEPOT, estRacineSyndic } from '@/lib/storage/dossiers-depot'
+import { LISTES_PAR_AGENT } from '@/lib/btp/agents/contexte'
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), withScope: vi.fn() }))
 
@@ -656,6 +657,68 @@ describe('procédure du support : relevé de la production du 28/11/2026 (clés 
     expect(casB).toContain('requête 5 (écriture)')
     expect(casB).toContain('dans `user_storage`, elle garde seulement les clés `fixit_documents_*` et `fixit_drafts_*`')
     expect(casB).toContain('Puis la requête 6 (lecture)')
+  })
+
+  // Documents tenus pour une société BTP, décision de Frédéric du 19/12/2026 (effacer avec le compte de la société, au cas
+  // A comme au cas B, jamais avec celui d'un salarié) : en ligne, leurs lignes partent avec le compte (owner_id en
+  // cascade) ; au cas B, la requête 5 les efface, les documents des salariés avant les fiches des employés que membre_id
+  // désigne sans action (ordre éprouvé en base : procedure-suppression-manuelle.execution.test.ts). La décision est
+  // cochée dans la liste d'actions ; la politique et le registre RGPD (Vitfix sous-traitant, art. 30.2) les décrivent.
+  it('documents tenus pour une société BTP : effacés avec elle en ligne (cascade) et au cas B (requête 5) ; décision cochée, politique et registre', () => {
+    const migrations: Record<string, string> = {
+      documents_salaries_btp: '20261204_documents_salaries_btp.sql', contas_btp: '20261204c_btp_contas.sql',
+      contas_btp_fichiers: '20261204c_btp_contas.sql', documents_obra_btp: '20261218_documents_obra_btp.sql',
+    }
+    for (const [table, fichier] of Object.entries(migrations)) {
+      const creation = new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${table} \\(([\\s\\S]*?)\\n\\);`).exec(lire(`supabase/migrations/${fichier}`))?.[1] ?? ''
+      expect(creation, table).toMatch(/\n\s*owner_id\s+UUID NOT NULL REFERENCES auth\.users\(id\) ON DELETE CASCADE,/)
+    }
+    expect(lire('supabase/migrations/20261204_documents_salaries_btp.sql')).toMatch(/membre_id\s+UUID REFERENCES public\.membres_btp\(id\) ON DELETE NO ACTION/)
+    const r5 = blocSql('Requête 5 —')
+    for (const table of ['documents_salaries_btp', 'contas_btp', 'documents_obra_btp']) {
+      expect(r5, table).toContain(`delete from public.${table} where owner_id = '<compte>';`)
+    }
+    const casB = casBProcedure()
+    for (const table of [...Object.keys(migrations), 'membres_btp']) expect(casB, table).toContain(`\`${table}\``)
+    expect(casB).toContain('la requête 5 efface les documents des salariés avant les fiches des employés')
+    const actions = procedure.slice(procedure.indexOf('## Action pour FR-V3')).replace(/\s+/g, ' ')
+    expect(actions).toContain('- [x] Documents tenus pour une société BTP, décidé le 19/12/2026 (Frédéric : effacer avec le compte de la société, au cas A comme au cas B, jamais avec celui d\'un salarié)')
+    expect(actions).toContain('À confirmer avec le comptable en même temps que le cas B')
+    // La question elle-même est posée dans la case ouverte du cas B, celle que l'on montrera au comptable.
+    const aTrancher = /À trancher : (.*?) La page annonce l'état d'aujourd'hui/.exec(actions)?.[1] ?? ''
+    expect(aTrancher).toContain('l\'effacement des notes de frais et de leurs justificatifs')
+    // Une société qui a des devis ou des factures passe par le support : il lui fait tout télécharger d'abord. Les
+    // relevés qui choisissent entre les cas A et B (étape 2) viennent après, son compte étant resté ouvert.
+    const avant = passage('1. Vérifier que la demande vient', '2. **Avant toute suppression**')
+    expect(avant).toContain('répondre de télécharger d\'abord, sur vitfix.io')
+    for (const ecran of ['Équipes', 'Notes de frais', 'Chantiers']) expect(avant, ecran).toContain(`écran ${ecran}`)
+    expect(avant).toContain('Attendre sa réponse, sans dépasser les 30 jours')
+    expect(avant).toContain('Les relevés de l\'étape 2 viennent après')
+    const ligne = politique.split('\n').find((l) => l.startsWith('| Documents tenus pour une société BTP')) ?? ''
+    for (const table of Object.keys(migrations)) expect(ligne, table).toContain(`\`${table}\``)
+    expect(ligne).toContain('jamais avec celui d\'un salarié (décision de Frédéric du 19/12/2026)')
+    const debut = registre.indexOf('## Traitements effectués pour le compte des sociétés BTP (Vitfix sous-traitant, art. 30.2)')
+    expect(debut).toBeGreaterThan(-1)
+    const section = registre.slice(debut, registre.indexOf('\n## ', debut + 1))
+    const fiches: ReadonlyArray<[string, string[]]> = [
+      ['BTP-1', ['documents_salaries_btp']], ['BTP-2', ['contas_btp', 'contas_btp_fichiers']], ['BTP-3', ['documents_obra_btp']],
+    ]
+    for (const [fiche, tables] of fiches) {
+      const i = section.indexOf(`### Traitement ${fiche} —`)
+      expect(i, fiche).toBeGreaterThan(-1)
+      const duree = section.slice(i).split('\n').find((l) => l.startsWith('| Durée de conservation')) ?? ''
+      for (const table of tables) expect(duree, table).toContain(`\`${table}\``)
+      expect(duree, fiche).toContain('jamais avec le compte d\'un salarié')
+    }
+    // Une note de frais rattachée à un chantier compte dans les dépenses que lisent des agents IA
+    // (lib/btp/contas-obra.ts, lib/btp/agents/contexte.ts) : le registre nomme ces agents et leurs fournisseurs
+    // (lib/ai/relais.ts).
+    const notesDeFrais = section.slice(section.indexOf('### Traitement BTP-2 —'), section.indexOf('### Traitement BTP-3 —')).split('\n')
+    const destinataires = notesDeFrais.find((l) => l.startsWith('| Destinataires')) ?? ''
+    const agents = Object.entries(LISTES_PAR_AGENT).filter(([, listes]) => listes.includes('depenses')).map(([agent]) => agent)
+    expect(agents).toEqual(['fixy', 'lea'])
+    for (const nom of ['Fixy', 'Léa', 'Groq', 'Cloudflare Workers AI']) expect(destinataires, nom).toContain(nom)
+    expect(notesDeFrais.find((l) => l.startsWith('| Transferts hors UE')) ?? '').toContain('Groq (USA)')
   })
 
   it('requête 6 : un inventaire en lecture seule de chaque clé vers le compte ou la fiche, avec son nombre de lignes', () => {
