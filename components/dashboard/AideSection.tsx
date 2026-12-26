@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useLocale } from '@/lib/i18n/context'
 import { CONTACT_EMAIL } from '@/lib/constants'
+import { lienDuSupport, NUMERO_SOCIETE } from '@/lib/aide'
 import { paysOuLangue } from '@/lib/btp/pays-societe'
 import type { Country } from '@/lib/config/companyTypes'
 import { useThemeVars } from './useThemeVars'
@@ -76,9 +77,6 @@ const QUESTION_SOUS_TRAITANCE_PT_EN_FRANCAIS = {
 }
 const FAQ_ITEMS_SOCIETE_PT_EN_FRANCAIS = FAQ_ITEMS_SOCIETE_FR.map(item => (item.q.includes('DC4') ? QUESTION_SOUS_TRAITANCE_PT_EN_FRANCAIS : item))
 
-/** Numéro de la société dans le guide de démarrage : celui de son pays, sinon celui de la langue. */
-const NUMERO_SOCIETE: Readonly<Record<Country, string>> = { FR: 'SIRET', PT: 'NIF/NIPC' }
-
 /** Questions fréquentes selon le rôle : société BTP, artisan (design V5) ou autres rôles (design V22). */
 function questionsDuRole(orgRole: OrgRole, isPt: boolean, pays: Country) {
   if (orgRole === 'pro_societe' && !isPt && pays === 'PT') return FAQ_ITEMS_SOCIETE_PT_EN_FRANCAIS
@@ -125,20 +123,12 @@ function GuideDemarrage({ estBtp, isPt, pays }: Readonly<{ estBtp: boolean; isPt
   </>
 }
 
-/** Objet de l'e-mail au support, selon le côté (société BTP, artisan, autres rôles) et la langue. */
-const OBJET_DEMANDE_SUPPORT = {
-  btp: { pt: 'Pedido de assistência: empresa de construção', fr: 'Demande d’assistance — Société BTP' },
-  artisan: { pt: 'Pedido de assistência: profissional', fr: 'Demande d’assistance — Artisan' },
-  autre: { pt: 'Pedido de assistência', fr: 'Demande d’assistance' },
-} as const
-
 /**
  * « Ouvrir un ticket » ouvre un e-mail vers l'adresse de contact du site, au lieu d'un faux accusé de réception
  * (« Ticket créé — réponse sous 24h » sans rien transmettre) : société BTP et artisan (design V5), autres rôles (V22).
  */
-function ecrireAuSupport(isPt: boolean, cote: keyof typeof OBJET_DEMANDE_SUPPORT) {
-  const objet = OBJET_DEMANDE_SUPPORT[cote][isPt ? 'pt' : 'fr']
-  window.location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(objet)}`
+function ecrireAuSupport(isPt: boolean, cote: Parameters<typeof lienDuSupport>[1]) {
+  window.location.href = lienDuSupport(isPt, cote)
 }
 
 export default function AideSection({ navigateTo, orgRole = 'artisan', pays }: AideSectionProps) {
