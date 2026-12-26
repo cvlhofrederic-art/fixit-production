@@ -2507,6 +2507,7 @@
       "marquerTermine": "Marquer comme terminé",
       "proposerDevis": "Proposer un devis",
       "erreurEnvoiMessage": "Le message n'a pas pu être envoyé",
+      "clientSansRendezVous": "Message non envoyé : ce client n'a aucun rendez-vous avec vous, ou ils sont tous annulés. Il ne pourrait pas le lire",
       "erreurActionOrdre": "L'ordre de mission n'a pas pu être mis à jour",
       "envoyerDocument": "Envoyer un document",
       "docPreRemplir": "Pré-remplir depuis un document enregistré",

@@ -1,6 +1,7 @@
 'use client'
 
 import type { Dispatch, SetStateAction } from 'react'
+import { avecListes } from '@/lib/rapports-listes'
 
 type DocumentPreview = {
   type: 'devis' | 'facture' | 'rapport'
@@ -80,7 +81,7 @@ export default function DocumentPreviewCard({
                   // Save rapport to localStorage
                   const rapportData = {
                     id: `rapport_${Date.now()}`,
-                    ...preview.data,
+                    ...avecListes(preview.data),
                     clientName: preview.clientName,
                     address: preview.address,
                     motif: preview.service,

@@ -2513,6 +2513,7 @@
       "marquerTermine": "Marcar como concluído",
       "proposerDevis": "Propor um orçamento",
       "erreurEnvoiMessage": "Não foi possível enviar a mensagem",
+      "clientSansRendezVous": "Mensagem não enviada: este cliente não tem marcações consigo, ou foram todas canceladas. Não a poderia ler",
       "erreurActionOrdre": "Não foi possível atualizar a ordem de serviço",
       "envoyerDocument": "Enviar um documento",
       "docPreRemplir": "Preencher a partir de um documento guardado",

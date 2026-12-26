@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import NextImage from 'next/image'
 import { supabase } from '@/lib/supabase'
 import { syncDocumentSafe } from '@/lib/document-sync'
+import { avecListes } from '@/lib/rapports-listes'
 import { estFormeSociete, formatPrice } from '@/lib/utils'
 import {
   mulMoney,
@@ -404,7 +405,7 @@ export default function DevisFactureForm({
     if (typeof window === 'undefined' || !artisan?.id) return
     try {
       const rapports = JSON.parse(localStorage.getItem(`fixit_rapports_${artisan.id}`) || '[]')
-      setAvailableRapports(rapports)
+      setAvailableRapports(rapports.map(avecListes))
     } catch (e) { console.warn('[DevisFactureForm] Failed to load rapports:', e); setAvailableRapports([]) }
   }, [artisan?.id])
 

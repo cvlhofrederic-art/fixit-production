@@ -134,6 +134,8 @@ const UTILISATEURS: Record<string, Utilisateur> = {
   artisan: { email: 'ana@example.com', app_metadata: { role: 'artisan' }, user_metadata: { full_name: 'Ana Silva' } },
   pro_societe: { email: 'rui@example.com', app_metadata: { role: 'pro_societe' }, user_metadata: { full_name: 'Rui Costa' } },
   client: { email: 'eva@example.com', app_metadata: { role: 'client' }, user_metadata: { full_name: 'Eva Lopes' } },
+  coproprio: { email: 'lea@exemple.test', app_metadata: { role: 'coproprio' }, user_metadata: { full_name: 'Lea Pires' } },
+  locataire: { email: 'tom@exemple.test', app_metadata: { role: 'locataire' }, user_metadata: { full_name: 'Tom Reis' } },
 }
 
 /** Liens internes de l'en-tête (menus ouverts) et du pied, avec leur libellé, pour une langue et un compte. */
@@ -280,6 +282,7 @@ describe('destinations retenues', () => {
       espaceArtisan: '/pt/artisan/dashboard',
       espacePro: '/pt/pro/dashboard',
       espaceClient: '/pt/client/dashboard',
+      espaceCopropriete: '/pt/coproprietaire/dashboard',
       // Pages légales : celles de la section EN en EN (préfixées par LocaleLink) et en NL, les pages PT en ES.
       mentionsLegales: { en: '/legal-notices', nl: '/en/legal-notices', es: '/pt/avisos-legais' }[locale],
       cgu: { en: '/terms', nl: '/en/terms', es: '/pt/termos' }[locale],
@@ -296,6 +299,15 @@ describe('destinations retenues', () => {
     const hrefs = await liensRendus('en', role)
     expect(hrefs).not.toContain(avant)
     expect(hrefs).toContain(apres)
+  })
+
+  // Un résident invité par son syndic arrivait dans l'espace client, sans aucun lien vers le sien (26/12/2026).
+  it.each(['coproprio', 'locataire'] as const)('« Mon espace » (%s) : celui de sa copropriété, pas celui des clients', async (role) => {
+    for (const locale of ['fr', 'pt'] as const) {
+      const hrefs = await liensRendus(locale, role)
+      expect(hrefs).toContain(`/${locale}/coproprietaire/dashboard/`)
+      expect(hrefs).not.toContain(`/${locale}/client/dashboard/`)
+    }
   })
 })
 

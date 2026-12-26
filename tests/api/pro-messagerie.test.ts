@@ -361,6 +361,15 @@ describe('PATCH /api/pro/messagerie — ordre de mission', () => {
 })
 
 describe('POST /api/pro/messagerie — message du prestataire', () => {
+  it('limite de débit : 30 messages / minute par compte, comme dans le fil du rendez-vous ; au-delà rien n’est écrit', async () => {
+    const { checkRateLimit } = await import('@/lib/rate-limit')
+    vi.mocked(checkRateLimit).mockResolvedValueOnce(false)
+    const res = await POST(requete('POST', { artisan_user_id: MOI, contact_id: MOI, contact_type: 'pro', content: 'x' }))
+    expect(res.status).toBe(429)
+    expect(checkRateLimit).toHaveBeenLastCalledWith(`pro_msg_post_${MOI}`, 30, 60_000)
+    expect(h.appels).toHaveLength(0)
+  })
+
   const convPro = (a: Appel): Reponse => {
     if (a.table === 'conversations' && a.op === 'select') return { data: { id: CONV, contact_type: 'pro' }, error: null }
     if (a.table === 'conversation_messages' && a.op === 'insert') return { data: { id: 'nouveau', ...a.payload }, error: null }
@@ -431,6 +440,8 @@ describe('POST /api/pro/messagerie — message du prestataire', () => {
 
   it('particulier sans conversation : elle est créée (flux inchangé)', async () => {
     h.etat.repondre = a => {
+      if (a.table === 'profiles_artisan') return { data: [{ id: PROFIL_ARTISAN, company_name: 'Plomberie Fred' }], error: null }
+      if (a.table === 'bookings') return { data: [{ id: BOOKING, artisan_id: PROFIL_ARTISAN, status: 'confirmed' }], error: null }
       if (a.table === 'conversations' && a.op === 'insert') return { data: { id: 'conv-part', contact_type: 'particulier' }, error: null }
       if (a.table === 'conversation_messages' && a.op === 'insert') return { data: { id: 'nouveau' }, error: null }
       return { data: null, error: null }
@@ -479,6 +490,91 @@ describe('POST /api/pro/messagerie — message du prestataire', () => {
   it('artisan_user_id différent du compte connecté → 403', async () => {
     const res = await POST(requete('POST', { artisan_user_id: AUTRE_ARTISAN, contact_id: MOI, content: 'x' }))
     expect(res.status).toBe(403)
+  })
+})
+
+// 26/12/2026 : une réponse écrite depuis l'écran Messages à un client particulier n'était rangée que dans la Messagerie
+// (`conversation_messages`). Son espace, lui, n'affiche que les messages de ses rendez-vous (`booking_messages`) : elle
+// s'affichait comme envoyée chez le professionnel et n'arrivait jamais.
+describe('POST /api/pro/messagerie — réponse à un client particulier', () => {
+  const CLIENT = '99999999-9999-4999-8999-999999999999'
+  const ANCIEN_RDV = '13131313-1313-4131-8131-131313131313'
+  type Etat = { rendezVous?: Array<Record<string, unknown>>; fil?: Array<Record<string, unknown>>; panne?: (a: Appel) => boolean }
+  const base = ({
+    rendezVous = [
+      { id: BOOKING, artisan_id: PROFIL_ARTISAN, status: 'confirmed' },
+      { id: ANCIEN_RDV, artisan_id: PROFIL_ARTISAN, status: 'completed' },
+    ],
+    fil = [], panne = () => false,
+  }: Etat = {}) => (a: Appel): Reponse => {
+    if (panne(a)) return { data: null, error: { message: 'panne' } }
+    if (a.table === 'profiles_artisan') return { data: [{ id: PROFIL_ARTISAN, company_name: 'Plomberie Fred' }], error: null }
+    if (a.table === 'bookings') return { data: rendezVous, error: null }
+    if (a.table === 'conversations' && a.op === 'select') return { data: { id: CONV, contact_type: 'particulier' }, error: null }
+    if (a.table === 'conversation_messages' && a.op === 'select') return { data: fil, error: null }
+    if (a.table === 'conversation_messages' && a.op === 'insert') return { data: { id: 'nouveau', ...a.payload }, error: null }
+    return { data: null, error: null }
+  }
+  const repondreAuClient = () =>
+    POST(requete('POST', { artisan_user_id: MOI, contact_id: CLIENT, contact_type: 'particulier', content: ' Je passe demain ', type: 'text' }))
+  const remis = () => appelsSur('booking_messages', 'insert').map(a => a.payload)
+
+  it('remise dans les messages de son rendez-vous, au nom de la société, puis gardée dans la conversation', async () => {
+    h.etat.repondre = base()
+    expect((await repondreAuClient()).status).toBe(200)
+    expect(remis()).toEqual([{
+      booking_id: BOOKING, sender_id: MOI, sender_role: 'artisan', sender_name: 'Plomberie Fred', content: 'Je passe demain', type: 'text',
+    }])
+    expect(appelsSur('conversation_messages', 'insert').map(a => a.payload)).toEqual([
+      expect.objectContaining({ conversation_id: CONV, content: 'Je passe demain', metadata: { cote: 'artisan', booking_id: BOOKING } }),
+    ])
+    const lus = appelsSur('bookings', 'select')[0]
+    expect(filtre(lus, 'client_id')).toBe(CLIENT)
+    expect(filtre(lus, 'artisan_id')).toEqual([PROFIL_ARTISAN])
+  })
+
+  it('le rendez-vous du dernier échange, pas le plus récent', async () => {
+    h.etat.repondre = base({ fil: [{ metadata: null }, { metadata: { booking_id: ANCIEN_RDV } }, { metadata: { booking_id: BOOKING } }] })
+    await repondreAuClient()
+    expect(remis()).toEqual([expect.objectContaining({ booking_id: ANCIEN_RDV })])
+  })
+
+  it('jamais dans un rendez-vous annulé, que le client ne voit plus, ni dans celui d’un autre', async () => {
+    h.etat.repondre = base({
+      rendezVous: [{ id: BOOKING, artisan_id: PROFIL_ARTISAN, status: 'cancelled' }, { id: ANCIEN_RDV, artisan_id: PROFIL_ARTISAN, status: null }],
+      fil: [{ metadata: { booking_id: 'rendez-vous-d-un-autre' } }, { metadata: { booking_id: BOOKING } }],
+    })
+    await repondreAuClient()
+    expect(remis()).toEqual([expect.objectContaining({ booking_id: ANCIEN_RDV })])
+  })
+
+  it.each([
+    ['aucun rendez-vous', []],
+    ['que des rendez-vous annulés', [{ id: BOOKING, artisan_id: PROFIL_ARTISAN, status: 'cancelled' }]],
+  ])('%s : 409, rien n’est écrit ni affiché comme envoyé', async (_cas, rendezVous) => {
+    h.etat.repondre = base({ rendezVous })
+    const res = await repondreAuClient()
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ code: 'client_sans_rendez_vous' })
+    expect(h.appels.filter(a => a.op !== 'select')).toEqual([])
+  })
+
+  it.each([
+    ['rendez-vous illisibles', (a: Appel) => a.table === 'bookings'],
+    ['fil illisible', (a: Appel) => a.table === 'conversation_messages' && a.op === 'select'],
+    ['remise refusée', (a: Appel) => a.table === 'booking_messages'],
+  ])('%s : 500, le message n’est pas gardé comme envoyé', async (_cas, panne) => {
+    h.etat.repondre = base({ panne })
+    expect((await repondreAuClient()).status).toBe(500)
+    expect(appelsSur('conversation_messages', 'insert')).toEqual([])
+  })
+
+  it('conversation Pro : rien dans les rendez-vous, comme avant', async () => {
+    h.etat.repondre = a => (a.table === 'conversations' ? { data: { id: CONV, contact_type: 'pro' }, error: null } : base()(a))
+    const res = await POST(requete('POST', { artisan_user_id: MOI, contact_id: CLIENT, contact_type: 'pro', content: 'Bonjour' }))
+    expect(res.status).toBe(200)
+    expect(appelsSur('bookings')).toEqual([])
+    expect(remis()).toEqual([])
   })
 })
 

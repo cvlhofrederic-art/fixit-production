@@ -21,48 +21,12 @@ export const metadata: Metadata = {
 }
 
 const ESPECIALIDADES_PT = [
-  {
-    icon: '🛡️',
-    name: 'Impermeabilização Terraço e Cave',
-    slug: 'impermeabilizacao-terraco-cave',
-    description: 'Tratamento de infiltrações em terraços, varandas e caves. Membranas, telas asfálticas, poliureia. Diagnóstico com câmara térmica.',
-    keywords: ['impermeabilização terraço', 'infiltrações cave', 'tratamento humidade'],
-  },
-  {
-    icon: '🧱',
-    name: 'Capoto ETICS',
-    slug: 'capoto-etics-iva-6',
-    description: 'Isolamento térmico exterior pelo sistema ETICS (capoto). IVA a 6% só nas condições do Código do IVA. Poupança energética.',
-    keywords: ['capoto ETICS', 'isolamento térmico exterior', 'IVA a 6% em certas obras'],
-  },
-  {
-    icon: '📋',
-    name: 'Obras com Alvará e Licenciamento',
-    slug: 'obras-alvara-licenciamento',
-    description: 'Obras que necessitam alvará de construção ou licença de obras. Acompanhamento do processo camarário.',
-    keywords: ['alvará construção', 'licença obras Portugal', 'processo camarário'],
-  },
-  {
-    icon: '🏠',
-    name: 'Reabilitação Urbana Centro Histórico',
-    slug: 'reabilitacao-urbana-centro-historico',
-    description: 'Obras de reabilitação em centros históricos do Porto e de Braga. Benefícios fiscais em certos casos (IVA a 6%, isenção de IMI). Respeito pelo património.',
-    keywords: ['reabilitação urbana Porto', 'obras centro histórico', 'benefícios fiscais reabilitação'],
-  },
-  {
-    icon: '🚿',
-    name: 'Desentupimento Urgente 24h',
-    slug: 'desentupimento-urgente-24h',
-    description: 'Desentupimento de emergência disponível 24 horas por dia, 7 dias por semana. Equipamento profissional: câmara de inspeção, hidrojato. Resposta em menos de 1 hora.',
-    keywords: ['desentupimento urgente', 'desentupimento 24h Porto', 'canalização entupida urgência'],
-  },
-  {
-    icon: '🏖️',
-    name: 'Manutenção Airbnb e Alojamento Local',
-    slug: 'manutencao-airbnb-alojamento-local',
-    description: 'Serviço de manutenção preventiva e reparação para proprietários de alojamento local (Airbnb, Booking). Contratos anuais, intervenções rápidas entre hóspedes.',
-    keywords: ['manutenção Airbnb Porto', 'alojamento local manutenção', 'reparações entre hóspedes'],
-  },
+  { icon: '🛡️', name: 'Impermeabilização de Terraço e Cave', slug: 'impermeabilizacao-terraco-cave', description: 'Tratamento de infiltrações em terraços, varandas e caves. Membranas, telas asfálticas, poliureia. Diagnóstico com câmara térmica.', keywords: ['impermeabilização de terraço', 'infiltrações na cave', 'tratamento de humidade'] },
+  { icon: '🧱', name: 'Capoto ETICS', slug: 'capoto-etics-iva-6', description: 'Isolamento térmico exterior pelo sistema ETICS (capoto). IVA a 6% só nas condições do Código do IVA. Poupança energética.', keywords: ['capoto ETICS', 'isolamento térmico exterior', 'IVA a 6% em certas obras'] },
+  { icon: '📋', name: 'Obras com Alvará e Licenciamento', slug: 'obras-alvara-licenciamento', description: 'Obras que necessitam de alvará de construção ou licença de obras. Acompanhamento do processo camarário.', keywords: ['alvará de construção', 'licença de obras em Portugal', 'processo camarário'] },
+  { icon: '🏠', name: 'Reabilitação Urbana em Centro Histórico', slug: 'reabilitacao-urbana-centro-historico', description: 'Obras de reabilitação em centros históricos do Porto e de Braga. Benefícios fiscais em certos casos (IVA a 6%, isenção de IMI). Respeito pelo património.', keywords: ['reabilitação urbana no Porto', 'obras em centro histórico', 'benefícios fiscais da reabilitação'] },
+  { icon: '🚿', name: 'Desentupimento Urgente 24h', slug: 'desentupimento-urgente-24h', description: 'Desentupimento de emergência disponível 24 horas por dia, 7 dias por semana. Equipamento profissional: câmara de inspeção, hidrojato. Resposta em menos de 1 hora.', keywords: ['desentupimento urgente', 'desentupimento 24h no Porto', 'canalização entupida'] },
+  { icon: '🏖️', name: 'Manutenção de Airbnb e Alojamento Local', slug: 'manutencao-airbnb-alojamento-local', description: 'Serviço de manutenção preventiva e reparação para proprietários de alojamento local (Airbnb, Booking). Contratos anuais, intervenções rápidas entre hóspedes.', keywords: ['manutenção de Airbnb no Porto', 'manutenção de alojamento local', 'reparações entre hóspedes'] },
 ]
 
 // Phase 1 SEO PT : WebPage + fil d'Ariane ; plus de LocalBusiness sans établissement réel.
