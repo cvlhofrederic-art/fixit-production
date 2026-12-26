@@ -108,7 +108,8 @@ export const attendre = (duree = 0) => act(async () => { await vi.advanceTimersB
 /** Un compte par ouverture : les listes lues sont gardées en mémoire par compte. */
 let comptes = 0
 
-export async function ouvrir(langue: 'fr' | 'pt' = 'pt', plus: Partial<Props> = {}, societe: Ligne = { language: 'pt', legal_form: 'lda' }) {
+const SOCIETE_PORTUGAISE: Ligne = { language: 'pt', legal_form: 'lda' }
+export async function ouvrir(langue: 'fr' | 'pt' = 'pt', plus: Partial<Props> = {}, societe: Ligne = SOCIETE_PORTUGAISE) {
   comptes += 1
   const props: Props = {
     artisan: { id: `fiche-${comptes}`, user_id: `compte-${comptes}`, company_name: 'Sociedade Exemplo', ...societe } as unknown as Props['artisan'],
