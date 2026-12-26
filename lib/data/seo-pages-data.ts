@@ -1255,7 +1255,7 @@ export const CITIES: CityData[] = [
       'Chuvadas fortes: 22,2 dias por ano com 20 mm de chuva ou mais na mesma normal, que dá como maior valor diário 176,7 mm, a 22 de setembro de 1999: caleiras, tubos de queda e terraços têm de escoar muita água de uma vez',
       'Clima ameno junto ao mar: temperatura média de 15,2 °C e 7,9 dias de geada por ano na mesma normal; o desgaste vem mais da humidade e da chuva do que do gelo',
       'Orla costeira com troços de elevado risco de galgamento, inundação e erosão costeira, segundo o Programa da Orla Costeira Caminha-Espinho (Resolução do Conselho de Ministros n.º 111/2021), que fixa faixas de risco com regras próprias para obras',
-      'Zonas inundáveis junto ao rio e ao mar com regime próprio no PDM, adaptado em 2025 ao Plano de Gestão de Riscos de Inundações (Aviso n.º 8101/2025/2): a consultar antes de obras em caves e rés-do-chão',
+      'Zonas inundáveis junto ao rio e ao mar com regime próprio no PDM, adaptado em 2025 ao Plano de Gestão de Riscos de Inundações (Aviso n.º 8101/2025/2): a consultar antes de obras em caves e rés do chão',
     ],
     notableFreguesias: [
       { name: 'Viana do Castelo (Santa Maria Maior e Monserrate) e Meadela', context: 'Freguesia da cidade e a mais populosa do concelho (25 157 habitantes em 2021), com o centro histórico, área de reabilitação urbana desde 2013.' },
@@ -1286,7 +1286,7 @@ export const CITIES: CityData[] = [
         intro: 'Telhadores em Viana do Castelo para telhas partidas, infiltrações, caleiras e rufos. A normal 1981-2010 do IPMA para Viana do Castelo (Meadela) dá 10 dias por ano com 30 mm de chuva ou mais e um máximo diário de 176,7 mm: caleiras e tubos de queda subdimensionados ou entupidos transbordam para as paredes. A limpeza e a impermeabilização de telhados são feitas pela própria equipa VITFIX.',
       },
       'impermeabilizacao': {
-        intro: 'Impermeabilização de terraços, coberturas planas, caves e paredes enterradas em Viana do Castelo. Com 1 466,3 mm de chuva por ano na normal 1981-2010 do IPMA, e zonas inundáveis junto ao Lima e ao mar com regime próprio no PDM desde 2025 (Aviso n.º 8101/2025/2), caves e rés-do-chão destas zonas pedem uma impermeabilização feita antes das chuvas de outono.',
+        intro: 'Impermeabilização de terraços, coberturas planas, caves e paredes enterradas em Viana do Castelo. Com 1 466,3 mm de chuva por ano na normal 1981-2010 do IPMA, e zonas inundáveis junto ao Lima e ao mar com regime próprio no PDM desde 2025 (Aviso n.º 8101/2025/2), caves e rés do chão destas zonas pedem uma impermeabilização feita antes das chuvas de outono.',
       },
       'isolamento-termico': {
         intro: 'Isolamento térmico em Viana do Castelo: capoto (ETICS) aplicado pela própria equipa VITFIX, isolamento de coberturas e correção de pontes térmicas. Junto ao mar a geada é rara e o calor é moderado (7,9 dias de geada e 72,7 dias com 25 °C ou mais por ano na normal 1981-2010 do IPMA para Viana do Castelo): o capoto serve sobretudo para guardar o calor no inverno húmido e evitar a condensação nas paredes frias.',
@@ -1635,7 +1635,7 @@ export const SERVICES: ServiceData[] = [
       // Délai de retour (« 6 a 10 anos », calculé sur l'ancienne fourchette 40-80 €/m²) retiré le 27/10/2026 : il contredisait le
       // prix réel affiché juste au-dessus, comme la phrase équivalente retirée de l'article capoto.
       { question: 'O isolamento térmico paga-se a si próprio?', answer: 'Sim, o isolamento térmico pode reduzir a fatura energética entre 25% e 40%. Além disso, valoriza o imóvel ao melhorar a sua classe energética, o que é cada vez mais importante na compra e venda de casas em Portugal.' },
-      { question: 'Posso aplicar capoto sem licença da câmara?', answer: 'A aplicação de capoto altera o aspeto exterior do edifício, pelo que em muitos municípios é necessária uma comunicação prévia à Câmara Municipal. No entanto, o processo é geralmente simples e rápido. Em edifícios de apartamentos, é necessária a aprovação do condomínio. A VITFIX ajuda com todo o processo burocrático.' },
+      { question: 'Posso aplicar capoto sem licença da câmara?', answer: 'A aplicação de capoto altera o aspeto exterior do edifício, pelo que em muitos municípios é necessária uma comunicação prévia à Câmara Municipal. No entanto, o processo é geralmente simples e rápido. Em edifícios de apartamentos, é necessária a aprovação do condomínio. A VITFIX ajuda em todo o processo burocrático.' },
       { question: 'Qual a diferença entre EPS e lã mineral no capoto?', answer: 'O EPS (poliestireno expandido) é mais económico, leve e fácil de aplicar, e é a escolha mais comum. A lã mineral oferece melhor isolamento acústico e é incombustível (classe A1 de reação ao fogo), sendo recomendada para edifícios altos ou zonas com requisitos especiais de proteção contra incêndio. Ambos oferecem excelente desempenho térmico.' },
     ],
     urgency: {
@@ -1831,7 +1831,7 @@ export const SERVICES: ServiceData[] = [
         'Fechadura avariada: não consegue entrar ou sair',
         'Vidro partido que precisa de proteção imediata',
         'Fuga de água simples (torneira, autoclismo)',
-        'Necessidade urgente de montagem (ex: berço, cama)',
+        'Necessidade urgente de montagem (ex.: berço, cama)',
       ],
       avgResponseTime: '2 a 4 horas',
       availableSchedule: 'Segunda a sábado, 8h às 20h',
