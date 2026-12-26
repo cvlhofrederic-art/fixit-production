@@ -6,8 +6,16 @@
  * « {city} » tel quel, et la coupe brute à 150 caractères en laissait plusieurs au milieu d'un mot (« Orçamento grát »).
  * Les fiches métier ne visent aucune ville : le lieu part avec sa préposition, et une description trop longue s'arrête
  * à la dernière phrase entière qui tient.
+ * Il annonçait aussi FAQPage et « AggregateRating reel » sur toutes les pages : aucune page de ville ou de service n'en a.
  */
 import { describe, expect, it } from 'vitest'
+import type { ReactElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import FrHubPage from '@/app/fr/pres-de-chez-moi/[slug]/page'
+import FrServicePage from '@/app/fr/services/[slug]/page'
+import FrVillePage from '@/app/fr/ville/[slug]/page'
+import PtCidadePage from '@/app/pt/cidade/[slug]/page'
+import PtServicoPage from '@/app/pt/servicos/[slug]/page'
 import { GET } from '@/app/llms-full.txt/route'
 import { SERVICES } from '@/lib/data/seo-pages-data'
 import { FR_SERVICES } from '@/lib/data/fr-seo-pages-data'
@@ -20,7 +28,27 @@ async function lireFichier(): Promise<string> {
   return reponse.text()
 }
 
+/** Le JSON-LD que publie une page. */
+async function jsonLd(page: (p: { params: Promise<{ slug: string }> }) => Promise<ReactElement>, slug: string): Promise<string> {
+  const html = renderToStaticMarkup(await page({ params: Promise.resolve({ slug }) }))
+  return [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n')
+}
+
 describe('GET /llms-full.txt', () => {
+  it('ne dit du JSON-LD des pages que ce qu’elles publient', async () => {
+    const texte = await lireFichier()
+    expect(texte).toContain('FAQPage sur les pages de\nservice sous /fr/services/ et /fr/pres-de-chez-moi/, pas sur les portugaises. Aucun AggregateRating sur ces pages.')
+    expect(texte).not.toMatch(/Tous les schema\.org|AggregateRating reel/)
+    const avecFaq = await Promise.all([jsonLd(FrServicePage, 'plombier-hyeres'), jsonLd(FrHubPage, 'plombier-hyeres'), jsonLd(FrHubPage, 'plombier')])
+    const sansFaq = await Promise.all([jsonLd(FrVillePage, 'hyeres'), jsonLd(PtServicoPage, 'canalizador-porto'), jsonLd(PtCidadePage, 'porto')])
+    for (const page of [...avecFaq, ...sansFaq]) {
+      expect(page).toContain('"@type":"BreadcrumbList"')
+      expect(page).not.toMatch(/aggregateRating/i)
+    }
+    for (const page of avecFaq) expect(page).toContain('"@type":"FAQPage"')
+    for (const page of sansFaq) expect(page).not.toContain('FAQPage')
+  })
+
   it('ne publie aucun gabarit : ni « { » ni « } » dans tout le fichier', async () => {
     const lignes = (await lireFichier()).split('\n')
     expect(lignes.filter((ligne) => /[{}]/.test(ligne))).toEqual([])
