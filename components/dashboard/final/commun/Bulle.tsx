@@ -195,7 +195,7 @@ function sortir(bulle: HTMLElement): void {
 
 // ── Contenu ──────────────────────────────────────────────────────────────────
 
-const renseignees = <T extends Information>(lignes: readonly T[] = []): T[] => lignes.filter(({ valeur }) => valeur || valeur === 0)
+const renseignees = <T extends Information>(lignes: readonly T[] = []): T[] => lignes.filter(({ valeur }) => !!valeur || valeur === 0)
 
 interface FicheProps {
   fiche: FicheBulle
