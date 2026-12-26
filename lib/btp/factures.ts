@@ -62,7 +62,7 @@ const STATUTS_EN_RETARD: ReadonlySet<string> = new Set(['overdue', 'en_retard'])
 export const estBrouillon = (doc: DocumentLisible): boolean => !estDocumentEmis(doc) || (doc.status === 'envoye' && !aNumeroDefinitif(doc))
 
 /** « payé », « paye » : écrits par d'anciennes versions. */
-const estReglee = (doc: Facture): boolean => estPayee(doc) || sansAccents(doc.status) === 'paye'
+export const estReglee = (doc: Facture): boolean => estPayee(doc) || sansAccents(doc.status) === 'paye'
 
 /**
  * Échéance imprimée sur le PDF : un jour, ou la date de la facture et son délai (30 jours sans rien d'écrit). Un délai que

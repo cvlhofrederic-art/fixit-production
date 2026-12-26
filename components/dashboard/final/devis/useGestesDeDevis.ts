@@ -42,6 +42,8 @@ export function useGestesDeDevis({ artisan, documents, changerDocuments, ouvrirE
     ecrireAuClient: ({ doc, etat }: DevisSuivi) => {
       if (etat === 'brouillon') ouvrirEditeur(doc)
       else if (!texteDe(doc.clientEmail)) actions.ouvrirEmail({ ...doc, clientEmail: '' })
+      // Le client a répondu : le message part, l'état ne recule pas, même écrit avec un accent par un ancien document.
+      else if (etat !== 'envoye') actions.ouvrirEmail(doc)
       else if (!enregistrerIci(() => actions.envoyerEmail(doc))) toast.error(NON_ENREGISTRE[langue])
     },
   }

@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { useFactures, type EntreeFactures } from '@/hooks/dashboard/useFactures'
-import { modifierDocuments, type Facture } from '@/lib/btp/factures'
+import { estReglee, modifierDocuments, type Facture } from '@/lib/btp/factures'
 import type { PersistedDocument } from '@/lib/documents/liste-factures'
 import { useLocale } from '@/lib/i18n/context'
 import type { SavedDocument } from '@/lib/types'
@@ -28,8 +28,10 @@ export function useGestesDeFacture({ artisan, documents, changerDocuments, ouvri
     }, () => actions.emettreAcompte(facture, acompte)),
     // Sans destinataire, un message ouvert ne prouve aucun envoi : l'état et la date d'envoi ne bougent pas.
     ecrireAuClient: (doc: Facture) => {
-      if (doc.clientEmail?.trim()) noterLEnvoi(() => actions.envoyerEmail(doc))
-      else actions.ouvrirEmail({ ...doc, clientEmail: '' })
+      if (!doc.clientEmail?.trim()) actions.ouvrirEmail({ ...doc, clientEmail: '' })
+      // Un ancien document s'écrit « payé » : le message part, l'état ne recule pas.
+      else if (estReglee(doc)) actions.ouvrirEmail(doc)
+      else noterLEnvoi(() => actions.envoyerEmail(doc))
     },
   }
 }
