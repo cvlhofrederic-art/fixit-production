@@ -12,6 +12,7 @@ import RapportTableRow from '@/components/dashboard/rapports/RapportTableRow'
 import { documentsPourSynthese } from '@/lib/documents/liste-effective'
 import { modeleRapportSociete, prefixeNumeroRapport } from '@/lib/pdf/modeles-societes'
 import { carteDocumentsLies } from '@/components/dashboard/rapports/document-lie'
+import { avecListes } from '@/lib/rapports-listes'
 import { useThemeVars } from './useThemeVars'
 import type { Artisan, Service, Booking } from '@/lib/types'
 import { idFicheDocuments } from '@/lib/documents/identite-documents'
@@ -255,7 +256,8 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
     // Seed from localStorage immediately so the UI isn't blank
     try {
       const stored = localStorage.getItem(lsKey)
-      if (stored) setRapports(JSON.parse(stored))
+      const surLAppareil: unknown = stored ? JSON.parse(stored) : null
+      if (Array.isArray(surLAppareil)) setRapports(surLAppareil.map(avecListes))
     } catch { /* ignore */ }
     // Then fetch from Supabase and merge (Supabase wins on id collision)
     ;(async () => {
@@ -270,7 +272,7 @@ export default function RapportsSection({ artisan, bookings, services, onNavigat
         const fromSupabase: RapportIntervention[] = (json.rapports || []).map((r: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
           const contenu = typeof r.contenu === 'object' && r.contenu !== null ? r.contenu : {}
           return {
-            ...contenu,
+            ...avecListes(contenu),
             id: r.id,
             rapportNumber: r.titre || contenu.rapportNumber || '',
             interventionDate: r.date || contenu.interventionDate || '',

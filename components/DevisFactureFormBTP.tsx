@@ -78,6 +78,7 @@ import { phrasePhotosAnnexePt, traducteurDevisBtp } from '@/lib/devis-btp-traduc
 import { supabase } from '@/lib/supabase'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import { syncDocumentSafe } from '@/lib/document-sync'
+import { avecListes } from '@/lib/rapports-listes'
 import { lireCatalogueBTPNavigateur } from '@/lib/btp/catalogue-prestations'
 import { ribAffiche, ribDuDocument, type InfosPaiement } from '@/lib/rib-profil'
 import { dateDuDocument, factureEmise } from '@/lib/documents/date-facture'
@@ -1925,7 +1926,7 @@ export default function DevisFactureFormBTP({
     if (typeof window === 'undefined' || !artisan?.id) return
     try {
       const rapports = JSON.parse(localStorage.getItem(`fixit_rapports_${artisan.id}`) || '[]')
-      setAvailableRapports(rapports)
+      setAvailableRapports(rapports.map(avecListes))
     } catch { setAvailableRapports([]) }
   }, [artisan?.id])
 
