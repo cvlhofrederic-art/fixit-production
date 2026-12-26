@@ -4896,7 +4896,8 @@
     },
     "artisan": {
       "defaultCategory": "Artisan professionnel",
-      "reviews": "avis"
+      "reviews": "avis",
+      "noReviews": "Pas encore d'avis"
     },
     "details": {
       "date": "Date",

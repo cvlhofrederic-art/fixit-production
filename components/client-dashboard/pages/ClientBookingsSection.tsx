@@ -4,6 +4,7 @@ import React from 'react'
 import { Calendar, Clock, MapPin, Star, User, MessageSquare } from 'lucide-react'
 import { AlertTriangle, CheckCircle, Shield } from 'lucide-react'
 import LocaleLink from '@/components/common/LocaleLink'
+import { noteArtisan } from '@/lib/note-artisan'
 
 type Booking = {
   id: string; booking_date: string; booking_time: string; status: string; address: string
@@ -99,7 +100,7 @@ export default function ClientBookingsSection(props: ClientBookingsSectionProps)
                   <div className="flex items-center gap-2">
                     <User className="w-4 h-4 flex-shrink-0" />
                     <span className="truncate">{booking.profiles_artisan?.company_name || 'Artisan'}</span>
-                    {(booking.profiles_artisan?.rating_avg ?? 0) > 0 && (
+                    {noteArtisan(booking.profiles_artisan) !== null && (
                       <span className="flex items-center gap-0.5 text-amber-500">
                         <Star className="w-3.5 h-3.5 fill-current" />
                         {booking.profiles_artisan?.rating_avg}

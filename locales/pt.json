@@ -4902,7 +4902,8 @@
     },
     "artisan": {
       "defaultCategory": "Profissional qualificado",
-      "reviews": "avaliações"
+      "reviews": "avaliações",
+      "noReviews": "Ainda sem avaliações"
     },
     "details": {
       "date": "Data",
