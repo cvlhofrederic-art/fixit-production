@@ -76,6 +76,20 @@ describe('organisation du menu — une clé par compte (société BTP)', () => {
     expect(localStorage.getItem(ANCIENNE_CLE)).toBe(ancienneValeur)
   })
 
+  it('l’identifiant arrive : « ready » attend l’organisation du compte, jamais vrai sur celle d’avant', async () => {
+    localStorage.setItem(`${ANCIENNE_CLE}_fiche-a`, JSON.stringify(eteindre(buildDefaultCategories(ALL), 'devis')))
+    const rendus: Array<[boolean, boolean | undefined]> = []
+    const rendu = renderHook(({ compteId }) => {
+      const menu = useModuleCategories(ALL, compteId)
+      rendus.push([menu.ready, allume(menu.categories, 'devis')])
+      return menu
+    }, { initialProps: { compteId: undefined as string | undefined } })
+    expect(rendus.at(-1)).toEqual([true, true])
+    rendus.length = 0
+    rendu.rerender({ compteId: 'fiche-a' })
+    expect(rendus).toEqual([[false, true], [true, false]])
+  })
+
   it('sans identifiant de compte (artisan, autres rôles) : la clé commune, lue et enregistrée comme avant', async () => {
     const rendu = await monter(ALL)
     expect(rendu.result.current.categories.find((c) => c.id === 'cat-commercial')?.name).toBe('Ventes')

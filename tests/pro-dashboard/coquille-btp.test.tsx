@@ -43,6 +43,7 @@ const mocks = vi.hoisted(() => ({
   prefetchBTPTables: vi.fn(),
   seedDemoLocalStorage: vi.fn(),
   fetchDocumentsFromSupabase: vi.fn(async (): Promise<Array<Record<string, unknown>>> => []),
+  fetchAllBookings: vi.fn(async (): Promise<{ data: unknown[]; truncated?: boolean }> => ({ data: [] })),
   avoirsEmisHorsBase: vi.fn((): Array<Record<string, unknown>> => []),
   renvoyerAvoirsHorsBase: vi.fn(async () => 0),
   useModuleCategories: vi.fn(),
@@ -78,7 +79,7 @@ vi.mock('@/hooks/useModuleCategories', async (importOriginal) => ({
 vi.mock('@/hooks/usePermissions', async () => ({ usePermissions: (await import('../helpers/tableau-de-bord-pro-simule')).hooksConfigurationSimules().usePermissions }))
 vi.mock('@/hooks/useNotifications', async () => ({ useNotifications: (await import('../helpers/tableau-de-bord-pro-simule')).hooksConfigurationSimules().useNotifications }))
 vi.mock('@/lib/hooks/use-btp-data', () => ({ prefetchBTPTables: mocks.prefetchBTPTables }))
-vi.mock('@/lib/bookings-fetch', () => ({ fetchAllBookings: vi.fn(async () => ({ data: [] })) }))
+vi.mock('@/lib/bookings-fetch', () => ({ fetchAllBookings: mocks.fetchAllBookings }))
 // page.tsx fusionne les documents de la base par fusionnerDocumentsDeLaBase(…, optionsFusionPourRole(role)) : les deux
 // fonctions sont simulées, pour qu'un cas qui rend des documents ne bute pas sur un export absent de la simulation.
 vi.mock('@/lib/document-sync', () => ({
@@ -106,10 +107,13 @@ import DashboardPageWrapper from '@/app/(commun)/pro/dashboard/page'
 import { droitsSimules, messagerieSimulee, proprietesRecues, remettreDroitsSimules, remettreMessagerieSimulee } from '../helpers/tableau-de-bord-pro-simule'
 import { canAccess, canWrite, getDefaultPermissionsForRole, type ProTeamRole } from '@/lib/permissions'
 import { cleDesignPro, enregistrerDesignPro, oublierChoixDeLaPage, type DesignPro } from '@/lib/design-pro/preference'
+import type TableauDeBordFinal from '@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'
 import type { GroupeMenuNouveau } from '@/components/dashboard/nouveau/menu-nouveau'
 import { SECTIONS_AGENTS_BTP } from '@/lib/btp/agents/agents'
 import { estFicheEnTeteSeulement } from '@/lib/documents/identite-documents'
 import type { Artisan } from '@/lib/types'
+
+type ProprietesAccueilFinal = Parameters<typeof TableauDeBordFinal>[0]
 
 const FICHE = { id: 'fiche-1', user_id: 'compte-1', company_name: 'Société Exemple', legal_form: 'SAS' }
 const ECHEC_RESEAU = { code: '', message: 'TypeError: Failed to fetch', details: '', hint: '' }
@@ -971,6 +975,8 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     id, name: id, open: true, modules: modules.map((module) => ({ id: module, icon: '•', name: module, on: true })),
   })
   const actionsProposees = () => (proprietesRecues(mocks.etat, 'EnTeteNouveau')?.actions as Array<{ id: string }>).map((action) => action.id)
+  /** Ouvre un écran par le menu. */
+  const aller = (section: string) => act(async () => { (coquilleRecue('nouveau').navigateTo as (section: string) => void)(section) })
 
   it.each([
     ['société BTP', 'pro_societe', 'V5Sidebar'],
@@ -991,6 +997,230 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     expect(retro.querySelector('[data-dynamique*="V5Header"]')).not.toBeNull()
     expect(retro.querySelector('[data-dynamique*="MenuNouveau"]')).toBeNull()
     expect(retro.querySelector('[data-dynamique*="EnTeteNouveau"]')).toBeNull()
+  })
+
+  // Design final (23/12/2026) : la coquille du nouveau design, avec les noms de la maquette dans le menu.
+  const nomsDuMenu = () => ((proprietesRecues(mocks.etat, 'MenuNouveau')?.groupes ?? []) as GroupeMenuNouveau[])
+    .flatMap((groupe) => [groupe.nom, ...groupe.entrees.map((entree) => entree.libelle)])
+
+  it.each([
+    ['super admin en vue BTP', 'pro_societe', DEMONSTRATION, true],
+    ['compte ordinaire de la société', 'pro_societe', {}, false],
+    // Règle n° 1 : l'espace artisan garde son menu, même pour le super admin.
+    ['super admin en vue artisan', 'artisan', DEMONSTRATION, false],
+  ] as const)('design final enregistré, %s : coquille du nouveau design, noms de la maquette au seul super admin de l’espace société', async (_cas, role, metadonnees, final) => {
+    mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'revenus', 'pointage']), name: 'Pilotage' }], setCategories: () => {} })
+    choisirDesign('final')
+    const { container } = await ouvrir(utilisateur(role, metadonnees))
+    // La classe dn-final ouvre coquille-finale.css : sans elle, la coquille reste celle du design actuel.
+    expect(container.querySelector('#artisan-dashboard-v5')?.className).toBe(final ? 'v5-app dn-app dn-final' : 'v5-app dn-app')
+    expect([proprietesRecues(mocks.etat, 'MenuNouveau')?.designFinal, proprietesRecues(mocks.etat, 'EnTeteNouveau')?.designFinal]).toEqual([final, final])
+    expect(container.querySelector('[data-dynamique*="V5Sidebar"]')).toBeNull()
+    expect(nomsDuMenu().includes('Gestion')).toBe(final)
+    expect(nomsDuMenu().includes('Recettes')).toBe(final)
+    // La barre du haut suit : nom d'une action rapide, et « Déconnexion » dans la recherche.
+    const { actions, cherchables } = proprietesRecues(mocks.etat, 'EnTeteNouveau') as Record<'actions' | 'cherchables', Array<{ id: string; libelle: string }>>
+    expect(actions.some((action) => action.libelle === 'Pointer des heures')).toBe(final)
+    expect(cherchables.at(-1)?.id === 'deconnexion').toBe(final)
+    // L'accueil suit : un seul Tableau de bord monté, le nouveau pour ce seul compte.
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining(final ? 'TableauDeBordFinal' : 'HomeSection')])
+  })
+
+  it.each([true, false])('le menu sait si l’organisation du compte est lue : %s', async (ready) => {
+    mocks.useModuleCategories.mockReturnValue({ categories: [], setCategories: () => {}, ready })
+    await ouvrir(utilisateur('pro_societe'))
+    expect(proprietesRecues(mocks.etat, 'MenuNouveau')).toMatchObject({ rubriquesLues: ready })
+  })
+
+  it('recherche rapide : y choisir l’écran déjà affiché le rouvre dans le design final ; le design actuel ne bouge pas', async () => {
+    choisirDesign('final')
+    const { container } = await ouvrir(utilisateur('pro_societe', DEMONSTRATION))
+    const choisir = (ecran: string) => act(() => {
+      (proprietesRecues(mocks.etat, 'EnTeteNouveau')?.ouvrirParLaRecherche as (page: string) => void)(ecran)
+    })
+    const menu = () => proprietesRecues(mocks.etat, 'MenuNouveau')
+    const zone = container.querySelector('main') as HTMLElement
+    zone.scrollTop = 300
+    choisir('home')
+    expect([menu()?.activePage, menu()?.reouvertures, zone.scrollTop]).toEqual(['home', 1, 0])
+    choisir('devis')
+    expect([menu()?.activePage, menu()?.reouvertures]).toEqual(['devis', 1])
+    act(() => { enregistrerDesignPro('nouveau') })
+    zone.scrollTop = 300
+    choisir('devis')
+    expect([menu()?.reouvertures, zone.scrollTop]).toEqual([1, 300])
+  })
+
+  it('design final : la fenêtre du compte nomme la personne connectée ; le design actuel garde le rôle seul', async () => {
+    const compte = utilisateur('pro_societe', DEMONSTRATION)
+    const personne = { ...compte, user_metadata: { ...compte.user_metadata, full_name: 'Ana Dias' } }
+    const ligne = () => String(proprietesRecues(mocks.etat, 'EnTeteNouveau')?.libelleRole).replaceAll('\u00a0', ' ')
+    choisirDesign('final')
+    await ouvrir(personne)
+    expect(ligne()).toBe('Ana Dias · Gérant')
+    act(() => { enregistrerDesignPro('nouveau') })
+    expect(ligne()).toBe('Gérant')
+  })
+
+  it('design final : le voile du menu reste dans la page pour ses fondus, et ne couvre que le menu ouvert', async () => {
+    choisirDesign('final')
+    const { container } = await ouvrir(utilisateur('pro_societe', DEMONSTRATION))
+    const voile = () => container.querySelector('.fixed.inset-0.z-30')
+    expect([voile()?.classList.contains('dn-voile-menu'), voile()?.classList.contains('ouvert')]).toEqual([true, false])
+    act(() => { (proprietesRecues(mocks.etat, 'EnTeteNouveau')?.ouvrirMenu as () => void)() })
+    expect(voile()?.classList.contains('ouvert')).toBe(true)
+    fireEvent.click(voile() as Element)
+    expect(proprietesRecues(mocks.etat, 'MenuNouveau')).toMatchObject({ ouvert: false })
+    expect(voile()?.classList.contains('ouvert')).toBe(false)
+    // jsdom n'applique pas la feuille : fermé, le voile n'arrête aucun clic.
+    const lire = (fichier: string) => readFileSync(join(process.cwd(), 'app/(commun)/pro/dashboard', fichier), 'utf8')
+    expect(lire('page.tsx')).toContain("import './coquille-finale.css'")
+    const feuille = lire('coquille-finale.css')
+    expect(feuille).toMatch(/\.dn-app\.dn-final \.dn-voile-menu \{[^}]*pointer-events: none/)
+    expect(feuille).toMatch(/\.dn-app\.dn-final \.dn-voile-menu\.ouvert \{[^}]*pointer-events: auto/)
+  })
+
+  it('« Déconnexion » depuis le tiroir du menu : le design final le ferme, comme sa maquette ; le design actuel le laisse', async () => {
+    choisirDesign('final')
+    await ouvrir(utilisateur('pro_societe', DEMONSTRATION))
+    const recu = (composant: string) => proprietesRecues(mocks.etat, composant)
+    const quitter = () => act(() => {
+      ;(recu('EnTeteNouveau')?.ouvrirMenu as () => void)()
+      ;(recu('MenuNouveau')?.demanderDeconnexion as () => void)()
+    })
+    quitter()
+    expect([recu('MenuNouveau')?.ouvert, recu('FenetreDeconnexion')?.designFinal]).toEqual([false, true])
+    act(() => { (recu('FenetreDeconnexion')?.annuler as () => void)() })
+    act(() => { enregistrerDesignPro('nouveau') })
+    quitter()
+    expect([recu('MenuNouveau')?.ouvert, recu('FenetreDeconnexion')?.designFinal]).toEqual([true, false])
+  })
+
+  it.each([
+    ['super admin en vue BTP', 'pro_societe', DEMONSTRATION, true],
+    ['compte ordinaire de la société', 'pro_societe', {}, false],
+    ['super admin en vue artisan', 'artisan', DEMONSTRATION, false],
+  ] as const)('design final, %s : Mon profil sait s’il peut le proposer', async (_cas, role, metadonnees, permis) => {
+    await ouvrir(utilisateur(role, metadonnees), { adresse: 'p=settings' })
+    expect(proprietesRecues(mocks.etat, 'SettingsSection')).toMatchObject({ orgRole: role, designFinalPermis: permis })
+  })
+
+  it('design final : l’accueil reçoit les droits du compte, et sait quand devis et factures sont lus', async () => {
+    let repondre: (documents: Array<Record<string, unknown>>) => void = () => {}
+    mocks.fetchDocumentsFromSupabase.mockReturnValue(new Promise((resoudre) => { repondre = resoudre }))
+    choisirDesign('final')
+    Object.assign(droitsSimules, { isGerant: false, proTeamRole: 'COMPTABLE', canAccess: (id: string) => id !== 'chantiers', canWrite: (id: string) => id === 'factures' })
+    await ouvrir(utilisateur('pro_societe', DEMONSTRATION))
+    const accueil = () => proprietesRecues(mocks.etat, 'TableauDeBordFinal') as unknown as ProprietesAccueilFinal
+    const { ouvre, modifie } = accueil().droits
+    expect(['chantiers', 'factures', 'portail_client'].filter(ouvre)).toEqual(['factures', 'portail_client'])
+    expect(['home', 'factures'].filter(modifie)).toEqual(['factures'])
+    expect(accueil()).toMatchObject({ messagesNonLus: 1, expediteurs: ['Ana Dias'] })
+    expect(accueil().lectureDocuments).toBe('en cours')
+    await act(async () => { repondre([]); await attendre(0) })
+    expect(accueil().lectureDocuments).toBe('faite')
+    cleanup()
+
+    // Le gérant ouvre et modifie tout, sans dépendre de la matrice.
+    Object.assign(droitsSimules, { isGerant: true, proTeamRole: 'GERANT' })
+    await ouvrir(utilisateur('pro_societe', DEMONSTRATION))
+    expect([accueil().droits.ouvre('chantiers'), accueil().droits.modifie('home')]).toEqual([true, true])
+  })
+
+  it('design final : l’accueil sait où en sont les rendez-vous des clients, relus aussi après une action de Fixy', async () => {
+    let repondre: (lus: { data: unknown[]; truncated: boolean }) => void = () => {}
+    mocks.fetchAllBookings.mockReturnValueOnce(new Promise((resoudre) => { repondre = resoudre }))
+    choisirDesign('final')
+    await ouvrir(utilisateur('pro_societe', DEMONSTRATION))
+    const lecture = () => (proprietesRecues(mocks.etat, 'TableauDeBordFinal') as unknown as ProprietesAccueilFinal).lectureReservations
+    expect(lecture()).toBe('en cours')
+    await act(async () => { repondre({ data: [], truncated: true }); await attendre(0) })
+    expect(lecture()).toBe('en échec')
+    // Coupée en route, la lecture a déjà rendu les rendez-vous les plus récents.
+    mocks.fetchAllBookings.mockResolvedValueOnce({ data: [{ id: 'r1', status: 'pending' }], truncated: true })
+    await relireApresFixy()
+    expect(lecture()).toBe('faite')
+    mocks.fetchAllBookings.mockResolvedValueOnce({ data: [], truncated: true })
+    await relireApresFixy()
+    expect(lecture()).toBe('en échec')
+    // L'accueil peut les redemander.
+    mocks.fetchAllBookings.mockClear()
+    const { relireReservations } = proprietesRecues(mocks.etat, 'TableauDeBordFinal') as unknown as ProprietesAccueilFinal
+    await act(async () => { relireReservations(); await attendre(0) })
+    expect(lecture()).toBe('faite')
+    expect(mocks.fetchAllBookings.mock.calls).toEqual([[expect.anything(), 'fiche-1']])
+  })
+
+  it('design final, compte invité ou démonstration sans fiche : aucun rendez-vous de client à attendre', async () => {
+    mocks.etat.fiche = { data: null, error: null }
+    choisirDesign('final')
+    await ouvrir(utilisateur('pro_societe', DEMONSTRATION))
+    expect(mocks.fetchAllBookings).not.toHaveBeenCalled()
+    expect(proprietesRecues(mocks.etat, 'TableauDeBordFinal')).toMatchObject({ lectureReservations: 'faite' })
+  })
+
+  it('design final, devis et factures en échec : l’accueil le sait, et les fait relire sans perdre un devis enregistré entre-temps', async () => {
+    const devis = (totalHT: number) => ({ id: 'devis-1', docNumber: 'DEV-2026-012', status: 'envoye', totalHT })
+    const enregistrerIci = (totalHT: number) => localStorage.setItem('fixit_documents_fiche-1', JSON.stringify([devis(totalHT)]))
+    const { useBookings } = await import('@/hooks/dashboard')
+    const setSavedDocuments = vi.mocked(useBookings(null as never, [], false).setSavedDocuments)
+    const { fusionnerDocumentsDeLaBase } = await import('@/lib/document-sync')
+    enregistrerIci(1000)
+    choisirDesign('final')
+    mocks.fetchDocumentsFromSupabase.mockResolvedValue([devis(1000)])
+    mocks.fetchDocumentsFromSupabase.mockImplementationOnce(async (_lignes?: unknown, surEchec?: () => void) => { surEchec?.(); return [] })
+    await ouvrir(utilisateur('pro_societe', DEMONSTRATION))
+    const accueil = () => proprietesRecues(mocks.etat, 'TableauDeBordFinal') as unknown as ProprietesAccueilFinal
+    expect(accueil().lectureDocuments).toBe('en échec')
+    expect(mocks.fetchDocumentsFromSupabase).toHaveBeenCalledTimes(1)
+    // Le formulaire de devis écrit d'abord dans le navigateur ; ici, son envoi n'est pas encore arrivé en base.
+    enregistrerIci(1500)
+    await act(async () => { accueil().relireDocuments(); await attendre(0) })
+    expect(mocks.fetchDocumentsFromSupabase).toHaveBeenCalledTimes(2)
+    expect(accueil().lectureDocuments).toBe('faite')
+    const fusions = setSavedDocuments.mock.calls.map(([valeur]) => valeur).filter((valeur) => typeof valeur === 'function')
+    expect(fusions).toHaveLength(1)
+    ;(fusions[0] as (prev: unknown[]) => unknown[])([])
+    // À identité égale, le dernier l'emporte.
+    expect(vi.mocked(fusionnerDocumentsDeLaBase).mock.calls[0]).toEqual(['fiche-1', [], [devis(1500), devis(1000), devis(1500)], undefined])
+  })
+
+  it.each([
+    ['design final', 'pro_societe', 'final', true],
+    ['design actuel', 'pro_societe', 'nouveau', false],
+    ['artisan', 'artisan', 'final', false],
+  ] as const)('%s (%s, %s) : un écran s’ouvre en haut et prend le focus : %s', async (_cas, role, design, arrive) => {
+    choisirDesign(design)
+    const { container } = await ouvrir(utilisateur(role, DEMONSTRATION))
+    const zone = container.querySelector('main')!
+    zone.scrollTop = 240
+    await aller('messages')
+    expect([zone.scrollTop, document.activeElement === zone]).toEqual(arrive ? [0, true] : [240, false])
+    expect([zone.getAttribute('tabindex'), zone.getAttribute('style')]).toEqual(arrive ? ['-1', 'outline: none;'] : [null, null])
+  })
+
+  it('design final, compte de démonstration sans fiche dont le navigateur refuse le stockage : factures lues en base', async () => {
+    mocks.etat.fiche = { data: null, error: null }
+    choisirDesign('final')
+    const { getItem } = Storage.prototype
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, cle) {
+      if (cle.startsWith('fixit_documents_')) throw new DOMException('refusé', 'SecurityError')
+      return getItem.call(this, cle)
+    })
+    await ouvrir(utilisateur('pro_societe', DEMONSTRATION))
+    expect(mocks.fetchDocumentsFromSupabase).toHaveBeenCalledTimes(1)
+    expect(proprietesRecues(mocks.etat, 'TableauDeBordFinal')).toMatchObject({ lectureDocuments: 'faite' })
+  })
+
+  it('compte de démonstration sans fiche, brouillons illisibles dans le navigateur : les documents émis ne sont pas perdus', async () => {
+    mocks.etat.fiche = { data: null, error: null }
+    const { useBookings } = await import('@/hooks/dashboard')
+    const compte = utilisateur('pro_societe', DEMONSTRATION)
+    const emis = { id: 'facture-1', docNumber: 'FACT-2026-009', status: 'envoye' }
+    localStorage.setItem(`fixit_documents_${compte.id}`, JSON.stringify([emis]))
+    localStorage.setItem(`fixit_drafts_${compte.id}`, '[{')
+    await ouvrir(compte)
+    expect(useBookings(null as never, [], false).setSavedDocuments).toHaveBeenCalledWith([emis])
   })
 
   it('le choix fait dans Mon profil s’applique tout de suite, sans recharger la page', async () => {

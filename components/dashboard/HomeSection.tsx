@@ -1,20 +1,19 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { formatPrice } from '@/lib/utils'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import type { Artisan, Booking, Service, SavedDocument } from '@/lib/types'
 import { useThemeVars } from './useThemeVars'
-import { useBTPData } from '@/lib/hooks/use-btp-data'
 import { cleDate, joursEntre, lireDateLocale } from '@/lib/agenda/dates'
-import { avancementSelonStatut, calendrierDeLaFiche } from '@/lib/btp/calendrier-obra'
 import { surActivationClavier } from '@/lib/a11y/activation-clavier'
 import {
-  alertesChantiers, chantierEnRetard, chiffresChantiers, clientsAvecDevis, jourLocal, libelleDevisBrouillon, type DocumentAccueil,
+  chiffresChantiers, clientDeLaDemande, jourLocal, libelleDevisBrouillon, semaineIso, type DocumentAccueil,
 } from '@/lib/btp/accueil'
+import { usePainelBtp, type AlertesPainel } from '@/hooks/dashboard/usePainelBtp'
+import type { ContexteSeguros } from '@/lib/btp/seguros-regles'
 import { nomDocumentPt } from '@/lib/wallet-conformite-pt'
 import { alertesAccueilSeguros } from '@/lib/btp/seguros-textes'
-import { useSegurosAccueil } from './btp/seguros/useSegurosAccueil'
 import { docRevenueHT } from '@/lib/stats-doc-total'
 import {
   documentsPourSynthese, estAnnule, estDevisRefuse, estDevisSigne, estDocumentEmis, estDuType, estFacturePayee,
@@ -44,15 +43,6 @@ interface HomeSectionProps {
   documentsEnregistres?: ReadonlyArray<DocumentAccueil>
 }
 
-function extractClientName(booking: Booking): string {
-  const notes = booking.notes || ''
-  // Pattern: "Client: Name|..." or "Client: Name."
-  const match = notes.match(/Client:\s*([^|.]+)/)
-  if (match) return match[1].trim()
-  // Fallback: use service name or generic
-  return booking.client_name || booking.services?.name || 'Client'
-}
-
 function getInitials(name: string): string {
   const parts = name.split(/\s+/).filter(Boolean)
   if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
@@ -64,6 +54,74 @@ function getWeekNumber(d: Date): number {
   const oneJan = new Date(d.getFullYear(), 0, 1)
   const days = Math.floor((d.getTime() - oneJan.getTime()) / 86400000)
   return Math.ceil((days + oneJan.getDay() + 1) / 7)
+}
+
+interface LigneAlerteBtp { level: 'err' | 'warn' | 'info'; icon: string; text: string; page: string }
+
+/** Assurances expirées ou à renouveler dans les 30 jours (module Seguros, 05/12/2026) : deux lignes au plus. */
+function lignesAssurances(contexte: ContexteSeguros | null, isPt: boolean): LigneAlerteBtp[] {
+  if (!contexte) return []
+  try {
+    return alertesAccueilSeguros(contexte, isPt).map(a => ({ level: a.niveau, icon: '🛡️', text: a.texte, page: 'seguros' }))
+  } catch (erreur) {
+    // Réponse du serveur inattendue : journalisée, et les autres alertes du Painel restent affichées.
+    console.error('[accueil BTP] alertes des assurances non calculées', erreur)
+    return []
+  }
+}
+
+/** Nouveaux messages et demandes des clients (conversations en cache). */
+function ligneMessages({ nombre, de }: NonNullable<AlertesPainel['messages']>, isPt: boolean): LigneAlerteBtp {
+  const nom = de || 'client'
+  const un = isPt ? `1 nova mensagem de ${nom}` : `1 nouveau message — ${nom}`
+  const plusieurs = isPt ? `${nombre} novas mensagens (incl. ${nom})` : `${nombre} nouveaux messages (dont ${nom})`
+  return { level: 'info', icon: '💬', text: nombre === 1 ? un : plusieurs, page: 'messages' }
+}
+
+/** Demande d'un client en attente, sans aucun devis à son nom. */
+function ligneDevisAFaire(demande: AlertesPainel['demandesSansDevis'][number], isPt: boolean): LigneAlerteBtp {
+  const clientName = clientDeLaDemande(demande)
+  const service = demande.services?.name || (isPt ? 'Intervenção' : 'Intervention')
+  return {
+    level: 'info', icon: '📋', page: 'devis',
+    text: isPt ? `Orçamento a fazer: ${service} (${clientName})` : `Devis à faire — ${service} (${clientName})`,
+  }
+}
+
+/** Document de la Conformité expiré, ou qui expire dans moins de 60 jours. */
+function ligneConformite({ cle, jours, expire }: AlertesPainel['conformite'][number], isPt: boolean): LigneAlerteBtp {
+  // En portugais, le nom du document de la Conformidade ; sinon (et en français) l'identifiant.
+  const label = (isPt ? nomDocumentPt(cle) : null) ?? cle.replaceAll('_', ' ')
+  const n = Math.abs(jours)
+  const dias = `${n} ${n === 1 ? 'dia' : 'dias'}`
+  const passe = isPt ? `${label}: expirou há ${dias}` : `${label} — expiré depuis ${n}j`
+  const aVenir = isPt ? `${label}: expira em ${dias}` : `${label} — expire dans ${n}j`
+  return { level: expire ? 'err' : 'warn', icon: '📁', text: expire ? passe : aVenir, page: 'wallet' }
+}
+
+/**
+ * Alertes de la société BTP, dans l'ordre de cet écran : messages, puis assurances (avant les chantiers, pour ne pas
+ * tomber au-delà des six lignes affichées), chantiers et documents, deux au plus de chaque sorte.
+ */
+function lignesAlertesBtp(alertes: AlertesPainel, assurances: LigneAlerteBtp[], isPt: boolean): LigneAlerteBtp[] {
+  return [
+    ...(alertes.messages ? [ligneMessages(alertes.messages, isPt)] : []),
+    ...assurances,
+    // Chantiers finis (deadline dépassée) mais pas validés "Terminé" — ni annulés, et pas le dernier jour.
+    ...alertes.enRetard.slice(0, 2).map((c): LigneAlerteBtp => ({
+      level: 'warn', icon: '🏁', page: 'chantiers',
+      text: isPt ? `${c.titre}: prazo excedido, validar como "Terminado"` : `${c.titre} — deadline dépassée, à valider "Terminé"`,
+    })),
+    // Chantiers terminés mais aucune facture émise pour ce client
+    ...alertes.terminesSansFacture.slice(0, 2).map((c): LigneAlerteBtp => ({
+      level: 'err', icon: '🧾', page: 'factures',
+      text: isPt ? `${c.titre}: obra terminada, fatura não enviada (${c.client})` : `${c.titre} — chantier terminé, facture non envoyée (${c.client})`,
+    })),
+    // Devis en statut brouillon (faits mais pas encore envoyés) ; sans numéro, aucune référence affichée
+    ...alertes.devisBrouillon.slice(0, 2).map((d): LigneAlerteBtp => ({ level: 'warn', icon: '📝', text: libelleDevisBrouillon(d, isPt), page: 'devis' })),
+    ...alertes.demandesSansDevis.slice(0, 2).map((b) => ligneDevisAFaire(b, isPt)),
+    ...alertes.conformite.slice(0, 2).map((d) => ligneConformite(d, isPt)),
+  ]
 }
 
 function formatRelativeTime(dateStr: string, locale: string): string {
@@ -107,7 +165,8 @@ export default function HomeSection({
   const tv = useThemeVars(true)
 
   const now = new Date()
-  const weekNum = getWeekNumber(now)
+  // Société : semaine du calendrier (ISO). L'espace artisan garde son calcul d'origine.
+  const weekNum = orgRole === 'pro_societe' ? semaineIso(now) : getWeekNumber(now)
   const monthYear = now.toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })
 
   // Today's bookings for agenda
@@ -121,21 +180,11 @@ export default function HomeSection({
   // Devis from localStorage
   const [recentDevis, setRecentDevis] = useState<SavedDocument[]>([])
   const [alerts, setAlerts] = useState<Array<{ type: string; title: string; sub: string; time: string }>>([])
-  const [btpAlerts, setBtpAlerts] = useState<Array<{ level: 'err' | 'warn' | 'info'; icon: string; text: string; page?: string }>>([])
-
-  // BTP data for pro_societe — pulled from Supabase tables
-  const userId = artisan?.user_id || artisan?.id || ''
-  // orgRole : un chargement en échec n'est annoncé qu'au BTP pro ; l'accueil de l'artisan reste celui d'avant.
-  const { items: btpChantiers } = useBTPData<{ id: string; titre: string; client: string; statut: string; budget: number; montant_facture: number; dateDebut: string; dateFin: string; adresse?: string; ville?: string; codePostal?: string; joursTravail?: unknown; latitude?: number; longitude?: number; equipe: string; marge_prevue_pct: number; acompte_recu: number }>({ table: 'chantiers', artisanId: userId, userId, orgRole })
-  const { items: btpMembres } = useBTPData<{ id: string; prenom: string; nom: string; type_compte: string; actif: boolean }>({ table: 'membres', artisanId: userId, userId, orgRole })
-  const { items: btpDepenses } = useBTPData<{ id: string; amount: number; date: string; label: string; category: string }>({ table: 'depenses', artisanId: userId, userId, orgRole })
-  const { items: btpSituations } = useBTPData<{ id: string; statut: string; montant_marche: number; chantier: string; travaux: any[] }>({ table: 'situations', artisanId: userId, userId, orgRole })
-  // Assurances (module Seguros) : BTP pro seulement, l'accueil de l'artisan ne lit rien de plus.
-  const contexteSeguros = useSegurosAccueil(orgRole === 'pro_societe')
 
   // One-shot cleanup: purge fake data injected by the now-removed Démo button.
   // Demo entries have stable signatures (id prefix `demo-conv-`/`demo-devis-` for
   // convs/docs ; wallet entries with names 'RC Pro'/'KBIS'/'Décennale' and no url).
+  // Avant usePainelBtp, qui tire ses alertes de ces mêmes clés.
   useEffect(() => {
     if (typeof window === 'undefined' || !artisan?.id) return
     try {
@@ -172,6 +221,17 @@ export default function HomeSection({
       }
     } catch { /* ignore */ }
   }, [artisan?.id])
+
+  // Société BTP : listes, chiffres et alertes partagés avec le design final (hooks/dashboard/usePainelBtp.ts).
+  const isPt = locale === 'pt'
+  const {
+    obras: btpChantiers, depenses: btpDepenses, situations: btpSituations, contexteSeguros, alertes: alertesBtp,
+    obrasEnCours, obrasEnAttente, membresActifs, totalDepenses, situationsValidees, nombreDeClients, avancement, enRetard,
+  } = usePainelBtp({ artisan, orgRole, demandes: pendingBookings, documents: documentsEnregistres, pays: isPt ? 'PT' : 'FR' })
+  const btpAlerts = useMemo(
+    () => lignesAlertesBtp(alertesBtp, lignesAssurances(contexteSeguros, isPt), isPt),
+    [alertesBtp, contexteSeguros, isPt],
+  )
 
   useEffect(() => {
     if (typeof window === 'undefined' || !artisan?.id) return
@@ -257,140 +317,6 @@ export default function HomeSection({
     }
   }, [artisan?.id, locale, documentsEnregistres])
 
-  // ── Aggregate BTP alerts from various sources (pro_societe only) ──
-  useEffect(() => {
-    if (typeof window === 'undefined' || !artisan?.id || orgRole !== 'pro_societe') return
-    const isPt = locale === 'pt'
-    const collected: Array<{ level: 'err' | 'warn' | 'info'; icon: string; text: string; page?: string }> = []
-
-    // 1. Nouveaux messages / demandes client (conversations en cache)
-    try {
-      const rawConv = localStorage.getItem(`fixit_messagerie_convs_${artisan.id}`)
-      if (rawConv) {
-        const convs = JSON.parse(rawConv) as Array<{ unread_count?: number; other_user_name?: string; client_name?: string; participant_name?: string }>
-        const unreadTotal = convs.reduce((s, c) => s + (c.unread_count || 0), 0)
-        if (unreadTotal > 0) {
-          const firstUnread = convs.find(c => (c.unread_count || 0) > 0)
-          const name = firstUnread?.other_user_name || firstUnread?.client_name || firstUnread?.participant_name || 'client'
-          collected.push({
-            level: 'info',
-            icon: '💬',
-            text: isPt
-              ? (unreadTotal === 1 ? `1 nova mensagem de ${name}` : `${unreadTotal} novas mensagens (incl. ${name})`)
-              : (unreadTotal === 1 ? `1 nouveau message — ${name}` : `${unreadTotal} nouveaux messages (dont ${name})`),
-            page: 'messages',
-          })
-        }
-      }
-    } catch { /* ignore */ }
-
-    // 1b. Assurances expirées ou à renouveler dans les 30 jours (module Seguros, 05/12/2026) : deux lignes au plus,
-    // placées avant les alertes de chantier pour ne pas tomber au-delà des six lignes affichées.
-    if (contexteSeguros) {
-      try {
-        alertesAccueilSeguros(contexteSeguros, isPt).forEach(a => {
-          collected.push({ level: a.niveau, icon: '🛡️', text: a.texte, page: 'seguros' })
-        })
-      } catch (erreur) {
-        // Réponse du serveur inattendue : journalisée, et les autres alertes du Painel restent affichées.
-        console.error('[accueil BTP] alertes des assurances non calculées', erreur)
-      }
-    }
-
-    // 2. Chantiers finis (deadline dépassée) mais pas validés "Terminé" — ni annulés, et pas le dernier jour.
-    // Les alertes 2, 2b, 2c et 2d se calculent sur les documents chargés par la page (lib/btp/accueil.ts) :
-    // l'ancienne clé `fixit_docs_<id>` du navigateur n'est plus écrite par aucun écran.
-    const now = Date.now()
-    const documents = documentsEnregistres ?? []
-    try {
-      // Retard en jours de travail de chaque obra (fériés de son pays, sinon de la langue de l'écran), comme Obras.
-      const alertesBtp = alertesChantiers(btpChantiers, documents, new Date(now), isPt ? 'PT' : 'FR')
-      alertesBtp.enRetard.slice(0, 2).forEach(c => {
-        collected.push({
-          level: 'warn',
-          icon: '🏁',
-          text: isPt
-            ? `${c.titre}: prazo excedido, validar como "Terminado"`
-            : `${c.titre} — deadline dépassée, à valider "Terminé"`,
-          page: 'chantiers',
-        })
-      })
-
-      // 2b. Chantiers terminés mais aucune facture émise pour ce client
-      // 2c. Devis en brouillon (faits mais pas envoyés)
-      // 2d. Demandes client en attente de devis (booking pending sans devis pour ce client)
-      alertesBtp.terminesSansFacture.slice(0, 2).forEach(c => {
-        collected.push({
-          level: 'err',
-          icon: '🧾',
-          text: isPt
-            ? `${c.titre}: obra terminada, fatura não enviada (${c.client})`
-            : `${c.titre} — chantier terminé, facture non envoyée (${c.client})`,
-          page: 'factures',
-        })
-      })
-
-      // 2c. Devis en statut brouillon (faits mais pas encore envoyés) ; sans numéro, aucune référence affichée
-      alertesBtp.devisBrouillon.slice(0, 2).forEach(d => {
-        collected.push({ level: 'warn', icon: '📝', text: libelleDevisBrouillon(d, isPt), page: 'devis' })
-      })
-
-      // 2d. Demandes client en attente sans aucun devis associé (par nom client)
-      const devisClients = clientsAvecDevis(documents)
-      const demandesSansDevis = pendingBookings.filter(b => {
-        const clientKey = extractClientName(b).toLowerCase().trim()
-        return clientKey && clientKey !== 'client' && !devisClients.has(clientKey)
-      })
-      demandesSansDevis.slice(0, 2).forEach(b => {
-        const clientName = extractClientName(b)
-        const service = b.services?.name || (isPt ? 'Intervenção' : 'Intervention')
-        collected.push({
-          level: 'info',
-          icon: '📋',
-          text: isPt
-            ? `Orçamento a fazer: ${service} (${clientName})`
-            : `Devis à faire — ${service} (${clientName})`,
-          page: 'devis',
-        })
-      })
-    } catch (erreur) {
-      // Plus aucune lecture du navigateur ici : une erreur serait un défaut de calcul. Elle est journalisée, et les
-      // autres alertes (messages, conformité) restent affichées au lieu de faire tomber tout l'accueil.
-      console.error('[accueil BTP] alertes chantiers et documents non calculées', erreur)
-    }
-
-    // 3. Documents conformité qui expirent (< 60 jours) ou déjà expirés
-    try {
-      const rawWallet = localStorage.getItem(`fixit_wallet_${artisan.id}`)
-      if (rawWallet) {
-        const wallet = JSON.parse(rawWallet) as Record<string, { expiryDate?: string; name?: string }>
-        const expiring: Array<{ key: string; name: string; days: number; expired: boolean }> = []
-        Object.entries(wallet).forEach(([key, doc]) => {
-          if (!doc?.expiryDate) return
-          const diff = (new Date(doc.expiryDate).getTime() - now) / 86400000
-          if (diff < 60) {
-            expiring.push({ key, name: doc.name || key, days: Math.round(diff), expired: diff < 0 })
-          }
-        })
-        expiring.sort((a, b) => a.days - b.days)
-        expiring.slice(0, 2).forEach(d => {
-          // En portugais, le nom du document de la Conformidade ; sinon (et en français) l'identifiant, comme avant.
-          const label = (isPt ? nomDocumentPt(d.key) : null) ?? d.key.replace(/_/g, ' ')
-          collected.push({
-            level: d.expired ? 'err' : 'warn',
-            icon: '📁',
-            text: d.expired
-              ? (isPt ? `${label}: expirou há ${Math.abs(d.days)} ${Math.abs(d.days) === 1 ? 'dia' : 'dias'}` : `${label} — expiré depuis ${Math.abs(d.days)}j`)
-              : (isPt ? `${label}: expira em ${d.days} ${d.days === 1 ? 'dia' : 'dias'}` : `${label} — expire dans ${d.days}j`),
-            page: 'wallet',
-          })
-        })
-      }
-    } catch { /* ignore */ }
-
-    setBtpAlerts(collected)
-  }, [artisan?.id, orgRole, btpChantiers, pendingBookings, locale, documentsEnregistres, contexteSeguros])
-
   // ═══════════════════════════════════════════════════════
   // V5 RENDER — pro_societe + artisan use the v5 design system
   // ═══════════════════════════════════════════════════════
@@ -399,8 +325,6 @@ export default function HomeSection({
 
     // === pro_societe: compute KPIs from BTP tables ===
     const isSociete = orgRole === 'pro_societe'
-    const chantiersActifs = isSociete ? btpChantiers.filter(c => c.statut === 'En cours') : []
-    const chantiersAttente = isSociete ? btpChantiers.filter(c => c.statut === 'En attente') : []
 
     // Palette Gantt — même ordre, même filtre (cf. GanttSection.tsx) pour matcher trait pour trait
     const GANTT_PALETTE = ['#42A5F5', '#66BB6A', '#FFA726', '#FFCA28', '#AB47BC', '#EF5350', '#42A5F5']
@@ -409,20 +333,14 @@ export default function HomeSection({
       const idx = ganttChantiers.findIndex(c => c.id === id)
       return idx >= 0 ? GANTT_PALETTE[idx % GANTT_PALETTE.length] : '#BDBDBD'
     }
-    // Avancement en jours de travail de l'obra, la règle d'Obras et du Gantt (lib/btp/calendrier-obra.ts, 30/11/2026).
-    const paysEcran = locale === 'pt' ? 'PT' : 'FR'
-    const computeAvancement = (c: (typeof btpChantiers)[number]): number =>
-      avancementSelonStatut(c.statut, c.dateDebut, c.dateFin, jourLocal(now), calendrierDeLaFiche(c, paysEcran))
     // BTP : budgets convertis en nombres avant l'addition (le hook les livre en texte), chantiers annulés écartés ;
     // acomptes et marge valent null quand aucun chantier n'en porte, et s'affichent « — » (lib/btp/accueil.ts).
     const chiffresBtp = chiffresChantiers(isSociete ? btpChantiers : [])
     const totalBudget = isSociete ? chiffresBtp.caTotal : totalRevenue
     const totalAcomptes = chiffresBtp.acomptes
-    const totalDepenses = isSociete ? btpDepenses.reduce((s, d) => s + (Number(d.amount) || 0), 0) : 0
-    const membresActifs = btpMembres.filter(m => m.actif !== false)
     const margeMoyenne = chiffresBtp.margeMoyenne
 
-    const urgentCount = isSociete ? chantiersAttente.length : pendingBookings.filter(b => b.notes?.toLowerCase().includes('urgent')).length
+    const urgentCount = isSociete ? obrasEnAttente.length : pendingBookings.filter(b => b.notes?.toLowerCase().includes('urgent')).length
 
     return (
       <div className="v5-fade">
@@ -441,8 +359,8 @@ export default function HomeSection({
           {isSociete ? (<>
             <div className="v5-kpi hl" style={{ cursor: 'pointer' }} onClick={() => navigateTo('chantiers')}>
               <div className="v5-kpi-l">{locale === 'pt' ? 'Obras ativas' : 'Chantiers actifs'}</div>
-              <div className="v5-kpi-v">{chantiersActifs.length}</div>
-              <div className="v5-kpi-s">{chantiersAttente.length > 0 ? `+ ${chantiersAttente.length} ${locale === 'pt' ? 'em espera' : 'en attente'}` : `${btpChantiers.length} total`}</div>
+              <div className="v5-kpi-v">{obrasEnCours.length}</div>
+              <div className="v5-kpi-s">{obrasEnAttente.length > 0 ? `+ ${obrasEnAttente.length} ${locale === 'pt' ? 'em espera' : 'en attente'}` : `${btpChantiers.length} total`}</div>
             </div>
             <div className="v5-kpi" style={{ cursor: 'pointer' }} role="button" tabIndex={0} onClick={() => navigateTo('compta_btp')} onKeyDown={surActivationClavier(() => navigateTo('compta_btp'))}>
               <div className="v5-kpi-l">{locale === 'pt' ? 'Faturação total das obras' : 'CA total chantiers'}</div>
@@ -498,18 +416,18 @@ export default function HomeSection({
               <span style={{ marginLeft: 'auto', fontSize: 11, color: '#999', cursor: 'pointer' }} onClick={() => navigateTo(isSociete ? 'chantiers' : 'calendar')}>{locale === 'pt' ? 'Ver tudo →' : 'Voir tout →'}</span>
             </div>
             {isSociete ? (
-              chantiersActifs.length === 0 ? (
+              obrasEnCours.length === 0 ? (
                 <div className="vide-court" style={{ textAlign: 'center', padding: '1.5rem', fontSize: 12, color: '#BBB' }}>{locale === 'pt' ? 'Sem obras em curso' : 'Aucun chantier en cours'}</div>
               ) : (
                 <table className="v5-dt">
                   <thead><tr><th>{locale === 'pt' ? 'Obra' : 'Chantier'}</th><th>{locale === 'pt' ? 'Encarregado' : 'Chef'}</th><th>{locale === 'pt' ? 'Progresso' : 'Avancement'}</th><th>{locale === 'pt' ? 'Prazo' : 'Deadline'}</th></tr></thead>
                   <tbody>
-                    {chantiersActifs.slice(0, 5).map(c => {
+                    {obrasEnCours.slice(0, 5).map(c => {
                       const color = colorForChantierId(c.id)
-                      const avc = computeAvancement(c)
+                      const avc = avancement(c)
                       // Même règle que l'alerte de retard : un jour de travail perdu après la fin (ni le dernier jour, ni un
                       // week-end chômé).
-                      const isRetard = chantierEnRetard(c, now, paysEcran)
+                      const isRetard = enRetard(c)
                       const deadlineLabel = c.dateFin ? lireDateLocale(c.dateFin).toLocaleDateString(dateLocale, { day: '2-digit', month: 'short' }) : '—'
                       return (
                         <tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => navigateTo('chantiers')}>
@@ -540,7 +458,7 @@ export default function HomeSection({
                   <thead><tr><th>{locale === 'pt' ? 'Cliente' : 'Client'}</th><th>{locale === 'pt' ? 'Serviço' : 'Service'}</th><th>{locale === 'pt' ? 'Estado' : 'Statut'}</th></tr></thead>
                   <tbody>
                     {pendingBookings.slice(0, 5).map(b => {
-                      const clientName = extractClientName(b)
+                      const clientName = clientDeLaDemande(b)
                       const isUrgent = b.notes?.toLowerCase().includes('urgent')
                       return (
                         <tr key={b.id} style={{ cursor: 'pointer' }} onClick={() => navigateTo('calendar')}>
@@ -589,7 +507,7 @@ export default function HomeSection({
                 if (!b.booking_date) return
                 const d = lireDateLocale(b.booking_date); d.setHours(0, 0, 0, 0)
                 if (d >= today && d < weekEnd) {
-                  items.push({ date: d, day: d.getDay(), label: DAY_LABELS[d.getDay()], text: locale === 'pt' ? `${b.services?.name || 'Marcação'} · ${extractClientName(b)}` : `${b.services?.name || 'RDV'} — ${extractClientName(b)}` })
+                  items.push({ date: d, day: d.getDay(), label: DAY_LABELS[d.getDay()], text: locale === 'pt' ? `${b.services?.name || 'Marcação'} · ${clientDeLaDemande(b)}` : `${b.services?.name || 'RDV'} — ${clientDeLaDemande(b)}` })
                 }
               })
               items.sort((a, b) => a.date.getTime() - b.date.getTime())
@@ -613,7 +531,7 @@ export default function HomeSection({
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {todayBookings.slice(0, 5).map(b => {
-                    const clientName = extractClientName(b)
+                    const clientName = clientDeLaDemande(b)
                     const dayName = lireDateLocale(b.booking_date || '').toLocaleDateString(dateLocale, { weekday: 'short' })
                     return (
                       <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }} onClick={() => navigateTo('calendar')}>
@@ -639,8 +557,8 @@ export default function HomeSection({
                     <div
                       key={i}
                       className={`v5-al ${a.level}`}
-                      style={{ cursor: a.page ? 'pointer' : 'default' }}
-                      onClick={() => a.page && navigateTo(a.page)}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => navigateTo(a.page)}
                     >
                       {a.icon} {a.text}
                     </div>
@@ -665,7 +583,7 @@ export default function HomeSection({
             <div className="v5-card" style={{ textAlign: 'center', padding: '.85rem', cursor: 'pointer' }} onClick={() => navigateTo('situations')}>
               <div className="v5-st">{locale === 'pt' ? 'Autos de medição' : 'Situations de travaux'}</div>
               <div style={{ fontSize: 18, fontWeight: 700, margin: '.4rem 0' }}>{btpSituations.length}</div>
-              <div style={{ fontSize: 11, color: '#888' }}>{btpSituations.filter(s => s.statut === 'validée' || s.statut === 'payée').length} {locale === 'pt' ? 'validadas / pagas' : 'validées / payées'}</div>
+              <div style={{ fontSize: 11, color: '#888' }}>{situationsValidees} {locale === 'pt' ? 'validadas / pagas' : 'validées / payées'}</div>
             </div>
             <div className="v5-card" style={{ textAlign: 'center', padding: '.85rem', cursor: 'pointer' }} role="button" tabIndex={0} onClick={() => navigateTo('rentabilite')} onKeyDown={surActivationClavier(() => navigateTo('rentabilite'))}>
               <div className="v5-st">{locale === 'pt' ? 'Despesas' : 'Dépenses'}</div>
@@ -674,7 +592,7 @@ export default function HomeSection({
             </div>
             <div className="v5-card" style={{ textAlign: 'center', padding: '.85rem', cursor: 'pointer' }} role="button" tabIndex={0} onClick={() => navigateTo('portail_client')} onKeyDown={surActivationClavier(() => navigateTo('portail_client'))}>
               <div className="v5-st">{locale === 'pt' ? 'Clientes' : 'Clients'}</div>
-              <div style={{ fontSize: 18, fontWeight: 700, margin: '.4rem 0' }}>{new Set(btpChantiers.map(c => c.client)).size}</div>
+              <div style={{ fontSize: 18, fontWeight: 700, margin: '.4rem 0' }}>{nombreDeClients}</div>
               <div style={{ fontSize: 11, color: '#888' }}>{btpChantiers.length} {locale === 'pt' ? 'obras' : 'chantiers'}</div>
             </div>
           </>) : (<>
@@ -778,7 +696,7 @@ export default function HomeSection({
               </div>
             ) : (
               pendingBookings.slice(0, 6).map((b) => {
-                const clientName = extractClientName(b)
+                const clientName = clientDeLaDemande(b)
                 const initials = getInitials(clientName)
                 const isUrgent = b.notes?.toLowerCase().includes('urgent')
                 const desc = b.services?.name || (b as unknown as { service_name?: string }).service_name || 'Intervention'
@@ -830,7 +748,7 @@ export default function HomeSection({
                     {locale === 'pt' ? 'Hoje' : "Aujourd'hui"} — {now.toLocaleDateString(dateLocale, { weekday: 'short', day: 'numeric', month: 'short' })}
                   </div>
                   {todayBookings.slice(0, 4).map((b, i) => {
-                    const clientName = extractClientName(b)
+                    const clientName = clientDeLaDemande(b)
                     const isCompleted = b.status === 'completed'
                     return (
                       <div
@@ -916,7 +834,7 @@ export default function HomeSection({
               </div>
             ) : (
               pendingBookings.slice(0, 4).map((b) => {
-                const clientName = extractClientName(b)
+                const clientName = clientDeLaDemande(b)
                 const initials = getInitials(clientName)
                 return (
                   <div

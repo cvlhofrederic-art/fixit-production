@@ -222,6 +222,28 @@ export function nomDocumentPt(id: string): string | null {
 }
 
 /**
+ * Les mêmes documents, nommés en français pour une société portugaise qui lit ses écrans en français : sa déclaration de
+ * la Segurança Social n'est pas une attestation de l'URSSAF, bien que les deux aient le même identifiant.
+ */
+const DOCUMENTS_PT_EN_FRANCAIS: Readonly<Record<string, string>> = {
+  kbis: 'Certificat permanent du registre du commerce',
+  inicio_atividade: "Déclaration de début d'activité",
+  urssaf: 'Attestation de régularité Sécurité sociale',
+  attestation_fiscale: 'Attestation de régularité fiscale',
+  seguro_acidentes_trabalho: 'Assurance accidents du travail',
+  alvara_impic: 'Licence IMPIC (alvará)',
+  rc_pro: 'Assurance responsabilité civile',
+  aptidao_medica: "Fiches d'aptitude médicale",
+  plano_seguranca_saude: 'Plan de sécurité et de santé (PSS)',
+  statuts_societe: 'Statuts (pacto social)',
+}
+
+/** Nom français d'un document portugais ; null si l'identifiant est inconnu. */
+export function nomDocumentPtEnFrancais(id: string): string | null {
+  return Object.hasOwn(DOCUMENTS_PT_EN_FRANCAIS, id) ? DOCUMENTS_PT_EN_FRANCAIS[id] : null
+}
+
+/**
  * Case d'un document déjà déposé dont l'identifiant n'existe pas dans la liste portugaise (un document déposé sous une
  * case française, par exemple) : il reste visible, consultable et supprimable, sous son nom de fichier.
  */

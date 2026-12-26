@@ -1,0 +1,48 @@
+'use client'
+
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+
+/** En deçà, la largeur cachée n'est qu'une bordure ou un arrondi. */
+const MARGE = 6
+
+/** Ce qu'une zone cache à droite : rien, une suite, ou plus rien parce que l'on est arrivé au bout. */
+type Defilement = 'tout' | 'suite' | 'fin'
+
+/** Suit le défilement horizontal d'une zone, qui prend la classe `ax-scr` (fondu à droite) tant qu'il y a une suite. */
+export function useDefilement(zone: RefObject<HTMLElement | null>): Defilement {
+  const [etat, setEtat] = useState<Defilement>('tout')
+  useEffect(() => {
+    const element = zone.current
+    if (!element) return
+    const regarder = () => {
+      const cache = element.scrollWidth - element.clientWidth
+      const resteAVoir = element.scrollLeft < cache - MARGE ? 'suite' : 'fin'
+      setEtat(cache > MARGE ? resteAVoir : 'tout')
+    }
+    element.addEventListener('scroll', regarder, { passive: true })
+    // La zone change de largeur (fenêtre, menu), ou son contenu (police chargée, nouvelles lignes).
+    const observateur = typeof ResizeObserver === 'function' ? new ResizeObserver(regarder) : null
+    for (const e of [element, ...element.children]) observateur?.observe(e)
+    return () => {
+      element.removeEventListener('scroll', regarder)
+      observateur?.disconnect()
+    }
+  }, [zone])
+  return etat
+}
+
+interface ZoneQuiDefileProps {
+  /** Nom du contenu, lu quand le clavier entre dans la zone pour la faire défiler. */
+  libelle: string
+  /** `tbl-wrap` autour d'une table qui porte elle-même la classe `tbl`. */
+  classe?: 'tbl' | 'tbl-wrap'
+  children: ReactNode
+}
+
+/** Conteneur d'un tableau : s'il manque de place, il défile, avec un fondu à droite tant qu'il reste quelque chose à voir. */
+export function ZoneQuiDefile({ libelle, classe = 'tbl', children }: Readonly<ZoneQuiDefileProps>) {
+  const zone = useRef<HTMLDivElement>(null)
+  const etat = useDefilement(zone)
+  const auClavier = etat === 'tout' ? undefined : { role: 'region', 'aria-label': libelle, tabIndex: 0 }
+  return <div className={etat === 'suite' ? `${classe} ax-scr` : classe} ref={zone} {...auClavier}>{children}</div>
+}

@@ -1124,6 +1124,8 @@ export function useBTPSettings(fiche?: unknown) {
   const hasFresh = _settingsCache !== null && Date.now() - _settingsCache.at < SETTINGS_CACHE_TTL && _settingsCache.pays === paysReglages
   const [brut, setSettings] = useState<BTPSettings>(hasFresh ? _settingsCache!.data : getDefaultSettings(paysReglages))
   const [loading, setLoading] = useState(!hasFresh)
+  /** Lecture en échec : `settings` ne porte alors que des valeurs par défaut. */
+  const [error, setError] = useState<string | null>(null)
   // Pas encore de ligne en base : le premier enregistrement la crée, et la base remplirait les colonnes non envoyées de
   // ses défauts français (sarl, 25/45/45). Il envoie donc toutes les valeurs calculées pour la société.
   const ligneEnBase = useRef<boolean>(hasFresh ? _settingsCache!.ligne : true)
@@ -1137,6 +1139,7 @@ export function useBTPSettings(fiche?: unknown) {
       const res = await fetch('/api/btp?table=settings', { headers: await authHeaders() })
       if (!res.ok) throw new Error()
       const json = await res.json()
+      setError(null)
       if (json.settings) {
         // settings_btp n'a ni pays ni type de société : ils viennent des valeurs par défaut du pays des réglages.
         const merged = { ...getDefaultSettings(paysReglages), ...json.settings }
@@ -1173,6 +1176,7 @@ export function useBTPSettings(fiche?: unknown) {
     } catch (err) {
       // Les valeurs par défaut restent affichées : l'utilisateur doit savoir que ce ne sont pas les siennes.
       console.warn('[btp] réglages non chargés :', err)
+      setError('Erreur de chargement')
       toast.error(dansLaLangue(MESSAGE_REGLAGES_NON_CHARGES), { id: 'btp-reglages-chargement' })
     }
     finally { setLoading(false) }
@@ -1218,7 +1222,7 @@ export function useBTPSettings(fiche?: unknown) {
     }
   }, [brut, settings, paysReglages])
 
-  return { settings, loading, save, refresh }
+  return { settings, loading, error, save, refresh }
 }
 
 // ── Charges fixes hook ────────────────────────────────────────────────────────
