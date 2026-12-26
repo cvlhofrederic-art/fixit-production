@@ -48,7 +48,8 @@ describe('statut d’un rendez-vous', () => {
     '« %s » enregistré : l’écran suit, sans message', async (statut, date) => {
       h.reponse.mockResolvedValue(ENREGISTRE)
       const result = agenda()
-      await act(() => result.current.updateBookingStatus('rdv-1', statut))
+      const enregistre = await act(() => result.current.updateBookingStatus('rdv-1', statut))
+      expect(enregistre).toBe(true)
       expect(h.ecritures).toEqual([{ table: 'bookings', id: 'rdv-1', valeur: { status: statut, [date]: expect.any(String) } }])
       expect(result.current.bookings[0]).toMatchObject({ status: statut, [date]: expect.any(String) })
       expect(result.current.showBookingDetail).toBe(false)
@@ -63,7 +64,8 @@ describe('statut d’un rendez-vous', () => {
   ])('%s : rien ne change à l’écran, et c’est dit', async (_cas, estPt, reponse, message) => {
     h.reponse.mockResolvedValue(reponse)
     const result = agenda(estPt)
-    await act(() => result.current.updateBookingStatus('rdv-1', 'confirmed'))
+    const enregistre = await act(() => result.current.updateBookingStatus('rdv-1', 'confirmed'))
+    expect(enregistre).toBe(false)
     expect(result.current.bookings).toEqual([RDV])
     expect(result.current.showBookingDetail).toBe(true)
     expect(clientsAjoutes()).toEqual([])
