@@ -145,6 +145,8 @@ export function mesurerAvecTexteFinal<T>(element: Element, mesurer: () => T): T 
 const LIGNES =
   'tbody tr,.al,.pl,.conv,.os-c,.os-r,.os-kt,.os-f,.cf-r,.pt-r,.dc-l>li,.ag-cron>li,.ag-lb>li,.ag-pend>li,.cb-ina>li,.aj-passos>li,.aj-faq>details,.aj-ct,.rp-st>li,.pp-cond>li,.ma-dir>li,.md-r,.hr-dia,.am-i,.cia-a,.cia-lea>p,.cb-ev,.cia-l,.agt-ci,.role-i,.mk-bar,.dm-r,.dm-ol>li,.dm-cl>li,.dm-idb,.dm-bx,.dm-rh,.es-it>li,.es-m,.es-tb,.rn-cd>div,.sg-ap,.chip,.agt-q'
 const CARTES = '.card,.fo-c,.rf-c,.pp-c,.qa,.pp-col'
+/** Cartes d'une photo, d'une référence ou d'une annonce. */
+const CARTES_A_IMAGE = '.fo-c,.rf-c,.mk-c,.mk-m'
 const GROUPES =
   '.kpis,.stats,.mini3,.r11,.r3,.ax-row,.ag-two,.cia-top,.rn-top,.cb-top,.pt-txt,.pp-two,.aj-grid,.aj-col,.pf-grid,.pf-col,.es-g,.es-col,#es-res,.es-r2,.md-cats,.am-wrap,.am-list,.am-side,.cb-cards,.fv-g,.mt-g,.fo-g,.rf-grid,.bo-grid,.mk-grid,.mk-list,.rc-grid,.rn-grid,.sg-g,.qa-grid,.ma-g,.cia-ef,.teams,.agt-page,.kb'
 const BARRES_D_OUTILS = '.toolbar,.tog3,.eq-tabs,.es-top,.chips,.ft-chips'
@@ -213,6 +215,15 @@ export function entrerLigne(ligne: HTMLElement, retard: number): void {
   if (enRetard) setTimeout(() => enRetard.classList.add('ax-ping'), retard + 950)
 }
 
+/** L'image d'une carte se découvre de haut en bas, son icône s'y pose, puis ses étiquettes arrivent. */
+function decouvrirImage(carte: Element, retard: number): void {
+  const image = carte.querySelector('.fo-img,.rf-img,.mk-img')
+  if (!image) return
+  animer(image, [{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0% 0)' }], { delay: retard, duration: 720, easing: SYMETRIQUE })
+  animer(image.querySelector('.i'), [{ opacity: 0, transform: 'scale(.4) rotate(-12deg)' }, { opacity: 1, transform: 'none' }], { delay: retard + 380, duration: 560, easing: RESSORT })
+  tous(carte, '.pill,.rf-cat,.st').slice(0, 3).forEach((etiquette, i) => surgir(etiquette, retard + 520 + i * 60, 0.7))
+}
+
 /** Contenu d'une carte, dans l'ordre de lecture. */
 function entrerContenu(bloc: HTMLElement, retard: number, estVisible: (element: Element, marge?: number) => boolean): void {
   const lignes = bloc.matches(LIGNES) ? [] : tous(bloc, LIGNES).filter((ligne) => {
@@ -237,6 +248,7 @@ function entrerContenu(bloc: HTMLElement, retard: number, estVisible: (element: 
   horsLignes(NOMBRES).slice(0, 12).forEach((valeur, i) => compter(valeur, retard + 120 + i * 70, 1000))
   horsLignes(ICONES).filter((e) => estVisible(e)).slice(0, 12).forEach((icone, i) => tournerIcone(icone, retard + 100 + i * 45))
   horsLignes('.st,.papel,.bdg').filter((e) => estVisible(e)).slice(0, 8).forEach((etiquette, i) => surgir(etiquette, retard + 260 + i * 60, 0.6))
+  if (bloc.matches(CARTES_A_IMAGE)) decouvrirImage(bloc, retard)
   if (bloc.matches('.qa')) tournerIcone(bloc.querySelector('.ic'), retard)
 }
 

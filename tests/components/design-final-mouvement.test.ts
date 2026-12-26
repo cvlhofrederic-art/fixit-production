@@ -291,6 +291,16 @@ describe('entrée d’un écran', () => {
     expect(container.querySelector('.anel-c b')).toHaveTextContent('0 €')
   })
 
+  it('carte à image : l’image se découvre de haut en bas, puis ses étiquettes arrivent l’une après l’autre', () => {
+    const vue = poser('<div class="view"><div class="fo-g"><figure class="fo-c"><button class="fo-img"><i class="i"></i></button><b class="pill">Un</b><b class="pill">Deux</b></figure></div></div>')
+    entrerBlocs(vue)
+    const de = (choix: string) => jouees.filter(({ element }) => element.matches(choix))
+    expect(de('.fo-img').map(({ etapes }) => etapes.map(({ clipPath }) => clipPath))).toEqual([['inset(0 0 100% 0)', 'inset(0 0 0% 0)']])
+    const debut = Number(de('.fo-img')[0].options.delay)
+    expect(de('.fo-img .i').map(({ options }) => Number(options.delay) - debut)).toContain(380)
+    expect(de('.pill').map(({ options }) => Number(options.delay) - debut)).toEqual([520, 580])
+  })
+
   it('le masque du titre part à la fin de son entrée', async () => {
     const vue = poser(ECRAN)
     entrerEnTete(vue)

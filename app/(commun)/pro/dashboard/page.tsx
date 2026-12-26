@@ -155,6 +155,7 @@ const EquipesFinal = dynamic(() => import('@/components/dashboard/final/equipes/
 const PrestationsFinal = dynamic(() => import('@/components/dashboard/final/prestations/PrestationsFinal'), { loading: SectionLoader })
 const RapportsFinal = dynamic(() => import('@/components/dashboard/final/rapports/RapportsFinal'), { loading: SectionLoader })
 const HorairesFinal = dynamic(() => import('@/components/dashboard/final/horaires/HorairesFinal'), { loading: SectionLoader })
+const PhotosFinal = dynamic(() => import('@/components/dashboard/final/photos/PhotosFinal'), { loading: SectionLoader })
 const OutillageFinal = dynamic(() => import('@/components/dashboard/final/outillage/OutillageFinal'), { loading: SectionLoader })
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { loading: SectionLoader })
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { loading: SectionLoader })
@@ -1884,7 +1885,9 @@ function DashboardPage() {
           {/* ────── PHOTOS CHANTIER ────── */}
           {activePage === 'photos_chantier' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas fotos de obra' : 'Erreur dans les photos de chantier'} locale={isPt ? 'pt' : 'fr'}>
-            <PhotosChantierSection artisan={artisan!} bookings={bookings} orgRole={orgRole} />
+            {designFinal && artisan
+              ? <PhotosFinal artisan={artisan} bookings={bookings} lectureReservations={lectureReservations} {...entreeEcranFinal} />
+              : <PhotosChantierSection artisan={artisan!} bookings={bookings} orgRole={orgRole} />}
             </FiletSocieteBtp>
           )}
 
