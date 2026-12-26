@@ -1140,7 +1140,7 @@ function FacturesSectionV5({
                 // facture parente.
                 payload: estBtp
                   ? appliquerAdresseSiegeCourante(
-                      appliquerFormeProfil(appliquerRibCourant(prefilled, await chargerRibProfil()), (artisan as { legal_form?: string } | null)?.legal_form),
+                      appliquerFormeProfil(appliquerRibCourant(prefilled, await chargerRibProfil('facture')), (artisan as { legal_form?: string } | null)?.legal_form),
                       artisan,
                     )
                   : prefilled,

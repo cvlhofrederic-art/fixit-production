@@ -12,7 +12,8 @@ import { formatPrice } from '@/lib/utils'
 import type { RefTaux, ResultatRentabilite, FormeJuridique, Juridiction } from '@/lib/rentabilite/types'
 import { documentsPourSynthese } from '@/lib/documents/liste-effective'
 import { caParChantier } from '@/lib/rentabilite/ca-chantier'
-import { formeMoteurRentabilite } from '@/lib/btp/pays-societe'
+import type { PaysObra } from '@/lib/btp/jours-feries'
+import { formeMoteurRentabilite, paysOuLangue } from '@/lib/btp/pays-societe'
 import { CATEGORIE_CARBURANT, CATEGORIE_PEAGE } from '@/lib/btp/rentabilite-obra'
 import {
   calendrierDeLaFiche, joursOuvresEntre, libelleJoursTravail, lireJoursTravail, obraEnRetard, semaineParDefaut, uniteJoursTravail,
@@ -217,7 +218,7 @@ function BadgeIcon({ type, size = 12 }: { type: 'check' | 'warn' | 'risk'; size?
 // COMPOSANT PRINCIPAL
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export default function RentabiliteChantierSection({ artisan, orgRole, savedDocuments }: {
+export default function RentabiliteChantierSection({ artisan, orgRole, savedDocuments, pays }: {
   artisan: import('@/lib/types').Artisan
   orgRole?: string
   /**
@@ -231,10 +232,14 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
    * (factures seules, et un document imputé à un seul chantier ou à aucun).
    */
   savedDocuments?: readonly SavedDoc[]
+  /** Pays de la fiche de la société : impôt, et fériés d'une obra dont le code postal ne dit pas le pays. */
+  pays?: PaysObra
 }) {
   const isV5 = orgRole === 'pro_societe'
   const locale = useLocale()
   const isPt = locale === 'pt'
+  const paysSociete = paysOuLangue(pays, isPt)
+  const impot = paysSociete === 'PT' ? 'IRC' : 'IS'
   const t = (fr: string, pt: string) => isPt ? pt : fr
   const fmtPct = (n: number) => formatPct(n, isPt)
   /**
@@ -475,8 +480,8 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
         const coutAutres = montantDes(c => EXPENSE_CATEGORIES_AUTRES.includes(c) || c === 'mainoeuvre')
         const coutTotal = coutMainOeuvre + coutMateriaux + coutCarburant + coutPeages + coutAutres
 
-        // Jours de travail de l'obra (semaine de travail, fériés de son pays, sinon de la langue de l'écran), comme Obras.
-        const ouvre = calendrierDeLaFiche(ch, isPt ? 'PT' : 'FR')
+        // Jours de travail de l'obra (semaine de travail, fériés de son pays, sinon de celui de la société), comme Obras.
+        const ouvre = calendrierDeLaFiche(ch, paysSociete)
         const joursPrevu = joursDeTravail(ch.dateDebut, ch.dateFin, ouvre)
         const endDate = ch.statut === 'Terminé' ? ch.dateFin : today()
         const joursReel = joursDeTravail(ch.dateDebut, endDate, ouvre)
@@ -509,7 +514,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
         }
       })
       .sort((a, b) => b.beneficeNet - a.beneficeNet)
-  }, [chantiersRetenus, pointages, membres, expenses, situations, caDesDocuments, coutsHoraires, isPt])
+  }, [chantiersRetenus, pointages, membres, expenses, situations, caDesDocuments, coutsHoraires, paysSociete])
 
   // ── Charges fixes : période de chaque obra et taux de frais de structure ────
   // Décision de Frédéric du 29/11/2026 (« méthode pro ») : chaque obra porte sur son CA le taux de frais de structure
@@ -534,7 +539,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
     if (refTaux.length === 0 || !financials.length || chargesFixesMensuel === null) return
 
     const formeJuridique = formeMoteurRentabilite(settings?.statut_juridique || 'auto_entrepreneur', settings?.taux_is) as FormeJuridique
-    const juridiction: Juridiction = (settings?.country || (isPt ? 'PT' : 'FR')) as Juridiction
+    const juridiction: Juridiction = settings?.country || paysSociete
 
     const computed: Record<string, ResultatRentabilite> = {}
     for (const f of financials) {
@@ -568,7 +573,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
       }, refTaux, quotePartFixes)
     }
     setResultats(computed)
-  }, [refTaux, financials, chargesFixesMensuel, periodesFixes, settings, isPt])
+  }, [refTaux, financials, chargesFixesMensuel, periodesFixes, settings, paysSociete])
 
   const selected = financials.find(f => f.chantier.id === selectedId) || null
 
@@ -808,7 +813,7 @@ export default function RentabiliteChantierSection({ artisan, orgRole, savedDocu
                           <div className="flex justify-between"><span>{t('Marge brute', 'Margem bruta')}</span><span className="font-medium">{formatPrice(res.marge_brute, isPt ? 'pt' : 'fr')}</span></div>
                           <div className="flex justify-between"><span>{t('Charges sociales', 'Encargos sociais')}</span><span className="text-red-600">-{formatPrice(res.charges_sociales, isPt ? 'pt' : 'fr')}</span></div>
                           <div className="flex justify-between"><span>{t('Charges fixes', 'Encargos fixos')}{libelleTauxFixes(f.chantier.id)}</span><span className="text-red-600">-{formatPrice(res.quote_part_fixes, isPt ? 'pt' : 'fr')}</span></div>
-                          <div className="flex justify-between"><span>{t(`Impôt (${isPt ? 'IRC' : 'IS'})`, `Imposto (${isPt ? 'IRC' : 'IS'})`)}</span><span className="text-red-600">-{formatPrice(res.charges_fiscales, isPt ? 'pt' : 'fr')}</span></div>
+                          <div className="flex justify-between"><span>{t(`Impôt (${impot})`, `Imposto (${impot})`)}</span><span className="text-red-600">-{formatPrice(res.charges_fiscales, isPt ? 'pt' : 'fr')}</span></div>
                           <div className="flex justify-between border-t pt-1 font-semibold"><span>{t('Net dans ta poche', 'Líquido no seu bolso')}</span><span>{formatPrice(res.benefice_net, isPt ? 'pt' : 'fr')}</span></div>
                         </div>
                       </details>

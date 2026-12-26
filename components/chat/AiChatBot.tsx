@@ -94,7 +94,8 @@ type AiChatBotProps = {
   availability?: AvailabilitySlot[]
   dayServices?: Record<string, string[]>
   absences?: AbsenceItem[]
-  onCreateRdv: (data: { client_name: string; date: string; time: string; service_id?: string; address?: string; notes?: string }) => void
+  /** false : le rendez-vous n'a pas été enregistré. */
+  onCreateRdv: (data: { client_name: string; date: string; time: string; service_id?: string; address?: string; notes?: string }) => Promise<boolean>
   onCreateDevis: (data: Record<string, unknown>) => void
   onNavigate: (page: string) => void
   onDataRefresh?: () => void
@@ -784,12 +785,15 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
     const { type, data } = pendingAction.action
     const rdvData = data as { client_name: string; date: string; time: string; service_id?: string; address?: string; notes?: string; docType?: string } | undefined
+    // Avant l'enregistrement, qui prend un instant : un second clic créerait un second rendez-vous.
+    setPendingAction(null)
 
     switch (type) {
       case 'create_rdv': {
+        setProcessing(true)
         try {
           if (!rdvData) throw new Error('Missing data')
-          onCreateRdv(rdvData)
+          if (!(await onCreateRdv(rdvData))) throw new Error('rendez-vous non enregistré')
           addMessage('assistant', locale === 'pt'
             ? `✅ **Marcação criada com sucesso!**\n\n${formatDateFr(rdvData.date, dateFmtLocale)} às ${rdvData.time} com ${rdvData.client_name}.\n\nA marcação foi adicionada à sua agenda.`
             : `✅ **RDV créé avec succès !**\n\n${formatDateFr(rdvData.date, dateFmtLocale)} à ${rdvData.time} avec ${rdvData.client_name}.\n\nLe rendez-vous a été ajouté à votre agenda.`)
@@ -797,6 +801,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           console.error('[AiChatBot] RDV creation failed:', error instanceof Error ? error.message : error)
           addMessage('assistant', locale === 'pt' ? "❌ Ocorreu um erro ao criar a marcação. Por favor tente novamente." : "❌ Une erreur est survenue lors de la création du RDV. Veuillez réessayer.")
         }
+        setProcessing(false)
         break
       }
 
@@ -810,8 +815,6 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         break
       }
     }
-
-    setPendingAction(null)
   }
 
   const handleSubmit = (e: React.FormEvent) => {

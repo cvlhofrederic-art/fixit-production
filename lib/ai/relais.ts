@@ -65,7 +65,11 @@ export interface FluxIA {
  */
 export const PLAFOND_RELAIS_CARACTERES = 150_000
 
-/** Temps total par défaut d'un appel (Groq et relais) : l'écran de Fixy AI abandonne au bout de 30 s. */
+/**
+ * Temps total par défaut d'un appel (Groq et relais) : l'écran de Fixy AI abandonne au bout de 30 s. Plus long, Cloudflare coupe la
+ * requête entière quand Workers AI tarde (erreur 1102, page 503), avant que la route rende son texte de secours : mesuré en ligne le
+ * 26/12/2026 avec 55 s, cinq demandes sur cinq coupées entre 32 et 37 s.
+ */
 export const BUDGET_MS = 28_000
 
 /** Un modèle de Workers AI n'est lancé qu'avec au moins ce temps devant lui. */

@@ -9,7 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint --max-warnings=1112",
+    "lint": "eslint --max-warnings=1065",
     "mobile:build": "bash scripts/build-mobile.sh both",
     "mobile:ios": "bash scripts/build-mobile.sh ios",
     "mobile:android": "bash scripts/build-mobile.sh android",
@@ -102,7 +102,7 @@
     "typescript": "^6.0.3",
     "vite": "^8.3.5",
     "vitest": "^4.1.12",
-    "wrangler": "^4.149.0"
+    "wrangler": "^4.160.1"
   },
   "overrides": {
     "uuid": "^14.0.0",
@@ -111,6 +111,9 @@
     },
     "webpack-bundle-analyzer": {
       "ws": "^8.21.1"
+    },
+    "@node-minify/core": {
+      "glob": "^10.5.0"
     }
   }
 }

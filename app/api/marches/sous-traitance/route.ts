@@ -6,6 +6,7 @@ import { getAuthUser, getUserRole, isProGerant, isProSocieteRole, societeDunAutr
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { haversineDistance } from '@/lib/geo'
+import { alerteSousTraitance } from '@/lib/alertes-bourse'
 import { CACHE_PERSONNEL } from '@/lib/marches-public'
 
 /**
@@ -335,7 +336,7 @@ export async function POST(request: NextRequest) {
       // Notify artisans in the area matching the category
       const { data: artisans } = await supabaseAdmin
         .from('profiles_artisan')
-        .select('id, user_id, latitude, longitude, zone_radius_km, marches_categories')
+        .select('id, user_id, language, latitude, longitude, zone_radius_km, marches_categories')
         .eq('marches_opt_in', true)
         .not('latitude', 'is', null)
         .not('longitude', 'is', null)
@@ -350,17 +351,13 @@ export async function POST(request: NextRequest) {
             ...a,
             distance_km: haversineDistance(coords.lat, coords.lng, a.latitude as number, a.longitude as number),
           }))
-          .filter((a) => (a.distance_km as number) <= ((a.zone_radius_km as number) || 50))
+          // Ni une fiche sans compte, ni la société au nom de laquelle l'offre part : elle n'a pas à en être prévenue.
+          .filter((a) => a.user_id && a.user_id !== titulaire.compte && (a.distance_km as number) <= ((a.zone_radius_km as number) || 50))
 
         if (matched.length > 0) {
-          const notifications = matched.map((a) => ({
-            artisan_id: a.id,
-            type: 'marche_new',
-            title: `Offre sous-traitance : ${v.title}`,
-            body: `L'entreprise "${nomSociete}" recherche un(e) ${v.category} à ${v.location_city}.`,
-            read: false,
-          }))
-          await supabaseAdmin.from('artisan_notifications').insert(notifications)
+          const offre = { titre: v.title, societe: nomSociete, categorie: v.category, ville: v.location_city }
+          const { error: alerteError } = await supabaseAdmin.from('artisan_notifications').insert(matched.map((a) => alerteSousTraitance(a, offre)))
+          if (alerteError) logger.error('[st] alertes de la nouvelle offre non enregistrées', { marcheId, error: alerteError.message })
         }
       }
     }

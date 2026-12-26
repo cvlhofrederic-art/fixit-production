@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { useLocale } from '@/lib/i18n/context'
 import { CONTACT_EMAIL } from '@/lib/constants'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
+import type { Country } from '@/lib/config/companyTypes'
 import { useThemeVars } from './useThemeVars'
 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
@@ -10,6 +12,8 @@ type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnair
 interface AideSectionProps {
   navigateTo: (page: string) => void
   orgRole?: OrgRole
+  /** Pays de la fiche d'une société BTP (le DC4 et le SIRET sont français) ; absent : celui de la langue. */
+  pays?: Country
 }
 
 // Autres rôles (conciergerie, gestionnaire : design V22) : questions de l'ancienne aide de l'artisan, gardées telles
@@ -65,8 +69,19 @@ const FAQ_ITEMS_ARTISAN_V5_PT = [
   { q: 'Como contactar o suporte?', a: `E-mail: ${CONTACT_EMAIL} • Chat Fixy 24/7 (botão amarelo em baixo à direita).` },
 ]
 
+/** Société portugaise, écran en français : son écran Sous-traitance n'a pas de DC4 (formulaire français). */
+const QUESTION_SOUS_TRAITANCE_PT_EN_FRANCAIS = {
+  q: 'Comment enregistrer un sous-traitant ?',
+  a: 'Dans "Sous-traitance", cliquez "+ Nouveau sous-traitant". Renseignez l\'entreprise, le chantier, le lot et le montant. Une fois le sous-traitant accepté, vous pouvez générer sa fiche de sous-traitance.',
+}
+const FAQ_ITEMS_SOCIETE_PT_EN_FRANCAIS = FAQ_ITEMS_SOCIETE_FR.map(item => (item.q.includes('DC4') ? QUESTION_SOUS_TRAITANCE_PT_EN_FRANCAIS : item))
+
+/** Numéro de la société dans le guide de démarrage : celui de son pays, sinon celui de la langue. */
+const NUMERO_SOCIETE: Readonly<Record<Country, string>> = { FR: 'SIRET', PT: 'NIF/NIPC' }
+
 /** Questions fréquentes selon le rôle : société BTP, artisan (design V5) ou autres rôles (design V22). */
-function questionsDuRole(orgRole: OrgRole, isPt: boolean) {
+function questionsDuRole(orgRole: OrgRole, isPt: boolean, pays: Country) {
+  if (orgRole === 'pro_societe' && !isPt && pays === 'PT') return FAQ_ITEMS_SOCIETE_PT_EN_FRANCAIS
   if (orgRole === 'pro_societe') return isPt ? FAQ_ITEMS_SOCIETE_PT : FAQ_ITEMS_SOCIETE_FR
   if (orgRole === 'artisan') return isPt ? FAQ_ITEMS_ARTISAN_V5_PT : FAQ_ITEMS_ARTISAN_V5_FR
   return isPt ? FAQ_ITEMS_AUTRES_ROLES_PT : FAQ_ITEMS_AUTRES_ROLES_FR
@@ -79,16 +94,16 @@ const SOUS_TITRE_AIDE_V5 = {
 } as const
 
 /** Guide de démarrage rapide du design V5, selon le côté et la langue. */
-function GuideDemarrage({ estBtp, isPt }: Readonly<{ estBtp: boolean; isPt: boolean }>) {
+function GuideDemarrage({ estBtp, isPt, pays }: Readonly<{ estBtp: boolean; isPt: boolean; pays: Country }>) {
   if (estBtp) {
     return isPt ? <>
-      1. Complete o seu <strong>perfil de empresa</strong> (NIF/NIPC, certificações, colaboradores)<br />
+      1. Complete o seu <strong>perfil de empresa</strong>{` (${NUMERO_SOCIETE[pays]}, certificações, colaboradores)`}<br />
       2. Crie as suas <strong>obras</strong> e atribua as suas <strong>equipas</strong><br />
       3. Configure os seus <strong>lotes/serviços</strong> com preços unitários<br />
       4. Carregue os seus <strong>documentos de conformidade</strong><br />
       5. Comece a emitir <strong>autos de medição</strong> e <strong>faturas</strong>!
     </> : <>
-      1. Complétez votre <strong>profil entreprise</strong> (SIRET, certifications, effectif)<br />
+      1. Complétez votre <strong>profil entreprise</strong>{` (${NUMERO_SOCIETE[pays]}, certifications, effectif)`}<br />
       2. Créez vos <strong>chantiers</strong> et assignez vos <strong>équipes</strong><br />
       3. Configurez vos <strong>lots/prestations</strong> avec prix unitaires<br />
       4. Uploadez vos <strong>documents de conformité</strong><br />
@@ -126,15 +141,16 @@ function ecrireAuSupport(isPt: boolean, cote: keyof typeof OBJET_DEMANDE_SUPPORT
   window.location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(objet)}`
 }
 
-export default function AideSection({ navigateTo, orgRole = 'artisan' }: AideSectionProps) {
+export default function AideSection({ navigateTo, orgRole = 'artisan', pays }: AideSectionProps) {
   const [openFaq, setOpenFaq] = useState<number | null>(null)
   const locale = useLocale()
   const isPt = locale === 'pt'
   const isSociete = orgRole === 'pro_societe' || orgRole === 'artisan'
   const estBtp = orgRole === 'pro_societe'
   const isV5 = isSociete
+  const paysSociete = paysOuLangue(pays, isPt)
   const tv = useThemeVars(isV5)
-  const FAQ_ITEMS = questionsDuRole(orgRole, isPt)
+  const FAQ_ITEMS = questionsDuRole(orgRole, isPt, paysSociete)
 
   // ═══════════════════════════════════════════════════════
   // V5 RENDER — société BTP et artisan, contenus propres à chacun
@@ -151,7 +167,7 @@ export default function AideSection({ navigateTo, orgRole = 'artisan' }: AideSec
         <div className="v5-card" style={{ marginBottom: '1rem' }}>
           <div className="v5-st">{isPt ? 'Guia de início rápido' : 'Guide de démarrage rapide'}</div>
           <div className="aide-texte" style={{ fontSize: 12, color: '#666', lineHeight: 1.6 }}>
-            <GuideDemarrage estBtp={estBtp} isPt={isPt} />
+            <GuideDemarrage estBtp={estBtp} isPt={isPt} pays={paysSociete} />
           </div>
         </div>
 

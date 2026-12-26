@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   title: `Serviços para casa: ${SERVICES.length} especialidades em ${CITIES.length} concelhos`,
   description: `Todos os serviços VITFIX em Portugal: ${SERVICES.length} especialidades, de eletricista a telhador, em ${concelhosDaGrelha('curta')}.`,
   openGraph: {
-    title: 'Serviços VITFIX : Profissionais para a Sua Casa',
+    title: 'Serviços VITFIX: Profissionais para a Sua Casa',
     description: `Eletricista, canalizador, pintor, pladur, obras, isolamento térmico e impermeabilização. Profissionais verificados em ${CITIES.length} concelhos.`,
     siteName: 'VITFIX',
     locale: 'pt_PT',

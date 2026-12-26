@@ -61,6 +61,8 @@ const BodySchema = z.object({
   projectName: z.string().max(200).optional(),
   profileFallback: ProfileSchema,
   country: CountrySchema.optional(),
+  // Langue de l'écran, quand elle peut différer de celle du pays (société BTP). Absente : celle du pays.
+  locale: z.enum(['fr', 'pt']).optional(),
   // Restriction de périmètre métier — super-admin multi-trade OU entreprise
   // calibrée sur son corps de métier. Array vide ou absent = tout le catalogue.
   trades: z.array(TradeEnum).max(26).optional(),
@@ -96,8 +98,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Entrée invalide', details: parsed.error.issues }, { status: 400 })
   }
 
-  const { description, projectName, profileFallback, country, trades } = parsed.data
-  const langue = country === 'PT' ? 'PT' : 'FR'
+  const { description, projectName, profileFallback, country, locale, trades } = parsed.data
+  const langue = (locale ? locale === 'pt' : country === 'PT') ? 'PT' : 'FR'
 
   // L'extraction passe par Groq, puis par Claude si Groq échoue (groq-extractor) : il faut au moins l'un des deux.
   if (!process.env.GROQ_API_KEY && !(await hasAnthropicKey())) {
@@ -113,7 +115,7 @@ export async function POST(request: NextRequest) {
     const extraction = await extractEstimationWithGroq(
       description,
       undefined,
-      (country || (trades && trades.length > 0)) ? { country, trades } : undefined
+      (country || (trades && trades.length > 0)) ? { country, trades, langue: locale } : undefined
     )
 
     // Isolation pays : si `country` est renseigné, on FILTRE les items

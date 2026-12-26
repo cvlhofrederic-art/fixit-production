@@ -11,6 +11,7 @@ import { formatPrice, montantLisible } from '@/lib/utils'
 import { useTranslation } from '@/lib/i18n/context'
 import { estAppMobile } from '@/lib/app-mobile'
 import { cleDate, dateDeCle } from '@/lib/agenda/dates'
+import { enregistrerStatutReservation, signalerReservationNonCreee } from '@/lib/agenda/statut-reservation'
 import { enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { SELECT_PROPRE_FICHE } from '@/lib/fiche-publique'
@@ -1014,12 +1015,10 @@ export default function MobileDashboard() {
     ? artisan.company_name.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase()
     : 'PR'
 
-  const updateBookingStatus = async (id: string, status: string) => {
-    const updates: Partial<Booking> & { status: string } = { status }
-    if (status === 'confirmed') updates.confirmed_at = new Date().toISOString()
-    if (status === 'cancelled') updates.cancelled_at = new Date().toISOString()
-    if (status === 'completed') updates.completed_at = new Date().toISOString()
-    await supabase.from('bookings').update(updates).eq('id', id)
+  /** true une fois le statut enregistré ; sinon rien ne change, et l'échec est déjà dit à l'écran. */
+  const updateBookingStatus = async (id: string, status: string): Promise<boolean> => {
+    const updates = await enregistrerStatutReservation(id, status, locale === 'pt')
+    if (!updates) return false
     setBookings(prev => prev.map(b => b.id === id ? { ...b, ...updates } : b))
 
     // Notifications locales (uniquement sur app native)
@@ -1042,6 +1041,7 @@ export default function MobileDashboard() {
         cancelInterventionReminder(id).catch(() => toast.error('Impossible d\'annuler le rappel d\'intervention'))
       }).catch(() => toast.error('Erreur chargement du module de notifications'))
     }
+    return true
   }
 
   const handleBookingStatusChange = async (id: string, status: string) => {
@@ -1309,7 +1309,7 @@ export default function MobileDashboard() {
     const service = services.find(s => s.id === newRdv.service_id)
     const prixClient = service && prestationAuPrixClient(service, artisan)
     const status = autoAccept ? 'confirmed' : 'pending'
-    const { data, error } = await supabase.from('bookings').insert({
+    const { data, error, status: statutHttp } = await supabase.from('bookings').insert({
       artisan_id: artisan.id,
       service_id: newRdv.service_id,
       status,
@@ -1340,6 +1340,8 @@ export default function MobileDashboard() {
           }).catch(() => toast.error('Impossible de programmer le rappel du RDV'))
         }).catch(() => toast.error('Erreur chargement du module de notifications'))
       }
+    } else {
+      signalerReservationNonCreee({ status: statutHttp, error }, locale === 'pt')
     }
   }
 
@@ -1512,8 +1514,7 @@ export default function MobileDashboard() {
                     setNotifActionLoading(true)
                     try {
                       const bookingId = notifToast.data_json?.booking_id as string
-                      await updateBookingStatus(bookingId, 'confirmed')
-                      setNotifToast(null)
+                      if (await updateBookingStatus(bookingId, 'confirmed')) setNotifToast(null)
                     } finally {
                       setNotifActionLoading(false)
                     }
@@ -1528,8 +1529,7 @@ export default function MobileDashboard() {
                     setNotifActionLoading(true)
                     try {
                       const bookingId = notifToast.data_json?.booking_id as string
-                      await updateBookingStatus(bookingId, 'cancelled')
-                      setNotifToast(null)
+                      if (await updateBookingStatus(bookingId, 'cancelled')) setNotifToast(null)
                     } finally {
                       setNotifActionLoading(false)
                     }

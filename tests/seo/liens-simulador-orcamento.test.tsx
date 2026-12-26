@@ -15,7 +15,7 @@ import SimuladorOrcamentoClient from '@/app/pt/simulador-orcamento/SimuladorOrca
 
 function procurar(container: HTMLElement, pedido: string, cidade: string) {
   fireEvent.change(container.querySelector('textarea') as HTMLTextAreaElement, { target: { value: pedido } })
-  fireEvent.change(screen.getByPlaceholderText('A sua cidade (ex: Marco de Canaveses)'), { target: { value: cidade } })
+  fireEvent.change(screen.getByPlaceholderText('A sua cidade (ex.: Marco de Canaveses)'), { target: { value: cidade } })
   fireEvent.click(screen.getByRole('button', { name: /Procurar/ }))
 }
 

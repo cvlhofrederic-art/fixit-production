@@ -326,7 +326,7 @@ describe('Dictionnaire matériaux — module du tableau de bord pro', () => {
       expect(lire(menu), menu).toMatch(/prechargerSection\(/)
     }
     // La section est rendue pour tout compte pro : aucune condition de rôle sur son bloc.
-    expect(page).toMatch(/\{activePage === 'dictionnaire_materiaux' && \(\s*<SectionErrorBoundary[^>]*>\s*<DictionnaireMateriauxSection \/>/)
+    expect(page).toMatch(/\{activePage === 'dictionnaire_materiaux' && \(\s*<SectionErrorBoundary[^>]*>\s*<DictionnaireMateriauxSection pays=\{paysSociete\} \/>/)
     expect(ID_MODULE_DICTIONNAIRE).toBe('dictionnaire_materiaux')
   })
 

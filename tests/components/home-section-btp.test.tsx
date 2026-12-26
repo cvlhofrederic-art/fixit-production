@@ -203,6 +203,15 @@ describe('accueil BTP (pro_societe) — tuiles', () => {
   })
 })
 
+describe('numéro de semaine', () => {
+  // Le 1er janvier 2027 est un vendredi : la semaine 1 commence le lundi 4.
+  it('société : semaine du calendrier ; artisan : calcul d’origine, inchangé (règle n° 1)', async () => {
+    vi.setSystemTime(new Date(2027, 0, 4, 12, 0, 0))
+    expect(texte((await afficher(proprietes('pro_societe'))).container)).toContain('Semaine 1, janvier 2027')
+    expect(texte((await afficher(proprietes('artisan'))).container)).toContain('Semaine 2, janvier 2027')
+  })
+})
+
 describe('accueil BTP (pro_societe) — alertes', () => {
   it('brouillon sans numéro nommé sans référence ; facture en brouillon : chantier terminé toujours signalé', async () => {
     const { container } = await afficher(proprietes('pro_societe', documents))
@@ -263,6 +272,15 @@ describe('accueil BTP (pro_societe) — alertes', () => {
     avecNulle.unmount()
     const sansListe = await afficher(proprietes('pro_societe'))
     expect(alertesAffichees(sansListe.container)).toContain('Villa Dupré — chantier terminé, facture non envoyée (Mme Dupré)')
+  })
+
+  it('restes de l’ancien bouton Démo dans le navigateur : effacés avant le calcul, jamais montrés', () => {
+    localStorage.setItem('fixit_messagerie_convs_art-1', JSON.stringify([{ id: 'demo-conv-1', unread_count: 2, other_user_name: 'Client de démonstration' }]))
+    localStorage.setItem('fixit_wallet_art-1', JSON.stringify({ rc_pro: { name: 'RC Pro', expiryDate: '2026-11-20' } }))
+    // Dès le premier affichage : l'accueil n'est pas recalculé tant qu'aucune donnée ne change.
+    const { container } = render(<HomeSection {...proprietes('pro_societe', [])} />)
+    expect(alertesAffichees(container).join(' ')).not.toMatch(/démonstration|rc pro/)
+    expect(localStorage.getItem('fixit_wallet_art-1')).toBeNull()
   })
 
   it('erreur pendant le calcul : journalisée, les alertes déjà calculées et celles de conformité restent affichées', async () => {
