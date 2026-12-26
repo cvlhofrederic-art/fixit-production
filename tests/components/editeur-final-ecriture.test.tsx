@@ -150,6 +150,21 @@ describe('devis envoyé qu’on corrige', () => {
     expect(page.fermetures).toBe(0)
   })
 
+  it('un autre document ouvert à la place de celui-ci : ses changements se gardent aussi', async () => {
+    const autre = { ...ENVOYE, id: 'autre-devis', docNumber: 'DEV-2026-077', docTitle: 'Second devis' }
+    const { page } = await modifier()
+    act(() => quitterLEcran(() => page.rouvrir(autre)))
+    await cliquer('Quitter sans enregistrer')
+    expect(cadre().ed.docTitle).toBe('Second devis')
+    await cliquer('Modifier')
+    await faire((ed) => ed.setDocTitle('Second devis corrigé'))
+    const suite = vi.fn()
+    act(() => quitterLEcran(suite))
+    expect(suite).not.toHaveBeenCalled()
+    await cliquer('Quitter sans enregistrer')
+    expect(suite).toHaveBeenCalledTimes(1)
+  })
+
   it('sans changement, ou une fois l’éditeur fermé, le menu passe tout de suite', async () => {
     const suite = vi.fn()
     const vue = ouvrir({ ouvert: ENVOYE })
@@ -206,7 +221,7 @@ it('pendant la validation, le document ne se remplit plus ; le numéro refusé, 
   expect(lire('documents').map(({ docNumber }) => docNumber)).toEqual(['NUM-1'])
 })
 
-it.each([['semaines', 'fr', 3, '3 semaines'], ['mois', 'pt', 1, '1 mês'], ['calendaires', 'pt', 5, '5 dias corridos'], ['ouvres', 'fr', 1, '1 jour ouvré']] as const)(
+it.each([['semaines', 'fr', 3, '3 semaines'], ['mois', 'pt', 1, '1 mês'], ['calendaires', 'pt', 5, '5 dias de calendário'], ['ouvres', 'fr', 1, '1 jour ouvré']] as const)(
   'aperçu, délai en « %s », société « %s » : l’unité que le PDF imprime', (executionDelayType, langue, executionDelayDays, attendu) => {
     const { container } = ouvrir({ ouvert: { ...pret, executionDelayDays, executionDelayType }, fiche: { ...SOCIETE, language: langue, country: langue.toUpperCase() } })
     expect(container.querySelector('.oc-pmen small')?.textContent).toMatch(new RegExp(`: ${attendu}$`))

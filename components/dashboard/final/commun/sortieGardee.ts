@@ -13,8 +13,11 @@ export function quitterLEcran(suite: () => void): void {
 
 /** La personne a répondu : la suite passe sans être retenue une seconde fois. */
 export function laisserSortir(suite: () => void): void {
+  const { actuelle } = garde
   garde.actuelle = null
   suite()
+  // Un autre document s'ouvre dans le même écran, qui reste affiché : il prévient aussi pour celui-là.
+  garde.actuelle ??= actuelle
 }
 
 /** Menu, action rapide, notification ou Fixy : l'écran répond d'abord, comme pour son bouton Retour. */
