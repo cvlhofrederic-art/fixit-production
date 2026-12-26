@@ -18,7 +18,7 @@ export interface BarreDeCarte {
   libelle: string
   precision: ReactNode
   /** À droite du nom : montant, date ou pourcentage. */
-  texte: string
+  texte: ReactNode
   valeur: number
 }
 
@@ -30,6 +30,8 @@ interface CarteBarresProps {
   barres: readonly BarreDeCarte[]
   /** Les valeurs sont des pourcentages : la barre pleine vaut 100. Sinon, elle vaut la plus grande valeur. */
   surCent?: boolean
+  /** Pourcentages encore, mais la barre pleine vaut ce nombre : des marges ne vont jamais jusqu'à 100. */
+  maximum?: number
 }
 
 const enCouleur = (couleur?: string): (CSSProperties & { '--ts': string }) | undefined => (couleur ? { '--ts': couleur } : undefined)
@@ -43,14 +45,14 @@ export function entrerBarres(liste: HTMLElement, retard: number): void {
 }
 
 /** Carte d'une liste chiffrée : une barre horizontale par élément. */
-export function CarteBarres({ titre, sousTitre = '', precision, barres, surCent = false }: Readonly<CarteBarresProps>) {
+export function CarteBarres({ titre, sousTitre = '', precision, barres, surCent = false, maximum: fixe }: Readonly<CarteBarresProps>) {
   const liste = useRef<HTMLUListElement>(null)
   useEntree(liste, entrerBarres)
   const { cible, gestes } = useMiseEnAvant()
-  const maximum = surCent ? 100 : Math.max(...barres.map(({ valeur }) => valeur), 1)
+  const plein = fixe ?? (surCent ? 100 : Math.max(...barres.map(({ valeur }) => valeur), 1))
   const enTete = precision === undefined ? { fort: true, sousTitre } : { droite: <span className="cap">{precision}</span> }
   return (
-    <Carte titre={titre} {...enTete} className={classes('es-bh', surCent && 'cem', cible !== null && 'hov')}>
+    <Carte titre={titre} {...enTete} className={classes('es-bh', (surCent || fixe !== undefined) && 'cem', cible !== null && 'hov')}>
       <ul className="bh" ref={liste}>
         {barres.map(({ cle, icone, teinte, couleur, libelle, precision: detail, texte, valeur }) => (
           <li key={cle} className={classes(`tom-${teinte}`, cible === cle && 'ax-h')} style={enCouleur(couleur)} {...gestes(cle)}>
@@ -59,7 +61,7 @@ export function CarteBarres({ titre, sousTitre = '', precision, barres, surCent 
               <span><b style={couperUnMotLong(libelle)}>{libelle}</b><small>{detail}</small></span>
               <strong>{texte}</strong>
             </div>
-            <div className="bh-b"><i style={{ width: `${Math.max(1.5, (valeur / maximum) * 100).toFixed(1)}%` }} /></div>
+            <div className="bh-b"><i style={{ width: `${Math.max(1.5, (valeur / plein) * 100).toFixed(1)}%` }} /></div>
           </li>
         ))}
       </ul>

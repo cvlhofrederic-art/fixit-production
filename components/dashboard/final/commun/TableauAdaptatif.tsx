@@ -59,6 +59,8 @@ interface Etroit {
 export interface Colonne<L> {
   id: string
   titre: ReactNode
+  /** Ce que la colonne compte, montré au survol de son titre. */
+  aide?: string
   /**
    * Contenu de la cellule. `rangees` : les colonnes passées sous celle-ci, qu'elle peut placer elle-même dans son texte
    * (`.c2`, `.pills`) ; sinon, elles vont à la fin.
@@ -346,7 +348,7 @@ export function TableauAdaptatif<L>({
           <thead>
             <tr>
               {actuelles.map((colonne) => (
-                <th key={colonne.id} scope="col" hidden={colonne.cachee} className={classes(colonne.classe, estRangee(colonne) && 'en-x')}>{colonne.titre}</th>
+                <th key={colonne.id} scope="col" title={colonne.aide} hidden={colonne.cachee} className={classes(colonne.classe, estRangee(colonne) && 'en-x')}>{colonne.titre}</th>
               ))}
             </tr>
           </thead>
