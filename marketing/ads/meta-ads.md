@@ -173,7 +173,7 @@ PDF gerado. Pronto para enviar por WhatsApp ou email.
 Enquanto os teus concorrentes ainda estão a digitar, 
 tu já enviaste.
 
-Experimenta 14 dias grátis.
+Experimenta 30 dias grátis.
 
 CTA: Experimentar o comando vocal →
 URL: vitfix.io/pt/pro/register/

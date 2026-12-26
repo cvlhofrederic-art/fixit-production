@@ -649,7 +649,7 @@ export default function HomePage({ cidadesPt = [], zonaPt = '' }: HomePageProps)
         <div className={`${s.sectionCenter} ${revealClass('pricing-header')}`} data-reveal-id="pricing-header">
           <span className={s.sectionEyebrow}>{isPt ? 'PREÇOS TRANSPARENTES' : 'TARIFS TRANSPARENTS'}</span>
           <h2 className={s.sectionTitle}>{isPt ? 'Escolha a sua oferta' : 'Choisissez votre offre'}</h2>
-          <p className={s.sectionDesc}>{isPt ? 'Sem compromisso · Sem taxas ocultas · 14 dias de teste gratuito' : 'Sans engagement · Sans frais cachés · 14 jours d\'essai gratuit'}</p>
+          <p className={s.sectionDesc}>{isPt ? 'Sem compromisso · Sem taxas ocultas · 30 dias de teste gratuito' : 'Sans engagement · Sans frais cachés · 30 jours d\'essai gratuit'}</p>
         </div>
         <div className={`${s.pricingGrid} ${revealClass('pricing-grid')}`} data-reveal-id="pricing-grid">
           <div className={s.pricingCard}>
@@ -685,7 +685,7 @@ export default function HomePage({ cidadesPt = [], zonaPt = '' }: HomePageProps)
               ].map((f, i) => <li key={i}><span className={s.pfCheck}>✓</span> {f}</li>)}
             </ul>
             <Link href={registerPath} className={s.btnPricingFilled}>
-              {isPt ? 'Experimentar 14 dias grátis' : 'Essayer 14 jours gratuit'}
+              {isPt ? 'Experimentar 30 dias grátis' : 'Essayer 30 jours gratuitement'}
             </Link>
           </div>
 
