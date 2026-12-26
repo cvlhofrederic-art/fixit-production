@@ -3,6 +3,7 @@ import type { VerificationOutillage } from '@/hooks/dashboard/useVerificationOut
 import { dateDeCle } from '@/lib/agenda/dates'
 import { responsableDe } from '@/lib/btp/outillage-ecran'
 import type { ChantierOutillage, ContexteOutillage, EtatVerification } from '@/lib/btp/outillage-regles'
+import type { ContenuBulle, FicheBulle } from '../commun/Bulle'
 import { accorder, compte, compteInsecable, INSECABLE, jourMois, POINT } from '../commun/formats'
 import { Indicateur, RangeeIndicateurs, type Chiffres } from '../commun/Indicateurs'
 import { indicateurAbsent } from '../commun/manque'
@@ -10,18 +11,30 @@ import {
   aReparer, etatAffiche, lieuDeLOutil, nomDeLEtat, precisions, quantiteTotale, repartitionParLieu, titreDuChantier, vendrediCourt, type Lieux,
 } from './lignes'
 
+/** Bulle d'un chantier ; absente si ce compte ne le lit pas. */
+export type FicheDe = (chantierId: string) => FicheBulle | undefined
+
 interface IndicateursProps {
   lieux: Lieux
   verification: VerificationOutillage
   numeros: ReadonlyMap<string, string>
+  ficheDe: FicheDe
 }
 
 /** Vérifications de la semaine pour tous ; l'inventaire, seul le compte qui le tient le reçoit. */
-export default function Indicateurs({ lieux, verification, numeros }: Readonly<IndicateursProps>) {
+export default function Indicateurs({ lieux, verification, numeros, ficheDe }: Readonly<IndicateursProps>) {
   const { contexte, isPt } = lieux
+  const fiches = contexte.chantiers.map(({ id }) => ficheDe(id))
+  const ficheDuRang = (rang: number): ContenuBulle | undefined => {
+    const fiche = fiches[rang]
+    return fiche && { fiches: [fiche] }
+  }
   return (
     <RangeeIndicateurs classe="rg" libelle={isPt ? 'Indicadores' : 'Indicateurs'}>
-      <Indicateur icone={ClipboardCheck} libelle={isPt ? 'Obras verificadas' : 'Chantiers vérifiés'} {...chantiersVerifies(contexte, verification, numeros, isPt)} />
+      <Indicateur
+        icone={ClipboardCheck} libelle={isPt ? 'Obras verificadas' : 'Chantiers vérifiés'} fiches={fiches.filter((fiche) => fiche !== undefined)} contenuDe={ficheDuRang}
+        {...chantiersVerifies(contexte, verification, numeros, isPt, (rang) => fiches[rang] !== undefined)}
+      />
       {contexte.gestion && (
         <>
           <Indicateur icone={Hammer} libelle={isPt ? 'Ferramentas' : 'Outils'} {...outilsParLieu(contexte, isPt)} />
@@ -40,12 +53,15 @@ const COULEURS_DES_ETATS: Readonly<Record<EtatVerification, string>> = { faite: 
 
 export function chantiersVerifies(
   { chantiers, vendredi }: ContexteOutillage, { faites, manquantsSemaine, ficheEnDefaut }: VerificationOutillage, numeros: ReadonlyMap<string, string>, isPt: boolean,
+  sOuvre: (rang: number) => boolean = () => false,
 ): Chiffres {
   // Compte sans fiche employé : le serveur ne lui rend aucun chantier, « 0/0 » serait faux.
   if (ficheEnDefaut) return indicateurAbsent('ferme', isPt)
-  const pastille = ({ id, titre, etat }: ChantierOutillage) => ({
-    couleur: COULEURS_DES_ETATS[etat], bulle: bulleDe(numeros.get(id) ?? titreDuChantier(titre, isPt), etatAffiche(etat, vendredi, isPt).texte),
-  })
+  const pastille = ({ id, titre, etat }: ChantierOutillage, rang: number) => {
+    const nom = numeros.get(id) ?? titreDuChantier(titre, isPt)
+    const { texte } = etatAffiche(etat, vendredi, isPt)
+    return { couleur: COULEURS_DES_ETATS[etat], bulle: bulleDe(nom, texte), ouvre: sOuvre(rang) ? `${nom} · ${texte}` : undefined }
+  }
   const jour = jourMois(dateDeCle(vendredi))
   return {
     ton: chantiers.length > 0 && faites.length === chantiers.length ? 'ok' : 'info',

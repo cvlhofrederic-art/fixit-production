@@ -25,7 +25,7 @@ export const lectureDesTables = (tables: Tables) => ({ table }: { table: 'chanti
 
 export function monterEcran(plus: Partial<Props> = {}) {
   const artisan = { id: 'fiche-1', user_id: 'compte-1', company_name: 'Sociedade Exemplo' } as unknown as Props['artisan']
-  return render(<OutillageFinal artisan={artisan} droits={toutOuvrir} rubrique="Rubrica" aller={vi.fn()} {...plus} />)
+  return render(<OutillageFinal artisan={artisan} documents={[]} droits={toutOuvrir} rubrique="Rubrica" aller={vi.fn()} {...plus} />)
 }
 
 export async function ouvrirEcran(onglet?: string, plus: Partial<Props> = {}) {

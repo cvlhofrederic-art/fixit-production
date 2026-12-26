@@ -11,9 +11,10 @@ import type { PointOutillage } from '@/lib/btp/outillage-emplacements'
 import type { ContexteOutillage, OutilEcran, TypeOutil } from '@/lib/btp/outillage-regles'
 import { useLocale } from '@/lib/i18n/context'
 import { EcranFinal, EnLecture, EnTeteEcran, type EntreeEcran } from '../commun/EcranFinal'
+import { ficheDuChantier } from '../commun/ficheDuChantier'
 import { Onglets } from '../commun/Onglets'
-import { usePatienceEpuisee } from '../commun/useFacturation'
-import { useObras } from '../commun/useObras'
+import { usePatienceEpuisee, type EntreeFacturation } from '../commun/useFacturation'
+import { useObrasDecrites } from '../commun/useObrasDecrites'
 import Adresses from './Adresses'
 import FenetreElement from './FenetreElement'
 import FenetrePoint, { POINT_VIDE, type SaisieDuPoint } from './FenetrePoint'
@@ -21,30 +22,38 @@ import { FenetreChargement, FenetreDechargement, FenetreDeplacement } from './Fe
 import { SupprimerElement, SupprimerPoint } from './FenetresSuppression'
 import FenetreVerification from './FenetreVerification'
 import Historique from './Historique'
-import Indicateurs from './Indicateurs'
+import Indicateurs, { type FicheDe } from './Indicateurs'
 import { avecNomsCourts, lieuDisparu, messageDuRefus, nomDeLEcran, nomDuGroupe, reponsesPossibles, texteDuLieu, type Lieux } from './lignes'
 import ListeDesOutils from './ListeDesOutils'
 import { usePersonnel, type Personnel } from './usePersonnel'
 import Vehicules from './Vehicules'
 import Verifications from './Verifications'
 
+type OutillageFinalProps = EntreeEcran & Pick<EntreeFacturation, 'documents'>
+
 /** Écran Outils et véhicules du design final : la vérification du vendredi, et l'inventaire pour qui le tient. */
-export default function OutillageFinal({ artisan, droits, rubrique, aller }: Readonly<EntreeEcran>) {
+export default function OutillageFinal({ artisan, documents, droits, rubrique, aller, ouvrirChantier }: Readonly<OutillageFinalProps>) {
   const isPt = useLocale() === 'pt'
   const { contexte, chargement, erreur, recharger, envoyer } = useOutillage()
   const actions = useActionsOutillage({ envoyer, recharger })
-  const { obras, numeros, enLecture: obrasEnLecture } = useObras({ artisan, droits })
+  const { obras, numeros, chantiers, enLecture: obrasEnLecture } = useObrasDecrites({ artisan, droits, documents })
   const personnel = usePersonnel({ artisan, droits }, obras)
   const patienceEpuisee = usePatienceEpuisee()
   // Numéros, chefs et métiers complètent l'écran : passé un délai, il s'affiche sans eux.
   const pret = !chargement && (patienceEpuisee || (!obrasEnLecture && !personnel.enLecture))
+  const ficheDe: FicheDe = (id) => {
+    const chantier = chantiers.get(id)
+    return chantier && ficheDuChantier(chantier, { isPt, voir: ouvrirChantier })
+  }
   return (
     <EcranFinal pret={pret}>
       <EnTeteEcran titre={nomDeLEcran(isPt)} rubrique={rubrique} aller={aller} />
       {!pret && <EnLecture />}
       {pret && !contexte && <NonLu erreur={erreur} recharger={recharger} isPt={isPt} />}
       {pret && contexte && !contexte.disponible && <Message texte={messageDuRefus('migration_requise', isPt)} />}
-      {pret && contexte?.disponible && <Contenu contexte={contexte} actions={actions} recharger={recharger} numeros={numeros} personnel={personnel} />}
+      {pret && contexte?.disponible && (
+        <Contenu contexte={contexte} actions={actions} recharger={recharger} numeros={numeros} ficheDe={ficheDe} personnel={personnel} />
+      )}
     </EcranFinal>
   )
 }
@@ -100,10 +109,11 @@ interface ContenuProps {
   actions: ActionsOutillage
   recharger: () => Promise<void>
   numeros: ReadonlyMap<string, string>
+  ficheDe: FicheDe
   personnel: Personnel
 }
 
-function Contenu({ contexte: lu, actions, recharger, numeros, personnel }: Readonly<ContenuProps>) {
+function Contenu({ contexte: lu, actions, recharger, numeros, ficheDe, personnel }: Readonly<ContenuProps>) {
   const isPt = useLocale() === 'pt'
   const contexte = useMemo(() => avecNomsCourts(lu), [lu])
   const inventaire = useInventaireOutillage(contexte, isPt, { nomDuGroupe, texteDuLieu })
@@ -123,7 +133,7 @@ function Contenu({ contexte: lu, actions, recharger, numeros, personnel }: Reado
   const modifier = (element: OutilEcran) => setFenetre({ genre: 'element', type: element.type, element })
   return (
     <>
-      <Indicateurs lieux={lieux} verification={verification} numeros={numeros} />
+      <Indicateurs lieux={lieux} verification={verification} numeros={numeros} ficheDe={ficheDe} />
       <div className="eq-tabs">
         <Onglets
           libelle={isPt ? 'Vista' : 'Vue'} genre="vue" actif={onglet} onChoisir={setOnglet}

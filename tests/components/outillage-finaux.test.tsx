@@ -70,6 +70,32 @@ describe('indicateurs', () => {
     ])
   })
 
+  it('un chantier s’ouvre dans sa bulle, depuis sa pastille ou l’indicateur entier, et de là dans l’écran Chantiers', async () => {
+    servir(semaine())
+    const ouvrirChantier = vi.fn()
+    await ouvrirEcran(undefined, { ouvrirChantier })
+    clic('CH-001 · Vérifiée')
+    const seule = screen.getByRole('dialog')
+    expect(propre(seule.textContent)).toMatch(/^Obra Alfa.*CH-001En cours.*Chef d'équipeRui Exemplo/)
+    fireEvent.click(within(seule).getByRole('button', { name: 'Voir le chantier' }))
+    expect(ouvrirChantier).toHaveBeenCalledExactlyOnceWith(OBRA_A)
+    // La pastille ronde montre tous les chantiers de la semaine, l'un après l'autre.
+    clic('Chantiers vérifiés')
+    expect(propre(screen.getByRole('dialog', { name: 'Obra Alfa' }).textContent)).toMatch(/^Chantiers vérifiés1\/2/)
+  })
+
+  it('un chantier que ce compte ne lit pas garde sa pastille, sans rien à ouvrir', async () => {
+    tables.chantiers = tables.chantiers.slice(0, 1)
+    servir(semaine())
+    const { container } = await ouvrirEcran()
+    const pastilles = [...container.querySelector('.kpi .kx')!.children]
+    expect(pastilles.filter((pastille) => pastille.getAttribute('role') === 'button')).toHaveLength(1)
+    // Sans aucun chantier lu, l'indicateur non plus ne s'ouvre pas.
+    tables.chantiers = []
+    const autre = await ouvrirEcran()
+    expect(autre.container.querySelector('.kpi')!.querySelectorAll('[role="button"]')).toHaveLength(0)
+  })
+
   it('rien en panne, aucun véhicule ; un véhicule en panne se compte', async () => {
     servir({ outils: [element(AU_DEPOT, 'Martelo')] })
     const premier = await ouvrirEcran()
