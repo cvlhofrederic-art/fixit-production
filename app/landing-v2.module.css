@@ -656,6 +656,8 @@
     margin-bottom: 0.3rem;
     letter-spacing: -0.03em;
 }
+/* « Personalizado » ne se coupe pas : à 2.8rem, il poussait les trois cartes hors de l'écran d'un téléphone. */
+.pricingPrice:lang(pt) { font-size: clamp(1.3rem, 13.7vw - 1rem, 2.8rem); }
 .pricingPrice .per { font-size: 1rem; font-weight: 500; color: #555; }
 .pricingDesc { font-size: 0.82rem; color: #555; margin-bottom: 1.5rem; line-height: 1.4; }
 .pricingFeatures { list-style: none; margin-bottom: 2rem; }
