@@ -58,6 +58,22 @@ export function tituloBlog(metaTitle: string, tituloVisivel: string): string | {
   return { absolute: cortar(candidatos[0], TITULO_MAX) }
 }
 
+/** Rubrique d'un article en toutes lettres (« canalizacao » → « Canalização ») : index du blog et cartes des pages ville et métier x ville. */
+export const categoryLabelPT = (cat: string) => {
+  switch (cat) {
+    case 'eletricidade': return 'Eletricidade'
+    case 'canalizacao': return 'Canalização'
+    case 'pintura': return 'Pintura'
+    case 'pladur': return 'Pladur'
+    case 'obras': return 'Obras'
+    case 'isolamento': return 'Isolamento'
+    case 'impermeabilizacao': return 'Impermeabilização'
+    case 'desentupimento': return 'Desentupimento'
+    case 'manutencao': return 'Manutenção'
+    default: return cat
+  }
+}
+
 /**
  * Assemble des parties par priorité décroissante sans dépasser 155 caractères. Une partie
  * donnée sous forme de tableau est une liste de variantes, de la plus longue à la plus
@@ -233,6 +249,18 @@ const CONTACTO = [
 const CONTACTO_URGENCIA = [CONTACTO[0], `Orçamento grátis: WhatsApp ou ${TELEFONE_PT_TEXTE}.`, CONTACTO[1], CONTACTO[2]]
 const contacto = (metier: string) => (METIERS_URGENCIA.has(metier) ? CONTACTO_URGENCIA : CONTACTO)
 
+/**
+ * « Bonfim; Campanhã; Paranhos; Ramalde; Aldoar, Foz do Douro e Nevogilde, entre outras » : les cinq premières freguesias, sous
+ * leur nom officiel ou celui de la junta (Vila das Aves). Point-virgule entre elles dès qu'un de ces noms contient une virgule,
+ * sinon « Foz do Douro e Nevogilde » passerait pour une freguesia de plus. Valongo n'en a que cinq, sans
+ * virgule : toutes sont citées, « …, Campo e Sobrado ».
+ */
+export function exemplosFreguesias(city: Pick<CityData, 'freguesias'>): string {
+  const nomes = city.freguesias.slice(0, 5)
+  if (nomes.length === city.freguesias.length) return enumerar(nomes)
+  return `${nomes.join(nomes.some((nome) => nome.includes(',')) ? '; ' : ', ')}, entre outras`
+}
+
 function freguesiasTexto(city: CityData): string {
   const lista = city.freguesias.slice(0, 3).join(', ')
   return lista ? `Freguesias: ${lista}.` : ''
@@ -240,8 +268,8 @@ function freguesiasTexto(city: CityData): string {
 
 // Faits réels des descriptions de la grille : le service rendu (QUALIFICATIVO_SERVICO) et le distrito
 // (lib/data/seo-pages-data.ts) ; trois noms de freguesias seulement si la place reste après la phrase de contact.
-// Jamais « N freguesias » : `city.freguesias` est une liste de localités, pas le décompte officiel des freguesias
-// du concelho. Jusqu'à l'audit SEO de décembre 2026, la description donnait la population (« 231 800
+// Jamais « N freguesias » : la liste de `city.freguesias` est officielle, mais la phrase promettrait que chacune est
+// couverte. Jusqu'à l'audit SEO de décembre 2026, la description donnait la population (« 231 800
 // habitantes ») : un chiffre qui n'aide pas la personne qui cherche un profissional, remplacé par ce qu'il fait.
 
 /**
