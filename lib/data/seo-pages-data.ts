@@ -3,7 +3,7 @@
 // Cities × Services = Landing Pages
 // ============================================================
 
-import { DATA_FACTOS_CIDADES, DATA_FONTES_BLOG, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO, DATA_VIANA_DO_CASTELO } from '@/lib/seo/pt-datas'
+import { DATA_ENUNCIADOS_CORRIGIDOS, DATA_FACTOS_CIDADES, DATA_FONTES_BLOG, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO, DATA_VIANA_DO_CASTELO } from '@/lib/seo/pt-datas'
 
 export interface NotableFreguesia {
   name: string
@@ -2851,7 +2851,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'eletricidade',
     icon: '🔋',
     datePublished: '2026-03-18',
-    dateModified: DATA_PRECOS_SEM_FONTE,
+    dateModified: DATA_ENUNCIADOS_CORRIGIDOS,
     intro: 'Quando o disjuntor dispara, está a cumprir a sua função: proteger-nos de uma situação perigosa. Mas se dispara repetidamente, há um problema subjacente que precisa de ser resolvido. Este guia completo explica todas as causas possíveis, como diagnosticar o problema e quando precisa de um eletricista.',
     sections: [
       {
@@ -2876,7 +2876,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Como testar e diagnosticar',
-        content: 'Se o seu disjuntor dispara repetidamente, siga este processo de diagnóstico sistemático. Primeiro, identifique que disjuntor disparou (individual ou geral). Se foi um disjuntor individual, desligue todos os aparelhos e todas as luzes desse circuito. Religue o disjuntor. Se se mantiver ligado, ligue os aparelhos um a um, esperando alguns minutos entre cada um. O aparelho que causa o disparo é provavelmente o culpado: desligue-o e não o use até ser verificado. Se o disjuntor dispara mesmo sem aparelhos, desaperte as tomadas do circuito e verifique visualmente se há sinais de danos ou humidade. Se é o diferencial que dispara, desligue todos os disjuntores individuais, religue o diferencial, e ligue os disjuntores um a um. O circuito que causa o disparo do diferencial tem uma fuga de corrente à terra. Se não consegue identificar a causa, um eletricista pode usar equipamento como um megóhmetro para medir a resistência de isolamento de cada circuito.',
+        content: 'Se o seu disjuntor dispara repetidamente, siga este processo de diagnóstico sistemático. Primeiro, identifique que disjuntor disparou (individual ou geral). Antes de o religar, verifique, sem abrir nada, se há cheiro a queimado, fumo, marcas escuras ou humidade nas tomadas, nos interruptores ou no quadro: se houver, não religue nada, desligue o disjuntor geral (só se o quadro estiver seco) e chame um eletricista. Se houver fumo ou faíscas, saia de casa e ligue 112. Se foi um disjuntor individual, desligue todos os aparelhos e todas as luzes desse circuito. Religue o disjuntor. Se se mantiver ligado, ligue os aparelhos um a um, esperando alguns minutos entre cada um. O aparelho que causa o disparo é provavelmente o culpado: desligue-o e não o use até ser verificado. Se o disjuntor dispara mesmo sem aparelhos, não abra as tomadas: deixe o disjuntor desligado e chame um eletricista, porque o defeito pode estar na cablagem, numa tomada ou no próprio disjuntor. Se é o diferencial que dispara, desligue todos os disjuntores individuais, religue o diferencial, e ligue os disjuntores um a um. O circuito que causa o disparo do diferencial tem uma fuga de corrente à terra: deixe-o desligado e chame um eletricista. Se não consegue identificar a causa, um eletricista pode usar equipamento como um megóhmetro para medir a resistência de isolamento de cada circuito.',
       },
       {
         heading: 'Disjuntor antigo ou defeituoso',
@@ -2899,7 +2899,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'canalizacao',
     icon: '🆘',
     datePublished: '2026-03-18',
-    dateModified: DATA_REGRAS_DIREITO,
+    dateModified: DATA_ENUNCIADOS_CORRIGIDOS,
     intro: 'Nem todos os problemas de canalização são urgências que justifiquem chamar um canalizador a meio da noite. Mas algumas situações exigem ação imediata para evitar danos graves e dispendiosos. Este guia completo ajuda-o a distinguir uma verdadeira urgência de uma situação que pode esperar, e explica como escolher o profissional certo.',
     sections: [
       {
@@ -2928,7 +2928,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Direitos do consumidor',
-        content: 'Ao contratar um canalizador, tem direitos que deve conhecer. O profissional é obrigado a apresentar orçamento antes de iniciar o trabalho, identificando os materiais a utilizar e o custo da mão de obra. Tem direito a uma fatura com NIF (contribuinte) pela prestação do serviço. O trabalho deve ter garantia: o prazo mínimo legal para serviços de construção e reparação é de 5 anos para defeitos estruturais e 2 anos para outros defeitos. Se o trabalho não ficar bem feito, tem direito à reparação gratuita. Em caso de danos causados pelo profissional durante a intervenção, o seu seguro de responsabilidade civil deve cobri-los. Nunca pague a totalidade antes de o trabalho estar concluído: o habitual é pagar apenas os materiais antecipadamente (se necessário) e o restante após conclusão satisfatória.',
+        content: 'Ao contratar um canalizador, tem direitos que deve conhecer. Antes de fechar o contrato, o profissional é obrigado a dizer-lhe o preço total com IVA ou, se ainda não o puder calcular, como o vai calcular (Lei n.º 24/96, artigo 8.º). Tem direito a uma fatura com NIF (contribuinte) pela prestação do serviço. O trabalho tem garantia legal: 5 anos a contar da entrega para os defeitos das obras de construção, modificação ou reparação do edifício (artigo 1225.º do Código Civil) e pelo menos 3 anos para os equipamentos novos que o profissional fornece, como uma torneira ou um esquentador (Decreto-Lei n.º 84/2021, artigo 12.º). Se o trabalho não ficar bem feito, tem direito à reparação gratuita. Comunique o defeito por escrito logo que o descubra: se esperar, pode perder esse direito. Em caso de danos causados pelo profissional durante a intervenção, o seu seguro de responsabilidade civil deve cobri-los. Nunca pague a totalidade antes de o trabalho estar concluído: o habitual é pagar apenas os materiais antecipadamente (se necessário) e o restante após conclusão satisfatória.',
       },
       {
         heading: 'Manutenção preventiva da canalização',
@@ -3214,7 +3214,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'obras',
     icon: '🤝',
     datePublished: '2026-03-18',
-    dateModified: DATA_REGRAS_DIREITO,
+    dateModified: DATA_ENUNCIADOS_CORRIGIDOS,
     intro: 'Escolher o empreiteiro certo é provavelmente a decisão mais importante de qualquer obra. Um bom empreiteiro transforma a experiência de remodelar numa operação tranquila. Um mau empreiteiro pode transformá-la num pesadelo de atrasos, custos adicionais e trabalho mal feito. Este guia ajuda-o a tomar a decisão certa.',
     sections: [
       {
@@ -3223,7 +3223,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Sinais de alerta: quando não contratar',
-        content: 'Esteja atento a estes sinais que indicam potenciais problemas. Recusa em apresentar orçamento detalhado por escrito: um profissional sério formaliza sempre a proposta. Pedido de pagamento integral ou maioritário antes de começar a obra: o habitual é um adiantamento de 10-20% e pagamentos faseados conforme o progresso. Preço muito abaixo dos outros orçamentos: pode significar que vai usar materiais inferiores, subcontratar a preços muito baixos, ou que não incluiu tudo no orçamento. Sem NIF ou empresa registada: significa que não pode emitir fatura e o trabalho não terá garantia legal. Indisponibilidade para assinar contrato: um contrato protege ambas as partes e é essencial para obras de valor significativo. Pressão para decidir rapidamente: um profissional de confiança dá-lhe tempo para pensar e comparar.',
+        content: 'Esteja atento a estes sinais que indicam potenciais problemas. Recusa em apresentar orçamento detalhado por escrito: um profissional sério formaliza sempre a proposta. Pedido de pagamento integral ou maioritário antes de começar a obra: o habitual é um adiantamento de 10-20% e pagamentos faseados conforme o progresso. Preço muito abaixo dos outros orçamentos: pode significar que vai usar materiais inferiores, subcontratar a preços muito baixos, ou que não incluiu tudo no orçamento. Sem NIF ou empresa registada: significa que não pode emitir fatura e que, sem ela, será mais difícil provar a obra e fazer valer a garantia legal. Indisponibilidade para assinar contrato: um contrato protege ambas as partes e é essencial para obras de valor significativo. Pressão para decidir rapidamente: um profissional de confiança dá-lhe tempo para pensar e comparar.',
       },
       {
         heading: 'O orçamento: o que deve incluir',
@@ -3231,7 +3231,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'O contrato de empreitada',
-        content: 'Para obras acima de 5 000€, um contrato escrito é altamente recomendado. O contrato deve incluir a identificação completa das partes (nome, NIF, morada), a descrição detalhada dos trabalhos (pode remeter para o orçamento como anexo), o preço total e as condições de pagamento, o prazo de execução e as penalizações por atraso, a garantia sobre os trabalhos (mínimo legal: 5 anos para defeitos estruturais, 2 anos para outros defeitos), as condições de resolução do contrato por ambas as partes, a responsabilidade por imprevistos e trabalhos adicionais, e o seguro de responsabilidade civil e acidentes de trabalho. Um contrato bem feito previne a maioria dos conflitos e dá-lhe proteção legal em caso de problemas.',
+        content: 'Para obras acima de 5 000€, um contrato escrito é altamente recomendado. O contrato deve incluir a identificação completa das partes (nome, NIF, morada), a descrição detalhada dos trabalhos (pode remeter para o orçamento como anexo), o preço total e as condições de pagamento, o prazo de execução e as penalizações por atraso, a garantia sobre os trabalhos (a legal é de 5 anos para os defeitos da obra e de pelo menos 3 anos para os equipamentos novos), as condições de resolução do contrato por ambas as partes, a responsabilidade por imprevistos e trabalhos adicionais, e o seguro de responsabilidade civil e acidentes de trabalho. Um contrato bem feito previne a maioria dos conflitos e dá-lhe proteção legal em caso de problemas.',
       },
       {
         heading: 'Pagamentos: como estruturar',
@@ -3239,7 +3239,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Garantias e direitos do consumidor',
-        content: 'Em Portugal, os seus direitos como consumidor em obras de construção e remodelação são protegidos pela lei. A garantia legal para defeitos em obras de construção e remodelação é de 5 anos para defeitos estruturais (fundações, paredes, telhado) e de 2 anos para defeitos em equipamentos e acabamentos. Se detetar defeitos dentro do prazo de garantia, deve comunicá-los por escrito ao empreiteiro no prazo de 1 ano após a deteção. O empreiteiro é obrigado a reparar os defeitos gratuitamente. Se o empreiteiro não reparar no prazo acordado, pode contratar outro profissional e exigir o reembolso. Em caso de litígio, pode recorrer ao Centro de Arbitragem de Conflitos de Consumo da sua região. Guarde sempre toda a documentação: contrato, orçamento, faturas, e comunicações escritas (email, mensagens).',
+        content: 'Em Portugal, os seus direitos como consumidor em obras de construção e remodelação são protegidos pela lei. A garantia legal das obras numa casa é de 5 anos a contar da entrega e não cobre só a estrutura (artigo 1225.º do Código Civil). Os equipamentos novos que o empreiteiro fornece, como uma torneira ou um esquentador, têm garantia de pelo menos 3 anos (Decreto-Lei n.º 84/2021, artigo 12.º). Antes de aceitar a obra, verifique-a e comunique por escrito os defeitos visíveis: quem a aceita sem reserva pode perder a garantia quanto a eles (artigo 1219.º do Código Civil). Se descobrir um defeito mais tarde, comunique-o logo por escrito ao empreiteiro: tem 1 ano após a descoberta para o fazer, sempre dentro dos 5 anos. Em ambos os casos, tem 1 ano a contar da comunicação para agir em tribunal. O empreiteiro é obrigado a reparar os defeitos gratuitamente; se não o fizer, o cliente pode exigir a redução do preço ou, se a obra ficar inadequada ao fim a que se destina, a resolução do contrato. Antes de exigir a redução do preço, de resolver o contrato ou de contratar outro profissional e pedir o reembolso, dê ao empreiteiro, por escrito, um último prazo razoável e avise-o de que, passado esse prazo, considera a obrigação definitivamente não cumprida: sem esse aviso, o tribunal pode não lhe dar razão, salvo se o empreiteiro recusar claramente a reparação ou se esta falhar. Em caso de urgência manifesta, para evitar um dano maior, também pode mandar reparar sem dar esse prazo. Se mandar construir a casa a um profissional, a proteção é maior (Decreto-Lei n.º 84/2021, artigos 23.º a 25.º): 10 anos nos elementos estruturais, direito a escolher, em regra, entre a reparação, a redução do preço e a resolução do contrato, e 3 anos para agir depois de comunicar o defeito. Em caso de litígio, pode recorrer ao Centro de Arbitragem de Conflitos de Consumo da sua região. Guarde sempre toda a documentação: contrato, orçamento, faturas, e comunicações escritas (email, mensagens).',
       },
     ],
     ctaText: 'Procura um empreiteiro de confiança? Na VITFIX, todos os profissionais são verificados e dão garantia.',
@@ -3533,7 +3533,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'canalizacao',
     icon: '🏠',
     datePublished: '2026-03-18',
-    dateModified: DATA_PRECOS_SEM_FONTE,
+    dateModified: DATA_ENUNCIADOS_CORRIGIDOS,
     intro: 'Um teto a pingar é uma situação urgente que exige ação imediata. Quanto mais tempo se espera, maiores são os danos: a água pode danificar a estrutura, o mobiliário e os equipamentos elétricos e favorecer o aparecimento de bolores prejudiciais à saúde. Neste guia urgente, explicamos o que fazer nos primeiros minutos, como identificar a causa e como resolver definitivamente o problema.',
     sections: [
       {
@@ -3546,7 +3546,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Teto a pingar em apartamento',
-        content: 'Em apartamentos, o problema mais frequente é uma fuga de água na canalização do andar superior. Os passos a seguir são: contacte imediatamente o vizinho de cima e peça-lhe para verificar se tem alguma fuga visível na casa de banho, cozinha ou lavandaria. Contacte a administração do condomínio: se a fuga vem de partes comuns (coluna de esgoto, canalização geral), a reparação é responsabilidade do condomínio. Documente os danos com fotografias e vídeos: serão necessários para o seguro e para eventual responsabilização. Se o vizinho não está em casa ou não colabora, o condomínio pode autorizar a intervenção com acesso ao apartamento de cima. Em termos legais, o proprietário do apartamento de onde provém a fuga é responsável pelos danos causados ao vizinho (artigo 493.º do Código Civil).'
+        content: 'Em apartamentos, o problema mais frequente é uma fuga de água na canalização do andar superior. Os passos a seguir são: contacte imediatamente o vizinho de cima e peça-lhe para verificar se tem alguma fuga visível na casa de banho, cozinha ou lavandaria. Contacte a administração do condomínio: se a fuga vem de partes comuns (coluna de esgoto, canalização geral), a reparação é responsabilidade do condomínio. Documente os danos com fotografias e vídeos: serão necessários para o seguro e para eventual responsabilização. Se o vizinho não está em casa ou não colabora, peça à administração que o contacte e que corte a água da coluna do prédio; se houver perigo para alguém, ligue 112. O condomínio não pode autorizar a entrada no apartamento do vizinho: contra a vontade de quem lá vive, só um tribunal a pode ordenar (artigo 34.º da Constituição). Quem tem a seu cargo o apartamento de onde vem a fuga responde pelos danos que ela causar, salvo se provar que não teve culpa (artigo 493.º do Código Civil).'
       },
       {
         heading: 'Teto a pingar em moradia',
