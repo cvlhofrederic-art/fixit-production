@@ -43,7 +43,7 @@ beforeEach(() => {
 describe('Dictionnaire matériaux, écran actuel : recherche et fiches', () => {
   it('un seul type de travaux ouvert à la fois ; les catégories s’ouvrent à part', () => {
     render(<DictionnaireMateriauxSection />)
-    const [fachadas, banho, silicones] = [bouton(/^🧱|Fachadas/), bouton(/Casas de banho/), bouton(/Silicones/)]
+    const [fachadas, banho, silicones] = [bouton(/Fachadas/), bouton(/Casas de banho/), bouton(/Silicones/)]
     fireEvent.click(silicones)
     fireEvent.click(fachadas)
     fireEvent.click(banho)

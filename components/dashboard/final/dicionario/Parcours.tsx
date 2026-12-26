@@ -6,8 +6,7 @@ import { apparenceDeLaFamille, apparenceDuDomaine, type Apparence } from './appa
 import type { BilanDuDictionnaire } from './bilan'
 import { useDicionario } from './contexte'
 import { LigneDeSituation } from './Lignes'
-import { ListeACompleter } from './ListeACompleter'
-import { voirTout } from './textes'
+import { ListeACompleter, VoirTout } from './ListeACompleter'
 
 const PREMIERES_SITUATIONS = 3
 const PREMIERS_MATERIAUX = 5
@@ -24,7 +23,9 @@ export function Parcours({ bilan }: Readonly<{ bilan: BilanDuDictionnaire }>) {
         {bilan.domaines.map(({ id, nom, situations }) => (
           <section key={id} className="dm-grp">
             <TitreDuGroupe apparence={apparenceDuDomaine(id)} nom={nom} nombre={situations.length} />
-            <ListeACompleter nom={`domaine:${id}`} de="situation" elements={situations} premieres={PREMIERES_SITUATIONS} ligne={(situation) => <LigneDeSituation situation={situation} />} />
+            <ListeACompleter liste={`domaine:${id}`} de="situation" elements={situations} premieres={PREMIERES_SITUATIONS}>
+              {(situation) => <LigneDeSituation situation={situation} />}
+            </ListeACompleter>
           </section>
         ))}
       </article>
@@ -52,7 +53,7 @@ interface MateriauxDeLaFamilleProps {
 
 /** Les premiers matériaux d'une famille ; dépliée, tous, rangés par sous-famille. */
 function MateriauxDeLaFamille({ famille: { id, materiaux }, sousFamilles }: Readonly<MateriauxDeLaFamilleProps>) {
-  const { isPt, estDepliee, basculer, ouvrir } = useDicionario()
+  const { estDepliee, ouvrir } = useDicionario()
   const liste = `famille:${id}`
   const depliee = estDepliee(liste)
   const { teinte } = apparenceDeLaFamille(id)
@@ -64,18 +65,18 @@ function MateriauxDeLaFamille({ famille: { id, materiaux }, sousFamilles }: Read
       {materiau.nom}
     </button>
   ))
-  const suite = materiaux.length > PREMIERS_MATERIAUX && (
-    <button key="suite" type="button" className="chip" aria-expanded={depliee} onClick={() => basculer(liste)}>{voirTout(materiaux.length, 'materiau', depliee, isPt)}</button>
-  )
-  if (!depliee) return <div className="dm-chips">{pastilles(materiaux.slice(0, PREMIERS_MATERIAUX))}{suite}</div>
+  // « Ver os 43 materiais » reste le même bouton, dépliée ou non : le clavier ne perd pas sa place.
   return (
     <>
-      {sousFamilles.map((sousFamille) => ({ ...sousFamille, siens: materiaux.filter((materiau) => materiau.sousFamille === sousFamille.id) }))
+      {depliee && sousFamilles.map((sousFamille) => ({ ...sousFamille, siens: materiaux.filter((materiau) => materiau.sousFamille === sousFamille.id) }))
         .filter(({ siens }) => siens.length > 0)
-        .map(({ id: cle, nom, siens }) => (
-          <div key={cle} className="es-esp"><h4 className="cap">{nom}</h4><div className="dm-chips">{pastilles(siens)}</div></div>
+        .map(({ id: cle, nom, description, siens }) => (
+          <div key={cle} className="es-esp"><h4 className="cap" title={description || undefined}>{nom}</h4><div className="dm-chips">{pastilles(siens)}</div></div>
         ))}
-      <div className="dm-chips">{suite}</div>
+      <div className="dm-chips">
+        {!depliee && pastilles(materiaux.slice(0, PREMIERS_MATERIAUX))}
+        {materiaux.length > PREMIERS_MATERIAUX && <VoirTout liste={liste} de="materiau" nombre={materiaux.length} classe="chip" />}
+      </div>
     </>
   )
 }

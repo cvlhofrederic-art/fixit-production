@@ -1,15 +1,15 @@
 // Dictionnaire des matériaux du design final : contenu, fiches, retours, langues, société d'un autre pays et conversation
 // avec l'IA. La logique partagée avec l'écran actuel a ses propres essais (dictionnaire-materiaux-*.test.tsx).
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { rechercher, type Dictionnaire } from '@/lib/dictionnaire-materiaux'
 import { DICTIONNAIRE_PT } from '@/lib/dictionnaire-materiaux/donnees/pt'
 import { DICO_ESSAI, DICO_ESSAI_FR } from '../dictionnaire-materiaux/dictionnaire-essai'
 
 const h = vi.hoisted(() => ({
   langue: 'pt', dico: null as unknown, forcerLePays: false, appel: vi.fn(), copier: vi.fn(),
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }))
 vi.mock('@/lib/i18n/context', () => ({ useLocale: () => h.langue }))
 vi.mock('@/lib/fetch-authentifie', () => ({ fetchAuthentifie: h.appel }))
@@ -43,6 +43,11 @@ const reculer = () => act(async () => {
   await arrive
 })
 
+/** Place d'un élément dans la fenêtre : jsdom n'en calcule aucune. */
+const placer = (element: Element, haut: () => number) => {
+  element.getBoundingClientRect = () => new DOMRect(0, haut(), 100, 40)
+}
+
 function montrer(langueDeLaFiche: 'pt' | 'fr' = 'pt') {
   const { container } = render(
     <main className="v5-ct"><DicionarioFinal artisan={{ id: 'a1', language: langueDeLaFiche } as never} droits={{} as never} rubrique="Obras" aller={vi.fn()} /></main>,
@@ -67,6 +72,12 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: h.copier } })
   Object.values(h.toast).forEach((f) => f.mockClear())
   window.history.replaceState({ ecran: 'dicionario' }, '')
+})
+
+// Une fiche fermée quitte son entrée d'historique un instant plus tard : ce retour ne doit pas tomber dans l'essai suivant.
+afterEach(async () => {
+  cleanup()
+  await new Promise((fini) => { setTimeout(fini, 20) })
 })
 
 describe('Dictionnaire final : calculs', () => {
@@ -125,9 +136,32 @@ describe('Dictionnaire final : parcourir et chercher', () => {
     fireEvent.click(bouton('Ver as 13 situações'))
     fireEvent.click(bouton('Ver os 13 materiais'))
     expect([listeS.querySelectorAll('[data-fiche]').length, listeM().length]).toEqual([13, 13])
-    expect(screen.getByRole('heading', { level: 4, name: 'Silicone sanitário' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 4, name: 'Silicone sanitário' })).toHaveAttribute('title', DICO_ESSAI.familles[0].sousFamilles[0].description)
     fireEvent.click(within(listeS as HTMLElement).getByRole('button', { name: 'Ver menos' }))
     expect(listeS.querySelectorAll('[data-fiche]')).toHaveLength(3)
+  })
+
+  it('trois situations ou cinq matériaux : rien à déplier', () => {
+    h.dico = { ...dicoLong(5), situations: dicoLong(3).situations }
+    const racine = montrer()
+    expect(racine.querySelectorAll('[aria-expanded]')).toHaveLength(0)
+  })
+
+  it('« Ver os 13 materiais » reste le même bouton, et garde sa place à l’écran quand la liste se replie', () => {
+    h.dico = dicoLong(13)
+    const racine = montrer()
+    const zone = racine.querySelector('.v5-ct')!
+    const suite = bouton('Ver os 13 materiais')
+    placer(suite, () => racine.querySelectorAll('[data-fiche^="materiau:"]').length * 50 - zone.scrollTop)
+    suite.focus()
+    zone.scrollTop = 100
+    fireEvent.click(suite)
+    expect([suite.textContent, suite.isConnected, zone.scrollTop]).toEqual(['Ver menos', true, 100])
+    expect(suite).toHaveFocus()
+    zone.scrollTop = 500
+    fireEvent.click(suite)
+    // Huit matériaux de moins au-dessus de lui.
+    expect(zone.scrollTop).toBe(100)
   })
 
   it('une recherche dit le vrai nombre, montre 12 situations et 24 matériaux, et le reste à la demande', () => {
@@ -219,7 +253,7 @@ describe('Dictionnaire final : fiches', () => {
   it('situation sans point à vérifier ni précaution : ces blocs ne s’affichent pas', () => {
     const racine = montrer()
     fireEvent.click(situation(racine, 'fissuras-fachada'))
-    expect(racine.querySelector('.dm-v, .dm-at')).toBeNull()
+    expect(racine.querySelector('.dm-pr, .dm-cl, .dm-at')).toBeNull()
   })
 
   it('copie la liste des étapes ; un refus du navigateur est dit', async () => {
@@ -263,6 +297,45 @@ describe('Dictionnaire final : fiches', () => {
 })
 
 describe('Dictionnaire final : revenir', () => {
+  it('« Voltar » d’un matériau ramène dans la situation, à la même hauteur et sur la même ligne', async () => {
+    const racine = montrer()
+    const zone = racine.querySelector('.v5-ct')!
+    fireEvent.click(situation(racine, 'infiltracao-fachada'))
+    expect(bouton('Voltar')).toHaveFocus()
+    zone.scrollTop = 310
+    fireEvent.click(racine.querySelectorAll('.dm-mt')[2])
+    expect([titreDeLaFiche(), zone.scrollTop]).toEqual(['Hidrofugante incolor para fachadas', 0])
+    expect(bouton('Voltar')).toHaveFocus()
+    fireEvent.click(bouton('Voltar'))
+    expect(zone.scrollTop).toBe(310)
+    await waitFor(() => expect(racine.querySelectorAll('.dm-mt')[2]).toHaveFocus())
+  })
+
+  it('un matériau cité dans deux étapes : le retour rend le clavier à la ligne touchée, pas à la première', async () => {
+    const [s] = DICO_ESSAI.situations
+    h.dico = { ...DICO_ESSAI, situations: [{ ...s, etapes: ['A', 'B'].map((titre) => ({ titre, materiaux: [{ id: 'hidrofugante-fachada' }] })) }] }
+    const racine = montrer()
+    fireEvent.click(situation(racine, s.id))
+    fireEvent.click(racine.querySelectorAll('.dm-mt')[1])
+    fireEvent.click(bouton('Voltar'))
+    await waitFor(() => expect(racine.querySelectorAll('.dm-mt')[1]).toHaveFocus())
+  })
+
+  it('double clic sur une ligne : le second clic ne coche rien et n’ouvre aucun magasin dans la fiche qui arrive', () => {
+    const racine = montrer()
+    fireEvent.click(situation(racine, 'infiltracao-fachada'), { detail: 1 })
+    const point = bouton('Largura das fissuras.')
+    fireEvent.click(point, { detail: 2 })
+    expect(point).toHaveAttribute('aria-pressed', 'false')
+    // fireEvent rend faux quand le lien est retenu.
+    expect(fireEvent.click(racine.querySelector('.dm-lojas a')!, { detail: 2 })).toBe(false)
+    fireEvent.click(point, { detail: 1 })
+    expect(point).toHaveAttribute('aria-pressed', 'true')
+    // Deux clics rapides sur le même point : il se coche puis se décoche, comme voulu.
+    fireEvent.click(point, { detail: 2 })
+    expect(point).toHaveAttribute('aria-pressed', 'false')
+  })
+
   it('« Voltar » revient fiche par fiche, à la même hauteur et sur la même ligne, avec la recherche', async () => {
     const racine = montrer()
     const zone = racine.querySelector('.v5-ct')!
@@ -366,16 +439,88 @@ describe('Dictionnaire final : décrire à l’IA', () => {
     await waitFor(() => expect(racine.querySelectorAll('.dm-rp')).toHaveLength(attendues))
   }
 
-  it('une idée remplit le texte ; rien à envoyer : le bouton est inactif et Ctrl + Entrée le dit sans appel', () => {
+  it('une idée remplit le texte ; rien à envoyer : le bouton et Ctrl + Entrée disent ce qui manque, sans appel', () => {
     ouvrirLIA()
-    expect(bouton('Analisar')).toBeDisabled()
+    fireEvent.click(bouton('Analisar'))
+    expect(zone()).toHaveFocus()
     fireEvent.keyDown(zone(), { key: 'Enter', ctrlKey: true })
-    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(h.toast.warning.mock.calls).toEqual([['Descreva a situação ou junte fotos'], ['Descreva a situação ou junte fotos']])
+    fireEvent.change(zone(), { target: { value: ' ab ' } })
+    fireEvent.click(bouton('Analisar'))
+    expect(h.toast.warning).toHaveBeenLastCalledWith('Descreva a situação em algumas palavras.')
     fireEvent.click(bouton('Bolor no teto'))
     expect(zone().value).toMatch(/^Bolor preto/)
     expect(bouton('Bolor no teto')).toHaveAttribute('aria-pressed', 'true')
-    expect(bouton('Analisar')).toBeEnabled()
+    expect(bouton('Bolor no teto')).toHaveClass('on')
     expect(h.appel).not.toHaveBeenCalled()
+  })
+
+  /** Une analyse qui attend : `repondreAvec` la termine. */
+  const enAttente = () => {
+    let finir: (reponse: Response) => void = () => {}
+    h.appel.mockReturnValueOnce(new Promise((fini) => { finir = fini }))
+    return (corps: object) => act(async () => { finir(repondre(corps)) })
+  }
+
+  it('pendant l’analyse : un seul envoi, le bouton garde le clavier, et le texte choisi entre-temps n’est pas perdu', async () => {
+    const repondreAvec = enAttente()
+    const racine = ouvrirLIA()
+    fireEvent.click(bouton('Bolor no teto'))
+    bouton('Analisar').focus()
+    fireEvent.click(bouton('Analisar'))
+    const occupe = bouton('A analisar…')
+    expect(occupe).toHaveFocus()
+    expect(occupe).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(occupe)
+    expect(h.appel).toHaveBeenCalledTimes(1)
+    fireEvent.click(bouton('Duche com fuga'))
+    await repondreAvec({ analyse: ANALYSE })
+    expect(racine.querySelector('.dm-msg.eu p')).toHaveTextContent(/^Bolor preto/)
+    expect(zone().value).toMatch(/^Silicone preto/)
+    expect(bouton('Analisar')).toHaveAttribute('aria-disabled', 'false')
+  })
+
+  it('la réponse vient à l’écran, dans la seule zone qui défile', async () => {
+    const mesure = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function placeDe(this: Element) {
+      if (this.matches('.dm-rp')) return new DOMRect(0, 700, 100, hauteur)
+      return new DOMRect(0, 60, 100, 740)
+    })
+    let hauteur = 0
+    const racine = ouvrirLIA()
+    const defilee = racine.querySelector('.v5-ct')!
+    const suivante = async (numero: number, haute: number) => {
+      hauteur = haute
+      defilee.scrollTop = 0
+      fireEvent.change(zone(), { target: { value: 'E mais isto' } })
+      await analyser(racine, numero)
+      return defilee.scrollTop
+    }
+    // Déjà visible : rien ne bouge.
+    expect(await suivante(1, 60)).toBe(0)
+    // Sa dernière ligne au bas de l'écran ; ou, plus haute que l'écran, son début en haut.
+    expect(await suivante(2, 300)).toBe(200)
+    expect(await suivante(3, 2000)).toBe(640)
+    // Revenir sur l'onglet n'est pas une réponse qui arrive.
+    fireEvent.click(bouton('Pesquisar'))
+    defilee.scrollTop = 0
+    fireEvent.click(bouton('Descrever a situação (IA)'))
+    expect([racine.querySelectorAll('.dm-rp').length, defilee.scrollTop]).toEqual([3, 0])
+    mesure.mockRestore()
+  })
+
+  it('une réponse qui arrive pendant qu’on lit une fiche ne déplace personne ; elle attend dans la conversation', async () => {
+    const repondreAvec = enAttente()
+    const racine = ouvrirLIA()
+    fireEvent.click(bouton('Bolor no teto'))
+    fireEvent.click(bouton('Analisar'))
+    fireEvent.click(bouton('Pesquisar'))
+    fireEvent.click(situation(racine, 'infiltracao-fachada'))
+    racine.querySelector('.v5-ct')!.scrollTop = 120
+    await repondreAvec({ analyse: ANALYSE })
+    expect([titreDeLaFiche(), racine.querySelector('.v5-ct')!.scrollTop]).toEqual(['Infiltração em fachada', 120])
+    fireEvent.click(bouton('Descrever a situação (IA)'))
+    expect(racine.querySelectorAll('.dm-rp')).toHaveLength(1)
+    expect(zone()).toHaveValue('')
   })
 
   it('la réponse ne montre que des situations et des matériaux du dictionnaire, dans son ordre, avec leurs magasins', async () => {
@@ -393,12 +538,24 @@ describe('Dictionnaire final : décrire à l’IA', () => {
     expect(zone()).toHaveValue('')
   })
 
+  it('un mot sans espace dans la réponse de l’IA se coupe au lieu d’élargir l’écran', async () => {
+    const mot = 'x'.repeat(80)
+    const [etape] = ANALYSE.etapes
+    h.appel.mockResolvedValueOnce(repondre({ analyse: { ...ANALYSE, resume: mot, etapes: [{ titre: mot, materiaux: [{ ...etape.materiaux[0], raison: mot }] }], conseils: [mot], attention: [mot], questions: [mot], horsCatalogue: [mot] } }))
+    const racine = ouvrirLIA()
+    fireEvent.change(zone(), { target: { value: mot } })
+    await analyser(racine, 1)
+    const longs = within(racine.querySelector<HTMLElement>('.dm-chat')!).getAllByText(mot)
+    expect(longs).toHaveLength(8)
+    expect(longs.filter((element) => element.style.overflowWrap !== 'anywhere')).toEqual([])
+  })
+
   it('réponse sans situation ni matériau connus : le dit, sans étape ni liste vides', async () => {
     h.appel.mockResolvedValueOnce(repondre({ analyse: { ...VIDE, situations: ['inventada'], etapes: [{ titre: 'X', materiaux: [{ id: 'nada', raison: '' }] }] } }))
     const racine = ouvrirLIA()
     fireEvent.click(bouton('Duche com fuga'))
     await analyser(racine, 1)
-    expect(screen.getByText('Preciso de mais um detalhe')).toBeInTheDocument()
+    expect(texteDe(racine.querySelector('.dm-rh'))).toBe('Preciso de mais um detalheNão encontrei uma situação do dicionário com esta descrição.')
     expect(racine.querySelector('.dm-rp section')).toBeNull()
   })
 
@@ -433,6 +590,9 @@ describe('Dictionnaire final : décrire à l’IA', () => {
     const racine = ouvrirLIA()
     const image = (nom: string) => new File([new Uint8Array([1])], nom, { type: 'image/jpeg' })
     fireEvent.change(racine.querySelector('input[type="file"]')!, { target: { files: [image('a.jpg'), image('b.jpg')] } })
+    // Les photos se préparent : le bouton attend, il ne réclame pas ce qui arrive.
+    fireEvent.click(bouton('Analisar'))
+    expect(h.toast.warning).not.toHaveBeenCalled()
     expect(await screen.findByText('2/4 fotos')).toBeInTheDocument()
     fireEvent.click(within(racine.querySelector<HTMLElement>('.dm-in .dm-ft')!).getAllByRole('button')[0])
     expect(screen.getByText('1/4 fotos')).toBeInTheDocument()
@@ -450,6 +610,8 @@ describe('Dictionnaire final : décrire à l’IA', () => {
     fireEvent.change(zone(), { target: { value: 'E mais isto' } })
     fireEvent.click(situation(racine, 'infiltracao-fachada'))
     expect(titreDeLaFiche()).toBe('Infiltração em fachada')
+    // La fiche prend la place de la conversation, sous la barre de recherche.
+    expect([racine.querySelectorAll('.dm-rp').length, champ().tagName]).toEqual([0, 'INPUT'])
     fireEvent.click(bouton('Voltar'))
     expect(racine.querySelectorAll('.dm-rp')).toHaveLength(1)
     expect(zone()).toHaveValue('E mais isto')

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { Fiche } from '@/hooks/dashboard/useDictionnaireMateriaux'
 import { rendreLeFocus } from '../commun/focus'
 import { useRetourFerme } from '../commun/useRetourFerme'
@@ -7,6 +7,22 @@ import { useRetourFerme } from '../commun/useRetourFerme'
 interface Depart { fiche: string; rang: number; hauteur: number }
 
 const lignesDe = (zone: Element, fiche: string) => Array.from(zone.querySelectorAll<HTMLElement>('[data-fiche]')).filter((ligne) => ligne.dataset.fiche === fiche)
+
+/**
+ * Double clic sur une ligne : le second clic tombe sur la vue que le premier vient d'ouvrir, où il cocherait un point ou
+ * ouvrirait le site d'un magasin. Il est écarté dès que l'élément du premier clic n'est plus dans la page.
+ */
+function ecarterLeSecondClic(zone: Element): () => void {
+  let premier: EventTarget | null = null
+  const trier = (e: Event) => {
+    if (e instanceof MouseEvent && e.detail > 1 && premier instanceof Node && !premier.isConnected) {
+      e.preventDefault()
+      e.stopPropagation()
+    } else premier = e.target
+  }
+  zone.addEventListener('click', trier, true)
+  return () => zone.removeEventListener('click', trier, true)
+}
 
 interface Pile {
   pile: readonly Fiche[]
@@ -29,10 +45,21 @@ export function useFichesOuvertes({ pile, ouvrir, retour, fermer }: Pile, ecran:
     const depart = aRetrouver.current
     aRetrouver.current = undefined
     const zone = ecran.current?.closest('.v5-ct')
-    if (!depart || !zone) return
-    zone.scrollTop = depart.hauteur
-    rendreLeFocus(lignesDe(zone, depart.fiche)[depart.rang] ?? null, { preventScroll: true })
+    if (!zone) return
+    if (depart) {
+      zone.scrollTop = depart.hauteur
+      rendreLeFocus(lignesDe(zone, depart.fiche)[depart.rang] ?? null, { preventScroll: true })
+    } else if (pile.length > 0) {
+      // La ligne qui a ouvert la fiche n'est plus là : le clavier repart du bouton qui y ramène, en haut de l'écran.
+      zone.scrollTop = 0
+      zone.querySelector<HTMLElement>('[data-retour]')?.focus({ preventScroll: true })
+    }
   }, [pile, ecran])
+
+  useEffect(() => {
+    const zone = ecran.current?.closest('.v5-ct')
+    return zone ? ecarterLeSecondClic(zone) : undefined
+  }, [ecran])
 
   const ouvrirDepuis = useCallback((fiche: Fiche, ligne: HTMLElement) => {
     const zone = ligne.closest('.v5-ct')

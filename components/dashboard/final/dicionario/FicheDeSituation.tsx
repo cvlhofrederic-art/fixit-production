@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { copierListe } from '@/hooks/dashboard/useDictionnaireMateriaux'
 import { listeEnTexte, resoudreEtapes, type EtapeResolue, type Situation } from '@/lib/dictionnaire-materiaux'
 import { POINT } from '../commun/formats'
+import { animer, surgir } from '../commun/mouvement'
 import { apparenceDuDomaine } from './apparences'
 import { materiauxDe, teintesDe } from './bilan'
 import { CadreDeFiche } from './CadreDeFiche'
@@ -70,20 +71,27 @@ export function FicheDeSituation({ situation, retour, verifies, onVerifier }: Re
 /** Liste à cocher sur place : une aide de lecture, que rien n'enregistre. */
 function AVerifier({ points, verifies, onVerifier }: Readonly<{ points: readonly string[] } & Pick<FicheDeSituationProps, 'verifies' | 'onVerifier'>>) {
   const { isPt, libelles } = useDicionario()
-  const basculer = (rang: number) => {
-    const suivants = verifies.includes(rang) ? verifies.filter((r) => r !== rang) : [...verifies, rang]
+  const largeur = (nombre: number) => `${(nombre / points.length) * 100}%`
+  const basculer = (rang: number, bouton: HTMLElement) => {
+    const retire = verifies.includes(rang)
+    const suivants = retire ? verifies.filter((r) => r !== rang) : [...verifies, rang]
     onVerifier(suivants)
-    if (suivants.length === points.length) toast.success(isPt ? 'Tudo verificado no local' : 'Tout est vérifié sur place')
+    const bloc = bouton.closest('.dm-sc')
+    animer(bloc?.querySelector('.dm-pr i'), [{ width: largeur(verifies.length) }, { width: largeur(suivants.length) }], { duration: 1050 })
+    if (!retire) surgir(bouton.querySelector('i'), 0, 0.4)
+    if (suivants.length < points.length) return
+    surgir(bloc?.querySelector('.dm-n') ?? null, 120)
+    toast.success(isPt ? 'Tudo verificado no local' : 'Tout est vérifié sur place')
   }
   if (points.length === 0) return null
   return (
     <section className="dm-sc">
       <div className="dm-h"><h3>{libelles.aVerifier}</h3><b className="dm-n">{`${verifies.length}/${points.length}`}</b></div>
-      <div className="meter dm-pr"><i style={{ width: `${(verifies.length / points.length) * 100}%` }} /></div>
+      <div className="meter dm-pr"><i style={{ width: largeur(verifies.length) }} /></div>
       <ul className="dm-cl">
         {points.map((point, rang) => (
           <li key={point}>
-            <button type="button" className="dm-v" aria-pressed={verifies.includes(rang)} onClick={() => basculer(rang)}><i><Check className="i" aria-hidden="true" /></i><span>{point}</span></button>
+            <button type="button" className="dm-v" aria-pressed={verifies.includes(rang)} onClick={(e) => basculer(rang, e.currentTarget)}><i><Check className="i" aria-hidden="true" /></i><span>{point}</span></button>
           </li>
         ))}
       </ul>

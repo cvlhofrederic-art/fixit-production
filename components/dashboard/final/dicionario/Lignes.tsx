@@ -55,7 +55,7 @@ export function LigneDeMateriau({ materiau: { id, famille, nom }, note, optionne
       <Tuile {...apparenceDeLaFamille(famille)} />
       <span className="dm-rt">
         <b style={couperUnMotLong(nom)}>{nom}</b>
-        {note && <small>{note}</small>}
+        {note && <small style={couperUnMotLong(note)}>{note}</small>}
       </span>
       {optionnel && <Categorie teinte="grey">{libelles.optionnel}</Categorie>}
       <Suite />
@@ -92,7 +92,7 @@ export function Etapes({ etapes, classe }: Readonly<{ etapes: readonly EtapeReso
       {etapes.map(({ titre, lignes }, i) => (
         <li key={`${i}-${titre}`}>
           <b className="dm-no">{i + 1}</b>
-          <div><strong>{titre}</strong>{classe ? <div className={classe}><MateriauxDeLEtape lignes={lignes} /></div> : <MateriauxDeLEtape lignes={lignes} />}</div>
+          <div><strong style={couperUnMotLong(titre)}>{titre}</strong>{classe ? <div className={classe}><MateriauxDeLEtape lignes={lignes} /></div> : <MateriauxDeLEtape lignes={lignes} />}</div>
         </li>
       ))}
     </ol>

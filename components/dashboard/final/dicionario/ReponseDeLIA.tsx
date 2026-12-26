@@ -6,6 +6,7 @@ import type { Tour } from '@/hooks/dashboard/useDictionnaireMateriaux'
 import { resoudreEtapes } from '@/lib/dictionnaire-materiaux'
 import { etapesPourAffichage } from '@/lib/dictionnaire-materiaux/ia/analyse'
 import { Tuile } from '../commun/Etiquettes'
+import { COUPER } from '../commun/classes'
 import { POINT } from '../commun/formats'
 import type { Teinte } from './apparences'
 import { useDicionario } from './contexte'
@@ -29,7 +30,7 @@ export function ReponseDeLIA({ tour: { analyse, photos }, onQuestion }: Readonly
   return (
     <div className="dm-rp">
       <EnTeteDeLaReponse situations={situations.length} materiaux={materiaux} photos={photos.length} />
-      {resume && <p>{resume}</p>}
+      {resume && <p style={COUPER}>{resume}</p>}
       {etapes.length > 0 && (
         <section className="dm-st">
           <div className="dm-h"><h3>{libelles.materiauxAUtiliser}</h3><BoutonCopier titre={libelles.materiauxAUtiliser} etapes={etapes} /></div>
@@ -46,7 +47,7 @@ export function ReponseDeLIA({ tour: { analyse, photos }, onQuestion }: Readonly
       {questions.length > 0 && (
         <CadreDuBloc teinte="b" icone={CircleHelp} titre={libelles.questions}>
           <div className="dm-chips">
-            {questions.map((question, i) => <button key={`${i}-${question}`} type="button" className="chip tom tom-b" onClick={() => onQuestion(question)}>{question}</button>)}
+            {questions.map((question, i) => <button key={`${i}-${question}`} type="button" className="chip tom tom-b" style={COUPER} onClick={() => onQuestion(question)}>{question}</button>)}
           </div>
         </CadreDuBloc>
       )}
@@ -84,7 +85,7 @@ function Bloc({ lignes, ...cadre }: Readonly<Omit<CadreDuBlocProps, 'children'> 
   if (lignes.length === 0) return null
   return (
     <CadreDuBloc {...cadre}>
-      <ul>{lignes.map((ligne, i) => <li key={`${i}-${ligne}`}><Check className="i" aria-hidden="true" /><span>{ligne}</span></li>)}</ul>
+      <ul>{lignes.map((ligne, i) => <li key={`${i}-${ligne}`}><Check className="i" aria-hidden="true" /><span style={COUPER}>{ligne}</span></li>)}</ul>
     </CadreDuBloc>
   )
 }

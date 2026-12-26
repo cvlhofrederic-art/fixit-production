@@ -26,15 +26,17 @@ export function Resultats({ requete, resultats: { situations, materiaux }, rienT
     <div className="es-g">
       <CarteDeResultats titre={libelles.situations} total={situations.length} vide={(isPt ? 'Nenhuma situação encontrada.' : 'Aucune situation trouvée.') + aide}>
         <ListeACompleter
-          nom={`situations:${requete}`} de="situation" elements={situations.map(({ element }) => element)} premieres={PREMIERES_SITUATIONS}
-          ligne={(situation) => <LigneDeSituation situation={situation} avecDomaine decrite />}
-        />
+          liste={`situations:${requete}`} de="situation" elements={situations.map(({ element }) => element)} premieres={PREMIERES_SITUATIONS}
+        >
+          {(situation) => <LigneDeSituation situation={situation} avecDomaine decrite />}
+        </ListeACompleter>
       </CarteDeResultats>
       <CarteDeResultats titre={libelles.materiaux} total={materiaux.length} vide={isPt ? 'Nenhum material encontrado.' : 'Aucun matériau trouvé.'}>
         <ListeACompleter
-          nom={`materiaux:${requete}`} de="materiau" elements={materiaux.map(({ element }) => element)} premieres={PREMIERS_MATERIAUX}
-          ligne={(materiau) => <LigneDeMateriau materiau={materiau} note={extrait(materiau.usage)} />}
-        />
+          liste={`materiaux:${requete}`} de="materiau" elements={materiaux.map(({ element }) => element)} premieres={PREMIERS_MATERIAUX}
+        >
+          {(materiau) => <LigneDeMateriau materiau={materiau} note={extrait(materiau.usage)} />}
+        </ListeACompleter>
       </CarteDeResultats>
     </div>
   )

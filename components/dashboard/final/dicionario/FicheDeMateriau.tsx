@@ -49,9 +49,10 @@ export function FicheDeMateriau({ materiau, retour }: Readonly<{ materiau: Mater
           <section className="dm-sc">
             <div className="dm-h"><h3>{libelles.utiliseDans}</h3></div>
             <ListeACompleter
-              nom={`materiau:${id}`} de="situation" elements={situations} premieres={SITUATIONS_VISIBLES}
-              ligne={(situation) => <LigneDeSituation situation={situation} avecDomaine note={noteDe(situation, id)} />}
-            />
+              liste={`materiau:${id}`} de="situation" elements={situations} premieres={SITUATIONS_VISIBLES}
+            >
+              {(situation) => <LigneDeSituation situation={situation} avecDomaine note={noteDe(situation, id)} />}
+            </ListeACompleter>
           </section>
         )}
         {enseignes.length > 0 && (

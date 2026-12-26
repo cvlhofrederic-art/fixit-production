@@ -3,13 +3,16 @@
 import { useEffect, useRef, type ChangeEvent, type RefObject } from 'react'
 import Image from 'next/image'
 import { Bath, Building, Camera, House, RotateCcw, Sofa, Sparkles, X, type LucideIcon } from 'lucide-react'
+import { toast } from 'sonner'
 import type { AnalyseDuDictionnaire } from '@/hooks/dashboard/useDictionnaireMateriaux'
-import { DESCRIPTION_MAX } from '@/lib/dictionnaire-materiaux/ia/analyse'
+import { DESCRIPTION_MAX, DESCRIPTION_MIN } from '@/lib/dictionnaire-materiaux/ia/analyse'
 import { PHOTOS_MAX } from '@/lib/dictionnaire-materiaux/ia/photos'
-import { classes } from '../commun/classes'
+import { classes, COUPER } from '../commun/classes'
 import { Tuile } from '../commun/Etiquettes'
 import { apostropheDroite } from '../commun/formats'
 import { LARGEUR_TELEPHONE } from '../commun/largeurs'
+import { montrerLArrivee } from '../commun/montrerLeDetail'
+import { entrerLigne } from '../commun/mouvement'
 import type { Teinte } from './apparences'
 import { useDicionario } from './contexte'
 import { ReponseDeLIA } from './ReponseDeLIA'
@@ -51,12 +54,15 @@ export function DescriptionALIA({ conversation }: Readonly<{ conversation: Analy
   // Une réponse arrive (et non : on revient d'une fiche) : elle vient à l'écran.
   const dejaMontres = useRef(tours.length)
   useEffect(() => {
-    if (tours.length > dejaMontres.current) fil.current?.lastElementChild?.scrollIntoView?.({ block: 'nearest' })
+    const reponse = tours.length > dejaMontres.current && fil.current?.lastElementChild
     dejaMontres.current = tours.length
+    if (!reponse) return
+    montrerLArrivee(reponse)
+    reponse.querySelectorAll<HTMLElement>('.dm-rh,.dm-ol>li,.dm-l>li,.dm-bx').forEach((ligne, i) => entrerLigne(ligne, 40 + i * 38))
   }, [tours.length])
 
   const questionner = (question: string) => {
-    setBrouillon((texte) => `${texte.trim() ? `${texte.trim()} ` : ''}${question} `.slice(0, DESCRIPTION_MAX))
+    setBrouillon((texte) => `${[texte.trim(), question].filter(Boolean).join(' ')} `.slice(0, DESCRIPTION_MAX))
     zone.current?.focus()
   }
   const reprendre = (texte: string) => {
@@ -87,7 +93,7 @@ export function DescriptionALIA({ conversation }: Readonly<{ conversation: Analy
         {tours.flatMap((tour) => [
           <div key={`${tour.cle}-question`} className="dm-msg eu">
             <span className="ax-sr">{libelles.vous}</span>
-            <p style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{tour.description}</p>
+            <p style={{ whiteSpace: 'pre-line', ...COUPER }}>{tour.description}</p>
             {tour.photos.length > 0 && <div className="dm-ft">{tour.photos.map((photo, i) => <Vignette key={`${tour.cle}-${i}`} photo={photo} numero={i + 1} />)}</div>}
           </div>,
           <ReponseDeLIA key={`${tour.cle}-reponse`} tour={tour} onQuestion={questionner} />,
@@ -113,7 +119,21 @@ interface RedactionProps {
 function Redaction({ conversation, zone }: Readonly<RedactionProps>) {
   const { isPt, libelles } = useDicionario()
   const { tours, brouillon, setBrouillon, photos, retirerPhoto, enPreparation, enCours, erreur, rienAEnvoyer, envoyer } = conversation
+  const jointes = `${photos.length}/${PHOTOS_MAX} ${isPt ? 'fotos' : 'photos'}`
   const invite = isPt ? 'Descreva o que vê na obra…' : 'Décrivez ce que vous voyez sur le chantier…'
+  const occupe = enCours || enPreparation > 0
+  // Un bouton jaune répond toujours : sans rien à envoyer, il dit ce qui manque et ramène au texte.
+  const analyser = () => {
+    if (occupe) return
+    const { length } = brouillon.trim()
+    if (rienAEnvoyer || (length > 0 && length < DESCRIPTION_MIN)) {
+      const manque = isPt ? 'Descreva a situação ou junte fotos' : 'Décrivez la situation ou joignez des photos'
+      toast.warning(rienAEnvoyer ? manque : libelles.descriptionTropCourte)
+      zone.current?.focus()
+      return
+    }
+    void envoyer()
+  }
   return (
     <div className="dm-in">
       <textarea
@@ -121,7 +141,7 @@ function Redaction({ conversation, zone }: Readonly<RedactionProps>) {
         value={brouillon} maxLength={DESCRIPTION_MAX} onChange={(e) => setBrouillon(e.target.value)}
         // En lecture seule plutôt que désactivé pendant l'analyse : le champ garde le focus.
         readOnly={enCours}
-        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void envoyer() }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) analyser() }}
       />
       {photos.length > 0 && (
         <div className="dm-ft">
@@ -135,8 +155,8 @@ function Redaction({ conversation, zone }: Readonly<RedactionProps>) {
       )}
       <div className="dm-act">
         <JoindreDesPhotos conversation={conversation} />
-        <span className="cap">{enPreparation > 0 ? libelles.photosEnPreparation : `${photos.length}/${PHOTOS_MAX} ${isPt ? 'fotos' : 'photos'}`}</span>
-        <button type="button" className="btn btn-y" disabled={enCours || enPreparation > 0 || rienAEnvoyer} onClick={() => void envoyer()}>
+        <span className="cap">{enPreparation > 0 ? libelles.photosEnPreparation : jointes}</span>
+        <button type="button" className="btn btn-y" aria-disabled={occupe} onClick={analyser}>
           <Sparkles className="i" aria-hidden="true" />{enCours ? libelles.analyseEnCours : libelles.analyser}
         </button>
       </div>
