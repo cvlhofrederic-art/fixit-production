@@ -123,7 +123,7 @@ export default function FrCoproPlomberiePage() {
 
       <section className="py-14 bg-white">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="font-display text-xl font-bold mb-6">Plomberie copropriété dans le 13</h2>
+          <h2 className="font-display text-xl font-bold mb-6">Plomberie copropriété dans le 13 et le 83</h2>
           <div className="flex flex-wrap gap-2">
             {FR_CITIES.map(city => (
               <Link key={city.slug} href={`/fr/urgence/plombier-urgence-${city.slug}/`}
