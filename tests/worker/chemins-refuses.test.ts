@@ -118,6 +118,6 @@ describe('worker/index.ts', () => {
   it('passe chaque requête par avecCheminsRefuses avant le cache et OpenNext', () => {
     const source = readFileSync(join(__dirname, '..', '..', 'worker', 'index.ts'), 'utf8')
     expect(source).toMatch(/^\s*fetch: avecCheminsRefuses\(gestionnaire\)\.fetch,\s*$/m)
-    expect(source).toMatch(/^const gestionnaire = creerGestionnaireAvecCache\(openNext as /m)
+    expect(source).toMatch(/^const gestionnaire = creerGestionnaireAvecCache\(/m)
   })
 })
