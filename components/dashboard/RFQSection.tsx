@@ -1,11 +1,11 @@
 'use client'
-import { useState, useEffect, useCallback } from 'react'
-import { supabase } from '@/lib/supabase'
-import { fetchAuthentifie } from '@/lib/fetch-authentifie'
+import { useState, useCallback } from 'react'
+import { CATEGORIES, UNITES, libelleCategorie, libelleCategorieDe, libelleUnite, produitsNommes } from '@/lib/btp/demandes-de-prix'
 import { useLocale } from '@/lib/i18n/context'
 import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
+import { useDemandesDePrix, type EnvoiReussi } from '@/hooks/dashboard/useDemandesDePrix'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
-import type { RFQ, RFQItem, Offer, CreateRFQPayload } from '@/lib/rfq-types'
+import type { RFQItem, Offer } from '@/lib/rfq-types'
 import type { Country } from '@/lib/config/companyTypes'
 
 interface Props {
@@ -15,66 +15,6 @@ interface Props {
   pays?: Country
 }
 
-// Unités et catégories des fournisseurs de chaque pays : la valeur est envoyée à l'API et gardée en base, seul son
-// libellé suit la langue de l'écran.
-const UNITES: Record<Country, readonly string[]> = {
-  FR: ['unité', 'kg', 'tonne', 'm', 'm²', 'm³', 'litre', 'sac', 'palette', 'rouleau', 'boîte'],
-  PT: ['unidade', 'kg', 'tonelada', 'm', 'm²', 'm³', 'litro', 'saco', 'palete', 'rolo', 'caixa'],
-}
-const UNITES_FR_EN_PT: Record<string, string> = {
-  'unité': 'unidade', 'tonne': 'tonelada', 'litre': 'litro', 'sac': 'saco', 'palette': 'palete', 'rouleau': 'rolo', 'boîte': 'caixa',
-}
-const UNITES_PT_EN_FR = Object.fromEntries(Object.entries(UNITES_FR_EN_PT).map(([fr, pt]) => [pt, fr]))
-
-interface CategorieDemande { value: string; fr: string; pt: string }
-
-const CATEGORIES: Record<Country, readonly CategorieDemande[]> = {
-  FR: [
-    { value: 'gros_oeuvre', fr: 'Gros œuvre', pt: 'Estrutura e alvenaria' },
-    { value: 'isolation', fr: 'Isolation', pt: 'Isolamento' },
-    { value: 'menuiserie', fr: 'Menuiserie', pt: 'Carpintaria e caixilharia' },
-    { value: 'plomberie', fr: 'Plomberie', pt: 'Canalização' },
-    { value: 'electricite', fr: 'Électricité', pt: 'Eletricidade' },
-    { value: 'carrelage', fr: 'Carrelage', pt: 'Cerâmica e pavimentos' },
-    { value: 'toiture', fr: 'Toiture', pt: 'Cobertura' },
-    { value: 'charpente', fr: 'Charpente', pt: 'Estrutura de cobertura' },
-    { value: 'enduit', fr: 'Enduit / Peinture', pt: 'Reboco / Pintura' },
-    { value: 'autre', fr: 'Autre', pt: 'Outro' },
-  ],
-  PT: [
-    { value: 'alvenaria', fr: 'Maçonnerie', pt: 'Alvenaria' },
-    { value: 'isolamento', fr: 'Isolation', pt: 'Isolamento' },
-    { value: 'carpintaria', fr: 'Menuiserie', pt: 'Carpintaria' },
-    { value: 'canalizacao', fr: 'Plomberie', pt: 'Canalização' },
-    { value: 'electricidade', fr: 'Électricité', pt: 'Eletricidade' },
-    { value: 'pavimento', fr: 'Revêtement de sol', pt: 'Pavimento' },
-    { value: 'cobertura', fr: 'Toiture', pt: 'Cobertura' },
-    { value: 'estrutura', fr: 'Structure', pt: 'Estrutura' },
-    { value: 'pintura', fr: 'Enduit / Peinture', pt: 'Reboco / Pintura' },
-    { value: 'outro', fr: 'Autre', pt: 'Outro' },
-  ],
-}
-// Une demande déjà envoyée garde ses valeurs, même celles de l'autre pays : son libellé se cherche dans les deux listes.
-const TOUTES_LES_CATEGORIES = [...CATEGORIES.FR, ...CATEGORIES.PT]
-
-interface NewItem {
-  product_name: string
-  product_ref: string
-  category: string
-  quantity: string
-  unit: string
-  notes: string
-}
-
-const defaultItem = (pays: Country): NewItem => ({
-  product_name: '',
-  product_ref: '',
-  category: '',
-  quantity: '1',
-  unit: UNITES[pays][0],
-  notes: '',
-})
-
 export default function RFQSection({ artisan, orgRole, pays }: Props) {
   const isV5 = orgRole === 'pro_societe' || orgRole === 'artisan'
   // Pays de la fiche : unités, catégories et pays envoyé à l'API (fournisseurs interrogés). Les mots suivent la langue
@@ -82,68 +22,38 @@ export default function RFQSection({ artisan, orgRole, pays }: Props) {
   const country: Country = pays ?? (artisan.country?.toUpperCase() === 'PT' ? 'PT' : 'FR')
   const isPt = useLocale() === 'pt'
 
-  const libelleUnite = (u: string) => (isPt ? UNITES_FR_EN_PT : UNITES_PT_EN_FR)[u] ?? u
-  const libelleCategorie = (c: CategorieDemande) => (isPt ? c.pt : c.fr)
-  const libelleCategorieDe = (valeur?: string) => {
-    const categorie = TOUTES_LES_CATEGORIES.find(c => c.value === valeur)
-    return categorie ? libelleCategorie(categorie) : ''
-  }
-
-  const [rfqs, setRfqs] = useState<RFQ[]>([])
-  const [loading, setLoading] = useState(true)
-  const [selectedRFQ, setSelectedRFQ] = useState<RFQ | null>(null)
   const [showCreate, setShowCreate] = useState(false)
   useFermetureParEchap(showCreate, () => setShowCreate(false))
-  const [submitting, setSubmitting] = useState(false)
-  const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null)
-
-  // Create form state
-  const [title, setTitle] = useState('')
-  const [message, setMessage] = useState('')
-  const [items, setItems] = useState<NewItem[]>([defaultItem(country)])
 
   const showToast = (msg: string, ok = true) => {
     setToast({ msg, ok })
     setTimeout(() => setToast(null), 3000)
   }
 
-  const getToken = async (): Promise<string | null> => {
-    const { data: { session } } = await supabase.auth.getSession()
-    return session?.access_token ?? null
-  }
-
-  const loadRFQs = useCallback(async () => {
-    setLoading(true)
-    try {
-      const token = await getToken()
-      if (!token) return
-      const res = await fetch('/api/rfq', {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      const data = await res.json()
-      if (data.rfqs) setRfqs(data.rfqs)
-      // Droits d'un compte invité momentanément illisibles (503, 28/11/2026) : « réessayez », pas une liste vide donnée
-      // pour vraie. Reconnu à son code : tout autre échec garde l'écran d'avant, pour l'artisan comme pour le gérant.
-      else if (data.code === 'perimetre_illisible') {
-        setToast({ msg: messageRefusDocuments({ message: '', code: data.code }, isPt), ok: false })
-        setTimeout(() => setToast(null), 3000)
-      }
-    } catch (e) {
-      console.error('[RFQSection] loadRFQs error', e)
-    } finally {
-      setLoading(false)
-    }
+  // Droits d'un compte invité momentanément illisibles (503, 28/11/2026) : « réessayez », pas une liste vide donnée
+  // pour vraie. Reconnu à son code : tout autre échec garde l'écran d'avant, pour l'artisan comme pour le gérant.
+  const surRefusDeLecture = useCallback((code?: string) => {
+    if (code !== 'perimetre_illisible') return
+    setToast({ msg: messageRefusDocuments({ message: '', code }, isPt), ok: false })
+    setTimeout(() => setToast(null), 3000)
   }, [isPt])
 
-  useEffect(() => {
-    loadRFQs()
-  }, [loadRFQs])
+  const {
+    demandes: rfqs, enLecture: loading, ouverte: selectedRFQ, ouvrir: setSelectedRFQ,
+    saisie: { titre: title, message, produits: items }, saisir, ajouterProduit: addItem, retirerProduit: removeItem, modifierProduit: updateItem,
+    envoyer, enEnvoi: submitting, decider, enDecision: actionLoading,
+  } = useDemandesDePrix({ pays: country, surRefusDeLecture })
 
-  const addItem = () => setItems(prev => [...prev, defaultItem(country)])
-  const removeItem = (idx: number) => setItems(prev => prev.filter((_, i) => i !== idx))
-  const updateItem = (idx: number, field: keyof NewItem, value: string) => {
-    setItems(prev => prev.map((it, i) => i === idx ? { ...it, [field]: value } : it))
+  const annoncerEnvoi = ({ fournisseurs, envois }: EnvoiReussi) => {
+    if (fournisseurs === 0) {
+      showToast(isPt ? 'Pedido guardado. Ainda não há fornecedores inscritos: nada foi enviado.' : "Demande enregistrée. Aucun fournisseur n'est encore inscrit : rien n'a été envoyé.", false)
+    } else if (envois === 0) {
+      showToast(isPt ? 'Pedido guardado, mas nenhum e-mail foi enviado.' : "Demande enregistrée, mais aucun e-mail n'est parti.", false)
+    } else {
+      showToast(isPt ? 'Pedido enviado aos fornecedores!' : 'Demande envoyée aux fournisseurs !')
+    }
+    setShowCreate(false)
   }
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -152,91 +62,24 @@ export default function RFQSection({ artisan, orgRole, pays }: Props) {
       showToast(isPt ? 'O título é obrigatório' : 'Un titre est requis', false)
       return
     }
-    const validItems = items.filter(i => i.product_name.trim())
-    if (!validItems.length) {
+    if (!produitsNommes(items).length) {
       showToast(isPt ? 'Adicione pelo menos um produto' : 'Ajoutez au moins un produit', false)
       return
     }
-    setSubmitting(true)
-    try {
-      const token = await getToken()
-      if (!token) return
-      const payload: CreateRFQPayload = {
-        title: title.trim(),
-        message: message.trim() || undefined,
-        country,
-        items: validItems.map(i => ({
-          product_name: i.product_name.trim(),
-          product_ref: i.product_ref.trim() || undefined,
-          category: i.category || undefined,
-          quantity: parseFloat(i.quantity) || 1,
-          unit: i.unit,
-          notes: i.notes.trim() || undefined,
-        })),
-      }
-      const res = await fetch('/api/rfq', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      })
-      if (!res.ok) throw new Error('API error')
-      const { fournisseurs, envois }: { fournisseurs?: number; envois?: number } = await res.json()
-      if (fournisseurs === 0) {
-        showToast(isPt ? 'Pedido guardado. Ainda não há fornecedores inscritos: nada foi enviado.' : "Demande enregistrée. Aucun fournisseur n'est encore inscrit : rien n'a été envoyé.", false)
-      } else if (envois === 0) {
-        showToast(isPt ? 'Pedido guardado, mas nenhum e-mail foi enviado.' : "Demande enregistrée, mais aucun e-mail n'est parti.", false)
-      } else {
-        showToast(isPt ? 'Pedido enviado aos fornecedores!' : 'Demande envoyée aux fournisseurs !')
-      }
-      setShowCreate(false)
-      setTitle('')
-      setMessage('')
-      setItems([defaultItem(country)])
-      await loadRFQs()
-    } catch {
-      showToast(isPt ? 'Erro ao criar o pedido' : 'Erreur lors de la création', false)
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  // Accepter ou refuser une offre passe par le serveur (PATCH /api/rfq) : la table des offres n'accorde que la lecture
-  // au compte, une écriture depuis le navigateur ne changeait rien. Le serveur refuse les autres offres et clôt la
-  // demande quand une offre est acceptée.
-  const deciderOffre = async (offerId: string, status: 'accepted' | 'rejected') => {
-    const res = await fetchAuthentifie('/api/rfq', { method: 'PATCH', body: JSON.stringify({ offer_id: offerId, status }) })
-    if (!res.ok) throw new Error(`Décision refusée (${res.status})`)
+    const echec = await envoyer(annoncerEnvoi)
+    if (echec && echec !== 'sans session') showToast(isPt ? 'Erro ao criar o pedido' : 'Erreur lors de la création', false)
   }
 
   const handleAcceptOffer = async (offerId: string) => {
-    setActionLoading(offerId)
-    try {
-      await deciderOffre(offerId, 'accepted')
-      showToast(isPt ? 'Proposta aceite!' : 'Offre acceptée !')
-      await loadRFQs()
-      setSelectedRFQ(null)
-    } catch {
-      showToast(isPt ? 'Erro' : 'Erreur', false)
-    } finally {
-      setActionLoading(null)
-    }
+    const echec = await decider(offerId, 'accepted', () => showToast(isPt ? 'Proposta aceite!' : 'Offre acceptée !'))
+    if (echec) showToast(isPt ? 'Erro' : 'Erreur', false)
+    else setSelectedRFQ(null)
   }
 
   const handleRejectOffer = async (offerId: string) => {
-    setActionLoading(offerId)
-    try {
-      await deciderOffre(offerId, 'rejected')
-      showToast(isPt ? 'Proposta recusada' : 'Offre refusée')
-      await loadRFQs()
-      setSelectedRFQ(null)
-    } catch {
-      showToast(isPt ? 'Erro' : 'Erreur', false)
-    } finally {
-      setActionLoading(null)
-    }
+    const echec = await decider(offerId, 'rejected', () => showToast(isPt ? 'Proposta recusada' : 'Offre refusée'))
+    if (echec) showToast(isPt ? 'Erro' : 'Erreur', false)
+    else setSelectedRFQ(null)
   }
 
   const statusBadgeClass = (status: string) => {
@@ -345,9 +188,9 @@ export default function RFQSection({ artisan, orgRole, pays }: Props) {
                     <tr key={item.id}>
                       <td style={{ fontWeight: 600 }}>{item.product_name}</td>
                       <td style={{ color: 'var(--tv-text, #999)', fontSize: 11 }}>{item.product_ref || '—'}</td>
-                      <td style={{ textAlign: 'center' }}>{item.quantity} {libelleUnite(item.unit)}</td>
+                      <td style={{ textAlign: 'center' }}>{item.quantity} {libelleUnite(item.unit, isPt)}</td>
                       <td style={{ color: 'var(--tv-text, #999)', fontSize: 11 }}>
-                        {libelleCategorieDe(item.category) || item.category || '—'}
+                        {libelleCategorieDe(item.category, isPt) || item.category || '—'}
                       </td>
                       <td style={{ color: 'var(--tv-text, #999)', fontSize: 11 }}>{item.notes || '—'}</td>
                     </tr>
@@ -522,7 +365,7 @@ export default function RFQSection({ artisan, orgRole, pays }: Props) {
                 <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Título do pedido *' : 'Titre de la demande *'}</label>
                 <input
                   className={isV5 ? 'v5-fi' : 'v22-input'} type="text" value={title}
-                  onChange={e => setTitle(e.target.value)}
+                  onChange={e => saisir({ titre: e.target.value })}
                   placeholder={isPt ? 'Ex.: Materiais da obra de Marco de Canaveses, lote 2' : 'Ex: Matériaux chantier Marseille — Lot 3'}
                   required
                 />
@@ -533,7 +376,7 @@ export default function RFQSection({ artisan, orgRole, pays }: Props) {
                 <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Mensagem aos fornecedores (opcional)' : 'Message aux fournisseurs (optionnel)'}</label>
                 <textarea
                   className={isV5 ? 'v5-fi' : 'v22-input'} value={message}
-                  onChange={e => setMessage(e.target.value)} rows={2}
+                  onChange={e => saisir({ message: e.target.value })} rows={2}
                   placeholder={isPt ? 'Detalhes da obra, prazos pretendidos...' : 'Précisions sur le chantier, délais souhaités...'}
                   style={{ resize: 'vertical' }}
                 />
@@ -586,14 +429,14 @@ export default function RFQSection({ artisan, orgRole, pays }: Props) {
                         <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                           <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Unidade' : 'Unité'}</label>
                           <select className={isV5 ? 'v5-fi' : 'v22-input'} value={item.unit} onChange={e => updateItem(idx, 'unit', e.target.value)}>
-                            {UNITES[country].map(u => <option key={u} value={u}>{libelleUnite(u)}</option>)}
+                            {UNITES[country].map(u => <option key={u} value={u}>{libelleUnite(u, isPt)}</option>)}
                           </select>
                         </div>
                         <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                           <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Categoria' : 'Catégorie'}</label>
                           <select className={isV5 ? 'v5-fi' : 'v22-input'} value={item.category} onChange={e => updateItem(idx, 'category', e.target.value)}>
                             <option value="">{isPt ? 'Selecione' : '— Choisir —'}</option>
-                            {CATEGORIES[country].map(c => <option key={c.value} value={c.value}>{libelleCategorie(c)}</option>)}
+                            {CATEGORIES[country].map(c => <option key={c.value} value={c.value}>{libelleCategorie(c, isPt)}</option>)}
                           </select>
                         </div>
                       </div>
