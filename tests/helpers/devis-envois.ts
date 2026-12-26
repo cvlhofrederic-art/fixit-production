@@ -4,7 +4,7 @@
  * lisent les deux : une action rebranchée doit envoyer exactement la même chose. Données fictives.
  */
 import { vi } from 'vitest'
-import { envois, pageFactice, type Doc } from './factures-envois'
+import { envois, pageFactice, supabaseReleve, type Doc } from './factures-envois'
 import type { RoleListe } from './simulations-listes-documents'
 
 export { AUJOURDHUI, envois, NUMERO_TIRE, preparerLeReleve, reponses, SOCIETE, type Doc } from './factures-envois'
@@ -43,4 +43,26 @@ export function pageDesDevis(role: RoleListe, documents: Doc[] = DEVIS) {
     setConvertingDevis: vi.fn(editeur),
     convertDevisToFacture: vi.fn((doc: Doc) => { envois.push(['conversion', structuredClone(doc)]) }),
   })
+}
+
+/** Lignes de la table `devis`, lues pour les motifs de refus ; `erreur` : la base ne connaît pas la colonne, ou la refuse. */
+export const base: { lignes: Doc[]; erreur: { code: string } | null; lectures: unknown[][] } = { lignes: [], erreur: null, lectures: [] }
+export function viderLaBase(): void {
+  Object.assign(base, { lignes: [], erreur: null, lectures: [] })
+}
+
+/** Client Supabase des factures, qui rend en plus les motifs de refus demandés. */
+export const supabaseDesDevis = () => {
+  const { supabase } = supabaseReleve()
+  const lireLesMotifs = (colonnes: string) => ({
+    eq: (_colonne: string, compte: string) => ({
+      in: (_numero: string, numeros: string[]) => {
+        base.lectures.push([colonnes, compte, numeros])
+        return Promise.resolve(base.erreur
+          ? { data: null, error: base.erreur }
+          : { data: base.lignes.filter(({ numero }) => numeros.includes(String(numero))), error: null })
+      },
+    }),
+  })
+  return { supabase: { ...supabase, from: (table: string) => ({ ...supabase.from(table), ...(table === 'devis' && { select: lireLesMotifs }) }) } }
 }

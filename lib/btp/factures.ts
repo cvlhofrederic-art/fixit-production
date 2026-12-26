@@ -7,7 +7,7 @@ import { buildAcompteLinesParTaux } from '@/lib/acompte-par-taux'
 import { cleDate, dateDeCle, dateValide } from '@/lib/agenda/dates'
 import { genreFacture, sansAccents, type GenreFacture } from '@/lib/btp/genre-facture'
 import { clientDe, jourDe, somme, travauxDe, type FactureOuverte, type FacturePainel } from '@/lib/btp/painel'
-import { aNumeroDefinitif, acomptesSurFacture, estAnnule, estDocumentEmis, numeroDe, parentDe } from '@/lib/documents/liste-effective'
+import { aNumeroDefinitif, acomptesSurFacture, estAnnule, estDocumentEmis, numeroDe, parentDe, type DocumentLisible } from '@/lib/documents/liste-effective'
 import type { PersistedDocument } from '@/lib/documents/liste-factures'
 import { acomptesDeLaFacture, datePaiementDe, estPayee, STATUTS_REMBOURSES } from '@/lib/documents/paiement-facture'
 import { round2 } from '@/lib/money'
@@ -58,8 +58,8 @@ export type EtatFacture = 'brouillon' | 'emise' | 'enRetard' | 'payee' | 'rembou
 
 const STATUTS_EN_RETARD: ReadonlySet<string> = new Set(['overdue', 'en_retard'])
 
-/** Brouillon : jamais émis, ou passé « envoyé » sans avoir reçu de numéro (la liste le supprime encore, elle ne l'annule pas). */
-export const estBrouillon = (doc: Facture): boolean => !estDocumentEmis(doc) || (doc.status === 'envoye' && !aNumeroDefinitif(doc))
+/** Brouillon, devis ou facture : jamais émis, ou passé « envoyé » sans avoir reçu de numéro (la liste le supprime encore, elle ne l'annule pas). */
+export const estBrouillon = (doc: DocumentLisible): boolean => !estDocumentEmis(doc) || (doc.status === 'envoye' && !aNumeroDefinitif(doc))
 
 /** « payé », « paye » : écrits par d'anciennes versions. */
 const estReglee = (doc: Facture): boolean => estPayee(doc) || sansAccents(doc.status) === 'paye'
@@ -138,10 +138,16 @@ function etatDe(doc: Facture, reste: number, echeance: Date | null, aujourdhui: 
 }
 
 /** Fin d'un numéro : « 13 » de « FACT-2030-013 », quelle que soit sa série. */
-const rangDuNumero = (doc: Facture): number => Number.parseInt(numeroDe(doc).split(/\D/).pop() || '0', 10)
+const rangDuNumero = (doc: DocumentLisible): number => Number.parseInt(numeroDe(doc).split(/\D/).pop() || '0', 10)
+
+/** Ce que l'ordre d'une liste de devis ou de factures regarde. */
+interface LigneDeListe {
+  etat: string
+  doc: DocumentLisible & { docDate?: string | null }
+}
 
 /** Brouillons d'abord, puis du plus récent au plus ancien ; un même jour, le plus grand numéro d'abord. */
-const ordreDeLaListe = (a: FactureSuivie, b: FactureSuivie): number =>
+export const ordreDeLaListe = (a: LigneDeListe, b: LigneDeListe): number =>
   Number(b.etat === 'brouillon') - Number(a.etat === 'brouillon')
   || (jourDe(b.doc.docDate) ?? '').localeCompare(jourDe(a.doc.docDate) ?? '')
   || rangDuNumero(b.doc) - rangDuNumero(a.doc)
@@ -209,9 +215,13 @@ export interface EtapeDePaiement {
   declencheur: string
 }
 
-/** Échéancier que la facture tient de son devis, dans l'ordre. */
-export function echeancierDe({ acomptes }: Facture): EtapeDePaiement[] {
+/** Échéancier d'un devis, ou celui que la facture en tient, dans l'ordre. Une étape sans rang prend celui de sa place. */
+export function echeancierDe({ acomptes }: { acomptes?: Facture['acomptes'] | null }): EtapeDePaiement[] {
   const etapes = Array.isArray(acomptes) ? acomptes : []
-  return etapes.filter((etape) => etape && etape.pourcentage > 0).sort((a, b) => a.ordre - b.ordre)
-    .map(({ ordre, pourcentage, declencheur, label }) => ({ ordre, pourcentage: Number(pourcentage), declencheur: (texte(declencheur) || texte(label) || `Acompte ${ordre}`).trim() }))
+  return etapes.filter((etape) => etape && etape.pourcentage > 0)
+    .map(({ ordre, pourcentage, declencheur, label }, i) => {
+      const rang = Number(ordre) || i + 1
+      return { ordre: rang, pourcentage: Number(pourcentage), declencheur: (texte(declencheur) || texte(label) || `Acompte ${rang}`).trim() }
+    })
+    .sort((a, b) => a.ordre - b.ordre)
 }

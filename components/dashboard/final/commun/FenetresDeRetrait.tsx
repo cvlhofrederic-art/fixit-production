@@ -64,8 +64,8 @@ export function FenetreAnnulation({ genre, document: { id, docNumber }, dejaAcce
     setEssaye(true)
     setRefus(undefined)
     if (tropCourt) return
-    const raison = await annulerDocument({ docType: genre, docNumber, docId: id, reason: motif.trim() }, isPt).catch((erreur: unknown) => {
-      console.error('[documents] annulation en échec :', erreur)
+    const raison = await annulerDocument({ docType: genre, docNumber, docId: id, reason: motif.trim() }, isPt).catch((error_: unknown) => {
+      console.error('[documents] annulation en échec :', error_)
       return isPt ? 'Erro de rede' : 'Erreur réseau'
     })
     if (raison !== null) {

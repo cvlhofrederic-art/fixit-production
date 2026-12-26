@@ -24,28 +24,12 @@ import {
   ACOMPTE, ANCIENNE, AUJOURDHUI, BROUILLON, DOCUMENTS, EMISE, envois, NUMEROTEE, PAYEE, preparerLeReleve, reponses, SOCIETE, type Doc,
 } from '../helpers/factures-envois'
 import {
-  attendre, boite, cliquer, fenetre, jeton, ligneDe, ouvrir, parDocument, rienNePart, saisir, seule, valider, validerEncore,
+  attendre, boite, cliquer, fenetre, jeton, ligneDe, ouvrir, parDocument, repondre, retenue, rienNePart, saisir, seule, valider, validerEncore,
 } from '../helpers/factures-finales'
 
 const PORTUGAISE = { ...SOCIETE, language: 'pt' }
 const INVITE = { ...SOCIETE, fiche_societe_id: 'fiche-societe' }
 const paiement = (doc: Doc, datePaiement = AUJOURDHUI) => ['requête', 'POST', '/api/pro/documents/etat', { action: 'marquer_payee', docType: 'facture', id: doc.id, datePaiement }, jeton]
-
-/** Réponses du serveur l'une après l'autre ; une fonction décide quand elle arrive, ou lève (réseau coupé). */
-function repondre(...suite: Array<(() => Promise<Response>) | { statut: number; corps: unknown }>) {
-  vi.stubGlobal('fetch', async (adresse: string, options: RequestInit = {}) => {
-    envois.push(['requête', options.method ?? 'GET', adresse, options.body ? JSON.parse(String(options.body)) : null, options.headers])
-    const reponse = suite.shift()
-    if (typeof reponse === 'function') return reponse()
-    return new Response(JSON.stringify(reponse?.corps ?? { success: true }), { status: reponse?.statut ?? 200 })
-  })
-}
-/** Réponse retenue jusqu'à `lacher`. */
-function retenue(corps: unknown = { success: true }) {
-  let lacher = () => {}
-  const promesse = new Promise<Response>((resoudre) => { lacher = () => resoudre(new Response(JSON.stringify(corps), { status: 200 })) })
-  return { reponse: () => promesse, lacher: () => act(async () => { lacher(); await promesse }) }
-}
 
 beforeEach(() => { preparerLeReleve(); vi.clearAllMocks(); ecran.locale = 'fr' })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
