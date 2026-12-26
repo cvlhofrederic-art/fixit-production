@@ -26,7 +26,7 @@ import HubMetierPage from '@/app/pt/perto-de-mim/[slug]/page'
 import { BLOG_ARTICLES, CITIES, SERVICES, getAllPageCombos, type BlogArticle } from '@/lib/data/seo-pages-data'
 import { emConcelho } from '@/lib/seo/pt-artigos'
 import { comAuditoriaSeo, comFactosCidades, comPrecosSemFonte, sitemapsPt } from '@/lib/sitemap-pt-pages'
-import { DATA_AUDITORIA_SEO, DATA_FONTES_BLOG, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO } from '@/lib/seo/pt-datas'
+import { DATA_AUDITORIA_SEO, DATA_ENUNCIADOS_CORRIGIDOS, DATA_FONTES_BLOG, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO } from '@/lib/seo/pt-datas'
 
 const BASE = 'https://vitfix.io'
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) })
@@ -307,7 +307,7 @@ describe('guides /pt/precos/ et bloc des pages ville', () => {
 })
 
 describe('lastmod', () => {
-  it('DATA_PRECOS_SEM_FONTE sur les 480 pages de la grille et les 19 hubs qui affichent une réponse de prix changée, les 24 pages ville, /pt/precos/ et ses guides, le simulateur, le plan du site et 12 des 23 articles changés, et seulement elles ; l’index du blog, le simulateur et les onze autres articles, changés depuis, portent une date plus récente', () => {
+  it('DATA_PRECOS_SEM_FONTE sur les 480 pages de la grille et les 19 hubs qui affichent une réponse de prix changée, les 24 pages ville, /pt/precos/ et ses guides, le simulateur, le plan du site et 10 des 23 articles changés, et seulement elles ; l’index du blog, le simulateur et les treize autres articles, changés depuis, portent une date plus récente', () => {
     const g = sitemapsPt(BASE)
     const chemin = (u: { url: string }) => u.url.replace(BASE, '')
     const alteradas = (liste: Array<{ url: string }>) => liste.map(chemin).filter((c) => comPrecosSemFonte(c, '') === DATA_PRECOS_SEM_FONTE).sort((a, b) => a.localeCompare(b))
@@ -327,13 +327,15 @@ describe('lastmod', () => {
     const alteradasDepois: Readonly<Record<string, string>> = { '/pt/blog/': DATA_FONTES_BLOG, '/pt/simulador-orcamento/': DATA_REGRAS_DIREITO }
     const todas = Object.values(g).flat()
     for (const u of todas.filter((x) => comPrecosSemFonte(chemin(x), '') === DATA_PRECOS_SEM_FONTE)) expect(u.lastModified, chemin(u)).toBe(alteradasDepois[chemin(u)] ?? comFactosCidades(chemin(u), DATA_PRECOS_SEM_FONTE))
-    // Articles : par leur dateModified. Onze des 23 ont changé depuis : huit d’introduction (DATA_FONTES_BLOG,
-    // pt-blog-fontes.test.ts), trois de règle de droit (DATA_REGRAS_DIREITO, pt-regras-direito.test.ts).
+    // Articles : par leur dateModified. Treize des 23 ont changé depuis : huit d’introduction (DATA_FONTES_BLOG,
+    // pt-blog-fontes.test.ts), deux de règle de droit (DATA_REGRAS_DIREITO) et trois d’énoncé faux
+    // (DATA_ENUNCIADOS_CORRIGIDOS, pt-regras-direito.test.ts).
     const dataDe = (slug: string) => BLOG_ARTICLES.find((a) => a.slug === slug)?.dateModified
     const redatados = ARTIGOS_ALTERADOS.filter((slug) => dataDe(slug) !== DATA_PRECOS_SEM_FONTE)
     expect(redatados.filter((s) => dataDe(s) === DATA_FONTES_BLOG)).toHaveLength(8)
-    expect(redatados.filter((s) => dataDe(s) === DATA_REGRAS_DIREITO)).toHaveLength(3)
-    expect(redatados).toHaveLength(11)
+    expect(redatados.filter((s) => dataDe(s) === DATA_REGRAS_DIREITO)).toHaveLength(2)
+    expect(redatados.filter((s) => dataDe(s) === DATA_ENUNCIADOS_CORRIGIDOS)).toHaveLength(3)
+    expect(redatados).toHaveLength(13)
     expect(BLOG_ARTICLES.filter((a) => a.dateModified === DATA_PRECOS_SEM_FONTE).map((a) => a.slug).sort((a, b) => a.localeCompare(b))).toEqual(ARTIGOS_ALTERADOS.filter((s) => !redatados.includes(s)).sort((a, b) => a.localeCompare(b)))
     for (const slug of ARTIGOS_ALTERADOS) expect(g.blog.find((u) => u.url === `${BASE}/pt/blog/${slug}/`)?.lastModified, slug).toBe(dataDe(slug))
     // Ailleurs, aucune URL ne prend cette date, sauf une page de l'audit SEO de décembre 2026 mise en production le même jour.

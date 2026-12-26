@@ -26,7 +26,7 @@ import {
 import { grafo, noFilAriane, noServicoLocal, noServicoRegional, noWebPage, areaServidaPt } from '@/lib/seo/pt-schemas'
 import { ENTITE_PT, ADRESSE_PT_TEXTE, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 import { FICHIERS_SITEMAP_PT, comAuditoriaSeo, comFactosCidades, comPrecosSemFonte, sitemapsPt, urlsFichiersSitemapPt, dataLote1, dataLigacoesConcelho, dataLigacoesGrelhaConcelho, comChantiersGrelha, comFotosEquipa, type GroupeSitemapPt } from '@/lib/sitemap-pt-pages'
-import { DATA_AUDITORIA_SEO, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_FASE_1, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_FONTES_BLOG, DATA_LIGACOES_DISTRITO, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS, DATAS_PT } from '@/lib/seo/pt-datas'
+import { DATA_AUDITORIA_SEO, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_CORRECOES_FAQ, DATA_ENUNCIADOS_CORRIGIDOS, DATA_FASE_1, DATA_FASE_2, DATA_FASE_3, DATA_FASE_3_LOT_1, DATA_FONTES_BLOG, DATA_LIGACOES_DISTRITO, DATA_PAGINAS_AGUEDA, DATA_PONTE_DE_LIMA, DATA_PRECO_CAPOTO, DATA_PRECOS_PINTOR, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS, DATAS_PT } from '@/lib/seo/pt-datas'
 import { SERVICOS_DISTRITO, cobreDistrito, dataLigacoesServicos, servicosDistritoLigados, servicosDistritoRelacionados } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
 
@@ -669,10 +669,11 @@ describe('1.1 sitemaps PT', () => {
     // Prix sans source retirés ensuite (DATA_PRECOS_SEM_FONTE, plus récente ou égale) : une page de l'audit qui a aussi
     // perdu des prix porte cette date-là. Les pages de l'audit se lisent donc dans comAuditoriaSeo (date vide : la date de
     // l'audit si la page a changé ce jour-là), et leur date dans le sitemap se vérifie à part, page par page. Le simulateur a
-    // changé encore après (avantages fiscaux de sa FAQ, DATA_REGRAS_DIREITO), comme les pages ville et les introductions dont un
-    // fait a été corrigé (comFactosCidades).
+    // changé encore après (avantages fiscaux de sa FAQ, DATA_REGRAS_DIREITO), comme /pt/condominio/ (TVA dite récupérable,
+    // DATA_ENUNCIADOS_CORRIGIDOS), les pages ville et les introductions dont un fait a été corrigé (comFactosCidades).
     const g = sitemapsPt(BASE)
-    const dateFinale = (c: string) => c === '/pt/simulador-orcamento/' ? DATA_REGRAS_DIREITO : comFactosCidades(c, comPrecosSemFonte(c, DATA_AUDITORIA_SEO))
+    const changeesDepuis: Readonly<Record<string, string>> = { '/pt/simulador-orcamento/': DATA_REGRAS_DIREITO, '/pt/condominio/': DATA_ENUNCIADOS_CORRIGIDOS }
+    const dateFinale = (c: string) => changeesDepuis[c] ?? comFactosCidades(c, comPrecosSemFonte(c, DATA_AUDITORIA_SEO))
     const datees = (liste: ReturnType<typeof sitemapsPt>['servicos']) => {
       const chemins = liste.map((u) => u.url.replace(BASE, '')).filter((c) => comAuditoriaSeo(c, '') === DATA_AUDITORIA_SEO)
       for (const c of chemins) expect(liste.find((u) => u.url === `${BASE}${c}`)?.lastModified, c).toBe(dateFinale(c))
@@ -719,23 +720,24 @@ describe('1.1 sitemaps PT', () => {
     // /pt/mapa-do-site/ lie aussi les pages d'Águeda (21/10/2026) : la plus récente des dates.
     // Puis l'audit SEO de décembre 2026, puis les titres d'articles sans prix (comPrecosSemFonte).
     expect(dateDe('/pt/mapa-do-site/')).toBe(comPrecosSemFonte('/pt/mapa-do-site/', comAuditoriaSeo('/pt/mapa-do-site/', comPonteDeLima(ligacoes, DATA_PAGINAS_AGUEDA) ?? '')))
-    for (const path of ['/pt/', '/pt/urgencia/', '/pt/torne-se-parceiro/', '/pt/sobre/', '/pt/como-funciona/', '/pt/condominio/']) {
+    for (const path of ['/pt/', '/pt/urgencia/', '/pt/torne-se-parceiro/', '/pt/sobre/', '/pt/como-funciona/']) {
       expect(dateDe(path), path).toBe(comAuditoriaSeo(path, comPonteDeLima(DATA_FASE_3) ?? ''))
     }
     // Audit SEO de décembre 2026 : contenu changé sur /pt/ (titre, avis fabriqués), /pt/como-funciona/ (étape 02, FAQ),
     // /pt/condominio/ (zone de l'encadré), le plan du site, /pt/mercados/publicar/ et la FAQ de /pt/simulador-orcamento/ ;
     // /pt/servicos/ n'a eu que l'article corrigé (« na sua zona ») et garde sa date. Le plan du site et le simulateur ont
     // ensuite perdu des prix sans source (DATA_PRECOS_SEM_FONTE).
-    for (const path of ['/pt/', '/pt/como-funciona/', '/pt/condominio/', '/pt/mercados/publicar/']) {
+    for (const path of ['/pt/', '/pt/como-funciona/', '/pt/mercados/publicar/']) {
       expect(dateDe(path), path).toBe(DATA_AUDITORIA_SEO)
     }
     expect(dateDe('/pt/mapa-do-site/')).toBe(DATA_PRECOS_SEM_FONTE)
     expect(dateDe('/pt/servicos/')).not.toBe(DATA_AUDITORIA_SEO)
     // Le libellé « Guias de preços » de /pt/servicos/ (lien vers /pt/precos/) ne la date pas.
     expect(dateDe('/pt/servicos/')).not.toBe(DATA_PRECOS_SEM_FONTE)
-    expect(dateDe('/pt/profissionais-verificados/')).toBe(DATA_FASE_3)
-    // TVA à 6 % et exonération d’IMI dites sous condition (pt-regras-direito.test.ts).
-    for (const path of ['/pt/especialidades/', '/pt/simulador-orcamento/']) expect(dateDe(path), path).toBe(DATA_REGRAS_DIREITO)
+    // TVA à 6 % et exonération d’IMI dites sous condition ; puis TVA dite récupérable retirée de /pt/condominio/, concelhos et
+    // distritos de /pt/especialidades/ comptés sur la grille, règle réelle des avis (pt-regras-direito.test.ts).
+    expect(dateDe('/pt/simulador-orcamento/')).toBe(DATA_REGRAS_DIREITO)
+    for (const path of ['/pt/avaliacoes/', '/pt/condominio/', '/pt/especialidades/', '/pt/profissionais-verificados/']) expect(dateDe(path), path).toBe(DATA_ENUNCIADOS_CORRIGIDOS)
     // Guides canalizador et eletricista réécrits en phase 3 ; /pt/precos/pintor/ : prix de façade retirés (décision du
     // propriétaire du 23/10/2026), puis phrase qui situe la page renovação de fachadas dans les trois distritos (28/10/2026) ;
     // /pt/precos/ : carte pintor passée de 9 à 8 services le 23/10/2026. Puis tous les tableaux de prix retirés (décision du
@@ -751,7 +753,7 @@ describe('1.1 sitemaps PT', () => {
     expect(DATA_PRECOS_PINTOR > DATA_FASE_3).toBe(true)
     expect(dateDe('/pt/perto-de-mim/')).toBe(comPonteDeLima(DATA_FASE_2))
     expect(dateDe('/pt/contacto/')).toBe(comPonteDeLima(DATA_FASE_1))
-    for (const path of ['/pt/pesquisar/', '/pt/avaliacoes/']) expect(dateDe(path), path).toBe(DATA_FASE_1)
+    expect(dateDe('/pt/pesquisar/')).toBe(DATA_FASE_1)
     expect(DATA_FASE_3 > DATA_FASE_2).toBe(true)
   })
 

@@ -20,13 +20,50 @@
 //   28005 du 30/05/2025, logements vides, et 29260 du 29/01/2026) ; fenêtres : information vinculativa 15421 du 02/09/2019.
 //   Autres travaux à 6 % : verbas 2.23 (réhabilitation en ARU) et 2.42 (Decreto-Lei n.º 97/2026, de 20 de maio) ;
 // - Estatuto dos Benefícios Fiscais, art. 45.º : exonération d'IMI des immeubles réhabilités, sous conditions.
+//
+// Autres énoncés faux, douteux ou contradictoires des mêmes pages (relevés le 26/12/2026) ; textes lus ce jour-là, versions
+// consolidées de https://www.pgdlisboa.pt :
+// - Código Civil, art. 1225.º : travaux de construction, de modification ou de réparation d'un bâtiment, cinq ans à compter
+//   de la livraison pour les défauts, un an pour les dénoncer, un an de plus pour agir ; l'année de la dénonciation court de
+//   la découverte, toujours dans les cinq ans (STJ, 16/11/2023, proc. 10835/19.5T8LRS.L1.S1) ; art. 1218.º, 1219.º et 1224.º
+//   n.º 1 : défauts visibles perdus pour qui accepte l'ouvrage sans réserve, un an pour agir après une acceptation avec
+//   réserve ; art. 1221.º et 1222.º : réparation, puis baisse du prix ou résolution, dans cet ordre ; art. 493.º : dommages
+//   causés par une chose, sauf absence de faute ;
+// - Decreto-Lei n.º 84/2021, de 18 de outubro (client consommateur) : trois ans pour un bien neuf fourni avec les travaux
+//   (3.º n.º 1 b) et 12.º) ; maison construite pour un particulier (Relação de Coimbra, 09/07/2026, proc.
+//   238/24.5T8TND-C1) : dix ans pour les éléments structurels (23.º), choix entre les droits (24.º), trois ans pour agir
+//   (25.º). Son application à une simple rénovation est discutée : les textes s'en tiennent alors au Código Civil ;
+// - résolution du contrat, ou réparation confiée à un tiers aux frais de l'entrepreneur : après un dernier délai raisonnable
+//   qui avertit que l'obligation sera tenue pour non exécutée (Código Civil, art. 808.º n.º 1 ; même arrêt du 16/11/2023),
+//   sauf refus ou réparation ratée et, pour faire réparer seulement, urgence manifeste (même arrêt ; STJ, 14/01/2025, proc.
+//   1553/20.2T8PVZ.P1.S1). Aucun texte n'impose l'écrit ni ce délai avant une baisse du prix : conseils de prudence. Aucun
+//   des deux arrêts n'applique le régime de la consommation ;
+// - Lei n.º 24/96, de 31 de julho, art. 8.º n.º 1 c) et d) : prix total, taxes comprises, ou son mode de calcul, dits avant
+//   le contrat ; aucun devis détaillé imposé ;
+// - Constituição, art. 34.º n.º 2 : entrer dans un logement contre la volonté de l'occupant, sur ordre du juge seulement ;
+// - Ofício-Circulado n.º 30111, de 28/05/2009, repris par l'information vinculativa 27370 du 31/01/2025 : une copropriété
+//   d'habitation n'est pas assujettie à la TVA et n'en déduit pas, sauf activité économique (antenne, publicité) ;
+// - « A Electricidade em Casa » (Instituto do Consumidor et Instituto Electrotécnico Português, 2002) : toute réparation de
+//   l'installation électrique revient à un électricien ;
+// - plafond qui goutte : « Desligue a água, gás e electricidade » (dépliant « Inundações, Autoprotecção », Autoridade Nacional
+//   de Protecção Civil) ; couper au tableau seulement si c'est sans risque, électricien s'il y a de l'eau dedans (Electrical
+//   Safety First) ; ne pas toucher les appareils mouillés (Notting Hill Genesis). Choix de prudence, pas règles lues :
+//   l'électricité avant l'eau, et sortir sous un plafond gonflé, comme le dit la page pladur, là où Notting Hill Genesis et
+//   Swindon Borough Council le font percer au-dessus d'un seau ;
+// - avis : ce que fait app/api/reviews/route.ts (client connecté qui a réservé, une fois, intervention terminée). Aucun
+//   paiement n'y est contrôlé ; l'invitation n'est ni affirmée ni niée (propriétaire interrogé le 26/12/2026, sans oui ni non).
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 import { GET } from '@/app/llms-full.txt/route'
-import { BLOG_ARTICLES, SERVICES, type BlogArticle } from '@/lib/data/seo-pages-data'
-import { DATA_FONTES_BLOG, DATA_REGRAS_DIREITO } from '@/lib/seo/pt-datas'
-import { sitemapsPt } from '@/lib/sitemap-pt-pages'
+import CondominioPage from '@/app/pt/condominio/page'
+import EspecialidadesPage from '@/app/pt/especialidades/page'
+import ProfissionaisVerificadosPage from '@/app/pt/profissionais-verificados/page'
+import { BLOG_ARTICLES, CITIES, SERVICES, type BlogArticle } from '@/lib/data/seo-pages-data'
+import { DATA_ENUNCIADOS_CORRIGIDOS, DATA_FONTES_BLOG, DATA_REGRAS_DIREITO } from '@/lib/seo/pt-datas'
+import { DISTRITOS_GRELHA } from '@/lib/seo/pt-meta'
+import { comFactosCidades, sitemapsPt } from '@/lib/sitemap-pt-pages'
+import { renderPage } from '../helpers/grelha-cidade-pt'
 
 const BASE = 'https://vitfix.io'
 
@@ -34,10 +71,20 @@ const ARTIGO_ALVARA = 'empreiteiro-certificado-portugal-alvara-verificar'
 const ARTIGO_IVA = 'iva-6-obras-remodelacao-portugal'
 /** Articles qui disent la règle de la TVA à 6 %. */
 const ARTIGOS_IVA = [ARTIGO_IVA, 'quanto-custa-remodelar-casa-portugal', 'trocar-caixilharia-preco-portugal']
-/** Articles corrigés : les quatre signalés, et deux qui décrivaient mal le titre à demander à l'entrepreneur. */
-const ARTIGOS_ALTERADOS = ['canalizador-24-horas-quando-chamar', 'como-escolher-empreiteiro-confianca', ARTIGO_ALVARA, ...ARTIGOS_IVA].sort((a, b) => a.localeCompare(b))
+const ARTIGO_CANALIZADOR = 'canalizador-24-horas-quando-chamar'
+const ARTIGO_EMPREITEIRO = 'como-escolher-empreiteiro-confianca'
+const ARTIGO_DISJUNTOR = 'disjuntor-dispara-causas'
+const ARTIGO_TETO = 'teto-a-pingar-o-que-fazer'
 /** Pages hors blog qui annoncent la TVA à 6 % et l’exonération d’IMI. */
 const PAGINAS_BENEFICIOS = ['/pt/especialidades/', '/pt/simulador-orcamento/']
+/**
+ * Articles et pages datés par chaque lot. Le premier avait aussi corrigé les articles du plombier et de l’entrepreneur (titre
+ * à demander) et /pt/especialidades/ (TVA à 6 %), changés de nouveau par le second.
+ */
+const ALTERADOS: ReadonlyArray<[string, string, string[], string[]]> = [
+  ['DATA_REGRAS_DIREITO', DATA_REGRAS_DIREITO, [ARTIGO_ALVARA, ...ARTIGOS_IVA], ['/pt/simulador-orcamento/']],
+  ['DATA_ENUNCIADOS_CORRIGIDOS', DATA_ENUNCIADOS_CORRIGIDOS, [ARTIGO_CANALIZADOR, ARTIGO_EMPREITEIRO, ARTIGO_DISJUNTOR, ARTIGO_TETO], ['/pt/avaliacoes/', '/pt/condominio/', '/pt/especialidades/', '/pt/profissionais-verificados/']],
+]
 
 /** Code des pages /pt : routes, composants qu’elles affichent, données et traductions. */
 const DOSSIERS = ['app/pt', 'components/common', 'components/legal', 'components/seo', 'lib/data', 'lib/seo', 'locales']
@@ -60,6 +107,14 @@ const REGRAS_FALSAS: ReadonlyArray<[string, RegExp]> = [
   ['résidence de son propriétaire exigée', /deve ser para habitação própria/i],
   ['seule la part excédentaire à 23 %', /(?:a parte (?:acima|excedente|que (?:excede|ultrapassa))|o valor que excede|o excedente|os restantes [\d ]+€)[^.\n]*(?:23%|pagam)/i],
   ['facture séparée dite contournement', /para evitar a regra dos 20%/],
+  ['garantie légale de deux ans, ou de cinq ans pour la seule structure', /(?:garantia legal|mínimo legal)(?:[^.\n]|\.º)*\b(?:2|dois) anos|(?:5|cinco) anos para defeitos estruturais/i],
+  ['sans facture, pas de garantie légale', /não terá garantia legal/i],
+  ['tiers remboursé sans dernier délai laissé à l’entrepreneur', /pode contratar outro profissional e exigir o reembolso/i],
+  ['devis détaillé imposé par la loi', /é obrigado a apresentar orçamento/i],
+  ['copropriété qui ouvrirait l’appartement d’un voisin', /condomínio pode autorizar[^.\n]*(?:acesso|entrada)[^.\n]*(?:apartamento|fração)/i],
+  ['prises à ouvrir soi-même', /desapert\w+ as tomadas/i],
+  ['avis soumis à un paiement, que rien ne contrôle', /reserva paga\b/i],
+  ['clients invités à laisser un avis, ou avis sur invitation refusés', /convidamos o cliente|invitons le client|avaliações[^.\n]*convidadas/i],
 ]
 
 const artigo = (slug: string): BlogArticle => {
@@ -122,12 +177,12 @@ describe('alvará et certificado (Lei n.º 41/2015)', () => {
     expect(texto).toMatch(/Seguro de Responsabilidade Civil: não faz parte dessas condições/)
   })
 
-  it.each(['canalizador-24-horas-quando-chamar', 'como-escolher-empreiteiro-confianca', 'quanto-custa-remodelar-casa-portugal'])('%s : le titre à demander est l’alvará ou le certificado de l’IMPIC', (slug) => {
+  it.each([ARTIGO_CANALIZADOR, ARTIGO_EMPREITEIRO, 'quanto-custa-remodelar-casa-portugal'])('%s : le titre à demander est l’alvará ou le certificado de l’IMPIC', (slug) => {
     expect(textoDe(artigo(slug))).toContain('alvará ou certificado do IMPIC')
   })
 
   it('titre obligatoire pour qui est établi au Portugal (23.º) : une entreprise de l’EEE peut y travailler occasionnellement sans lui (28.º)', () => {
-    expect(seccao('como-escolher-empreiteiro-confianca', 'Critérios essenciais de seleção')).toContain('é obrigatório para quem está estabelecido em Portugal e executa obras para clientes')
+    expect(seccao(ARTIGO_EMPREITEIRO, 'Critérios essenciais de seleção')).toContain('é obrigatório para quem está estabelecido em Portugal e executa obras para clientes')
   })
 
   it('description de 120 à 155 caractères, qui nomme l’IMPIC', () => {
@@ -192,14 +247,106 @@ describe('TVA à 6 % (verba 2.27 da Lista I anexa ao Código do IVA)', () => {
   })
 })
 
+describe('garantie légale des travaux et droits du client', () => {
+  it('plombier : cinq ans pour les travaux sur le bâtiment, trois ans au moins pour l’équipement neuf ; défaut à signaler vite ; prix dit avant l’accord', () => {
+    const direitos = seccao(ARTIGO_CANALIZADOR, 'Direitos do consumidor')
+    expect(direitos).toMatch(/Antes de fechar o contrato, .* o preço total com IVA ou, se ainda não o puder calcular, como o vai calcular \(Lei n\.º 24\/96, artigo 8\.º\)/)
+    expect(direitos).toContain('5 anos a contar da entrega para os defeitos das obras de construção, modificação ou reparação do edifício (artigo 1225.º do Código Civil)')
+    expect(direitos).toMatch(/pelo menos 3 anos para os equipamentos novos .*\(Decreto-Lei n\.º 84\/2021, artigo 12\.º\)/)
+    expect(direitos).toContain('Comunique o defeito por escrito logo que o descubra: se esperar, pode perder esse direito.')
+  })
+
+  it('entrepreneur : cinq ans, pas seulement sur la structure ; trois ans au moins pour l’équipement neuf ; maison construite mieux protégée', () => {
+    const garantias = seccao(ARTIGO_EMPREITEIRO, 'Garantias e direitos do consumidor')
+    expect(garantias).toContain('5 anos a contar da entrega e não cobre só a estrutura (artigo 1225.º do Código Civil)')
+    expect(garantias).toMatch(/equipamentos novos .* pelo menos 3 anos \(Decreto-Lei n\.º 84\/2021, artigo 12\.º\)/)
+    expect(garantias).toContain('Se mandar construir a casa a um profissional, a proteção é maior (Decreto-Lei n.º 84/2021, artigos 23.º a 25.º): 10 anos nos elementos estruturais, direito a escolher, em regra, entre a reparação, a redução do preço e a resolução do contrato, e 3 anos para agir depois de comunicar o defeito')
+    expect(seccao(ARTIGO_EMPREITEIRO, 'O contrato de empreitada')).toContain('5 anos para os defeitos da obra e de pelo menos 3 anos para os equipamentos novos')
+  })
+
+  it('entrepreneur : défauts visibles signalés avant d’accepter ; les autres dans l’année et dans les cinq ans ; pour tous, un an pour agir', () => {
+    const garantias = seccao(ARTIGO_EMPREITEIRO, 'Garantias e direitos do consumidor')
+    expect(garantias).toContain('Antes de aceitar a obra, verifique-a e comunique por escrito os defeitos visíveis: quem a aceita sem reserva pode perder a garantia quanto a eles (artigo 1219.º do Código Civil)')
+    expect(garantias).toContain('tem 1 ano após a descoberta para o fazer, sempre dentro dos 5 anos. Em ambos os casos, tem 1 ano a contar da comunicação para agir em tribunal.')
+  })
+
+  it('entrepreneur : réparer, puis baisser le prix ou résoudre ; avant cela, ou avant de payer un autre professionnel, un dernier délai écrit, avec avertissement', () => {
+    const garantias = seccao(ARTIGO_EMPREITEIRO, 'Garantias e direitos do consumidor')
+    expect(garantias).toContain('obrigado a reparar os defeitos gratuitamente; se não o fizer, o cliente pode exigir a redução do preço ou, se a obra ficar inadequada ao fim a que se destina, a resolução do contrato')
+    expect(garantias).toContain('Antes de exigir a redução do preço, de resolver o contrato ou de contratar outro profissional e pedir o reembolso, dê ao empreiteiro, por escrito, um último prazo razoável e avise-o de que, passado esse prazo, considera a obrigação definitivamente não cumprida')
+    expect(garantias).toContain('salvo se o empreiteiro recusar claramente a reparação ou se esta falhar. Em caso de urgência manifesta, para evitar um dano maior, também pode mandar reparar sem dar esse prazo.')
+  })
+})
+
+describe('sécurité, appartement du voisin, TVA d’une copropriété, zone servie, avis', () => {
+  it('disjoncteur : regarder sans rien ouvrir avant de réenclencher ; s’il saute sans appareil, le laisser coupé, ne pas ouvrir les prises, appeler un électricien', () => {
+    const diagnostico = seccao(ARTIGO_DISJUNTOR, 'Como testar e diagnosticar')
+    expect(diagnostico).toMatch(/Antes de o religar, verifique, sem abrir nada, se há cheiro a queimado, fumo, marcas escuras ou humidade nas tomadas, nos interruptores ou no quadro: se houver, não religue nada, desligue o disjuntor geral \(só se o quadro estiver seco\) e chame um eletricista\. Se houver fumo ou faíscas, saia de casa e ligue 112\..*Religue o disjuntor\./)
+    expect(diagnostico).toContain('não abra as tomadas: deixe o disjuntor desligado e chame um eletricista, porque o defeito pode estar na cablagem, numa tomada ou no próprio disjuntor')
+    expect(diagnostico).toContain('tem uma fuga de corrente à terra: deixe-o desligado e chame um eletricista')
+  })
+
+  it('plafond qui goutte : l’électricité avant tout autre geste, seulement si le tableau est sec ; sortir si le plafond gonfle ; ensuite le seau, les meubles, et la bulle de peinture, hors pladur', () => {
+    const imediato = seccao(ARTIGO_TETO, 'O que fazer imediatamente')
+    const gestos = [
+      'aja nos primeiros minutos. Antes de mais, e só se o quadro elétrico estiver seco, desligue a eletricidade dessa divisão (ou o disjuntor geral, se não souber qual é o circuito)',
+      'Se o quadro estiver molhado, não lhe toque e chame um eletricista; se houver fumo ou faíscas, saia de casa e ligue 112.',
+      'Se a fuga puder vir da sua canalização, feche também a torneira de segurança geral',
+      'Se o teto estiver inchado ou a ceder, sobretudo se for de pladur, não lhe toque e saia da divisão',
+      'Aproxime-se só com a eletricidade desligada e o teto firme: coloque um balde',
+      'cubra-os com plástico, sem tocar nos que estiverem molhados',
+      'Se houver uma bolha de água na tinta, NÃO a rebente',
+      'se tiver a certeza de que o teto não é de pladur, fure-a com um prego fino sobre o balde',
+    ]
+    for (const gesto of gestos) expect(imediato).toContain(gesto)
+    expect([...gestos].sort((a, b) => imediato.indexOf(a) - imediato.indexOf(b))).toEqual(gestos)
+  })
+
+  it('fuite chez le voisin absent : couper l’eau de la colonne, 112 en cas de danger ; la copropriété ne peut pas faire ouvrir ; responsabilité de qui a le logement en charge, sauf absence de faute', () => {
+    const apartamento = seccao(ARTIGO_TETO, 'Teto a pingar em apartamento')
+    expect(apartamento).toContain('peça à administração que o contacte e que corte a água da coluna do prédio; se houver perigo para alguém, ligue 112')
+    expect(apartamento).toMatch(/O condomínio não pode autorizar a entrada no apartamento do vizinho: contra a vontade de quem lá vive, só um tribunal a pode ordenar \(artigo 34\.º da Constituição\)/)
+    expect(apartamento).toMatch(/salvo se provar que não teve culpa \(artigo 493\.º do Código Civil\)/)
+  })
+
+  it('/pt/condominio/ : aucune TVA dite déductible', async () => {
+    const { texte } = await renderPage(CondominioPage())
+    expect(texte).toContain('Como funciona a faturação para condomínios?')
+    expect(texte).not.toMatch(/dedutível/i)
+  })
+
+  it('/pt/especialidades/ : concelhos et distritos comptés sur la grille', async () => {
+    const { texte } = await renderPage(EspecialidadesPage())
+    expect(texte).toContain(`${CITIES.length}Concelhos${DISTRITOS_GRELHA.length}Distritos`)
+    expect(CITIES.filter((c) => !DISTRITOS_GRELHA.includes(c.distrito))).toEqual([])
+  })
+
+  it('avis : le client qui a réservé, une fois l’intervention terminée ; même règle sur /pt/avaliacoes/, /fr/avis/ et /pt/profissionais-verificados/', async () => {
+    const avaliacoes = readFileSync('app/pt/avaliacoes/page.tsx', 'utf8')
+    expect(avaliacoes).toContain('Após cada intervenção reservada na plataforma e concluída, o cliente pode deixar a sua avaliação.')
+    expect(avaliacoes).toContain('Après chaque intervention réservée sur la plateforme et terminée, le client peut laisser son avis.')
+    const { texte } = await renderPage(ProfissionaisVerificadosPage())
+    expect(texte).toContain('Só o cliente que fez a reserva pode deixar uma avaliação, e só depois de concluída a intervenção.')
+    expect(texte).not.toMatch(/falsas ou infladas/i)
+    expect(texte).toContain('Só pode deixar uma avaliação o cliente que fez a reserva na plataforma, depois de concluída a intervenção. Não aceitamos avaliações anónimas.')
+  })
+})
+
 describe('lastmod', () => {
-  it('DATA_REGRAS_DIREITO sur les six articles corrigés et les deux pages qui annoncent les avantages fiscaux, et sur eux seuls ; l’index du blog garde sa date (titres et introductions inchangés)', () => {
+  const alfabetica = (a: string, b: string) => a.localeCompare(b)
+
+  it.each(ALTERADOS)('%s sur les articles et les pages de son lot, et sur eux seuls', (_, data, artigos, paginas) => {
     const { blog, ...outros } = sitemapsPt(BASE)
-    const datadas = (urls: Array<{ url: string; lastModified?: Date | string }>) => urls.filter((u) => u.lastModified === DATA_REGRAS_DIREITO).map((u) => u.url.replace(BASE, '')).sort((a, b) => a.localeCompare(b))
-    expect(datadas(blog)).toEqual(ARTIGOS_ALTERADOS.map((slug) => `/pt/blog/${slug}/`))
-    expect(datadas(Object.values(outros).flat())).toEqual(PAGINAS_BENEFICIOS)
-    expect(BLOG_ARTICLES.filter((a) => a.dateModified === DATA_REGRAS_DIREITO).map((a) => a.slug).sort((a, b) => a.localeCompare(b))).toEqual(ARTIGOS_ALTERADOS)
-    expect(blog.find((u) => u.url === `${BASE}/pt/blog/`)?.lastModified).toBe(DATA_FONTES_BLOG)
+    // Les faits des villes (DATA_FACTOS_CIDADES) peuvent être mis en ligne le même jour : leurs pages sont d’un autre lot.
+    const datadas = (urls: Array<{ url: string; lastModified?: Date | string }>) => urls.filter((u) => u.lastModified === data).map((u) => u.url.replace(BASE, '')).filter((p) => comFactosCidades(p, '') !== data).sort(alfabetica)
+    expect(datadas(blog)).toEqual(artigos.map((slug) => `/pt/blog/${slug}/`).sort(alfabetica))
+    expect(datadas(Object.values(outros).flat())).toEqual(paginas)
+    expect(BLOG_ARTICLES.filter((a) => a.dateModified === data).map((a) => a.slug).sort(alfabetica)).toEqual([...artigos].sort(alfabetica))
+  })
+
+  it('l’index du blog garde sa date (titres et introductions inchangés) ; les dates se suivent', () => {
+    expect(sitemapsPt(BASE).blog.find((u) => u.url === `${BASE}/pt/blog/`)?.lastModified).toBe(DATA_FONTES_BLOG)
     expect(DATA_REGRAS_DIREITO >= DATA_FONTES_BLOG).toBe(true)
+    expect(DATA_ENUNCIADOS_CORRIGIDOS >= DATA_REGRAS_DIREITO).toBe(true)
   })
 })
