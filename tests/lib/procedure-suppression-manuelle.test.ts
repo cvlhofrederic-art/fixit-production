@@ -238,6 +238,15 @@ describe('procédure du support : données et compte', () => {
     expect(lire('app/api/pro/team/route.ts')).toMatch(/from\('pro_team_audit_log'\)\.insert\(\{\s*company_id:/)
   })
 
+  // 26/12/2026 : la fiche d'un lot est au syndic et reste ; l'accès du résident est refermé, en ligne comme à la main.
+  it('requête 3 ter : l’accès d’un copropriétaire ou d’un locataire refermé par son adresse, comme dans la phase 3 de la route', () => {
+    expect(route).toContain('await fermerAccesDuCompteSupprime(supabaseAdmin, role, user.email)')
+    const sql = blocSql('Requête 3 ter —')
+    expect(sql).toContain("set acces_portail = false where lower(email_proprietaire) = lower('<adresse>'); -- coproprio")
+    expect(sql).toContain("set acces_portail_locataire = false where lower(email_locataire) = lower('<adresse>'); -- locataire")
+    expect(passage('- `tables` : tables restées en échec', '- `fichiersRestants`')).toContain('`syndic_coproprios.acces_portail`')
+  })
+
   // Relecture adverse du 28/11/2026 (reprise) : la requête 3, comme la phase 3, effaçait availability_services, que le
   // code n'écrit jamais (clé du stockage du navigateur), et les notifications par la fiche, quand leur clé désigne le
   // compte. En ligne, les cascades rattrapaient ces deux erreurs ; au cas B, rien ne les rattrapait.

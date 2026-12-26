@@ -111,7 +111,9 @@
     et `credits_log.description` : le parrainage par lequel la fiche s'est inscrite n'a pas pu être effacé de ce qui la
     concerne, journal anti-fraude, traces de son inscription ou description du crédit du parrain ; la route a alors
     gardé la fiche, dépubliée (l'effacer aurait vidé `filleul_id`, seul lien du parrainage vers elle) : la requête 3,
-    avec la fiche de l'e-mail, finit le travail, fiche comprise ;
+    avec la fiche de l'e-mail, finit le travail, fiche comprise ; `syndic_coproprios.acces_portail` : l'accès d'un
+    copropriétaire ou d'un locataire à son espace n'a pas pu être refermé (requête 3 ter) ; rien d'autre à vider, la fiche
+    de son lot est au syndic et reste ;
   - `fichiersRestants` : objets restés dans le stockage (un dossier non parcouru compte pour un, une session de suivi
     non vérifiée pour deux : elle et son entrée d'index) ;
   - `fichiersEnEchec`, `fichiersHorsPlafond` : fichiers du compte (`seau/chemin`), à effacer tels quels ; une session de
@@ -382,6 +384,24 @@ delete from public.pointages_btp where owner_id = '<compte>';
 delete from public.dc4_btp where owner_id = '<compte>';
 ```
 (Offre ou candidature de la Bourse aux Marchés : à effacer après avoir vu ce qui en dépend, Table Editor de Supabase.)
+
+Requête 3 ter — accès d'un copropriétaire ou d'un locataire (ÉCRITURE : Frédéric clique Run ; après la requête 3, la ligne
+de son rôle seulement, `coproprio` ou `locataire` dans la requête de départ). La fiche de son lot est au syndic et reste ;
+son accès est refermé, comme le fait la route (`fermerAccesDuCompteSupprime` de `lib/coproprietaire/acces.ts`) : sinon,
+l'écran du syndic annonce « Accès activé » pour un compte disparu et ne propose plus de l'inviter.
+```sql
+update public.syndic_coproprios set acces_portail = false where lower(email_proprietaire) = lower('<adresse>'); -- coproprio
+update public.syndic_coproprios set acces_portail_locataire = false where lower(email_locataire) = lower('<adresse>'); -- locataire
+```
+Après un e-mail de la route, l'adresse du compte n'est plus connue : sa fiche est parmi celles dont l'accès est ouvert sans
+aucun compte à leur adresse (lecture seule).
+```sql
+select f.id, f.cabinet_id, f.immeuble, f.numero_porte, 'coproprio' as role from public.syndic_coproprios f
+  where f.acces_portail and not exists (select 1 from auth.users u where lower(u.email) = lower(trim(f.email_proprietaire)))
+union all
+select f.id, f.cabinet_id, f.immeuble, f.numero_porte, 'locataire' from public.syndic_coproprios f
+  where f.acces_portail_locataire and not exists (select 1 from auth.users u where lower(u.email) = lower(trim(f.email_locataire)));
+```
 
 Requête 5 — cas B, ce que la cascade du compte et de la fiche aurait effacé (ÉCRITURE : Frédéric clique Run ; après la
 requête 3 sans ses lignes « sauf cas B » ; clés du relevé du 28/11/2026, hors des tables conservées et des lignes

@@ -1266,6 +1266,61 @@ describe('signalement au support : un e-mail, envoyé avant la réponse, dès qu
   })
 })
 
+// ── Copropriétaire ou locataire : la fiche de son lot est au syndic et reste, son accès est refermé (26/12/2026) ──
+// Sans cela, l'écran du syndic annonçait « Accès activé » pour un compte disparu, sans moyen de l'inviter de nouveau.
+
+describe('résident : son compte part, la fiche de son lot reste au syndic, accès refermé', () => {
+  const EMAIL = 'resident_1@exemple.test'
+  const lot = (id: string, champs: Record<string, unknown>) => ({
+    id, cabinet_id: 'cabinet-exemple', immeuble: 'Résidence Exemple', nom_proprietaire: 'Exemple', email_proprietaire: null,
+    email_locataire: null, acces_portail: false, acces_portail_locataire: false, ...champs,
+  })
+  const connecterResident = (role: string) => {
+    const compte = { id: '0c000000-0000-4000-8000-000000000003', email: EMAIL, app_metadata: { role } }
+    A.connecterQr(compte)
+    authQr.comptes = [{ ...compte, user_metadata: {} }]
+  }
+  /** Accès ouverts, par lot : propriétaire, puis locataire. */
+  const acces = () => Object.fromEntries(baseQr.table('syndic_coproprios').map((l) => [l.id, [l.acces_portail, l.acces_portail_locataire]]))
+
+  beforeEach(() => {
+    baseQr.etat.tables.profiles_artisan = []
+    baseQr.etat.tables.syndic_coproprios = [
+      lot('deux-occupants', { email_proprietaire: EMAIL, acces_portail: true, email_locataire: EMAIL, acces_portail_locataire: true }),
+      lot('autre-lot', { cabinet_id: 'autre-cabinet', email_proprietaire: 'Resident_1@Exemple.test', acces_portail: true }),
+      lot('voisin', { email_proprietaire: 'residentx1@exemple.test', acces_portail: true, acces_portail_locataire: true }),
+    ]
+  })
+
+  it.each([
+    ['coproprio', { 'deux-occupants': [false, true], 'autre-lot': [false, false], voisin: [true, true] }],
+    ['locataire', { 'deux-occupants': [true, false], 'autre-lot': [true, false], voisin: [true, true] }],
+  ])('%s : seul son accès est refermé, sur chacun de ses lots ; les fiches restent entières (200)', async (role, attendu) => {
+    connecterResident(role)
+    const avant = structuredClone(baseQr.table('syndic_coproprios'))
+    expect((await supprimer()).status).toBe(200)
+    expect(acces()).toEqual(attendu)
+    const sansAcces = (l: Record<string, unknown>) => ({ ...l, acces_portail: null, acces_portail_locataire: null })
+    expect(baseQr.table('syndic_coproprios').map(sansAcces)).toEqual(avant.map(sansAcces))
+  })
+
+  it('autre rôle à la même adresse, ou suppression refusée par la base : aucune fiche n’est touchée', async () => {
+    connecterResident('client')
+    expect((await supprimer()).status).toBe(200)
+    connecterResident('coproprio')
+    authQr.echecs.deleteUser = 'Database error deleting user'
+    expect((await supprimer()).status).toBe(500)
+    expect(baseQr.ecrituresDe('syndic_coproprios', 'update')).toEqual([])
+  })
+
+  it.each([['lecture', 1], ['écriture', 2]])('%s des fiches en panne : 207, le support est prévenu', async (_cas, rang) => {
+    connecterResident('coproprio')
+    echecALaRequete('syndic_coproprios', rang)
+    expect((await supprimer()).status).toBe(207)
+    expect(contexteAlerte()).toMatchObject({ tables: ['syndic_coproprios.acces_portail'] })
+  })
+})
+
 // ── Relevé de la production du 28/11/2026 : fiche de particulier, tables qui retiennent la fiche ──
 // tests/helpers/cles-suppression-compte.ts : profiles_client a id = le compte et user_id vide (5 fiches sur 5) ;
 // bookings.client_id et reviews.client_id la désignent sans action ; reviews, declarations_sociales et referral_risk_log

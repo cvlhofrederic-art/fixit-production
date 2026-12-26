@@ -236,6 +236,28 @@ export async function resoudreCoproprietaire(
   }
 }
 
+/**
+ * Compte d'un copropriétaire ou d'un locataire supprimé : les fiches de ses lots sont au syndic et restent, leur accès est
+ * refermé. Sans cela, l'écran du syndic annonce « Accès activé » pour un compte disparu et ne propose plus de l'inviter.
+ * Autre rôle : rien à fermer. Rend false si la base a refusé (erreur journalisée).
+ */
+export async function fermerAccesDuCompteSupprime(
+  admin: SupabaseClient,
+  role: string,
+  emailCompte: string | null | undefined,
+): Promise<boolean> {
+  const email = emailNormalise(emailCompte)
+  if (!email || (role !== 'coproprio' && role !== 'locataire')) return true
+  const acces = role === 'locataire' ? 'acces_portail_locataire' : 'acces_portail'
+  const fiches = await fichesParEmail(admin, role === 'locataire' ? 'email_locataire' : 'email_proprietaire', email)
+  if (fiches === null) return false
+  const ouvertes = fiches.filter(f => f[acces]).map(f => f.id)
+  if (ouvertes.length === 0) return true
+  const { error } = await admin.from('syndic_coproprios').update({ [acces]: false }).in('id', ouvertes)
+  if (error) logger.error('[COPRO ACCES] accès non refermé après la suppression du compte', { code: error.code, message: error.message })
+  return !error
+}
+
 /** Réponse HTTP d'un refus d'accès : statut et code renvoyés au portail. */
 export function statutHttpAcces(code: CodeAcces): number {
   switch (code) {
