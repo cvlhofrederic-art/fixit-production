@@ -14,6 +14,7 @@ import {
   cleRapports, completerParLaBase, estEnBase, ligneAvecIdLocal, ligneRapport, modifierRapportsDuStockage, numeroRapportSuivant,
   rapportDeLaBase, type LigneRapportEnBase, type RapportIntervention,
 } from '@/lib/rapports-intervention'
+import { avecListes } from '@/lib/rapports-listes'
 import { supabase } from '@/lib/supabase'
 import type { Artisan, Booking, Service } from '@/lib/types'
 
@@ -452,8 +453,8 @@ function useListeRapports(idCompte: string | undefined, estSociete: boolean) {
     if (!idCompte) return
     const cle = cleRapports(idCompte)
     try {
-      const gardes = localStorage.getItem(cle)
-      if (gardes) setRapports(JSON.parse(gardes))
+      const gardes: unknown = JSON.parse(localStorage.getItem(cle) || '[]')
+      if (Array.isArray(gardes)) setRapports(gardes.map(avecListes))
     } catch { /* stockage illisible : la base prend le relais */ }
 
     const lire = async (): Promise<LectureRapports> => {

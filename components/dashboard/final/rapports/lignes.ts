@@ -2,6 +2,7 @@ import { dateValide } from '@/lib/agenda/dates'
 import type { FacturePainel } from '@/lib/btp/painel'
 import { normalizeForSearch } from '@/lib/fuzzy-match'
 import type { RapportIntervention, StatutRapport } from '@/lib/rapports-intervention'
+import { avecListes } from '@/lib/rapports-listes'
 import { rattachementAuxChantiers } from '@/lib/rentabilite/ca-chantier'
 import type { SavedDocument } from '@/lib/types'
 import type { TonStatut } from '../commun/Etiquettes'
@@ -64,15 +65,6 @@ export function chantierDesRapports(documents: readonly SavedDocument[], obras: 
   }
 }
 
-/**
- * Travaux ou matériaux, un par ligne. L'assistant peut les ranger en un seul texte, comme il les a reçus : lu comme une
- * liste, il ferait tomber la fenêtre et le PDF.
- */
-const enListe = (lignes: unknown): string[] => {
-  if (Array.isArray(lignes)) return lignes.map((ligne) => String(ligne ?? ''))
-  return typeof lignes === 'string' ? lignes.split('\n') : []
-}
-
 function ligneDuRapport(rapport: RapportIntervention, obra: Obra | undefined, numeros: ReadonlyMap<string, string>, isPt: boolean): LigneRapport {
   const { id, rapportNumber, clientName, motif, interventionDate, status, sentStatus } = rapport
   const connu = statutConnu(status)
@@ -82,7 +74,7 @@ function ligneDuRapport(rapport: RapportIntervention, obra: Obra | undefined, nu
     jour: interventionDate && dateValide(interventionDate) ? interventionDate : undefined,
     statut: connu ? connu[isPt ? 'pt' : 'fr'] : status || '', ton: connu?.ton ?? 'mute', termine: status === 'termine',
     envoye: sentStatus === 'envoye',
-    rapport: { ...rapport, travaux: enListe(rapport.travaux), materiaux: enListe(rapport.materiaux) },
+    rapport: avecListes(rapport),
   }
 }
 

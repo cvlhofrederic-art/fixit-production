@@ -9,7 +9,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, LIMITE_CERTIFICADO_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
+import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, LEMBRETE_OBRAS_PT, LIMITE_CERTIFICADO_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
 import { buildLeaSystemPromptFR } from '@/lib/syndic/prompts/lea/system-prompt-fr'
 import { buildLeaSystemPromptPT } from '@/lib/syndic/prompts/lea/system-prompt-pt'
 import { buildMaxSystemPromptFR, type MaxPromptContext } from '@/lib/syndic/prompts/max/system-prompt-fr'
@@ -32,7 +32,7 @@ describe('règles fausses retirées', () => {
   })
 
   it('aucune dans les textes communs', () => {
-    expect(regrasFalsasEm([IVA_OBRAS_PT, AUTOLIQUIDACAO_IVA_PT, TITULO_EMPREITEIRO_PT].join('\n'))).toEqual([])
+    expect(regrasFalsasEm([IVA_OBRAS_PT, AUTOLIQUIDACAO_IVA_PT, TITULO_EMPREITEIRO_PT, LEMBRETE_OBRAS_PT].join('\n'))).toEqual([])
   })
 
   it.each(REGRAS_FALSAS_OBRAS_PT.flatMap(([nom, , frases]) => frases.map(frase => [nom, frase])))('garde, %s : reconnaît « %s »', (nom, frase) => {
@@ -121,6 +121,31 @@ describe('autoliquidação et titre de l’entrepreneur', () => {
   // Essai réel du 23/12/2026 : Léa envoyait demander l'alvará à la câmara municipal, chantier par chantier.
   it('titre : celui de l’entrepreneur, délivré par l’IMPIC', () => {
     expect(TITULO_EMPREITEIRO_PT).toContain('É do empreiteiro, não de cada obra, e é ele que o pede ao IMPIC, não à câmara municipal.')
+  })
+})
+
+// Rappel posé après la question (assistant comptable) : une règle inversée, un seuil faux ou une ligne perdue doit se voir ici.
+describe('rappel court des règles', () => {
+  const linhas = LEMBRETE_OBRAS_PT.split('\n')
+
+  it('titre : exigé pour toute obra, même seuil que la règle longue, jamais supposé', () => {
+    expect(linhas[0]).toBe('[Lembrete interno, a não citar:')
+    expect(linhas[1]).toContain('Qualquer obra num imóvel, mesmo pequena, exige um título do IMPIC')
+    expect(linhas[1]).toContain(`até ${LIMITE_CERTIFICADO_PT / 1000} 000 € sem IVA, basta o certificado de empreiteiro; acima disso, é preciso o alvará`)
+    expect(linhas[1]).toContain('Quem não tem nenhum dos dois não a pode fazer: tem primeiro de obter o título do IMPIC.')
+    expect(linhas[1]).toContain('A manutenção corrente de uma caldeira ou de um ar condicionado não é uma obra.')
+    expect(linhas[2]).toBe('- Se o profissional não disse se tem o título, nunca afirmes que o tem ou que não o tem.')
+    expect(linhas[3]).toBe('- O título não muda a taxa de IVA.')
+  })
+
+  it('facture : le professionnel exonéré d’abord, puis celui qui reçoit la facture', () => {
+    expect(linhas.slice(4)).toEqual([
+      '- Se o profissional disse que está isento pelo artigo 53.º: a fatura leva sempre a menção «IVA - regime de isenção», nunca autoliquidação.',
+      '- Se não está isento, o que conta é quem recebe a fatura da obra:',
+      '  · empresa (hotel, loja, escritório, empreiteiro geral), com ou sem subempreitada: com o título, a autoliquidação é obrigatória, não é uma opção; sem o título, a fatura leva IVA;',
+      '  · cliente isento de IVA (clínica, escola privada): a fatura leva IVA até 31 de dezembro de 2026; depois, autoliquidação como para uma empresa;',
+      '  · particular: a fatura leva IVA, nunca autoliquidação.]',
+    ])
   })
 })
 

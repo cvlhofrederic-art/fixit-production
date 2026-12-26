@@ -10,7 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
-import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
+import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, LEMBRETE_OBRAS_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
 import { installerFetchIA, poserCles, reponseOpenAI, retirerWorkersAI, versGroq } from '../helpers/faux-fournisseurs-ia'
 import { regrasFalsasEm } from '../helpers/regras-falsas-obras-pt'
 
@@ -37,15 +37,19 @@ const requete = (corps: unknown) =>
 /** Espaces insécables (milliers en pt-PT) ramenées à des espaces, pour comparer le texte. */
 const lisible = (texte: string) => texte.replaceAll(' ', ' ').replaceAll(' ', ' ')
 
-/** Prompt envoyé à Groq pour cette demande (tous les messages, dont le message système). */
-async function promptEnvoye(corps: Record<string, unknown>): Promise<string> {
+/** Messages envoyés à Groq pour cette demande, dans l'ordre. */
+async function messagesEnvoyes(corps: Record<string, unknown>): Promise<Array<{ role: string; content: string }>> {
   const appels = installerFetchIA(() => reponseOpenAI('Resposta de teste.'))
   const reponse = await comptableAi(requete(corps))
   expect(reponse.status).toBe(200)
-  const messages = (versGroq(appels)[0]?.corps.messages ?? []) as Array<{ content: string }>
+  const messages = (versGroq(appels)[0]?.corps.messages ?? []) as Array<{ role: string; content: string }>
   expect(messages.length).toBeGreaterThan(0)
-  return lisible(messages.map(m => m.content).join('\n'))
+  return messages
 }
+
+/** Prompt envoyé à Groq pour cette demande (tous les messages, dont le message système). */
+const promptEnvoye = async (corps: Record<string, unknown>) =>
+  lisible((await messagesEnvoyes(corps)).map(m => m.content).join('\n'))
 
 /** Réponse de secours (aucune IA configurée) pour une question en portugais. */
 async function reponseDeSecours(message: string, contexte: Record<string, unknown> = {}): Promise<string> {
@@ -300,6 +304,21 @@ describe('Léa en portugais : IVA des travaux et autoliquidação', () => {
     expect(prompt).toContain(AUTOLIQUIDACAO_IVA_PT)
     expect(prompt).toContain(`**Título de empreiteiro:** ${TITULO_EMPREITEIRO_PT}. ${SEM_SUPOR_TITULO}`)
     expect(regrasFalsasEm(prompt)).toEqual([])
+  })
+
+  // Essai réel du 25/12/2026 : ces règles étaient dans le prompt, loin de la question, et Léa ne les suivait pas (« aucun titre »
+  // pour une peinture de 3 000 €, autoliquidação au choix). Le contenu du rappel est gardé dans tests/lib/droit-travaux-pt.test.ts.
+  it('écran /pt : rappel des règles juste après la question, sans toucher à la conversation', async () => {
+    const messages = await messagesEnvoyes({
+      message: 'Preciso de alvará para pintar uma sala?', locale: 'pt', financialContext: INDEPENDENTE_PT,
+      conversationHistory: [{ role: 'user', content: 'Quanto IRS vou pagar?' }, { role: 'assistant', content: 'Depende.' }],
+    })
+
+    expect(messages.slice(1)).toEqual([
+      { role: 'user', content: 'Quanto IRS vou pagar?' },
+      { role: 'assistant', content: 'Depende.' },
+      { role: 'user', content: `Preciso de alvará para pintar uma sala?\n\n${LEMBRETE_OBRAS_PT}` },
+    ])
   })
 
   it('réponse de secours : une ligne par règle, restauration seule à 13 %, autoliquidação', async () => {
