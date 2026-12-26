@@ -183,13 +183,13 @@ describe('ville et élision dans les textes des pages', () => {
     const deService = deOuD(FR_SERVICES.find((s) => s.slug === slug)?.name ?? '').toLowerCase()
     for (const [page, metadonnees, adresse, phrases] of [
       [HubPage, metadonneesHub, slug, []],
-      [HubPage, metadonneesHub, `${slug}-hyeres`, ["Nos artisans couvrent l'ensemble d'Hyères (57 000 habitants)"]],
+      [HubPage, metadonneesHub, `${slug}-hyeres`, ["Nos artisans couvrent l'ensemble d'Hyères (56 056 habitants)"]],
       [ServicePage, metadonneesService, `${slug}-hyeres`, [
         `Nos prestations ${deService} à Hyères`,
         `Nos artisans règlent les problèmes les plus courants ${deService} dans la région.`,
         `Réponses aux questions les plus posées sur nos services ${deService}.`,
       ]],
-      [UrgencePage, metadonneesUrgence, `${slug}-urgence-hyeres`, ["dans tous les quartiers d'Hyères (57 000 habitants)."]],
+      [UrgencePage, metadonneesUrgence, `${slug}-urgence-hyeres`, ["dans tous les quartiers d'Hyères (56 056 habitants)."]],
     ] as const) {
       const { texte, tout } = await rendre(page(params(adresse)))
       for (const phrase of phrases) expect(texte).toContain(phrase)
