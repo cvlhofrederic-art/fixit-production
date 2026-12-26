@@ -55,6 +55,16 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('type du document', () => {
+  it('un compte qui ne modifie pas les factures n’en crée pas depuis un devis', async () => {
+    await monter({ droits: ferme({ modules: ['factures'] }) })
+    const proForma = screen.getByRole('button', { name: /Facture pro forma/ })
+    expect(proForma).toBeDisabled()
+    expect(proForma).toHaveAttribute('title', 'Votre compte ne peut pas créer de facture.')
+    cleanup()
+    await monter({ genre: 'facture', droits: ferme({ modules: ['devis'] }) })
+    expect(screen.queryByRole('button', { name: 'Faire plutôt un devis' })).toBeNull()
+  })
+
   it('devis : passer en facture pro forma change de document, et le devis se retrouve', async () => {
     await monter()
     const devis = banc.ed.docId
@@ -599,6 +609,12 @@ describe('document émis, en lecture', () => {
     ecran.locale = 'pt'
     await monter({ lecture: true, ouvert: EMIS, artisan: { ...PORTUGAISE, siret: '' } })
     expect(champ('NIF')).toHaveAttribute('placeholder', 'por indicar')
+  })
+
+  it('échéance d’un ancien document sans identifiant : le sien, pas celui d’un autre sans identifiant', async () => {
+    const { id: _id, ...ancien } = { ...EMIS, docType: 'facture', docNumber: 'FACT-2020-010', paymentDue: '2026-06-21' } as Record<string, unknown>
+    await monter({ lecture: true, genre: 'facture', ouvert: ancien, documents: [{ ...ancien, docNumber: 'FACT-2020-009', paymentDue: '2026-05-01' }, ancien] })
+    expect(champ('Échéance')).toHaveValue('2026-06-21')
   })
 
   it('avoir émis : sa facture d’origine et son motif, sans la règle des prix négatifs', async () => {

@@ -38,7 +38,7 @@ import { usePdfDevis } from './usePdfDevis'
  * rendu : seule la validation (`saveAndSend`) en demande un.
  */
 export function useEditeurDevisBtp({
-  artisan, services, bookings, initialDocType = 'devis', initialData, onBack, onSave, lecture, garderEnQuittant,
+  artisan, services, bookings, initialDocType = 'devis', initialData, onBack, onSave, lecture, garderEnQuittant, ecritAilleurs,
 }: PropsEditeurDevis) {
   const langues = useLanguesDevis(artisan)
   const { today, locale, tx, langueDoc, txDoc, paysTva, tauxTvaDefaut, tauxTvaTableAjoutee } = langues
@@ -72,7 +72,7 @@ export function useEditeurDevisBtp({
   const { buildPayload } = contenu
   const conversion = useConversionAcompte({ initialData, facture, lignes, docNumberRef, setDocNumber })
   const enregistrement = useEnregistrementDevis({
-    artisan, initialData, onBack, onSave, lecture, garderEnQuittant, tx, locale, doc, facture, lignes, clientName, buildPayload,
+    artisan, initialData, onBack, onSave, lecture, garderEnQuittant, ecritAilleurs, tx, locale, doc, facture, lignes, clientName, buildPayload,
     fetchDocNumber, blockSaveOnRegimeErrors,
   })
   const joints = useJointsDevis(artisan)

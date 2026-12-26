@@ -2,9 +2,10 @@ import { useRef } from 'react'
 import { toast } from 'sonner'
 import type { EditeurDevisBtp } from '@/hooks/dashboard/devis-btp/useEditeurDevisBtp'
 import type { DocumentInitial } from '@/hooks/dashboard/devis-btp/types'
-import { estBrouillon, type Facture } from '@/lib/btp/factures'
+import type { Facture } from '@/lib/btp/factures'
 import type { SavedDocument } from '@/lib/types'
 import { documentsDuNavigateur, uneSeuleEmission } from '../commun/uneSeuleEmission'
+import { depassePar } from './depasse'
 
 /** Bulle « déjà émis » : la suivante la remplace. */
 export const DEJA_EMIS = 'btp-document-deja-emis'
@@ -18,8 +19,8 @@ interface EntreeEmission {
   documents: readonly Facture[]
   modifierDocuments: (maj: (documents: SavedDocument[]) => SavedDocument[]) => void
   isPt: boolean
-  /** Le document vient d'être émis dans un autre onglet : la liste doit le reprendre. */
-  emisAilleurs: () => void
+  /** Le document a été émis, ou a eu sa réponse, dans un autre onglet : la liste doit le reprendre. */
+  emisAilleurs: (id: string) => void
 }
 
 /** Le document sur quoi celui-ci est émis : son devis, ou la facture qu'il corrige ou complète. */
@@ -40,13 +41,14 @@ export function useEmission({ ed, compte, ouvert, dejaEmis, documents, modifierD
   const enCours = useRef(false)
   const emis = useRef(false)
 
-  const emisDansUnAutreOnglet = (): boolean => {
-    const autre = dejaEmis ? undefined : [...documentsDuNavigateur(compte), ...documents].find((doc) => doc.id === ed.docId && !estBrouillon(doc))
+  const ecritDansUnAutreOnglet = (): boolean => {
+    const autre = depassePar(ed.docId, dejaEmis, [...documentsDuNavigateur(compte), ...documents])
     if (!autre) return false
-    toast.error(isPt
+    // Devis envoyé dont l'état a changé : l'éditeur le dit en repartant de cette version.
+    if (!dejaEmis) toast.error(isPt
       ? `Este documento já foi emitido noutra janela, com o n.º ${autre.docNumber}: não foi emitido outra vez.`
       : `Ce document a déjà été émis dans une autre fenêtre, sous le n° ${autre.docNumber} : il n'a pas été émis une seconde fois.`, { id: DEJA_EMIS })
-    emisAilleurs()
+    emisAilleurs(ed.docId)
     return true
   }
 
@@ -59,7 +61,7 @@ export function useEmission({ ed, compte, ouvert, dejaEmis, documents, modifierD
         compte, parent: parentDe(ed, ouvert), connus: documents, langue: isPt ? 'pt' : 'fr',
         ajouter: (nouveaux) => modifierDocuments((avant) => [...avant, ...nouveaux as unknown as SavedDocument[]]),
       }, async () => {
-        if (emisDansUnAutreOnglet()) return false
+        if (ecritDansUnAutreOnglet()) return false
         await ed.saveAndSend()
         return emis.current
       })

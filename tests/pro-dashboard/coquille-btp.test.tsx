@@ -26,7 +26,7 @@ import React from 'react'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { simulerLocation, type LocationSimulee } from '../helpers/simulations-dashboard'
 
 const mocks = vi.hoisted(() => ({
@@ -104,6 +104,7 @@ vi.mock('@/lib/service-utils', () => ({ getPriceRangeLabel: vi.fn(), getPricingU
 vi.mock('@/lib/messagerie-pro', () => ({ notificationOuvreMessagerie: vi.fn() }))
 
 import DashboardPageWrapper from '@/app/(commun)/pro/dashboard/page'
+import { laisserSortir, useSortieGardee } from '@/components/dashboard/final/commun/sortieGardee'
 import { droitsSimules, messagerieSimulee, proprietesRecues, remettreDroitsSimules, remettreMessagerieSimulee } from '../helpers/tableau-de-bord-pro-simule'
 import { canAccess, canWrite, getDefaultPermissionsForRole, type ProTeamRole } from '@/lib/permissions'
 import { cleDesignPro, enregistrerDesignPro, oublierChoixDeLaPage, type DesignPro } from '@/lib/design-pro/preference'
@@ -1127,6 +1128,17 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
       expect(sectionsAffichees(vue)).toEqual([expect.stringContaining('EditeurFinal')])
       const editeur = proprietesRecues(mocks.etat, 'EditeurFinal') as Record<string, (...valeurs: unknown[]) => void>
       expect(editeur).toMatchObject({ genre, cle: `${genre}-doc-1`, ouvert: { id: 'doc-1' }, artisan: expect.objectContaining({ id: 'fiche-1' }) })
+
+      // Écran quitté par le menu : l'éditeur répond d'abord, et rien ne change tant qu'il retient la suite.
+      const vers = editeur.aller as (page: string) => void
+      const retenues: Array<() => void> = []
+      const { unmount } = renderHook(() => useSortieGardee((suite) => retenues.push(suite) > 0))
+      act(() => vers('home'))
+      expect(sectionsAffichees(vue)).toEqual([expect.stringContaining('EditeurFinal')])
+      act(() => laisserSortir(retenues[0]))
+      expect(sectionsAffichees(vue)).not.toEqual([expect.stringContaining('EditeurFinal')])
+      unmount()
+      act(() => vers(ecran))
 
       // Passer à un autre document, puis rendre la liste.
       act(() => { editeur.ouvrirEditeur({ id: 'doc-2', docType: genre }) })

@@ -16,7 +16,9 @@ import { classes } from '../commun/classes'
 import { EcranFinal, type EntreeEcran } from '../commun/EcranFinal'
 import { Fenetre } from '../commun/Fenetre'
 import { useUnParUn } from '../commun/Telechargements'
+import { documentsDuNavigateur } from '../commun/uneSeuleEmission'
 import { useRetourFerme } from '../commun/useRetourFerme'
+import { laisserSortir, useSortieGardee } from '../commun/sortieGardee'
 import { useGestesDeDevis } from '../devis/useGestesDeDevis'
 import { useGestesDeFacture } from '../factures/useGestesDeFacture'
 import { allerALaSection } from './allerALaSection'
@@ -25,6 +27,7 @@ import { CadreDeLEditeur, type Cadre, type CleDeSection } from './cadre'
 import { mot } from './chiffres'
 import { avecLaCopie } from './copieDuNavigateur'
 import { Cote } from './cote/Cote'
+import { depassePar } from './depasse'
 import { useDocumentOuvert, type DocumentOuvert } from './documentOuvert'
 import { EnTeteEditeur, phraseDeLEtat } from './EnTeteEditeur'
 import { Etapes } from './Etapes'
@@ -51,8 +54,8 @@ export type EditeurFinalProps = EntreeEcran & Pick<PropsEditeurDevis, 'services'
   fermer: () => void
 }
 
-/** Rend faux si l'éditeur reste ouvert : une question est posée avant de perdre des changements. */
-interface Poignee { quitter: () => boolean }
+/** Rend faux si l'éditeur reste ouvert : une question est posée avant de perdre des changements. `suite` : où l'on allait. */
+interface Poignee { quitter: (suite?: () => void) => boolean }
 
 /**
  * Éditeur de devis et de factures (Orçamentos, Faturas) du design final. Le Retour du navigateur se règle ici, au-dessus
@@ -60,13 +63,14 @@ interface Poignee { quitter: () => boolean }
  */
 export default function EditeurFinal({ cle, ...entree }: Readonly<EditeurFinalProps>) {
   const editeur = useRef<Poignee>(null)
-  const [version, setVersion] = useState(0)
+  const [depart, setDepart] = useState({ version: 0, enSaisie: false })
   useRetourFerme(true, () => editeur.current?.quitter())
-  const repartirDe = (doc: DocumentInitial) => {
+  useSortieGardee((suite) => editeur.current?.quitter(suite) === false)
+  const repartirDe = (doc: DocumentInitial, enSaisie = false) => {
     entree.garder(doc)
-    setVersion((avant) => avant + 1)
+    setDepart(({ version }) => ({ version: version + 1, enSaisie }))
   }
-  return <Editeur key={`${cle}-${version}`} ref={editeur} repartirDe={repartirDe} {...entree} />
+  return <Editeur key={`${cle}-${depart.version}`} ref={editeur} enSaisie={depart.enSaisie} repartirDe={repartirDe} {...entree} />
 }
 
 /** Vrai tant que l'éditeur est affiché. À appeler avant la logique : ses brouillons de dernière seconde partent au démontage. */
@@ -85,31 +89,52 @@ const avoirPossible = ({ facture, annule }: DocumentOuvert, avoirDe: (numero: st
 
 type EntreeEditeur = Omit<EditeurFinalProps, 'cle'> & {
   ref: Ref<Poignee>
+  /** Devis envoyé, ouvert tout de suite à la saisie. */
+  enSaisie: boolean
   /** Recommence l'éditeur sur cette version du document ouvert. */
-  repartirDe: (document: DocumentInitial) => void
+  repartirDe: (document: DocumentInitial, enSaisie?: boolean) => void
 }
 
-function Editeur({ genre, ouvert = null, garder, repartirDe, ouvrirEditeur, documents, modifierDocuments, fermer, artisan, services, bookings, droits, rubrique, aller, ref }: Readonly<EntreeEditeur>) {
+/** « Marquer envoyée » laisse à d'anciens brouillons leur numéro provisoire : ils se remplissent, sans brouillon automatique. */
+const envoyeSansNumero = (ouvert: DocumentInitial | null): boolean => !['', 'brouillon', 'draft'].includes((ouvert as { status?: string } | null)?.status ?? '')
+
+function Editeur({ genre, ouvert = null, garder, enSaisie, repartirDe, ouvrirEditeur, documents, modifierDocuments, fermer, artisan, services, bookings, droits, rubrique, aller, ref }: Readonly<EntreeEditeur>) {
   const isPt = useLocale() === 'pt'
   const affiche = useAffiche()
   const page = useRef<HTMLDivElement>(null)
   const courant = useDocumentOuvert(genre, ouvert, documents)
   const ecran = genre === 'devis' ? 'devis' : 'factures'
   const peutModifier = droits.modifie(ecran)
-  const [modifie, setModifie] = useState(false)
+  const [modifie, setModifie] = useState(enSaisie)
   // La liste peut savoir émis un document chargé ici en brouillon : c'est ce qui est chargé qui porte le numéro, ou non.
   const chargeEmis = ouvert !== null && !estBrouillon(ouvert as unknown as Facture)
   // Tant que le client n'a pas répondu, un devis envoyé se corrige, comme dans l'écran actuel.
   const modifiable = peutModifier && chargeEmis && !courant.annule && courant.devis?.etat === 'envoye'
   const modification = modifie && modifiable
-  const lecture = !peutModifier || (courant.emis && !modification)
+  // Identifiant sous lequel l'éditeur écrit : un document neuf n'en a un qu'à son premier brouillon.
+  const [ecrit, setEcrit] = useState(ouvert?.id)
+  // Émis dans un autre onglet, ou par une validation quittée avant sa réponse, pendant que son brouillon est ouvert ici ; ou
+  // devis envoyé dont la réponse arrive pendant qu'on le corrige. Ce qui est à l'écran ne doit plus s'écrire.
+  const brouillonEmis = ouvert !== null && !chargeEmis && courant.emis
+  const depasse = brouillonEmis ? courant.doc : depassePar(ecrit, chargeEmis, modifie || !chargeEmis ? courant.documents : [])
+  const lecture = !peutModifier || depasse !== null || (courant.emis && !modification)
   const [enregistreLe, setEnregistreLe] = useState<string | null>(courant.emis ? null : courant.doc?.savedAt ?? null)
-  const [question, setQuestion] = useState(false)
+  // Où l'on allait quand la question de quitter s'est posée ; nul sans question.
+  const [question, setQuestion] = useState<{ suite: () => void } | null>(null)
 
   const relire = useCallback(() => modifierDocuments((avant) => avecLaCopie(avant, artisan.id)), [modifierDocuments, artisan.id])
   const sortir = () => { if (affiche.current) fermer() }
+  const reprendre = (id: string) => {
+    setEcrit(id)
+    relire()
+  }
+  const ecritAilleurs = (id: string): boolean => {
+    const depassee = depassePar(id, chargeEmis, documentsDuNavigateur(artisan.id)) !== null
+    if (depassee) reprendre(id)
+    return depassee
+  }
   const ed = useEditeurDevisBtp({
-    artisan, services, bookings, initialDocType: genre, initialData: ouvert ?? undefined, lecture, garderEnQuittant: true,
+    artisan, services, bookings, initialDocType: genre, initialData: ouvert ?? undefined, lecture, garderEnQuittant: true, ecritAilleurs,
     onBack: () => { sortir(); relire() },
     // Appelé aussi par le brouillon automatique, et par celui qui part à la fermeture : là, un autre document est
     // peut-être déjà ouvert, et celui-ci ne doit pas prendre sa place.
@@ -118,41 +143,53 @@ function Editeur({ genre, ouvert = null, garder, repartirDe, ouvrirEditeur, docu
       emission.noter(ecrit)
       if (affiche.current) {
         modifs.noterEnregistre()
+        setEcrit(enregistre.id)
         setEnregistreLe(ecrit.savedAt ?? new Date().toISOString())
         if (ouvert?.id && enregistre.id === ouvert.id) garder(enregistre)
       }
       relire()
     },
   })
-  const modifs = useModification(ed, modification)
+  const modifs = useModification(ed, modification || (!lecture && envoyeSansNumero(ouvert)))
   const emission = useEmission({
-    ed, compte: artisan.id, ouvert, dejaEmis: chargeEmis, documents: courant.documents, modifierDocuments, isPt, emisAilleurs: relire,
+    ed, compte: artisan.id, ouvert, dejaEmis: chargeEmis, documents: courant.documents, modifierDocuments, isPt, emisAilleurs: reprendre,
   })
 
-  // Émis dans un autre onglet, ou par une validation quittée avant sa réponse, pendant que son brouillon est ouvert ici :
-  // ce brouillon n'a ni le numéro ni le contenu envoyés au client. L'éditeur repart de la version émise.
-  const perime = courant.emis && ouvert !== null && !chargeEmis
-  const montrerLaVersionEmise = useEffectEvent(() => {
-    if (!courant.doc) return
-    toast.warning(isPt
-      ? `Este documento já foi emitido com o n.º ${courant.doc.docNumber}: esta é a versão emitida. O que escreveu depois não está incluído.`
-      : `Ce document a déjà été émis sous le n° ${courant.doc.docNumber} : voici la version émise. Ce que vous avez saisi depuis n'y est pas.`, { id: DEJA_EMIS })
-    repartirDe(courant.doc as unknown as DocumentInitial)
+  // Ce qui est à l'écran n'a ni le numéro ni le contenu envoyés au client : l'éditeur repart de la version enregistrée.
+  const montrerLaVersionEnregistree = useEffectEvent(() => {
+    if (!depasse) return
+    const { docNumber, docType } = depasse
+    const emis = isPt
+      ? `Este documento já foi emitido com o n.º ${docNumber}: esta é a versão emitida. O que escreveu depois não está incluído.`
+      : `Ce document a déjà été émis sous le n° ${docNumber} : voici la version émise. Ce que vous avez saisi depuis n'y est pas.`
+    const repondu = isPt
+      ? `O estado do orçamento ${docNumber} mudou entretanto: já não pode ser alterado. As suas últimas alterações não foram guardadas.`
+      : `L'état du devis ${docNumber} a changé entre-temps : il ne peut plus être modifié. Vos derniers changements n'ont pas été enregistrés.`
+    toast.warning(chargeEmis ? repondu : emis, { id: DEJA_EMIS })
+    // Devis devenu facture dans cet éditeur : la facture émise se lit dans l'écran Factures.
+    if ((docType === 'devis') === (genre === 'devis')) repartirDe(depasse as unknown as DocumentInitial)
+    else fermer()
   })
-  useEffect(() => { if (perime) montrerLaVersionEmise() }, [perime])
+  const aRepartir = depasse !== null
+  useEffect(() => { if (aRepartir) montrerLaVersionEnregistree() }, [aRepartir])
   const valider = async () => {
     const oublis = avertissements(ed, isPt)
     if (!await emission.valider() || oublis.length === 0) return
     toast.warning(`${isPt ? 'Documento emitido, mas' : 'Document émis, mais'} ${oublis.join(', ')}.`)
   }
 
-  const quitter = (): boolean => {
+  const quitter = (suite?: () => void): boolean => {
     if (modifs.change) {
-      setQuestion(true)
+      setQuestion({ suite: suite ?? fermer })
       return false
     }
-    fermer()
+    if (!suite) fermer()
     return true
+  }
+  const modifier = () => {
+    // La liste a pu avancer depuis l'ouverture (envoi noté, autre onglet) : on corrige la dernière version, pas celle d'avant.
+    if (!courant.doc || JSON.stringify(courant.doc) === JSON.stringify(ouvert)) setModifie(true)
+    else repartirDe(courant.doc as unknown as DocumentInitial, true)
   }
   useImperativeHandle(ref, () => ({ quitter }))
 
@@ -186,15 +223,16 @@ function Editeur({ genre, ouvert = null, garder, repartirDe, ouvrirEditeur, docu
   return (
     <EcranFinal pret>
       <EnTeteEditeur
-        ouvert={courant} genre={genre} phrase={phrase} rubrique={rubrique} aller={aller} quitter={quitter} lectureSeule={!peutModifier} isPt={isPt}
-        modifier={lecture && modifiable ? () => setModifie(true) : undefined}
+        ouvert={courant} genre={genre} phrase={phrase} rubrique={rubrique} aller={aller} quitter={() => { quitter() }} lectureSeule={!peutModifier} isPt={isPt}
+        modifier={lecture && modifiable ? modifier : undefined}
         dupliquer={lecture && peutModifier && genre === 'devis' && courant.doc ? () => gestesDeDevis.dupliquer(courant.doc as unknown as DevisDocument) : undefined}
         avoir={lecture && genre === 'facture' && <BoutonAvoir ouvert={courant} gestes={gestesDeFacture} droits={droits} isPt={isPt} />}
       />
       <IndicateursEditeur ed={ed} artisan={artisan} droits={droits} ouvert={courant} points={points} isPt={isPt} />
       {!lecture && <Etapes cadre={cadre} isPt={isPt} />}
       <CadreDeLEditeur value={cadre}>
-        <div className={classes('oc-ed oc-novo', lecture && 'oc-ro')} ref={page}>
+        {/* Pendant la validation, le document est déjà parti : une saisie de plus serait perdue sans être vue. */}
+        <div className={classes('oc-ed oc-novo', lecture && 'oc-ro')} ref={page} inert={ed.saving}>
           <fieldset className="oc-main" disabled={lecture}><Sections /></fieldset>
           <aside className="oc-side"><Cote ouvrirLePdf={ouvrirLePdf} /></aside>
         </div>
@@ -207,10 +245,10 @@ function Editeur({ genre, ouvert = null, garder, repartirDe, ouvrirEditeur, docu
       <FenetreDeRentabilite ed={ed} />
       {question && (
         <Fenetre
-          suppression avecAnnuler icone={LogOut} couleur="r" ecran={mot(isPt, 'Orçamentos', 'Devis')} titre={mot(isPt, 'Sair sem guardar?', 'Quitter sans enregistrer ?')}
-          action={mot(isPt, 'Sair sem guardar', 'Quitter sans enregistrer')} fermer={() => setQuestion(false)} valider={() => { fermer() }}
+          suppression avecAnnuler icone={LogOut} couleur="r" ecran={genre === 'devis' ? mot(isPt, 'Orçamentos', 'Devis') : mot(isPt, 'Faturas', 'Factures')} titre={mot(isPt, 'Sair sem guardar?', 'Quitter sans enregistrer ?')}
+          action={mot(isPt, 'Sair sem guardar', 'Quitter sans enregistrer')} fermer={() => setQuestion(null)} valider={() => { laisserSortir(question.suite) }}
         >
-          <p className="dlg-p">{mot(isPt, 'As alterações deste orçamento não foram guardadas.', "Les changements de ce devis n'ont pas été enregistrés.")}</p>
+          <p className="dlg-p">{mot(isPt, 'As últimas alterações não foram guardadas.', "Vos derniers changements n'ont pas été enregistrés.")}</p>
         </Fenetre>
       )}
     </EcranFinal>

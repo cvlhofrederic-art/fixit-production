@@ -46,8 +46,9 @@ function CartesDeType({ nom, choixUnique = false, cartes }: Readonly<{ nom: stri
 
 /** Devis, ou facture pro forma : un autre document, avec son identifiant et, une fois validé, un numéro de facture. */
 function TypeDeDocument() {
-  const { ed } = useCadre()
+  const { ed, droits } = useCadre()
   const { isPt } = useTextes()
+  const sansFacture = { disabled: true, title: isPt ? 'A sua conta não pode criar faturas.' : 'Votre compte ne peut pas créer de facture.' }
   const devis = ed.docType === 'devis'
   return (
     <CartesDeType
@@ -58,7 +59,7 @@ function TypeDeDocument() {
           nom: isPt ? 'Orçamento' : 'Devis', detail: isPt ? 'Proposta de preço a aceitar' : 'Prix proposé, à faire accepter',
         },
         {
-          cle: 'facture', icone: ReceiptText, teinte: 'b', choisie: !devis, choisir: () => ed.changerDeType('facture'), ...ed.ongletFige('facture'),
+          cle: 'facture', icone: ReceiptText, teinte: 'b', choisie: !devis, choisir: () => ed.changerDeType('facture'), ...(droits.modifie('factures') ? ed.ongletFige('facture') : sansFacture),
           nom: isPt ? 'Fatura pró-forma' : 'Facture pro forma', detail: isPt ? 'Pedido de pagamento antecipado' : 'Demande de paiement anticipé',
         },
       ]}
@@ -141,7 +142,7 @@ const PRECISIONS: Readonly<Partial<Record<FactureSubType, () => ReactNode>>> = {
 
 /** Type de facture, puis ce que ce type demande. `versDevis` : facture ouverte depuis la liste des factures, qui peut encore devenir un devis. */
 function TypeDeFacture({ versDevis }: Readonly<{ versDevis: boolean }>) {
-  const { ed, lecture } = useCadre()
+  const { ed, lecture, droits } = useCadre()
   const { isPt, enPortugal, droit } = useTextes()
   // Les règles se lisent au survol et à la voix : écrites dessous, elles décaleraient toutes les sections suivantes.
   const regleDe = (cle: FactureSubType) => [droit(AIDES_DES_TYPES[cle]), !lecture && cle === 'avoir' && effetDeLAvoir(ed.parentInvoiceNumber, isPt, enPortugal)].filter(Boolean).join('\n')
@@ -156,7 +157,7 @@ function TypeDeFacture({ versDevis }: Readonly<{ versDevis: boolean }>) {
         })}
       />
       {Precisions && <Precisions />}
-      {versDevis && (
+      {versDevis && droits.modifie('devis') && (
         <button type="button" className="link ft-sub" onClick={() => ed.changerDeType('devis')}>
           <FileText className="i" aria-hidden="true" />{isPt ? 'Fazer antes um orçamento' : 'Faire plutôt un devis'}
         </button>

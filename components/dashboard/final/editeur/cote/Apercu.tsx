@@ -1,5 +1,6 @@
 import { Eye } from 'lucide-react'
 import type { EditeurDevisBtp } from '@/hooks/dashboard/devis-btp/useEditeurDevisBtp'
+import { formatDelaiExecution } from '@/lib/devis-btp-libelles'
 import { aNumeroDefinitif } from '@/lib/documents/liste-effective'
 import { montantNetLigne } from '@/lib/remise-commerciale'
 import { COUPER } from '../../commun/classes'

@@ -19,6 +19,8 @@ export type PropsEditeurDevis = DevisFactureFormProps & {
   lecture?: boolean
   /** Design final : une saisie dont le brouillon automatique n'est pas encore parti s'enregistre quand l'éditeur se ferme. */
   garderEnQuittant?: boolean
+  /** Design final : vrai si une autre fenêtre a déjà émis ce document, ou enregistré sa réponse ; rien ne s'écrit alors par-dessus. */
+  ecritAilleurs?: (id: string) => boolean
 }
 export type ArtisanEditeur = DevisFactureFormProps['artisan']
 /** Document ouvert : enregistré, prérempli, ou absent (document neuf). */

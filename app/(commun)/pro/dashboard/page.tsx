@@ -58,6 +58,7 @@ import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
 import { estRoleDeTerrain, peutModifierFicheDeMonProfil } from '@/lib/permissions'
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { useArriveeSurEcran, ZONE_FOCALISABLE } from '@/components/dashboard/final/commun/arrivee'
+import { quitterLEcran } from '@/components/dashboard/final/commun/sortieGardee'
 import { useLectureDocuments } from '@/hooks/dashboard/useLectureDocuments'
 import { useLectureHoraires } from '@/hooks/dashboard/useLectureHoraires'
 import { useLectureReservations } from '@/hooks/dashboard/useLectureReservations'
@@ -720,7 +721,7 @@ function DashboardPage() {
 
   // ── Navigation — syncs state + URL (bookmarkable, back/forward works) ──
   // `remplacer` : l'adresse courante est remplacée au lieu d'ajouter une entrée d'historique.
-  const navigateTo = useCallback((page: string, options?: { remplacer?: boolean }) => {
+  const changerDEcran = useCallback((page: string, options?: { remplacer?: boolean }) => {
     window.scrollTo(0, 0)
     setActivePage(page)
     setSidebarOpen(false)
@@ -776,6 +777,10 @@ function DashboardPage() {
     const sectionName = titles[page] || page.charAt(0).toUpperCase() + page.slice(1).replace(/_/g, ' ')
     document.title = `Vitfix - ${sectionName}`
   }, [setShowDevisForm, setShowFactureForm, locale])
+  // Un devis envoyé en cours de modification (éditeur du design final) demande d'abord s'il faut quitter sans enregistrer.
+  const navigateTo = useCallback((page: string, options?: { remplacer?: boolean }) => {
+    quitterLEcran(() => changerDEcran(page, options))
+  }, [changerDEcran])
 
   // Keep ref in sync for notification callbacks
   navigateRef.current = navigateTo
@@ -822,13 +827,17 @@ function DashboardPage() {
     orgRole === 'pro_societe' ? preremplissageSociete(donnees, tauxTvaSociete) : donnees
   ), [orgRole, tauxTvaSociete])
   const ouvrirDevisPrerempli = useCallback((prerempli: Record<string, unknown>) => {
-    flushSync(() => navigateTo('devis'))
-    openDevisForm(pourLeFormulaire(prerempli))
-  }, [navigateTo, openDevisForm, pourLeFormulaire])
+    quitterLEcran(() => {
+      flushSync(() => changerDEcran('devis'))
+      openDevisForm(pourLeFormulaire(prerempli))
+    })
+  }, [changerDEcran, openDevisForm, pourLeFormulaire])
   const ouvrirFacturePreremplie = useCallback((preremplie: Record<string, unknown>) => {
-    flushSync(() => navigateTo('factures'))
-    openFactureForm(pourLeFormulaire(preremplie))
-  }, [navigateTo, openFactureForm, pourLeFormulaire])
+    quitterLEcran(() => {
+      flushSync(() => changerDEcran('factures'))
+      openFactureForm(pourLeFormulaire(preremplie))
+    })
+  }, [changerDEcran, openFactureForm, pourLeFormulaire])
 
   // ── Wrap transformBookingToDevis to also navigate ──
   // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; note, intitulé et taux
@@ -1020,11 +1029,11 @@ function DashboardPage() {
     onNewDevis: (client: ClientPourDevis) => ouvrirDevisPrerempli({ ...prerempliDepuisClient(client, orgRole), docType: 'devis' }),
   }
   const lancerActionRapide = useCallback((id: IdActionRapide) => {
-    executerActionRapide(id, {
-      navigateTo, openDevisForm, openFactureForm, setShowNewRdv, demanderCreation: setCreationDemandee, ecranAffiche: activePage,
+    quitterLEcran(() => executerActionRapide(id, {
+      navigateTo: changerDEcran, openDevisForm, openFactureForm, setShowNewRdv, demanderCreation: setCreationDemandee, ecranAffiche: activePage,
       formulaireOuvert: activePage === 'devis' ? showDevisForm : activePage === 'factures' && showFactureForm,
-    })
-  }, [navigateTo, openDevisForm, openFactureForm, setShowNewRdv, activePage, showDevisForm, showFactureForm])
+    }))
+  }, [changerDEcran, openDevisForm, openFactureForm, setShowNewRdv, activePage, showDevisForm, showFactureForm])
   const [confirmerSortie, setConfirmerSortie] = useState(false)
   const demanderDeconnexion = useCallback(() => {
     // Design final, comme sa maquette : le tiroir du menu (petit écran) se ferme avant la fenêtre de confirmation.

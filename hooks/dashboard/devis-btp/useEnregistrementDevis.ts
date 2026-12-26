@@ -14,9 +14,9 @@ import type { LanguesDevis, DocumentDevis, LignesDevis, FactureDevis, PropsEdite
  * serveur, document émis). Les écritures vont dans le navigateur puis au serveur, dans cet ordre.
  */
 export function useEnregistrementDevis({
-  artisan, initialData, onBack, onSave, lecture = false, garderEnQuittant = false, tx, locale, doc, facture, lignes, clientName,
+  artisan, initialData, onBack, onSave, lecture = false, garderEnQuittant = false, ecritAilleurs, tx, locale, doc, facture, lignes, clientName,
   buildPayload, fetchDocNumber, blockSaveOnRegimeErrors,
-}: Pick<PropsEditeurDevis, 'artisan' | 'initialData' | 'onBack' | 'onSave' | 'lecture' | 'garderEnQuittant'> & Pick<LanguesDevis, 'tx' | 'locale'> & {
+}: Pick<PropsEditeurDevis, 'artisan' | 'initialData' | 'onBack' | 'onSave' | 'lecture' | 'garderEnQuittant' | 'ecritAilleurs'> & Pick<LanguesDevis, 'tx' | 'locale'> & {
   doc: Pick<DocumentDevis, 'docType' | 'docNumber' | 'docNumberRef'>
   facture: Pick<FactureDevis, 'factureSubType' | 'parentInvoiceNumber' | 'avoirMotif'>
   lignes: Pick<LignesDevis, 'lines' | 'materialLines' | 'fraisLines' | 'customTables'>
@@ -34,8 +34,10 @@ export function useEnregistrementDevis({
   // (affiché en libellé discret « Enregistré » près du bouton brouillon).
   const [lastAutosaveAt, setLastAutosaveAt] = useState<number | null>(null)
 
-  const saveDraft = (opts?: { silent?: boolean }) => {
+  const saveDraft = (opts?: { silent?: boolean; siChange?: boolean }) => {
     if (lecture) return
+    // Duplicata, avoir ou brouillon ouvert puis refermé sans rien y changer : il n'y a rien à garder.
+    if (opts?.siChange && contenuBrouillon === contenuOuvert) return
     if (!artisan?.id) {
       if (!opts?.silent) toast.error(tx('Compte non identifié'))
       return
@@ -58,6 +60,8 @@ export function useEnregistrementDevis({
         // devis émis basculé en facture n'a pas émis cette facture : elle ne reprend pas le sien.
         ...(isExistingEmitted && initialData?.docType === docType ? { sentAt: (initialData as { sentAt?: string }).sentAt } : {}),
       }
+
+      if (ecritAilleurs?.(payload.id)) return
 
       if (isExistingEmitted) {
         // Mise à jour d'un devis déjà émis : écrit dans `fixit_documents_<id>`
@@ -91,6 +95,8 @@ export function useEnregistrementDevis({
     } catch (err) {
       console.error('[DevisBTP] saveDraft failed', err)
       if (!opts?.silent) toast.error(tx('Impossible d\'enregistrer le brouillon'))
+      // Stockage du navigateur plein : rien n'est gardé non plus par le serveur. Une seule bulle, que l'essai suivant remplace.
+      else if (garderEnQuittant) toast.error(tx('Impossible d\'enregistrer le brouillon'), { id: 'btp-brouillon-non-enregistre' })
     } finally {
       if (!opts?.silent) setSaving(false)
     }
@@ -107,6 +113,7 @@ export function useEnregistrementDevis({
   const contenuBrouillon = JSON.stringify({ ...buildPayload(), docNumber: undefined })
   const saveDraftRef = useRef(saveDraft)
   saveDraftRef.current = saveDraft
+  const [contenuOuvert] = useState(contenuBrouillon)
   const attente = useRef<ReturnType<typeof setTimeout> | null>(null)
   const annulerLAttente = () => {
     if (attente.current) clearTimeout(attente.current)
@@ -135,7 +142,7 @@ export function useEnregistrementDevis({
     const enregistrerLAttente = () => {
       if (!attente.current) return
       annulerLAttente()
-      saveDraftRef.current({ silent: true })
+      saveDraftRef.current({ silent: true, siChange: true })
     }
     window.addEventListener('pagehide', enregistrerLAttente)
     return () => {
