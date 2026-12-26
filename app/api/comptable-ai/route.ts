@@ -10,7 +10,7 @@ import { avecLesContasDeLObra, type CoutsVueRentabilite } from '@/lib/btp/contas
 import { depensesDesContas, lectureDesContas, type LectureDesContas } from '@/lib/btp/contas-obra-serveur'
 import { refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
 import { messageRefusFr } from '@/lib/documents/messages-refus'
-import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
+import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, LEMBRETE_OBRAS_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
 import {
   RETENCAO_CAT_B_PT, eurPt, faixasIrsPt, iasPt, isencaoIvaPt, limiteDispensaRetencaoPt, limiteIrsJovemPt,
   limiteIsencaoSsAcumulacaoPt, minimoExistenciaPt, percentPt, tauxIrc,
@@ -1225,7 +1225,7 @@ ${buildEnrichedSections(ctx)}`
       // Rôles coercés user/assistant — défense en profondeur anti-injection.
       ...((conversationHistory as Array<{ role: string; content: string }> || []).slice(-10)
         .map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }))),
-      { role: 'user', content: message },
+      { role: 'user', content: locale === 'pt' ? `${message}\n\n${LEMBRETE_OBRAS_PT}` : message },
     ]
 
     if (!(await iaTexteDisponible())) {
