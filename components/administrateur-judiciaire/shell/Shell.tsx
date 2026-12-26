@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { ConfirmationNomsProvider } from '@/components/administrateur-judiciaire/ia/ConfirmationNoms'
 import { useFixy } from '@/components/administrateur-judiciaire/modules/agents-ia/fixy/useFixy'
 import { TableauDeBordModule } from '@/components/administrateur-judiciaire/modules/mandat/TableauDeBordModule'
 import { REGISTRE_ECRANS, statutEcran } from '@/components/administrateur-judiciaire/modules/registry'
@@ -1106,7 +1107,10 @@ export function Shell() {
                   </div>
                 </div>
               )}
-              <Ecran />
+              {/* Fenêtre unique des noms douteux avant un envoi à l'IA (décision du 23/12/2026). */}
+              <ConfirmationNomsProvider>
+                <Ecran />
+              </ConfirmationNomsProvider>
             </RoleCabinetContext.Provider>
           </div>
         </main>

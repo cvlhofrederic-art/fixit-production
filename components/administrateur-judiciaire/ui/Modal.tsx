@@ -74,6 +74,8 @@ export interface ModalProps {
   onClose: () => void
   /** id du titre (aria-labelledby). */
   labelledBy?: string
+  /** id du texte qui décrit la fenêtre (aria-describedby), facultatif. */
+  describedBy?: string
   /** « md » par défaut, « lg » pour le visualiseur de documents. */
   size?: 'md' | 'lg'
   children?: ReactNode
@@ -91,7 +93,7 @@ export interface ModalProps {
  * recréé à chaque rendu du parent ne le relance plus (dans la maquette, qui dépendait de [open, onClose],
  * chaque rendu du parent renvoyait le focus sur le bouton « Fermer » en pleine saisie).
  */
-export function Modal({ open, onClose, labelledBy, size = 'md', children }: ModalProps) {
+export function Modal({ open, onClose, labelledBy, describedBy, size = 'md', children }: ModalProps) {
   const refDialogue = useRef<HTMLDivElement>(null)
   // Dernier onClose reçu : Échap appelle toujours la version courante sans réinstaller l'effet d'ouverture.
   const refOnClose = useRef(onClose)
@@ -203,7 +205,7 @@ export function Modal({ open, onClose, labelledBy, size = 'md', children }: Moda
       }}
       role="presentation"
     >
-      <div ref={refDialogue} className={`modal modal-${size}`} role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
+      <div ref={refDialogue} className={`modal modal-${size}`} role="dialog" aria-modal="true" aria-labelledby={labelledBy} aria-describedby={describedBy}>
         {children}
       </div>
     </div>,

@@ -1,17 +1,28 @@
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { espionnerFetch } from './aide-envoi-ia'
 import { DEMO_COPROPRIETES } from '@/components/administrateur-judiciaire/data/coproprietes'
+import { ConfirmationNomsProvider } from '@/components/administrateur-judiciaire/ia/ConfirmationNoms'
 import { RedactionPvModule } from '@/components/administrateur-judiciaire/modules/outils-ia/RedactionPvModule'
 import { SaisieFacturesModule } from '@/components/administrateur-judiciaire/modules/outils-ia/SaisieFacturesModule'
 import { AnalyseDevisFacturesModule } from '@/components/administrateur-judiciaire/modules/technique/AnalyseDevisFacturesModule'
 import { ToastProvider } from '@/components/administrateur-judiciaire/ui/toast'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
+import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
+import { EnvoiAnnule, posterIA } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { AUJOURDHUI_ISO, CLE_STOCKAGE_MODE, dateLocaleIso } from '@/lib/administrateur-judiciaire/mode'
 import { ouvrirLesDeuxNiveauxIA } from './aide-niveaux-ia'
+
+// posterIA réel, observé : options passées par l'écran (fenêtre, mémoire). Sans effet sur les autres essais du fichier.
+vi.mock('@/lib/administrateur-judiciaire/ia/envoi-ia', async (importerOriginal) => {
+  const reel = await importerOriginal<typeof import('@/lib/administrateur-judiciaire/ia/envoi-ia')>()
+  return { ...reel, posterIA: vi.fn(reel.posterIA) }
+})
 
 /**
  * Écrans IA de la succursale branchés sur Claude (via /api/administrateur-judiciaire/outils) :
@@ -77,7 +88,9 @@ describe('Écrans IA — Claude', () => {
       expect(screen.getByRole('status')).toHaveTextContent('Analyse du document en cours…')
       expect(screen.getByRole('button', { name: /Analyser/ })).toBeDisabled()
       // Date réelle du poste (pas la date figée de la démonstration) : un devis collé est daté d'aujourd'hui.
-      expect(corpsDe(appel.mock.calls[0])).toEqual({ tache: 'analyse-devis', texte: DEVIS, dateDuJour: dateLocaleIso(new Date()) })
+      // L'envoi suit la pose des pseudonymes dans le navigateur (lecture des noms de la base) : il n'est plus immédiat.
+      await waitFor(() => expect(appel).toHaveBeenCalledTimes(1))
+      expect(corpsDe(appel.mock.calls[0])).toEqual({ tache: 'analyse-devis', texte: DEVIS, dateDuJour: dateLocaleIso(new Date()), pseudonymes: 1 })
       expect(appel.mock.calls[0][0]).toBe('/api/administrateur-judiciaire/outils')
 
       await repondre(Response.json({ text: '## Verdict\n**À renégocier** : forfait échafaudage non détaillé.' }))
@@ -115,6 +128,7 @@ describe('Écrans IA — Claude', () => {
 
       expect(screen.getByRole('status')).toHaveTextContent('Rédaction du projet de PV en cours…')
       expect(screen.getByRole('button', { name: /Générer le PV/ })).toBeDisabled()
+      await waitFor(() => expect(appel).toHaveBeenCalledTimes(1))
       const corps = corpsDe(appel.mock.calls[0])
       expect(corps.tache).toBe('redaction-pv')
       expect(corps.copropriete).toBe('Le Clos des Vignes')
@@ -216,7 +230,8 @@ describe('Écrans IA — Claude', () => {
       await waitFor(() => expect(appel).toHaveBeenCalled())
       const corps = corpsDe(appel.mock.calls[0])
       expect(corps.tache).toBe('saisie-facture')
-      expect(corps.nomFichier).toBe('facture-plomberie.png')
+      // Décision du 19/12/2026 : le nom choisi ne part jamais, la pièce part sous un nom neutre (extension gardée).
+      expect(corps.nomFichier).toBe('Pièce 1.png')
       expect(corps.fichier).toBe(`data:image/png;base64,${btoa('contenu-png')}`)
       expect(corps.coproprietes.map((copro: { nom: string }) => copro.nom)).toContain('Le Clos des Vignes')
 
@@ -275,5 +290,144 @@ describe('Écrans IA — Claude', () => {
       expect(screen.queryByRole('dialog')).toBeNull()
       expect(totalFactures()).toBe('4')
     })
+  })
+})
+
+/**
+ * Décision du 23/12/2026 : sur les écrans sans discussion (analyse de devis, procès-verbal, saisie de facture), un mot
+ * douteux ouvre la fenêtre de la coquille à chaque envoi : le choix ne vaut que pour cet envoi. « Revenir au message » :
+ * rien n'est posté, aucun message d'échec, le texte saisi reste en place. Hors de la coquille : le refus d'avant.
+ */
+describe('Écrans IA — mots douteux : la fenêtre demande à chaque envoi (décision du 23/12/2026)', () => {
+  const DEVIS = 'Devis Mercier — reprise du mur de clôture'
+
+  beforeEach(async () => {
+    localStorage.removeItem(CLE_STOCKAGE_MODE)
+    await viderBaseLocale()
+    await initialiserBaseDemo()
+    useDonneesStore.setState({ loading: false })
+    await useDonneesStore.getState().loadAll()
+    vi.mocked(posterIA).mockClear()
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function monterAvecFenetre(ecran: ReactElement) {
+    await act(async () => {
+      render(
+        <ToastProvider>
+          <ConfirmationNomsProvider>{ecran}</ConfirmationNomsProvider>
+        </ToastProvider>,
+      )
+    })
+  }
+  const fenetre = () => screen.findByRole('dialog', { name: "Avant d'envoyer à l'IA" })
+  const cliquer = (element: HTMLElement) =>
+    act(async () => {
+      fireEvent.click(element)
+    })
+  async function trancherTout(choix: "C'est un nom" | 'Mot ordinaire') {
+    const dialogue = await fenetre()
+    for (const groupe of within(dialogue).getAllByRole('group')) await cliquer(within(groupe).getByRole('button', { name: choix }))
+    await cliquer(within(dialogue).getByRole('button', { name: 'Envoyer' }))
+  }
+  const revenir = async () => cliquer(within(await fenetre()).getByRole('button', { name: 'Revenir au message' }))
+
+  it('analyse de devis : doute → fenêtre à chaque « Analyser » ; « C’est un nom » : le nom ne part pas ; « Revenir au message » : aucun message d’échec, texte en place', async () => {
+    const { appels } = espionnerFetch(() => ({ text: '## Verdict\nConforme.' }))
+    await monterAvecFenetre(<AnalyseDevisFacturesModule />)
+    fireEvent.change(screen.getByLabelText('Contenu du devis ou de la facture'), { target: { value: DEVIS } })
+    const analyser = () => screen.getByRole('button', { name: /Analyser/ })
+    for (const rang of [1, 2]) {
+      await cliquer(analyser())
+      await trancherTout("C'est un nom")
+      await waitFor(() => expect(appels).toHaveLength(rang))
+      await waitFor(() => expect(analyser()).toBeEnabled())
+    }
+    expect(JSON.stringify(appels.map(({ corps }) => corps))).not.toContain('Mercier')
+    await cliquer(analyser())
+    await revenir()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(analyser()).toBeEnabled())
+    expect(screen.queryByText('Analyse impossible')).toBeNull()
+    expect(screen.getByLabelText('Contenu du devis ou de la facture')).toHaveValue(DEVIS)
+    expect(appels).toHaveLength(2)
+  })
+
+  it('procès-verbal : doute dans le mandat → fenêtre à chaque « Générer le PV » ; « Revenir au message » : aucun message d’échec', async () => {
+    const copro = (await ajDb.coproprietes.toArray()).find(({ nom }) => nom === 'Le Clos des Vignes')
+    const mandat = (await ajDb.mandats.toArray()).find(({ coproprieteId }) => coproprieteId === copro?.id)
+    expect(mandat).toBeDefined()
+    await ajDb.mandats.update(mandat?.id ?? '', { motif: 'Carence du syndic, signalée par Mercier' })
+    await useDonneesStore.getState().loadAll()
+    const { appels } = espionnerFetch(() => ({ text: '## Procès-verbal\n\n- Présents : [À COMPLÉTER]' }))
+    await monterAvecFenetre(<RedactionPvModule />)
+    fireEvent.change(screen.getByLabelText('Copropriété'), { target: { value: 'Le Clos des Vignes' } })
+    const generer = () => screen.getByRole('button', { name: /Générer le PV/ })
+    for (const rang of [1, 2]) {
+      await cliquer(generer())
+      await trancherTout("C'est un nom")
+      await waitFor(() => expect(appels).toHaveLength(rang))
+      await waitFor(() => expect(generer()).toBeEnabled())
+    }
+    expect(JSON.stringify(appels.map(({ corps }) => corps))).not.toContain('Mercier')
+    await cliquer(generer())
+    await revenir()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(generer()).toBeEnabled())
+    expect(screen.queryByText('Rédaction impossible')).toBeNull()
+    expect(appels).toHaveLength(2)
+  })
+
+  it('saisie de facture : la fenêtre de la coquille est passée à chaque lecture, sans mémoire ; « Revenir au message » : aucun message d’échec, aucune facture', async () => {
+    // Les textes lus d'une facture (nom neutre de la pièce, noms des copropriétés, protégés) ne font pas de doute avec la
+    // base : la fenêtre est demandée ici par un envoi simulé, pour voir le branchement de l'écran.
+    espionnerFetch(() => ({ facture: { fournisseur: 'Plomberie Centrale', numero: 'FAC-2026-078', date: '2026-05-28', montant_ht: 100, tva: 10, montant_ttc: 110 } }))
+    await monterAvecFenetre(<SaisieFacturesModule />)
+    const champFichier = screen.getByLabelText('Facture fournisseur à importer (PDF, PNG, JPEG ou WebP)') as HTMLInputElement
+    const choisir = (nom: string) =>
+      act(async () => {
+        fireEvent.change(champFichier, { target: { files: [new File(['contenu-png'], nom, { type: 'image/png' })] } })
+      })
+    const lire = () => screen.getByRole('button', { name: /Importer des factures|Lecture de la facture…/ })
+    await choisir('facture-1.png')
+    await screen.findByRole('dialog')
+    await cliquer(within(screen.getByRole('dialog')).getByRole('button', { name: /Annuler/ }))
+    await choisir('facture-2.png')
+    await screen.findByRole('dialog')
+    expect(posterIA).toHaveBeenCalledTimes(2)
+    for (const [, , options] of vi.mocked(posterIA).mock.calls) {
+      expect(options?.confirmer).toEqual(expect.any(Function))
+      expect(options?.memoire).toBeUndefined()
+    }
+    await cliquer(within(screen.getByRole('dialog')).getByRole('button', { name: /Annuler/ }))
+    vi.mocked(posterIA).mockImplementationOnce(async (_route, _corps, options) => {
+      const choix = await options?.confirmer?.([{ ecrit: 'Garnier', extraits: ['Facture Garnier'], autres: 0, origine: 'saisie', nomSeulement: false }], options.signal)
+      if (choix === null) throw new EnvoiAnnule()
+      throw new Error('choix inattendu')
+    })
+    await choisir('facture-3.png')
+    await revenir()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(lire()).toBeEnabled())
+    expect(screen.queryByText('Lecture impossible')).toBeNull()
+  })
+
+  it('écran sans fenêtre (hors de la coquille) : le refus d’avant et son message (S7)', async () => {
+    const { espion } = espionnerFetch()
+    await act(async () => {
+      render(
+        <ToastProvider>
+          <AnalyseDevisFacturesModule />
+        </ToastProvider>,
+      )
+    })
+    fireEvent.change(screen.getByLabelText('Contenu du devis ou de la facture'), { target: { value: DEVIS } })
+    await cliquer(screen.getByRole('button', { name: /Analyser/ }))
+    expect(await screen.findByText('Analyse impossible')).toBeInTheDocument()
+    expect(
+      screen.getByText('L’assistant IA est momentanément indisponible. Rien n’a été envoyé : « Mercier » est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(espion).not.toHaveBeenCalled()
   })
 })

@@ -7,6 +7,7 @@ import {
   type FactureSaisieDemo,
   type StatutFactureSaisie,
 } from '@/components/administrateur-judiciaire/data/saisie-factures'
+import { useConfirmerNoms } from '@/components/administrateur-judiciaire/ia/ConfirmationNoms'
 import {
   STYLE_BOUTON_ATTENTE,
   lireFactureIA,
@@ -28,6 +29,7 @@ import { useDonneesLocales } from '@/lib/administrateur-judiciaire/db/hooks'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { codeDeNomCopro, filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
+import { EnvoiAnnule } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import {
   TAILLE_MAX_FICHIER_FACTURE,
   TYPES_FICHIER_FACTURE,
@@ -96,6 +98,7 @@ const dateSaisie = (date: string | null): string => (date && /^\d{4}-\d{2}-\d{2}
  */
 export function SaisieFacturesModule() {
   const { push } = useToast()
+  const confirmer = useConfirmerNoms()
   const { copros } = useDonneesLocales()
   const { code, nom } = useCoproChoisie()
   const [factures, setFactures] = useState<FactureSaisieDemo[]>(DEMO_FACTURES_SAISIE_IA)
@@ -202,17 +205,23 @@ export function SaisieFacturesModule() {
     }
     setLecture(true)
     try {
-      const facture = await lireFactureIA({
-        tache: 'saisie-facture',
-        fichier: await lireFichierDataUrl(fichier, type),
-        nomFichier: fichier.name,
-        coproprietes: copros
-          .filter((copro) => copro.nom.trim())
-          .slice(0, 50)
-          .map((copro) => ({ nom: copro.nom.slice(0, 200), adresse: copro.adresse?.slice(0, 300) || undefined })),
-      })
+      const facture = await lireFactureIA(
+        {
+          tache: 'saisie-facture',
+          fichier: await lireFichierDataUrl(fichier, type),
+          nomFichier: fichier.name,
+          coproprietes: copros
+            .filter((copro) => copro.nom.trim())
+            .slice(0, 50)
+            .map((copro) => ({ nom: copro.nom.slice(0, 200), adresse: copro.adresse?.slice(0, 300) || undefined })),
+        },
+        undefined,
+        confirmer,
+      )
       verifierFacture(facture, fichier.name)
     } catch (erreur) {
+      // « Revenir au message » dans la fenêtre des mots douteux : rien n'est parti, aucun message d'échec.
+      if (erreur instanceof EnvoiAnnule) return
       push({ kind: 'error', title: 'Lecture impossible', desc: messageErreurOutilIA(erreur) })
     } finally {
       setLecture(false)

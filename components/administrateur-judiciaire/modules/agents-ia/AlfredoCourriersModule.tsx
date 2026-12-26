@@ -17,6 +17,7 @@ import { useAgentIA } from '@/components/administrateur-judiciaire/modules/agent
 import { ErreurIANonActivee, MESSAGE_IA_NON_ACTIVEE, niveauIAOuvert } from '@/components/administrateur-judiciaire/ia/niveau-ia-ouvert'
 import { useCoproprietesAffichees } from '@/lib/administrateur-judiciaire/db/hooks'
 import { codeDeNomCopro, filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
+import { EnvoiAnnule, precisionEnvoiRefuse } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { useCodeCoproCourant } from '@/lib/administrateur-judiciaire/selection'
 
 /**
@@ -52,13 +53,18 @@ export function AlfredoCourriersModule() {
       const brouillon = await appelerAgent(
         'alfredo',
         `Rédige un nouveau brouillon de réponse au courriel de ${cible.from} (copropriété : ${cible.copro}), objet « ${cible.subject} ».\n\nFil de l'échange :\n${fil}`.slice(0, 4000),
-        { copropriete: cible.copro },
+        // L'expéditeur n'est pas toujours dans la base : son nom est remplacé avant l'envoi, comme ceux de la base.
+        // Un expéditeur collectif (« Conseil syndical ») n'est pas une personne : ses mots restent des mots courants.
+        { copropriete: cible.copro, nomsEcran: cible.collectif ? [] : [cible.from] },
       )
       setCourriels((liste) => liste.map((element) => (element.id === cible.id ? { ...element, draft: brouillon } : element)))
       push({ kind: 'success', title: 'Brouillon régénéré', desc: 'Proposition d’Alfredo à relire avant envoi' })
     } catch (erreur) {
-      // IA non activée pour le cabinet (décision du 18/12/2026) : rien n'a été envoyé ; texte proposé, à valider.
-      const desc = erreur instanceof ErreurIANonActivee ? MESSAGE_IA_NON_ACTIVEE[erreur.niveau] : 'Alfredo (IA) est momentanément indisponible.'
+      // « Revenir au message » dans la fenêtre des mots douteux : rien n'est parti, le brouillon reste tel quel.
+      if (erreur instanceof EnvoiAnnule) return
+      // IA non activée pour le cabinet (décision du 18/12/2026) : rien n'a été envoyé ; texte proposé, à valider. Envoi
+      // refusé par le contrôle final : le message existant, suivi des mots en cause (texte à valider).
+      const desc = erreur instanceof ErreurIANonActivee ? MESSAGE_IA_NON_ACTIVEE[erreur.niveau] : `Alfredo (IA) est momentanément indisponible.${precisionEnvoiRefuse(erreur)}`
       push({ kind: 'info', title: 'Brouillon inchangé', desc })
     } finally {
       setRegeneration(false)

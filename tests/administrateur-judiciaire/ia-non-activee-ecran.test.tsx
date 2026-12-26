@@ -22,8 +22,10 @@ import { SaisieFacturesModule } from '@/components/administrateur-judiciaire/mod
 import { ToastProvider } from '@/components/administrateur-judiciaire/ui/toast'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
+import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { construireContexteAgent } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
+import { EnvoiAnnule, type Confirmer } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { poserNiveauxIA } from './aide-niveaux-ia'
 
@@ -40,6 +42,11 @@ import { poserNiveauxIA } from './aide-niveaux-ia'
 vi.mock('@/lib/administrateur-judiciaire/ia/contexte-agent', async (original) => {
   const reel = await original<typeof import('@/lib/administrateur-judiciaire/ia/contexte-agent')>()
   return { ...reel, construireContexteAgent: vi.fn(reel.construireContexteAgent) }
+})
+
+vi.mock('@/lib/administrateur-judiciaire/db/noms-connus', async (original) => {
+  const reel = await original<typeof import('@/lib/administrateur-judiciaire/db/noms-connus')>()
+  return { ...reel, lireNomsConnus: vi.fn(reel.lireNomsConnus) }
 })
 
 const PHRASE_TEXTE = 'Les assistants IA ne sont pas activés pour votre cabinet.'
@@ -216,6 +223,29 @@ describe('écrans en démonstration — IA non activée', () => {
     expect(construireContexteAgent).not.toHaveBeenCalled()
   })
 
+  it('niveau fermé et mot douteux : aucun nom lu, aucune fenêtre, aucun envoi ; niveau ouvert : la fenêtre s’ouvre', async () => {
+    const appel = appelRoute()
+    // « Mercier » : nom de famille seul d'un copropriétaire de la démonstration, donc un mot douteux.
+    const douteux = 'Mercier a-t-il payé ?'
+    const confirmer = vi.fn<Confirmer>(async () => null)
+    const { result } = renderHook(() => useAgentIA())
+    const essais = [
+      () => result.current('fixy', douteux, { confirmer }),
+      () => demanderTexteOutilIA({ ...DEMANDE_PV, resolutions: [douteux] }, undefined, confirmer),
+      () => demanderTexteOutilIA({ ...DEMANDE_DEVIS, texte: douteux }, undefined, confirmer),
+    ]
+    poserNiveauxIA({ texte: false, pieces: false })
+    vi.mocked(lireNomsConnus).mockClear()
+    for (const essai of essais) await expect(essai()).rejects.not.toBeInstanceOf(EnvoiAnnule)
+    expect(lireNomsConnus).not.toHaveBeenCalled()
+    expect(confirmer).not.toHaveBeenCalled()
+    poserNiveauxIA({ texte: true, pieces: true })
+    for (const essai of essais) await expect(essai()).rejects.toBeInstanceOf(EnvoiAnnule)
+    expect(lireNomsConnus).toHaveBeenCalled()
+    expect(confirmer).toHaveBeenCalledTimes(essais.length)
+    expect(appel).not.toHaveBeenCalled()
+  })
+
   it('useAgentIA, « texte » ouvert : la question part, avec le contexte', async () => {
     const appel = appelRoute()
     poserNiveauxIA({ texte: true, pieces: false })
@@ -383,6 +413,16 @@ describe('agent en données réelles — IA non activée', () => {
     expect(appel).not.toHaveBeenCalled()
   })
 
+  it('panne du serveur : le message s’affiche en italique, sans tiret bas autour (décision du 25/12/2026)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'ia_indisponible' }, { status: 502 })))
+    poserNiveauxIA({ texte: true, pieces: true })
+    await act(async () => {
+      render(<Toasts><Max /></Toasts>)
+    })
+    envoyer('Durée de la mission ?')
+    expect((await screen.findByText(/momentanément indisponible/)).outerHTML).toBe('<em>Max (IA) est momentanément indisponible. Réessayez dans un instant.</em>')
+  })
+
   it('drapeau périmé : le 403 ia_non_activee du serveur affiche la même phrase', async () => {
     const appel = vi.fn(async () => Response.json({ error: 'ia_non_activee' }, { status: 403 }))
     vi.stubGlobal('fetch', appel)
@@ -402,15 +442,18 @@ describe('agent en données réelles — IA non activée', () => {
 })
 
 describe('garde de sources — pas de troisième appel qui échapperait au contrôle du niveau', () => {
-  it('dans components/administrateur-judiciaire, seuls useAgentIA.ts et appelOutilIA.ts nomment les routes d’IA', () => {
+  it('dans components/administrateur-judiciaire, seuls useAgentIA.ts et appelOutilIA.ts appellent la couche d’envoi, et aucun fichier ne nomme les routes d’IA', () => {
     const dossier = join(__dirname, '..', '..', 'components', 'administrateur-judiciaire')
-    const fichiers = readdirSync(dossier, { recursive: true })
-      .map(String)
-      .filter((fichier) => /\.tsx?$/.test(fichier))
-      .filter((fichier) => /['"`]\/api\/administrateur-judiciaire\/(agent|outils)\b/.test(readFileSync(join(dossier, fichier), 'utf8')))
-      .map((fichier) => fichier.replaceAll('\\', '/'))
-      .sort()
-    expect(fichiers).toEqual(['modules/agents-ia/useAgentIA.ts', 'modules/outils-ia/appelOutilIA.ts'])
+    const quiContiennent = (motif: RegExp) =>
+      readdirSync(dossier, { recursive: true })
+        .map(String)
+        .filter((fichier) => /\.tsx?$/.test(fichier))
+        .filter((fichier) => motif.test(readFileSync(join(dossier, fichier), 'utf8')))
+        .map((fichier) => fichier.replaceAll('\\', '/'))
+        .sort()
+    expect(quiContiennent(/\bposterIA\(/)).toEqual(['modules/agents-ia/useAgentIA.ts', 'modules/outils-ia/appelOutilIA.ts'])
+    // Les routes ne sont nommées que par la couche d'envoi (lib/administrateur-judiciaire/ia/envoi-ia.ts, garde-envoi-ia).
+    expect(quiContiennent(/['"`]\/api\/administrateur-judiciaire\/(agent|outils)\b/)).toEqual([])
   })
 
   it('le contrôle du niveau précède la lecture de la base et l’envoi, dans les deux fichiers', () => {
@@ -418,9 +461,9 @@ describe('garde de sources — pas de troisième appel qui échapperait au contr
     const agent = readFileSync(join(dossier, 'agents-ia', 'useAgentIA.ts'), 'utf8')
     expect(agent.indexOf("niveauIAOuvert('texte')")).toBeGreaterThan(-1)
     expect(agent.indexOf("niveauIAOuvert('texte')")).toBeLessThan(agent.indexOf('donnees.copros'))
-    expect(agent.indexOf("niveauIAOuvert('texte')")).toBeLessThan(agent.indexOf('fetch('))
+    expect(agent.indexOf("niveauIAOuvert('texte')")).toBeLessThan(agent.indexOf('posterIA('))
     const outils = readFileSync(join(dossier, 'outils-ia', 'appelOutilIA.ts'), 'utf8')
     expect(outils.indexOf('niveauIAOuvert(niveau)')).toBeGreaterThan(-1)
-    expect(outils.indexOf('niveauIAOuvert(niveau)')).toBeLessThan(outils.indexOf('fetch('))
+    expect(outils.indexOf('niveauIAOuvert(niveau)')).toBeLessThan(outils.indexOf('posterIA('))
   })
 })
