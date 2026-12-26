@@ -39,7 +39,8 @@ export default function RentabilidadeFinal(entree: Readonly<EntreeRentabilidade>
         actions={<button type="button" className="btn" onClick={() => setFenetre(true)}><Clock className="i" aria-hidden="true" />{isPt ? 'Custos horários' : 'Coûts horaires'}</button>}
       />
       {!pret && <EnLecture />}
-      {pret && (donnees.lignes.length === 0
+      {/* Un compte sans les chantiers peut en recevoir quelques-uns, sans leurs montants : aucun compte ne serait juste. */}
+      {pret && (estManque(donnees.chantiers) || donnees.lignes.length === 0
         ? <RienAMontrer {...donnees} aller={aller} isPt={isPt} />
         : <Comptes {...donnees} coutOuvrier={couts.ouvrier} voirChantier={ouvrirChantier} aller={aller} isPt={isPt} />)}
       {fenetre && <FenetreCouts couts={couts} enregistrer={enregistrer} lectureSeule={lectureSeule} fermer={() => setFenetre(false)} />}

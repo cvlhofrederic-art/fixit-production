@@ -8,7 +8,6 @@ import { useLocale } from '@/lib/i18n/context'
 import { Champ } from '../commun/Champ'
 import { Fenetre } from '../commun/Fenetre'
 import { NON_ENREGISTRE } from '../commun/stockage'
-import { Note } from '../equipes/Note'
 
 const FONCTIONS = [
   { cle: 'ouvrier', pt: 'Operário', fr: 'Ouvrier' },
@@ -56,11 +55,11 @@ export default function FenetreCouts({ couts, enregistrer, lectureSeule, fermer 
       icone={Clock} couleur="b" titre={titre} ecran={isPt ? 'Rentabilidade das obras' : 'Rentabilité des chantiers'} erreur={erreur}
       action={enregistrerOuFermer[lectureSeule ? 0 : 1]} avecAnnuler={!lectureSeule} fermer={fermer} valider={valider}
     >
-      <Note>
+      <p className="cap">
         {isPt
           ? 'Custo por hora aplicado às horas registadas, por função, encargos incluídos.'
           : 'Coût horaire appliqué aux heures pointées, par fonction, charges comprises.'}
-      </Note>
+      </p>
       <div className="oc-g2">
         {FONCTIONS.map(({ cle, pt, fr }) => (
           <Champ

@@ -75,14 +75,16 @@ function Ecart({ ecart, isPt }: Readonly<{ ecart: number | null; isPt: boolean }
 
 const margeDe = ({ resultat }: LigneRentabilite): number | null => (estManque(resultat) ? null : resultat.marge)
 
+/** D'où vient la marge prévue d'un chantier dont la fiche n'en dit rien. */
+const aideDeLaMargePrevue = (objectif: number, isPt: boolean): string => (isPt
+  ? `Sem margem na ficha da obra: objetivo da empresa, ${pourcent(objectif)}`
+  : `Sans marge sur la fiche du chantier : objectif de l'entreprise, ${pourcent(objectif)}`)
+
 function colonnes(objectif: number | null, isPt: boolean): Colonne<LigneRentabilite>[] {
   const poste = (id: CleDePoste, titre: string, etroit: { etape: number; avant: string }): Colonne<LigneRentabilite> => ({
     id, titre, classe: 'num', classeCellule: ({ montants, partiels }) => classeDuMontant(montants[id], partiels.has(id)), telephone: ['masquee'],
     cellule: ({ montants, partiels }) => <Montant montant={montants[id]} partiel={partiels.has(id)} isPt={isPt} />, etroit: { ...etroit, sous: 'materiaux' },
   })
-  const prevue = objectif === null
-    ? undefined
-    : isPt ? `Sem margem na ficha da obra: objetivo da empresa, ${pourcent(objectif)}` : `Sans marge sur la fiche du chantier : objectif de l'entreprise, ${pourcent(objectif)}`
   return [
     {
       id: 'chantier', titre: isPt ? 'Obra' : 'Chantier', telephone: ['titre'],
@@ -109,7 +111,7 @@ function colonnes(objectif: number | null, isPt: boolean): Colonne<LigneRentabil
       classeCellule: ({ ecart }) => classeDuMontant(ecart), cellule: ({ ecart }) => <Ecart ecart={ecart} isPt={isPt} />,
     },
     {
-      id: 'prevue', titre: isPt ? 'Margem prev.' : 'Marge prév.', classe: 'num', telephone: ['moitie', 7], aide: prevue,
+      id: 'prevue', titre: isPt ? 'Margem prev.' : 'Marge prév.', classe: 'num', telephone: ['moitie', 7], aide: objectif === null ? undefined : aideDeLaMargePrevue(objectif, isPt),
       cellule: ({ margePrevue }) => (margePrevue === null ? ABSENT : pourcent(margePrevue)),
       etroit: { etape: 1, sous: 'reelle', avant: isPt ? 'prevista' : 'prévue' },
     },

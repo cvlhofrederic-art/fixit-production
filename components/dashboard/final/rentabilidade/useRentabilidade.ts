@@ -86,8 +86,6 @@ export interface Rentabilidade {
   aRattacher: number
   /** Objectif de marge réglé dans la Comptabilité IA ; null s'il n'y en a pas. */
   objectif: number | null
-  /** La liste des documents vient de ce navigateur : la base ne répond pas. */
-  surLaCopie: boolean
   /** Pays de la société : c'est lui qui dit l'impôt. */
   pays: 'FR' | 'PT'
   /** Lit de nouveau ce qui n'est pas arrivé. */
@@ -100,7 +98,7 @@ export function useRentabilidade(entree: EntreeRentabilidade, coutsHoraires: Cou
   const isPt = useLocale() === 'pt'
   const patienceEpuisee = usePatienceEpuisee()
   const documents = useMemo(() => (tous as unknown as Array<FacturePainel | null>).filter((document) => document !== null), [tous])
-  const { lues, repondu, surLaCopie } = useFacturation(entree, patienceEpuisee)
+  const { lues, repondu } = useFacturation(entree, patienceEpuisee)
   const obras = useObrasDecrites({ artisan, droits, documents })
   const listes = useListes({ artisan, droits })
   const { settings, loading: reglagesEnLecture, error: reglagesEnEchec, refresh: relireLesReglages } = useBTPSettings(artisan)
@@ -136,6 +134,6 @@ export function useRentabilidade(entree: EntreeRentabilidade, coutsHoraires: Cou
   return {
     pret: patienceEpuisee || (repondu && !obras.enLecture && !listes.enLecture && !reglagesEnLecture),
     chantiers: estManque(toutesLesObras) && !chantiersCoupes ? toutesLesObras : chantiers.length,
-    chantiersCoupes, lignes, totaux, aRattacher, objectif, surLaCopie, pays, relire,
+    chantiersCoupes, lignes, totaux, aRattacher, objectif, pays, relire,
   }
 }

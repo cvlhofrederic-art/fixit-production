@@ -140,8 +140,8 @@ function margeDeJours(ecart: number, isPt: boolean): string {
   if (ecart === 0) return isPt ? 'mesmo no limite' : 'juste à la limite'
   const jours = Math.abs(ecart)
   const nom = isPt ? 'dia' : 'jour'
-  const suite = ecart < 0 ? (isPt ? 'a mais' : 'de trop') : (isPt ? 'de folga' : 'de marge')
-  return `${jours} ${nom}${jours > 1 ? 's' : ''} ${suite}`
+  const [pt, fr] = ecart < 0 ? ['a mais', 'de trop'] : ['de folga', 'de marge']
+  return `${jours} ${nom}${jours > 1 ? 's' : ''} ${isPt ? pt : fr}`
 }
 
 function aujourdhuiDit({ chantier: { statut }, durees: { reels } }: LigneRentabilite, isPt: boolean): string {
