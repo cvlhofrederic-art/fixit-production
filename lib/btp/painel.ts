@@ -110,7 +110,8 @@ function echeanceDe(doc: FacturePainel): Date | null {
 /** Statuts anciens ramenés à ceux des règles partagées. Une facture remboursée ne compte plus, comme une annulée. */
 export function statutLisible(doc: FacturePainel): FacturePainel {
   if (STATUTS_REMBOURSES.has(doc.status ?? '')) return { ...doc, status: 'annule' }
-  return estPayee(doc) && !estFacturePayee(doc.status) ? { ...doc, status: 'paid' } : doc
+  // « paye » : écrit par d'anciennes versions, que la synchronisation lit déjà « paid ».
+  return (estPayee(doc) || doc.status === 'paye') && !estFacturePayee(doc.status) ? { ...doc, status: 'paid' } : doc
 }
 
 const estAvoir = (doc: FacturePainel): boolean => sousTypeDe(doc) === 'avoir'

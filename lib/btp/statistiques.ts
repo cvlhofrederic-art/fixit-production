@@ -14,7 +14,7 @@ export interface ObraDesStatistiques extends ObraDuPainel {
 }
 
 /** Vrai si ce jour précède la fin du mois ; un jour inconnu ne compte que dans le dernier mois, celui en cours. */
-const avantLaFinDu = (mois: readonly Date[], i: number) => (jour: string | null): boolean =>
+export const avantLaFinDu = (mois: readonly Date[], i: number) => (jour: string | null): boolean =>
   i === mois.length - 1 || (jour !== null && jour < cleDate(moisSuivant(mois[i])))
 
 const devisDe = (documents: ReadonlyArray<FacturePainel | null | undefined>): FacturePainel[] =>

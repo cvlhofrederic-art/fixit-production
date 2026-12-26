@@ -94,6 +94,10 @@ describe('facturationDuPainel', () => {
     expect(chiffres([facture('FT-1', 99999, { status: 'paid' }), facture('FT-2', 1)]).taux).toBe(99.9)
   })
 
+  it.each(['paid', 'payee', 'paye'])('une facture « %s » est encaissée', (status) => {
+    expect(chiffres([facture('FT-1', 500, { status })])).toMatchObject({ encaisse: 500, reste: 0 })
+  })
+
   it('annulée ou remboursée : ne compte plus, son avoir non plus', () => {
     for (const status of ['annule', 'cancelled', 'refunded', 'rembourse']) {
       expect(chiffres([facture('FT-1', 1000, { status }), avoir('NC-1', 1000, 'FT-1'), facture('FT-2', 500, { status: 'payee' })]))

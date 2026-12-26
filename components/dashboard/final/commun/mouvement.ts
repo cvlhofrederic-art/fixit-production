@@ -306,9 +306,23 @@ function entrerIndicateur(carte: HTMLElement, retard: number): void {
   jouerEntreesPropres(carte, retard + 260)
 }
 
+/** Cartes animées dans une colonne du pipeline ; les suivantes s'affichent avec elle. */
+const CARTES_D_UNE_COLONNE = 8
+
+/** Une colonne du pipeline monte, même très haute ; son nombre compte, puis ses cartes arrivent l'une après l'autre. */
+function entrerColonne(colonne: HTMLElement, retard: number, arrive: boolean, estVisible: (element: Element) => boolean): void {
+  const lever = (element: HTMLElement, delay: number, y: number, duration: number) =>
+    animer(element, [{ opacity: 0, transform: `translate(0,${y}px)` }, { opacity: 1, transform: 'none' }], { delay, duration })
+  if (arrive) lever(colonne, retard, 18, 640)
+  compter(colonne.querySelector('.kcount'), retard + 200, 700)
+  tous(colonne, '.pp-c').filter((carte) => estVisible(carte)).slice(0, CARTES_D_UNE_COLONNE)
+    .forEach((carte, i) => lever(carte, retard + 160 + i * 60, 16, 520))
+}
+
 /** Un bloc de l'écran : indicateur, carte ou groupe simple. `monter` : il arrive avec l'écran, au lieu d'y être déjà posé. */
 function entrerBloc(bloc: HTMLElement, retard: number, monter: boolean, zone: Element, estVisible: (element: Element, marge?: number) => boolean): void {
   if (bloc.matches('.kpi,.stat')) { entrerIndicateur(bloc, retard); return }
+  if (bloc.matches('.pp-col')) { entrerColonne(bloc, retard, monter, estVisible); return }
   const carte = bloc.matches(CARTES)
   const tresHaut = bloc.offsetHeight > zone.clientHeight * 1.5
   if (monter && carte && !tresHaut) {

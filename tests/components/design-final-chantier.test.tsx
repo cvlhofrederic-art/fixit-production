@@ -57,6 +57,7 @@ describe('état d’un document', () => {
   it('un statut accentué d’une ancienne ligne se lit comme les autres', () => {
     expect(etatDuDocument({ docType: 'devis', docNumber: 'D-1', status: 'accepté' })).toMatchObject({ fr: 'Accepté', pt: 'Aceite', ton: 'ok' })
     expect(etatDuDocument({ docType: 'facture', docNumber: 'F-1', status: 'payée' })).toMatchObject({ fr: 'Payée', ton: 'ok' })
+    expect(etatDuDocument({ docType: 'facture', docNumber: 'F-1', status: 'paye' })).toMatchObject({ fr: 'Payée', pt: 'Paga', ton: 'ok' })
     expect(etatDuDocument({ docType: 'facture', docNumber: 'F-1', status: 'autre' })).toMatchObject({ fr: 'Émise', ton: 'info' })
   })
 

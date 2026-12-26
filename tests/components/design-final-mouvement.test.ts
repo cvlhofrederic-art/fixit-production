@@ -311,6 +311,17 @@ describe('entrée d’un écran', () => {
     expect(debuts('.am-steps .nom')).toEqual([point + 100, suivant + 100])
   })
 
+  it('colonne du pipeline : elle monte, son nombre compte, puis ses huit premières cartes arrivent l’une après l’autre', () => {
+    const vue = poser(`<div class="view"><div class="kb pp-kb"><section class="kcol pp-col"><h3><span class="kcount">9</span></h3>${'<a class="kcard pp-c">Carte</a>'.repeat(9)}</section></div></div>`)
+    entrerBlocs(vue)
+    const debuts = (choix: string) => jouees.filter(({ element }) => element.matches(choix)).map(({ options }) => Number(options.delay))
+    const [colonne] = debuts('.pp-col')
+    expect(debuts('.pp-c').map((debut) => debut - colonne)).toEqual([160, 220, 280, 340, 400, 460, 520, 580])
+    const montrees = [vue.querySelector('.kcount')?.textContent]
+    vi.advanceTimersByTime(5000)
+    expect([...montrees, vue.querySelector('.kcount')?.textContent]).toEqual(['0', '9'])
+  })
+
   it('le masque du titre part à la fin de son entrée', async () => {
     const vue = poser(ECRAN)
     entrerEnTete(vue)

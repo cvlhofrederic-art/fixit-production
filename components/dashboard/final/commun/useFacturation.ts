@@ -34,6 +34,8 @@ interface FacturationLue {
   repondu: boolean
   /** Les documents sont là : ceux de la base, ou à défaut la copie de ce navigateur. */
   lues: boolean
+  /** La base ne répond pas : les documents viennent de la copie de ce navigateur. */
+  surLaCopie: boolean
 }
 
 /**
@@ -48,7 +50,7 @@ export function useFacturation({ artisan, documents, lectureDocuments, relireDoc
   const surLaCopie = sansReponse && !estSousCompteSociete(artisan)
   useEffect(() => { if (surLaCopie) signalerChargementImpossible() }, [surLaCopie])
   return {
-    facturation, repondu: lecture !== 'en cours',
+    facturation, repondu: lecture !== 'en cours', surLaCopie,
     lues: lecture === 'faite' || (surLaCopie && facturation.factures.length > 0),
   }
 }
