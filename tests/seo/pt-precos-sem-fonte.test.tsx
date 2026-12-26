@@ -65,8 +65,8 @@ const MONTANTES_AUTORIZADOS: Readonly<Record<string, RegExp>> = {
   'iva-6-obras-remodelacao-portugal': /IVA|poupança|faturad|pagam/,
   // Coimas du RJUE (DL 555/99, art. 98.º).
   'obras-sem-licenca-portugal': /coima/,
-  // Seuil au-dessus duquel un contrat écrit est conseillé.
-  'como-escolher-empreiteiro-confianca': /contrato escrito/,
+  // Seuils du contrat écrit : conseillé, puis obligatoire (texte : pt-regras-direito.test.ts).
+  'como-escolher-empreiteiro-confianca': /contrato escrito|acima de 20 000€, é obrigatório \(Lei n\.º 41\/2015, artigo 26\.º\)/,
   // Plafonds légaux du certificado et des classes d'alvará, coimas (textes : pt-regras-direito.test.ts).
   'empreiteiro-certificado-portugal-alvara-verificar': /Classe [1-9]: |40 000€ sem IVA|classe 1 vai até 200 000€|coima/,
 }
