@@ -5,7 +5,10 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 /** En deçà, la largeur cachée n'est qu'une bordure ou un arrondi. */
 const MARGE = 6
 
-/** Ce qu'une zone cache à droite : rien, une suite, ou plus rien parce que l'on est arrivé au bout. */
+/** Dans une fenêtre, rien ne s'estompe : le fondu effacerait à moitié le dernier choix d'un petit sélecteur. */
+const FENETRE = '.dlg'
+
+/** Ce qu'une zone cache à droite : rien, une suite à annoncer, ou une suite sans fondu (arrivée au bout, ou dans une fenêtre). */
 type Defilement = 'tout' | 'suite' | 'fin'
 
 /** Suit le défilement horizontal d'une zone, qui prend la classe `ax-scr` (fondu à droite) tant qu'il y a une suite. */
@@ -16,7 +19,7 @@ export function useDefilement(zone: RefObject<HTMLElement | null>): Defilement {
     if (!element) return
     const regarder = () => {
       const cache = element.scrollWidth - element.clientWidth
-      const resteAVoir = element.scrollLeft < cache - MARGE ? 'suite' : 'fin'
+      const resteAVoir = element.scrollLeft < cache - MARGE && !element.closest(FENETRE) ? 'suite' : 'fin'
       setEtat(cache > MARGE ? resteAVoir : 'tout')
     }
     element.addEventListener('scroll', regarder, { passive: true })

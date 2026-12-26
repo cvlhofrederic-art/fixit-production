@@ -328,6 +328,14 @@ describe('Onglets', () => {
     expect(groupe).toHaveClass('tog3 se-tabs', { exact: true })
   })
 
+  it('dans une fenêtre, rien ne s’estompe : le dernier choix resterait à moitié effacé', () => {
+    render(<div className="dlg"><Onglets genre="affichage" libelle="Calcul" choix={choix} actif="a" onChoisir={vi.fn()} /></div>)
+    const groupe = screen.getByRole('group', { name: 'Calcul' })
+    Object.defineProperties(groupe, { scrollWidth: { value: 170 }, clientWidth: { value: 160 } })
+    fireEvent.scroll(groupe)
+    expect(groupe).toHaveClass('tog3', { exact: true })
+  })
+
   it('réglage d’affichage : des boutons enfoncés ou non, pas des onglets', () => {
     const onChoisir = vi.fn()
     render(<Onglets genre="affichage" libelle="Affichage" choix={choix} actif="a" onChoisir={onChoisir} />)

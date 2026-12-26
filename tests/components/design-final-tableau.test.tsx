@@ -542,6 +542,14 @@ describe('zone qui défile', () => {
     expect(screen.getByRole('region').tabIndex).toBe(0)
   })
 
+  it('dans une fenêtre, elle défile au clavier sans fondu', () => {
+    render(<div className="dlg"><ZoneQuiDefile libelle="Dossiers en cours"><table data-testid="contenu" /></ZoneQuiDefile></div>)
+    dimensionner(520, 314)
+    fireEvent.scroll(zone())
+    expect(zone().className).toBe('tbl')
+    expect(screen.getByRole('region', { name: 'Dossiers en cours' }).tabIndex).toBe(0)
+  })
+
   it('reste un simple cadre quand tout est visible', () => {
     render(<ZoneQuiDefile libelle="Dossiers en cours"><table data-testid="contenu" /></ZoneQuiDefile>)
     dimensionner(316, 314)
