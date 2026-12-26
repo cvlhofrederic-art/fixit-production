@@ -7,7 +7,8 @@
  *   `banc.ecritures` :
  *   `update(valeur).eq(colonne, id).select(colonnes)`, dont la réponse (`{ data, error, status }`, comme postgrest-js)
  *   vient de `banc.reponseEcriture` ; `insert(valeur).select().single()`, qui rend la ligne écrite avec l'identifiant
- *   `ligne-creee`, comme la base.
+ *   `ligne-creee`, comme la base, sauf si le test pose `banc.refusCreation`.
+ * - Notification reçue en direct : `banc.notifier(ligne)`.
  * - Sections chargées par next/dynamic : toutes remplacées par `section`, que le test réduit à ce qu'il éprouve.
  */
 import type { ComponentType } from 'react'
@@ -18,6 +19,9 @@ export interface BancEcranMobile {
   prestations: Record<string, unknown>[]
   ecritures: Record<string, unknown>[]
   reponseEcriture: Mock
+  /** Réponse d'une création que la base refuse. */
+  refusCreation?: { data: null; error: { message: string }; status: number }
+  notifier: (ligne: Record<string, unknown>) => void
   toastError: Mock
   locale: string
 }
@@ -28,6 +32,7 @@ export function creerBancEcranMobile(): BancEcranMobile {
     prestations: [],
     ecritures: [],
     reponseEcriture: vi.fn(),
+    notifier: () => undefined,
     toastError: vi.fn(),
     locale: 'fr',
   }
@@ -35,7 +40,12 @@ export function creerBancEcranMobile(): BancEcranMobile {
 
 /** Modules que la page importe, simulés et rangés par chemin d'import, pour vi.doMock. */
 export function simulationsEcranMobile(banc: BancEcranMobile, section: ComponentType<never>): Record<string, () => object> {
-  const canal = { on: () => canal }
+  const canal = {
+    on: (_type: string, _filtre: unknown, recevoir: (evenement: { new: Record<string, unknown> }) => void) => {
+      banc.notifier = (ligne) => recevoir({ new: ligne })
+      return canal
+    },
+  }
   const lecture = (table: string) => Object.assign(Promise.resolve({ data: table === 'services' ? banc.prestations : [], error: null }), {
     single: async () => ({ data: table === 'profiles_artisan' ? { ...banc.fiche } : null, error: null }),
   })
@@ -51,7 +61,7 @@ export function simulationsEcranMobile(banc: BancEcranMobile, section: Component
     select: () => ({
       single: async () => {
         banc.ecritures.push({ table, valeur })
-        return { data: { id: 'ligne-creee', ...valeur }, error: null }
+        return banc.refusCreation ?? { data: { id: 'ligne-creee', ...valeur }, error: null }
       },
     }),
   })

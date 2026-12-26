@@ -158,7 +158,9 @@ export function resumerChantiers(lignes: readonly Ligne[], membres: readonly Lig
     const champs: Partial<ChantierResume> = {
       client: chaine(c.client), ville: chaine(c.ville, 80),
       dateDebut: jour(c.date_debut), dateFin: jour(c.date_fin),
-      budget: nombre(c.budget), montantFacture: nombre(c.montant_facture), acompteRecu: nombre(c.acompte_recu),
+      budget: nombre(c.budget),
+      // 0 = valeur par défaut de la base (aucun écran ne remplit ces deux colonnes) : tu, il se lisait « rien de facturé ».
+      montantFacture: nombre(c.montant_facture) || undefined, acompteRecu: nombre(c.acompte_recu) || undefined,
       margePrevuePct: nombre(c.marge_prevue_pct), equipe: chaine(c.equipe, 80),
       description: chaine(c.description, 240),
       membres: affectes.length > 0 ? affectes : undefined,
