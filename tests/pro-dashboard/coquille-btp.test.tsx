@@ -1664,6 +1664,18 @@ describe('devis prérempli depuis un ordre de mission', () => {
     expect(docType === 'devis' ? page.setShowDevisForm : page.setShowFactureForm).toHaveBeenCalledWith(true)
   })
 
+  it.each([['calendar', 'AgendaFinal', 'openDashMessages'], ['messages', 'MensagensFinal', 'ouvrirMessagesDuRendezVous']])('design final, ?p=%s : les messages d’un rendez-vous s’ouvrent dans la fenêtre du design, une seule', async (section, ecran, geste) => {
+    const ancienne = vi.fn()
+    messagerieSimulee.valeur = { openDashMessages: ancienne }
+    choisirDesign('final')
+    await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: `p=${section}` })
+    const rendezVous = { id: 'rdv-1' }
+    act(() => { (proprietesRecues(mocks.etat, ecran)?.[geste] as (r: unknown) => void)(rendezVous) })
+    const recues = proprietesRecues(mocks.etat, 'MessagesRendezVous')
+    expect(recues).toMatchObject({ rendezVous, compte: 'compte-1' })
+    expect(ancienne).not.toHaveBeenCalled()
+  })
+
   it('artisan : inchangé, la date souhaitée reste la date de prestation', async () => {
     await ouvrir(utilisateur('artisan'), { adresse: 'p=messages' })
     const proposer = proprietesRecues(mocks.etat, 'MessagerieArtisan')?.onProposerDevis as (m: unknown) => void

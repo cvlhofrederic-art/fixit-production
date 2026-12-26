@@ -184,6 +184,7 @@ const EditeurFinal = dynamic(() => import('@/components/dashboard/final/editeur/
 const PortalClienteFinal = dynamic(() => import('@/components/dashboard/final/portal-cliente/PortalClienteFinal'), { ssr: false, loading: SectionLoader })
 const RfqFinal = dynamic(() => import('@/components/dashboard/final/rfq/RfqFinal'), { ssr: false, loading: SectionLoader })
 const MensagensFinal = dynamic(() => import('@/components/dashboard/final/mensagens/MensagensFinal'), { ssr: false, loading: SectionLoader })
+const MessagesRendezVous = dynamic(() => import('@/components/dashboard/final/mensagens/MessagesRendezVous'), { ssr: false })
 const MarketplaceFinal = dynamic(() => import('@/components/dashboard/final/marketplace/MarketplaceFinal'), { ssr: false, loading: SectionLoader })
 const ModulosFinal = dynamic(() => import('@/components/dashboard/final/modulos/ModulosFinal'), { ssr: false, loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
@@ -1018,6 +1019,8 @@ function DashboardPage() {
     ouvrirChantier: designFinal && droitsDuCompte.ouvre('chantiers') ? ouvrirChantier : undefined,
     rubrique: menuNouveau.groupes.find(groupe => groupe.id === idRubrique)?.nom,
   }
+  // Messages d'un rendez-vous dans le design final : la fenêtre lit et envoie elle-même (components/dashboard/final/mensagens).
+  const [rendezVousAuxMessages, setRendezVousAuxMessages] = useState<Booking | null>(null)
   // ── Ordre de mission reçu dans la messagerie → devis, ou facture quand le travail est fait (design final) ──
   const preremplirDepuisLaMission = (
     missionData: { titre?: string; description?: string; adresse?: string; date_souhaitee?: string; contactName?: string },
@@ -1398,7 +1401,7 @@ function DashboardPage() {
               showAbsenceModal={showAbsenceModal} setShowAbsenceModal={setShowAbsenceModal}
               newAbsence={newAbsence} setNewAbsence={setNewAbsence} createAbsence={createAbsence}
               updateBookingStatus={updateBookingStatus}
-              openDashMessages={openDashMessages} transformBookingToDevis={handleTransformBookingToDevis}
+              openDashMessages={setRendezVousAuxMessages} transformBookingToDevis={handleTransformBookingToDevis}
               showNewRdv={showNewRdv} setShowNewRdv={setShowNewRdv} newRdv={newRdv}
               showBookingDetail={showBookingDetail} setShowBookingDetail={setShowBookingDetail}
               selectedBooking={selectedBooking} setSelectedBooking={setSelectedBooking} {...entreeEcranFinal}
@@ -1486,7 +1489,7 @@ function DashboardPage() {
             {designFinal ? <MensagensFinal
               artisan={artisan} documentsEnregistres={savedDocuments} onConversationRead={refreshUnreadMsgCount}
               reservations={bookings} lectureReservations={lectureReservations} relireReservations={relireReservations} isDateAbsent={isDateAbsent}
-              ouvrirMessagesDuRendezVous={openDashMessages} degagerLeBas={setBasOccupe}
+              ouvrirMessagesDuRendezVous={setRendezVousAuxMessages} degagerLeBas={setBasOccupe}
               proposerDevis={(mission) => ouvrirDevisPrerempli(preremplirDepuisLaMission(mission, 'devis'))}
               facturer={(mission) => ouvrirFacturePreremplie(preremplirDepuisLaMission(mission, 'facture'))} {...entreeEcranFinal}
             /> : <div className="animate-fadeIn" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 64px)' }}>
@@ -2191,6 +2194,13 @@ function DashboardPage() {
           <Image src={dashMsgFullscreenImg} alt="Photo" width={1200} height={800} className="max-w-full max-h-full object-contain rounded-lg" sizes="100vw" />
           <button onClick={() => setDashMsgFullscreenImg(null)} className="absolute top-4 right-4 text-white text-base bg-black/50 rounded-full w-8 h-8 flex items-center justify-center">✕</button>
         </div>
+      )}
+
+      {designFinal && rendezVousAuxMessages && artisan && (
+        <MessagesRendezVous
+          key={rendezVousAuxMessages.id} rendezVous={rendezVousAuxMessages} compte={artisan.user_id} fermer={() => setRendezVousAuxMessages(null)}
+          bloquerAgenda={(message) => void handleBlockAgendaFromDevis(message)} enBlocage={dashMsgBlockingAgenda}
+        />
       )}
 
       {/* ── Modal Messagerie Artisan Dashboard ── */}
