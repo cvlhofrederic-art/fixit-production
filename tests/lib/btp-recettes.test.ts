@@ -122,4 +122,14 @@ describe('natureDuPaiement', () => {
     // Une deuxième facture ordinaire du même devis n'est pas une situation.
     expect(nature(duDevis, facture('FT-8', 300, { sourceDevisNumber: 'ORC-1' }))).toEqual({ genre: 'unique' })
   })
+
+  it('document ancien sans sous-type, facture de solde : le même type que la liste des factures', () => {
+    expect(nature(facture('AV-1', -300))).toEqual({ genre: 'avoir' })
+    for (const titre of ['Situation n° 2', 'Situação n.º 2']) expect(nature(facture('F-1', 300, { docTitle: titre }))).toEqual({ genre: 'situation' })
+    for (const numero of ['AC-1', 'AD-1']) expect(nature(facture(numero, 300))).toEqual({ genre: 'acompte' })
+    for (const docTitle of ['Facture de solde — Hall', 'Fatura de saldo — Átrio']) {
+      expect(nature(facture('F-1', 700, { docTitle, factureSubType: 'standard' }))).toEqual({ genre: 'finale' })
+    }
+    expect(nature(facture('F-9', 700, { sourceDevisNumber: 'ORC-1' }), facture('SIT-1', 300, { sourceDevisNumber: 'ORC-1' }))).toEqual({ genre: 'finale' })
+  })
 })

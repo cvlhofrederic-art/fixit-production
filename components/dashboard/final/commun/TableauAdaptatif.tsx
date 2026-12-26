@@ -165,6 +165,8 @@ export const ouverture = (ouvrir: () => void) => ({
   onClick: (e: MouseEvent<HTMLElement>) => {
     // Une fenêtre ouverte depuis la ligne est ailleurs dans la page, mais React fait remonter ses clics jusqu'ici.
     if (!(e.target instanceof Element) || !e.currentTarget.contains(e.target)) return
+    // Second clic d'un double clic : il ouvrirait deux fois, ou la ligne découverte par la fenêtre que le premier a fermée.
+    if (e.detail > 1) return
     if (!e.target.closest('a,button,input,select,textarea,label')) ouvrir()
   },
   onKeyDown: (e: KeyboardEvent<HTMLElement>) => {

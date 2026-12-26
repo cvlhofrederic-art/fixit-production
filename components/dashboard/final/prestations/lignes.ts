@@ -45,12 +45,6 @@ export const VUES: Readonly<Record<TypePrestation, Mots & {
 }
 export const TYPES: readonly TypePrestation[] = ['prest', 'mat', 'frais']
 
-/** Le navigateur n'a pas gardé le catalogue : rien n'a changé. */
-export const NON_ENREGISTRE: Mots = {
-  pt: 'Este navegador não conseguiu guardar (armazenamento cheio ou bloqueado): nada foi alterado.',
-  fr: "Ce navigateur n'a pas pu enregistrer (stockage plein ou bloqué) : rien n'a été modifié.",
-}
-
 // ── Icônes et couleurs ───────────────────────────────────────────────────────
 
 interface HabillageDuLot {

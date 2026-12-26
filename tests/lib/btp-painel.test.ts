@@ -227,6 +227,11 @@ describe('valeurDesObras et acomptesFactures', () => {
     expect(acomptesFactures(documents, obras)).toBe(4100)
     expect(acomptesFactures([], obras)).toBe(0)
   })
+
+  it('acompte et avoir anciens, sans sous-type : reconnus comme dans la liste des factures', () => {
+    const anciens = [facture('AC-1', 300), facture('AD-1', 200), facture('AV-1', -50, { parentInvoiceNumber: 'AC-1' }), facture('F-1', 1000)]
+    expect(acomptesFactures(anciens, [])).toBe(450)
+  })
 })
 
 describe('semaineEnCours', () => {
