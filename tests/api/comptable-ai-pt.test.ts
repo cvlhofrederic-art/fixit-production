@@ -226,6 +226,19 @@ describe('Léa en français : réponses de secours (IA indisponible)', () => {
     expect(await demander('L’URSSAF se calcule sur le chiffre d’affaires ou sur le bénéfice net ?', 'artisan')).toContain('Cotisations URSSAF 2026')
     expect(await demander('Quelles cotisations pour le gérant ?', 'pro_societe')).toContain('Charges sociales — Entreprise BTP 2026')
   })
+
+  it('compte sans chiffre d’affaires : 0 €, aucune CFE retirée', async () => {
+    for (const [orgRole, resultat] of [['artisan', '= Résultat net : 0,00 €'], ['pro_societe', '= Résultat net après IS : 0,00 €']]) {
+      expect(await reponseDeSecours('Quel est mon bénéfice net réel ?', { orgRole, annualCAHT: 0, totalExpenses: 0 }, 'fr')).toContain(resultat)
+    }
+    expect(await demander('Quel est mon bénéfice net réel ?', 'artisan')).toContain('CFE (estimation) : **200 €**')
+    expect(await demander('Quel est mon bénéfice net réel ?', 'pro_societe')).toContain('CFE (estimation) : **500 €**')
+  })
+
+  it('« net » en mot entier : une question de TVA sur un robinet garde sa réponse', async () => {
+    expect(await demander('Quelle TVA pour un remplacement de robinet ?', 'artisan')).toContain('TVA BTP 2026')
+    expect(await demander('Quelle est ma marge nette ?', 'artisan')).toContain('Résultat net estimé')
+  })
 })
 
 // Segurança Social (29/11/2026) : l'ENI et le titulaire d'EIRL cotisent à 25,2 % (Código dos Regimes Contributivos,

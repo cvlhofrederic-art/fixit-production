@@ -1322,20 +1322,22 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
   const isEntrepriseFB = ctx.orgRole === 'pro_societe'
 
   // Calculs adaptés au statut
-  let urssaf: number, ir: number, net: number
+  let urssaf: number, ir: number, cfe: number, net: number
   if (isEntrepriseFB) {
     const resultat = ht - totalExpenses
     const is15 = Math.min(Math.max(resultat, 0), 42500) * 0.15
     const is25 = Math.max(resultat - 42500, 0) * 0.25
     urssaf = 0 // pas d'URSSAF micro pour une entreprise
     ir = is15 + is25 // IS au lieu d'IR
-    net = resultat - ir - 500
+    cfe = ht > 0 ? 500 : 0 // rien à retirer d'un compte sans chiffre d'affaires
+    net = resultat - ir - cfe
   } else {
     const tauxURSSAF = 0.212
     const tauxIR = 0.017
     urssaf = ht * tauxURSSAF
     ir = ht * tauxIR
-    net = ht - urssaf - ir - totalExpenses - 200
+    cfe = ht > 0 ? 200 : 0
+    net = ht - urssaf - ir - totalExpenses - cfe
   }
 
   interface FbExpenseRecord { category: string; date: string; label: string; amount?: string | number }
@@ -1362,12 +1364,12 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
     return `💳 **Cotisations URSSAF 2026**\n\nCA HT annuel : **${fmt(ht)}**\nTaux artisan BTP : **21,2%**\n\n**Total URSSAF : ${fmt(urssaf)}**\n\nDétail par trimestre :\n${quarters.map((ca: number, q: number) => `  T${q + 1} : CA ${fmt(ca)} → URSSAF **${fmt(ca * 0.212)}** + IR **${fmt(ca * 0.017)}**`).join('\n')}\n\n💡 **Rappel :** Déclaration et paiement sur autoentrepreneur.urssaf.fr. ACRE = -50% l'année de création.`
   }
 
-  if (msgLower.includes('bénéfice') || msgLower.includes('net') || msgLower.includes('résultat')) {
+  if (/bénéfice|résultat|\bnet(te)?s?\b/.test(msgLower)) {
     if (isEntrepriseFB) {
       const resultat = ht - totalExpenses
-      return `📊 **Résultat net estimé ${new Date().getFullYear()} — Entreprise BTP**\n\nCA HT : **${fmt(ht)}**\n− Charges d'exploitation : **${fmt(totalExpenses)}**\n= Résultat avant IS : **${fmt(resultat)}**\n− IS (15% ≤ 42 500€ + 25% au-delà) : **${fmt(ir)}**\n− CFE (estimation) : **500 €**\n\n**= Résultat net après IS : ${fmt(net)}**\n\n💡 Marge nette : ${ht > 0 ? ((net / ht) * 100).toFixed(1) : 0}%. Standard entreprise BTP : 5-15%. Optimisez via amortissements, provisions, et rémunération dirigeant.`
+      return `📊 **Résultat net estimé ${new Date().getFullYear()} — Entreprise BTP**\n\nCA HT : **${fmt(ht)}**\n− Charges d'exploitation : **${fmt(totalExpenses)}**\n= Résultat avant IS : **${fmt(resultat)}**\n− IS (15% ≤ 42 500€ + 25% au-delà) : **${fmt(ir)}**\n− CFE (estimation) : **${cfe} €**\n\n**= Résultat net après IS : ${fmt(net)}**\n\n💡 Marge nette : ${ht > 0 ? ((net / ht) * 100).toFixed(1) : 0}%. Standard entreprise BTP : 5-15%. Optimisez via amortissements, provisions, et rémunération dirigeant.`
     }
-    return `📊 **Résultat net estimé ${new Date().getFullYear()}**\n\nCA HT : **${fmt(ht)}**\n− Charges déductibles : **${fmt(totalExpenses)}**\n− URSSAF (21,2%) : **${fmt(urssaf)}**\n− IR libératoire (1,7%) : **${fmt(ir)}**\n− CFE (estimation) : **200 €**\n\n**= Résultat net : ${fmt(net)}**\n\n💡 **Conseil :** Marge nette de ${ht > 0 ? ((net / ht) * 100).toFixed(1) : 0}%. Standard BTP artisan : 15-25%. En dessous de 15% → revoir tarifs ou charges.`
+    return `📊 **Résultat net estimé ${new Date().getFullYear()}**\n\nCA HT : **${fmt(ht)}**\n− Charges déductibles : **${fmt(totalExpenses)}**\n− URSSAF (21,2%) : **${fmt(urssaf)}**\n− IR libératoire (1,7%) : **${fmt(ir)}**\n− CFE (estimation) : **${cfe} €**\n\n**= Résultat net : ${fmt(net)}**\n\n💡 **Conseil :** Marge nette de ${ht > 0 ? ((net / ht) * 100).toFixed(1) : 0}%. Standard BTP artisan : 15-25%. En dessous de 15% → revoir tarifs ou charges.`
   }
 
   if (msgLower.includes('tva') || msgLower.includes('taxe')) {
