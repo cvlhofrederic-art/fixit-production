@@ -21,11 +21,10 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import NextImage from 'next/image'
 import { toast } from 'sonner'
 import type { ProductLine, DevisAcompte, DevisEtape, DevisFactureFormProps, ServiceBasic } from '@/lib/devis-types'
-import { titleCaseAddress, isStableDocId } from '@/lib/devis-utils'
+import { isStableDocId } from '@/lib/devis-utils'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
 import {
-  codeStatutJuridiqueBtp, couvertureAssuranceBtp, documentExistant, mentionIdentificationBtp,
-  statutAvecCapitalSocial, statutJuridiqueInitialBtp, statutPortugais,
+  codeStatutJuridiqueBtp, documentExistant, mentionIdentificationBtp, statutAvecCapitalSocial, statutPortugais,
 } from '@/lib/statut-juridique-btp'
 import { estClientProfessionnel, formaterImmatriculationRcs, ligneTvaHorsClassique } from '@/lib/devis-btp-affichage'
 import {
@@ -49,9 +48,7 @@ import { idFicheDocuments } from '@/lib/documents/identite-documents'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import { sumMoney, round2, parseDecimalInput, parseDecimalInput4, assertInvoiceInvariant } from '@/lib/money'
 import { champsDocumentBtp, formatDelaiExecution } from '@/lib/devis-btp-libelles'
-import {
-  computeTva, validateRegime, REGIME_ERROR_MESSAGES, tauxTvaSelecteur, type TvaRegime,
-} from '@/lib/tva-calculator'
+import { computeTva, REGIME_ERROR_MESSAGES, tauxTvaSelecteur } from '@/lib/tva-calculator'
 import * as Sentry from '@sentry/nextjs'
 import { traducteurPour } from '@/lib/i18n/context'
 import { ChantierSelect } from '@/components/dashboard/btp/ChantierSelect'
@@ -70,6 +67,8 @@ import {
 } from '@/lib/btp/editeur-devis'
 import { useLanguesDevis } from '@/hooks/dashboard/devis-btp/useLanguesDevis'
 import { useDocumentDevis } from '@/hooks/dashboard/devis-btp/useDocumentDevis'
+import { useEntrepriseDevis } from '@/hooks/dashboard/devis-btp/useEntrepriseDevis'
+import { useRegimeTvaDevis } from '@/hooks/dashboard/devis-btp/useRegimeTvaDevis'
 import { useNumeroDevis } from '@/hooks/dashboard/devis-btp/useNumeroDevis'
 
 /**
@@ -125,168 +124,13 @@ export default function DevisFactureFormBTP({
     setPrestationDate, debutChantierAffiche,
   } = useDocumentDevis({ initialData, initialDocType, today, tx })
 
-  // Entreprise
-  // Champ verrouillé, « défini à l'inscription » : forme du profil, sauf document déjà enregistré (figée avec lui ;
-  // une société portugaise ne garde jamais l'EI de ses premiers documents : statutJuridiqueDocumentBtp)
-  const [statutJuridique, setStatutJuridique] = useState(() =>
-    statutJuridiqueInitialBtp(initialData, artisan?.legal_form))
-  const [companyName, setCompanyName] = useState(initialData?.companyName || artisan?.company_name || '')
-  const [companySiret, setCompanySiret] = useState(initialData?.companySiret || artisan?.siret || '')
-  // L'adresse arrive parfois en MAJ depuis le Kbis (KINNOVA GROUP 115 RUE …).
-  // titleCaseAddress no-op si déjà en casse mixte → safe pour les saisies utilisateur.
-  const [companyAddress, setCompanyAddress] = useState(
-    titleCaseAddress(initialData?.companyAddress || (artisan as { company_address?: string })?.company_address || artisan?.address || '')
-  )
-  // BTP — champs légaux : priorité initialData → DB (artisan) → localStorage → ''
-  // Saisis une fois dans Mon profil, persistés en DB, repris ici sans re-saisie.
-  const [companyRCS, setCompanyRCS] = useState(() => {
-    if (initialData?.companyRCS) return initialData.companyRCS
-    if ((artisan as { rcs_number?: string })?.rcs_number) return (artisan as { rcs_number?: string }).rcs_number!
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { companyRCS?: string }) => d.companyRCS)
-      if (last?.companyRCS) return last.companyRCS
-    } catch { /* ignore */ }
-    return ''
-  })
-  const [companyPhone, setCompanyPhone] = useState(initialData?.companyPhone || artisan?.phone || '')
-  const [companyEmail, setCompanyEmail] = useState(initialData?.companyEmail || artisan?.email || '')
-  const [tvaNumber, setTvaNumber] = useState(() => {
-    if (initialData?.tvaNumber) return initialData.tvaNumber
-    if ((artisan as { tva_intra?: string })?.tva_intra) return (artisan as { tva_intra?: string }).tva_intra!
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { tvaNumber?: string }) => d.tvaNumber)
-      if (last?.tvaNumber) return last.tvaNumber
-    } catch { /* ignore */ }
-    return ''
-  })
-  const [companyAPE, setCompanyAPE] = useState(() => {
-    if ((initialData as { companyAPE?: string })?.companyAPE) return (initialData as { companyAPE?: string }).companyAPE!
-    if ((artisan as { ape_code?: string })?.ape_code) return (artisan as { ape_code?: string }).ape_code!
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { companyAPE?: string }) => d.companyAPE)
-      if (last?.companyAPE) return last.companyAPE
-    } catch { /* ignore */ }
-    return ''
-  })
-  const [companyCapital, setCompanyCapital] = useState(() => {
-    if (initialData?.companyCapital) return initialData.companyCapital
-    if ((artisan as { share_capital?: string })?.share_capital) return (artisan as { share_capital?: string }).share_capital!
-    // Cherche le capital dans les derniers documents créés
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { companyCapital?: string }) => d.companyCapital)
-      if (last?.companyCapital) return last.companyCapital
-    } catch { /* ignore */ }
-    return ''
-  })
-
-  // Assurance & Médiation — fallback depuis derniers documents
-  const [insuranceType, setInsuranceType] = useState<'rc_pro' | 'decennale' | 'both'>(() => {
-    if (initialData?.insuranceType) return initialData.insuranceType
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { insuranceType?: string }) => d.insuranceType)
-      if (last?.insuranceType) return last.insuranceType as 'rc_pro' | 'decennale' | 'both'
-    } catch { /* ignore */ }
-    const artisanType = (artisan as unknown as { insurance_type?: string })?.insurance_type
-    if (artisanType === 'rc_pro' || artisanType === 'decennale' || artisanType === 'both') {
-      return artisanType
-    }
-    return 'rc_pro'
-  })
-  // BTP — Assurance & Médiateur : priorité initialData → artisan (DB) → localStorage → default.
-  // Profil = source de vérité ; localStorage reste un dernier filet de secours pour les anciens devis.
-  const _artA = artisan as unknown as Record<string, string | undefined>
-  const [insuranceName, setInsuranceName] = useState(() => {
-    if (initialData?.insuranceName) return initialData.insuranceName
-    if (_artA?.insurance_name) return _artA.insurance_name
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { insuranceName?: string }) => d.insuranceName)
-      if (last?.insuranceName) return last.insuranceName
-    } catch { /* ignore */ }
-    return ''
-  })
-  const [insuranceNumber, setInsuranceNumber] = useState(() => {
-    if (initialData?.insuranceNumber) return initialData.insuranceNumber
-    if (_artA?.insurance_number) return _artA.insurance_number
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { insuranceNumber?: string }) => d.insuranceNumber)
-      if (last?.insuranceNumber) return last.insuranceNumber
-    } catch { /* ignore */ }
-    return ''
-  })
-  const [insuranceCoverage, setInsuranceCoverage] = useState(() => {
-    // Société portugaise : « France métropolitaine » (défaut de la fiche, recopié dans ses documents) n'est jamais
-    // sa couverture, la source suivante est lue (couvertureAssuranceBtp) ; société française : comme avant.
-    const couverture = (saisie?: string | null) => couvertureAssuranceBtp(saisie, artisan?.legal_form)
-    if (couverture(initialData?.insuranceCoverage)) return couverture(initialData?.insuranceCoverage)
-    if (couverture(_artA?.insurance_coverage)) return couverture(_artA?.insurance_coverage)
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { insuranceCoverage?: string }) => couverture(d.insuranceCoverage))
-      if (last?.insuranceCoverage) return last.insuranceCoverage
-    } catch { /* ignore */ }
-    return langueDoc === 'pt' || statutPortugais(artisan?.legal_form) ? 'Portugal continental' : 'France métropolitaine'
-  })
-  const [mediatorName, setMediatorName] = useState(() => {
-    if (initialData?.mediatorName) return initialData.mediatorName
-    if (_artA?.mediator_name) return _artA.mediator_name
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { mediatorName?: string }) => d.mediatorName)
-      if (last?.mediatorName) return last.mediatorName
-    } catch { /* ignore */ }
-    return ''
-  })
-  const [mediatorUrl, setMediatorUrl] = useState(() => {
-    if (initialData?.mediatorUrl) return initialData.mediatorUrl
-    if (_artA?.mediator_url) return _artA.mediator_url
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { mediatorUrl?: string }) => d.mediatorUrl)
-      if (last?.mediatorUrl) return last.mediatorUrl
-    } catch { /* ignore */ }
-    return ''
-  })
-
-  // TVA
-  const [tvaEnabled] = useState(true) // Sociétés pro : TVA obligatoire
-  // Régime TVA appliqué au document — source unique de vérité.
-  //   classique           : assujetti normal, TVA collectée par taux
-  //   autoliquidation_btp : sous-traitance BTP (CGI art. 283, 2 nonies)
-  //                         La TVA est due par le donneur d'ordre. Mention obligatoire,
-  //                         lignes forcées à 0 %, total = HT.
-  //   franchise_293b      : franchise en base (CGI art. 293 B). Non exposé côté BTP
-  //                         pour V1 (rare pour BTP pros, CA > seuil), mais supporté
-  //                         par le module si jamais activé via initialData.
-  // Migration douce : si initialData a l'ancien flag boolean `autoliquidationBTP`,
-  // on convertit en régime.
-  const [regimeTva, setRegimeTva] = useState<TvaRegime>(() => {
-    const initData = initialData as { regimeTva?: TvaRegime; autoliquidationBTP?: boolean }
-    if (initData?.regimeTva && ['classique', 'franchise_293b', 'autoliquidation_btp'].includes(initData.regimeTva)) {
-      return initData.regimeTva
-    }
-    if (initData?.autoliquidationBTP) return 'autoliquidation_btp'
-    return 'classique'
-  })
-  // Dérivé pour rétro-compat avec le PDF V3 (lib/pdf/devis-pdf-v3.ts utilise
-  // `autoliquidationBTP` comme flag, on garde ce nom dans le payload).
-  const autoliquidationBTP = regimeTva === 'autoliquidation_btp'
+  const {
+    statutJuridique, companyName, companySiret, companyAddress, setCompanyAddress, companyRCS, setCompanyRCS,
+    companyPhone, setCompanyPhone, companyEmail, setCompanyEmail, tvaNumber, setTvaNumber, companyAPE, setCompanyAPE,
+    companyCapital, setCompanyCapital, insuranceType, setInsuranceType, insuranceName, setInsuranceName,
+    insuranceNumber, setInsuranceNumber, insuranceCoverage, setInsuranceCoverage, mediatorName, setMediatorName,
+    mediatorUrl, setMediatorUrl,
+  } = useEntrepriseDevis({ artisan, initialData, langueDoc })
 
   // Client
   const [clientType, setClientType] = useState<'particulier' | 'professionnel'>(
@@ -563,15 +407,10 @@ export default function DevisFactureFormBTP({
   // Notes
   const [notes, setNotes] = useState(initialData?.notes || '')
 
-  // Caractérisation sous-traitance — affichés uniquement en autoliquidation BTP
-  // (loi n° 75-1334 du 31/12/1975). Facultatifs mais recommandés pour
-  // sécuriser le devis en cas de contrôle fiscal.
-  const [marchePrincipalRef, setMarchePrincipalRef] = useState<string>(
-    ((initialData as { marchePrincipalRef?: string })?.marchePrincipalRef) || '',
-  )
-  const [maitreOuvrageFinal, setMaitreOuvrageFinal] = useState<string>(
-    ((initialData as { maitreOuvrageFinal?: string })?.maitreOuvrageFinal) || '',
-  )
+  const {
+    tvaEnabled, regimeTva, setRegimeTva, autoliquidationBTP, marchePrincipalRef, setMarchePrincipalRef,
+    maitreOuvrageFinal, setMaitreOuvrageFinal, regimeValidationErrors, blockSaveOnRegimeErrors,
+  } = useRegimeTvaDevis({ initialData, clientType, clientSiret, tvaNumber, tx })
 
   // Gestion des déchets de chantier (loi AGEC, décret 2020-1817).
   // Art. D.541-45-1 C. env. impose 4 infos précises dans le devis BTP.
@@ -1318,30 +1157,6 @@ export default function DevisFactureFormBTP({
     acompteOrdre, acompteTotal, acomptePourcentage,
     parentInvoiceNumber, avoirMotif,
   ])
-
-  /* ──────── Validation régime TVA (garde-fous légaux) ──────── */
-  // Hard blocks avant émission : empêche les configurations interdites
-  // qui exposeraient à une redevabilité indue (art. 283-3 CGI).
-  const regimeValidationErrors = useMemo(() => {
-    return validateRegime({
-      regime: regimeTva,
-      // Inferred — pour V1 BTP on traite comme assujetti normal. Si jamais le
-      // settings_btp.regime_tva = franchise est fetched plus tard, on l'aligne.
-      issuerRegime: 'assujetti_normal',
-      clientType,
-      clientSiren: (clientSiret || '').replace(/\s/g, '').slice(0, 9),
-      emitterTvaIntra: tvaNumber,
-    })
-  }, [regimeTva, clientType, clientSiret, tvaNumber])
-
-  const blockSaveOnRegimeErrors = useCallback((): boolean => {
-    if (regimeValidationErrors.length === 0) return false
-    // On affiche TOUTES les erreurs pour que l'utilisateur corrige en une fois.
-    regimeValidationErrors.forEach(err => {
-      toast.error(tx(REGIME_ERROR_MESSAGES[err]))
-    })
-    return true
-  }, [regimeValidationErrors, tx])
 
   /* ──────── Conversion acompte (auto X %, méthode pro) ────────
      Clic « Acompte » dans le sélecteur de type → pourcentage 50 % par défaut +

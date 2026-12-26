@@ -2,6 +2,8 @@
 import type { DevisFactureFormProps } from '@/lib/devis-types'
 import type { useLanguesDevis } from './useLanguesDevis'
 import type { useDocumentDevis } from './useDocumentDevis'
+import type { useEntrepriseDevis } from './useEntrepriseDevis'
+import type { useRegimeTvaDevis } from './useRegimeTvaDevis'
 
 export type PropsEditeurDevis = DevisFactureFormProps
 export type ArtisanEditeur = DevisFactureFormProps['artisan']
@@ -17,3 +19,5 @@ export type FactureSubType = 'standard' | 'acompte' | 'situation' | 'avoir'
 
 export type LanguesDevis = ReturnType<typeof useLanguesDevis>
 export type DocumentDevis = ReturnType<typeof useDocumentDevis>
+export type EntrepriseDevis = ReturnType<typeof useEntrepriseDevis>
+export type RegimeDevis = ReturnType<typeof useRegimeTvaDevis>
