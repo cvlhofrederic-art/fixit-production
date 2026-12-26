@@ -135,6 +135,13 @@ describe('lecture du contexte d’un agent BTP', () => {
     expect(JSON.stringify(ctx)).not.toMatch(/João|Leroy/)
     expect(requetes.find((r) => r.table === 'contas_btp')?.filtres).toEqual([['eq', 'owner_id', 'societe-1'], ['not', 'chantier_id', 'is.null']])
 
+    // Avec le détail, le fournisseur part à l'IA, jamais le nom de l'employé (registre RGPD, traitement BTP-2).
+    const detaille = JSON.stringify(await lireContexteAgentBtp({
+      admin: fauxSupabase(donnees).admin, perimetre: titulaire, agent: 'lea', aujourdhui: AUJOURDHUI, contas: { detail: true },
+    }))
+    expect(detaille).toContain('Leroy Merlin')
+    expect(detaille).not.toContain('João')
+
     // Compte qui n'est pas une société BTP (`contas` absent) : les contas ne sont pas lues.
     const sans = fauxSupabase(donnees)
     await lireContexteAgentBtp({ admin: sans.admin, perimetre: titulaire, agent: 'lea', aujourdhui: AUJOURDHUI })
