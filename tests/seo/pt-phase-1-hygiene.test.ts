@@ -720,7 +720,7 @@ describe('1.1 sitemaps PT', () => {
     // /pt/mapa-do-site/ lie aussi les pages d'Águeda (21/10/2026) : la plus récente des dates.
     // Puis l'audit SEO de décembre 2026, puis les titres d'articles sans prix (comPrecosSemFonte).
     expect(dateDe('/pt/mapa-do-site/')).toBe(comPrecosSemFonte('/pt/mapa-do-site/', comAuditoriaSeo('/pt/mapa-do-site/', comPonteDeLima(ligacoes, DATA_PAGINAS_AGUEDA) ?? '')))
-    for (const path of ['/pt/', '/pt/urgencia/', '/pt/torne-se-parceiro/', '/pt/sobre/', '/pt/como-funciona/']) {
+    for (const path of ['/pt/', '/pt/urgencia/', '/pt/torne-se-parceiro/', '/pt/como-funciona/']) {
       expect(dateDe(path), path).toBe(comAuditoriaSeo(path, comPonteDeLima(DATA_FASE_3) ?? ''))
     }
     // Audit SEO de décembre 2026 : contenu changé sur /pt/ (titre, avis fabriqués), /pt/como-funciona/ (étape 02, FAQ),
@@ -735,9 +735,10 @@ describe('1.1 sitemaps PT', () => {
     // Le libellé « Guias de preços » de /pt/servicos/ (lien vers /pt/precos/) ne la date pas.
     expect(dateDe('/pt/servicos/')).not.toBe(DATA_PRECOS_SEM_FONTE)
     // TVA à 6 % et exonération d’IMI dites sous condition ; puis TVA dite récupérable retirée de /pt/condominio/, concelhos et
-    // distritos de /pt/especialidades/ comptés sur la grille, règle réelle des avis (pt-regras-direito.test.ts).
+    // distritos de /pt/especialidades/ comptés sur la grille, règle réelle des avis (pt-regras-direito.test.ts) ; /pt/sobre/,
+    // plus d’avis donnés pour acquis (fr-avis-et-chiffres.test.tsx).
     expect(dateDe('/pt/simulador-orcamento/')).toBe(DATA_REGRAS_DIREITO)
-    for (const path of ['/pt/avaliacoes/', '/pt/condominio/', '/pt/especialidades/', '/pt/profissionais-verificados/']) expect(dateDe(path), path).toBe(DATA_ENUNCIADOS_CORRIGIDOS)
+    for (const path of ['/pt/avaliacoes/', '/pt/condominio/', '/pt/especialidades/', '/pt/profissionais-verificados/', '/pt/sobre/']) expect(dateDe(path), path).toBe(DATA_ENUNCIADOS_CORRIGIDOS)
     // Guides canalizador et eletricista réécrits en phase 3 ; /pt/precos/pintor/ : prix de façade retirés (décision du
     // propriétaire du 23/10/2026), puis phrase qui situe la page renovação de fachadas dans les trois distritos (28/10/2026) ;
     // /pt/precos/ : carte pintor passée de 9 à 8 services le 23/10/2026. Puis tous les tableaux de prix retirés (décision du

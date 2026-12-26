@@ -472,7 +472,7 @@ export default function SimulateurDevisClient({ initialCity = '', citySlug }: Si
                         <div className="flex-1 min-w-0">
                           <p className="font-semibold text-dark text-sm truncate">{a.nom_entreprise}</p>
                           <p className="text-xs text-text-muted">{a.metier}{a.ville ? ` · ${a.ville}` : ''}</p>
-                          {a.google_note && (
+                          {!!a.google_note && (
                             <p className="text-xs text-yellow-600 font-medium mt-0.5">★ {a.google_note.toFixed(1)}{a.google_avis ? ` (${a.google_avis})` : ''}</p>
                           )}
                         </div>

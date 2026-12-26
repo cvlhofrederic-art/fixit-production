@@ -83,7 +83,7 @@ export default function MobileSettingsSection({
                   {note === null ? <span className="text-xs text-gray-500">{t('mob.noReviews')}</span> : (<>
                     <span className="text-amber-400 text-sm">⭐</span>
                     <span className="text-xs font-semibold text-gray-600">{note}/5</span>
-                    <span className="text-xs text-gray-500">({artisan?.rating_count || 0} avis)</span>
+                    <span className="text-xs text-gray-500">({artisan?.rating_count || 0} {t('mob.reviews')})</span>
                   </>)}
                 </div>
               </div>

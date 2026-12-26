@@ -413,7 +413,7 @@ export const FR_SERVICES: FrServiceData[] = [
       },
       {
         question: 'Comment trouver un électricien de confiance à {city} ?',
-        answer: 'Pour trouver un électricien fiable à {city}, vérifiez ces points : certification Qualifelec ou RGE (obligatoire pour les aides MaPrimeRénov\'), assurance décennale valide et devis écrit détaillé avant toute intervention. Méfiez-vous des prix anormalement bas qui cachent souvent des travaux bâclés. VITFIX sélectionne ses électriciens selon ces critères stricts et vous remet une attestation de conformité après chaque intervention.',
+        answer: 'Pour trouver un électricien fiable à {city}, vérifiez ces points : certification Qualifelec ou RGE (obligatoire pour les aides MaPrimeRénov\'), assurance décennale valide et devis écrit détaillé avant toute intervention. Méfiez-vous des prix anormalement bas qui cachent souvent des travaux bâclés. VITFIX sélectionne ses électriciens selon ces critères stricts.',
       },
     ],
   },
@@ -2043,7 +2043,7 @@ export const FR_SERVICES: FrServiceData[] = [
       },
       {
         question: 'Comment trouver un bricoleur fiable à {city} ?',
-        answer: 'Sur VITFIX, tous les artisans bricoleurs à {city} sont vérifiés : identité et assurance RC Pro. Vous recevez un devis détaillé avant intervention, vous choisissez l\'artisan selon son profil et ses disponibilités, et vous ne payez qu\'après satisfaction. En cas de problème, notre service client intervient sous 24h.',
+        answer: 'Sur VITFIX, tous les artisans bricoleurs à {city} sont vérifiés : identité et assurance RC Pro. Vous recevez un devis détaillé avant intervention et vous choisissez l\'artisan selon son profil et ses disponibilités. En cas de problème, notre service client intervient sous 24h.',
       },
       {
         question: 'Faut-il être en auto-entrepreneur pour faire des petits travaux à {city} ?',

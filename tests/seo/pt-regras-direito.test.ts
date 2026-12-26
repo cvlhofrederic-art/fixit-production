@@ -83,7 +83,7 @@ const PAGINAS_BENEFICIOS = ['/pt/especialidades/', '/pt/simulador-orcamento/']
  */
 const ALTERADOS: ReadonlyArray<[string, string, string[], string[]]> = [
   ['DATA_REGRAS_DIREITO', DATA_REGRAS_DIREITO, [ARTIGO_ALVARA, ...ARTIGOS_IVA], ['/pt/simulador-orcamento/']],
-  ['DATA_ENUNCIADOS_CORRIGIDOS', DATA_ENUNCIADOS_CORRIGIDOS, [ARTIGO_CANALIZADOR, ARTIGO_EMPREITEIRO, ARTIGO_DISJUNTOR, ARTIGO_TETO], ['/pt/avaliacoes/', '/pt/condominio/', '/pt/especialidades/', '/pt/profissionais-verificados/']],
+  ['DATA_ENUNCIADOS_CORRIGIDOS', DATA_ENUNCIADOS_CORRIGIDOS, [ARTIGO_CANALIZADOR, ARTIGO_EMPREITEIRO, ARTIGO_DISJUNTOR, ARTIGO_TETO], ['/pt/avaliacoes/', '/pt/condominio/', '/pt/especialidades/', '/pt/profissionais-verificados/', '/pt/sobre/']],
 ]
 
 /** Code des pages /pt : routes, composants qu’elles affichent, données et traductions. */

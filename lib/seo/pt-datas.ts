@@ -281,7 +281,8 @@ export const DATA_FACTOS_CIDADES = '2026-12-26'
  *   entrée chez le voisin (fuite au plafond) ; titres et introductions ne changent pas : l'index /pt/blog/ garde
  *   DATA_FONTES_BLOG ;
  * - /pt/condominio/ (TVA dite récupérable), /pt/especialidades/ (concelhos et distritos comptés sur la grille),
- *   /pt/avaliacoes/ et /pt/profissionais-verificados/ (qui peut laisser un avis, et quand), dans lib/sitemap-pt-pages.ts.
+ *   /pt/avaliacoes/ et /pt/profissionais-verificados/ (qui peut laisser un avis, et quand), /pt/sobre/ (« avaliações
+ *   verificadas »), dans lib/sitemap-pt-pages.ts.
  * Sources et liste des pages : tests/seo/pt-regras-direito.test.ts. Jamais antérieure à DATA_REGRAS_DIREITO (test) ; à
  * reporter au jour réel de la fusion, avec la ligne correspondante de docs/seo/journal-pt.md.
  */

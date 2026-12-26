@@ -138,7 +138,7 @@ describe.each(LOCALES)('réglages de l’écran mobile sous la locale %s', (loca
   it.each(SANS_AVIS)('sans avis (%s) : le texte, ni note ni étoile', (_cas, note) => {
     expect(lire(note)).toBe(locale === 'pt' ? 'Ainda sem avaliações' : "Pas encore d'avis")
   })
-  it('avec des avis : inchangé', () => {
-    expect(lire(NOTE)).toMatch(/^⭐4\.8\/5\(12 /)
+  it('avec des avis : la note et leur nombre, dans la langue du pro', () => {
+    expect(lire(NOTE)).toBe(`⭐4.8/5(12 ${locale === 'pt' ? 'avaliações' : 'avis'})`)
   })
 })

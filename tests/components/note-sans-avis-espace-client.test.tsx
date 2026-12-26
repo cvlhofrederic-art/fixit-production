@@ -109,14 +109,19 @@ describe('réservations du tableau de bord client', () => {
   })
 })
 
+/** Recherche dans le simulateur de devis, jusqu'à l'affichage du professionnel que la route simulée renvoie. */
+async function simuler(route: string, professionnel: object, nom: string) {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => ({ artisans: url.startsWith(route) ? [professionnel] : [] }) })))
+  const { container } = render(<SimulateurDevisClient />)
+  fireEvent.change(container.querySelector('textarea')!, { target: { value: "J'ai une fuite d'eau" } })
+  fireEvent.click(screen.getByRole('button', { name: /Trouver/ }))
+  return screen.findByText(nom, {}, { timeout: 5000 })
+}
+
 describe('artisans proposés par le simulateur de devis', () => {
   async function ligneDeNote(note: object) {
     const artisan = { ...NOTE, ...note, id: 'a-1', slug: 'atelier-note', prices: [], city: 'Marseille', source: 'registered' }
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ artisans: [artisan] }) })))
-    const { container } = render(<SimulateurDevisClient />)
-    fireEvent.change(container.querySelector('textarea')!, { target: { value: "J'ai une fuite d'eau" } })
-    fireEvent.click(screen.getByRole('button', { name: /Trouver/ }))
-    await screen.findByText('Atelier Noté', {}, { timeout: 5000 })
+    await simuler('/api/simulateur-artisans', artisan, 'Atelier Noté')
     return screen.getByText('📍 Marseille').parentElement!.textContent
   }
 
@@ -126,5 +131,20 @@ describe('artisans proposés par le simulateur de devis', () => {
 
   it('avec des avis : inchangé', async () => {
     expect(await ligneDeNote({})).toBe('★ 4.8(12)📍 Marseille')
+  })
+})
+
+describe('professionnels du catalogue, montrés quand aucun artisan inscrit ne répond', () => {
+  async function carte(google_note: number | null) {
+    const professionnel = { id: 'c-1', nom_entreprise: 'Atelier Catalogue', metier: 'Plombier', ville: 'Marseille', google_note, google_avis: 12 }
+    return (await simuler('/api/artisans-catalogue', professionnel, 'Atelier Catalogue')).parentElement!.textContent
+  }
+
+  it.each([0, null])('note Google %s : aucune note, pas même un « 0 » isolé', async (note) => {
+    expect(await carte(note)).toBe('Atelier CataloguePlombier · Marseille')
+  })
+
+  it('avec une note Google : inchangé', async () => {
+    expect(await carte(4.7)).toBe('Atelier CataloguePlombier · Marseille★ 4.7 (12)')
   })
 })

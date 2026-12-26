@@ -19,7 +19,9 @@ import CommentCaMarchePage, { metadata as metadataCommentCaMarche } from '@/app/
 import DevenirPartenairePage from '@/app/fr/devenir-partenaire/page'
 import PublierMarcheClient from '@/app/fr/marches/publier/PublierMarcheClient'
 import { metadata as metadataAccueil } from '@/app/fr/page'
+import { metadata as metadataRecherche } from '@/app/fr/recherche/layout'
 import ServicePage from '@/app/fr/services/[slug]/page'
+import TarifsPage from '@/app/fr/tarifs/page'
 import { FR_BLOG_ARTICLES } from '@/lib/data/fr-blog-data'
 import { FR_SERVICES } from '@/lib/data/fr-seo-pages-data'
 import { LanguageProvider } from '@/lib/i18n/context'
@@ -92,10 +94,19 @@ describe('avis, notes et compteurs des pages françaises : rien d’inventé', (
     expect(`${metadataArtisansVerifies.description} ${metadataArtisansVerifies.openGraph?.description}`).not.toMatch(/avis/i)
   })
 
-  it('/fr/a-propos/ : plus de bloc « Vitfix en chiffres »', () => {
+  it('/fr/a-propos/ : plus de bloc « Vitfix en chiffres », ni d’avis donnés pour acquis (aussi sur /pt/sobre/, même page)', () => {
     const texte = render(<LanguageProvider initialLocale="fr"><AProposPage /></LanguageProvider>).container.textContent ?? ''
     expect(inventes(texte)).toEqual([])
+    expect(texte).not.toMatch(/\bavis\b/i)
     expect(texte).toContain('À propos')
+    const sobre = render(<LanguageProvider initialLocale="pt"><AProposPage /></LanguageProvider>).container.textContent ?? ''
+    expect(sobre).toContain('Os nossos valores')
+    expect(sobre).not.toMatch(/avalia[çc][õo]es/i)
+  })
+
+  it('/fr/recherche/ (description et partage) et /fr/tarifs/ : aucun avis à comparer ni à consulter', () => {
+    expect(`${metadataRecherche.description} ${metadataRecherche.openGraph?.description}`).not.toMatch(/avis/i)
+    expect(render(<TarifsPage />).container.textContent).not.toMatch(/\bavis\b/i)
   })
 
   it('/fr/devenir-partenaire/ : plus de témoignage d’artisan', () => {
@@ -125,6 +136,10 @@ describe('avis, notes et compteurs des pages françaises : rien d’inventé', (
     expect(within(container).getByText('Réponse rapide')).not.toBeNull()
     // Questions et réponses de tous les métiers, rendues sur chacune de leurs villes.
     expect(affirmes(JSON.stringify(FR_SERVICES))).toEqual([])
+    // Le devis d'un artisan propose 30 % à la signature par défaut (components/DevisFactureForm.tsx).
+    expect(JSON.stringify(FR_SERVICES)).not.toMatch(/ne payez qu.après/)
+    // Le certificat Consuel n'est exigé que pour certains travaux (lib/data/fr-blog-data.ts), pas après chaque intervention.
+    expect(JSON.stringify(FR_SERVICES)).not.toMatch(/conformité après chaque intervention/)
   })
 
   it('/fr/comment-ca-marche/, /fr/marches/publier/, blog et description de /fr/ : aucun avis à comparer ni artisan « noté »', () => {
@@ -142,5 +157,6 @@ describe('avis, notes et compteurs des pages françaises : rien d’inventé', (
     expect(inventes(html)).toEqual([])
     expect(html).toContain('Nous ne publions aucun avis fabriqué.')
     expect(html).toContain('Exemple illustratif')
+    expect(html).not.toContain('Payez et notez')
   })
 })

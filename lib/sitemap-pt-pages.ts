@@ -78,7 +78,8 @@ const PAGINAS_FASE_3 = new Set<string>([
  * nombre de lignes du guide (9 → 8 services). Toutes deux prennent ensuite DATA_PRECOS_SEM_FONTE (comPrecosSemFonte).
  * /pt/especialidades/ et FAQ de /pt/simulador-orcamento/ : TVA à 6 % et exonération d'IMI dites sous condition
  * (DATA_REGRAS_DIREITO) ; puis /pt/especialidades/, concelhos et distritos comptés sur la grille, /pt/condominio/, TVA dite
- * récupérable retirée, /pt/avaliacoes/ et /pt/profissionais-verificados/, règle réelle des avis (DATA_ENUNCIADOS_CORRIGIDOS).
+ * récupérable retirée, /pt/avaliacoes/ et /pt/profissionais-verificados/, règle réelle des avis, /pt/sobre/, plus d'avis
+ * donnés pour acquis (DATA_ENUNCIADOS_CORRIGIDOS).
  */
 const PAGINAS_DATA_PROPRIA: Readonly<Record<string, string>> = {
   '/pt/precos/pintor/': DATA_ZONA_DISTRITOS,
@@ -87,6 +88,7 @@ const PAGINAS_DATA_PROPRIA: Readonly<Record<string, string>> = {
   '/pt/condominio/': DATA_ENUNCIADOS_CORRIGIDOS,
   '/pt/especialidades/': DATA_ENUNCIADOS_CORRIGIDOS,
   '/pt/profissionais-verificados/': DATA_ENUNCIADOS_CORRIGIDOS,
+  '/pt/sobre/': DATA_ENUNCIADOS_CORRIGIDOS,
   '/pt/simulador-orcamento/': DATA_REGRAS_DIREITO,
 }
 
