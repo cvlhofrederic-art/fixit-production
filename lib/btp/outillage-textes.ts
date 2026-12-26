@@ -1,6 +1,7 @@
-// Textes de l'écran Outillage et véhicules (société BTP), en français et en portugais d'Europe.
+// Textes de l'écran Outillage et véhicules (société BTP), en français et en portugais d'Europe : communs à l'écran actuel
+// et au design final.
 
-import { decalerDate, type EtatVerification, type GroupeOutil, type TypeOutil } from '@/lib/btp/outillage-regles'
+import { decalerDate, type EtatVerification, type GroupeOutil, type LigneVerifiee, type TypeOutil } from './outillage-regles'
 
 const JOURS_PT = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado']
 const JOURS_FR = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
@@ -66,6 +67,38 @@ export function resumeVerification(manquants: number, enPanne: number, isPt: boo
   if (enPanne > 0) parties.push(isPt ? `${enPanne} avariada${enPanne > 1 ? 's' : ''}` : `${enPanne} en panne`)
   if (parties.length === 0) return isPt ? 'Tudo presente' : 'Tout est là'
   return parties.join(' · ')
+}
+
+/** « em falta », ou pour un lot « faltam 3 de 4 » / « 3 manquants sur 4 ». */
+function textePourManque(manque: number, attendus: number, isPt: boolean): string {
+  if (attendus <= 1) return isPt ? 'em falta' : 'manquant'
+  if (isPt) return `${manque > 1 ? 'faltam' : 'falta'} ${manque} de ${attendus}`
+  return `${manque} manquant${manque > 1 ? 's' : ''} sur ${attendus}`
+}
+
+/** Ce qu'une vérification a constaté pour un élément : « em falta », « 2 manquants sur 4, en panne », ou « présent ». */
+export function constatDeLaLigne({ attendus, presents, enPanne }: Pick<LigneVerifiee, 'attendus' | 'presents' | 'enPanne'>, isPt: boolean): string {
+  const constats: string[] = []
+  if (presents < attendus) constats.push(textePourManque(attendus - presents, attendus, isPt))
+  if (enPanne) constats.push(isPt ? 'avariada' : 'en panne')
+  if (constats.length === 0) constats.push(isPt ? 'presente' : 'présent')
+  return constats.join(', ')
+}
+
+/** Ce que devient le contenu d'un véhicule qu'on retire, en une phrase ; vide s'il ne contient rien. */
+export function contenuLaisseSurPlace(nombre: number, ou: string, isPt: boolean): string {
+  if (nombre === 0) return ''
+  if (nombre === 1) return isPt ? `A ferramenta que está nela fica em « ${ou} ».` : `L’outil qu’il contient reste à « ${ou} ».`
+  return isPt
+    ? `As ${nombre} ferramentas que estão nela ficam em « ${ou} ».`
+    : `Les ${nombre} outils qu’il contient restent à « ${ou} ».`
+}
+
+/** Ce que devient ce qui se trouve à un point qu'on supprime, en une phrase ; vide s'il n'y a rien. */
+export function retourAuDepot(nombre: number, isPt: boolean): string {
+  if (nombre === 0) return ''
+  if (isPt) return `${nombre === 1 ? 'O elemento que lá está volta' : `Os ${nombre} elementos que lá estão voltam`} para o Armazém.`
+  return `${nombre === 1 ? 'L’élément qui s’y trouve revient' : `Les ${nombre} éléments qui s’y trouvent reviennent`} au dépôt.`
 }
 
 // Types de compte d'une fiche employé, libellés de l'écran Equipas (components/dashboard/EquipesBTPV2.tsx).

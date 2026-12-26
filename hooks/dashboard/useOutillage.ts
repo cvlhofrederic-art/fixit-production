@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ContexteOutillage, LigneVerifieeSaisie, OutilSaisi } from '@/lib/btp/outillage-regles'
-import type { ChampsEmplacement, PointSaisi } from '@/lib/btp/outillage-emplacements'
+import { champsDe, type ChampsEmplacement, type Emplacement, type PointOutillage, type PointSaisi } from '@/lib/btp/outillage-emplacements'
 // Mêmes en-têtes et même fuseau que le pointage : le vendredi est celui du téléphone (Portugal ou France).
-import { enTetes, fuseauDuTelephone } from '../pointage/useContextePointage'
+import { enTetes, fuseauDuTelephone } from '@/components/dashboard/btp/pointage/useContextePointage'
 
-// Données de l'écran Outillage et véhicules pour le compte connecté (GET /api/btp/outillage) et envois (POST).
+// Outillage et véhicules : données du compte connecté (GET /api/btp/outillage) et envois (POST). Partagé par l'écran actuel
+// et par le design final.
 
 export type CorpsOutillage =
   | { action: 'creer'; outil: OutilSaisi }
@@ -74,4 +75,47 @@ export function useOutillage() {
   }, [recharger])
 
   return { contexte, chargement, erreur, recharger, envoyer }
+}
+
+/** Refus d'une vérification qui viennent d'une liste périmée : la relire, puis cocher de nouveau. */
+const LISTE_PERIMEE: ReadonlySet<string> = new Set(['liste_changee', 'chantier_non_affecte'])
+
+export interface ActionsOutillage {
+  /** Un envoi est en cours : les boutons attendent, un second clic ne part pas (l'action rend alors null). */
+  envoi: boolean
+  /** Crée l'élément, ou modifie celui dont on donne l'identifiant. */
+  enregistrer: (id: string | null, outil: OutilSaisi) => Promise<ResultatOutillage | null>
+  /** Retire du répertoire : l'élément reste cité par les vérifications passées. */
+  retirer: (id: string) => Promise<ResultatOutillage | null>
+  deplacer: (ids: readonly string[], destination: Emplacement) => Promise<ResultatOutillage | null>
+  enregistrerPoint: (point: PointOutillage | null, saisi: PointSaisi) => Promise<ResultatOutillage | null>
+  supprimerPoint: (id: string) => Promise<ResultatOutillage | null>
+  valider: (chantierId: string, lignes: LigneVerifieeSaisie[], observations: string | null) => Promise<ResultatOutillage | null>
+}
+
+/** Ce qu'on peut faire du matériel. Chaque réussite relit la liste ; dire le résultat revient à l'écran. */
+export function useActionsOutillage({ envoyer, recharger }: Readonly<{ envoyer: EnvoyerOutillage; recharger: () => Promise<void> }>): ActionsOutillage {
+  const [envoi, setEnvoi] = useState(false)
+  const enCours = useRef(false)
+
+  const lancer = async (corps: CorpsOutillage): Promise<ResultatOutillage | null> => {
+    if (enCours.current) return null
+    enCours.current = true
+    setEnvoi(true)
+    const resultat = await envoyer(corps)
+    enCours.current = false
+    setEnvoi(false)
+    if (resultat.ok || (corps.action === 'valider' && LISTE_PERIMEE.has(resultat.code))) void recharger()
+    return resultat
+  }
+
+  return {
+    envoi,
+    enregistrer: (id, outil) => lancer(id ? { action: 'modifier', id, outil } : { action: 'creer', outil }),
+    retirer: id => lancer({ action: 'retirer', id }),
+    deplacer: (ids, destination) => lancer({ action: 'deplacer', ids: [...ids], ...champsDe(destination) }),
+    enregistrerPoint: (point, saisi) => lancer(point ? { action: 'modifier_point', id: point.id, point: saisi } : { action: 'creer_point', point: saisi }),
+    supprimerPoint: id => lancer({ action: 'supprimer_point', id }),
+    valider: (chantierId, lignes, observations) => lancer({ action: 'valider', chantierId, lignes, observations }),
+  }
 }
