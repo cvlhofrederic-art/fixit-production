@@ -14,17 +14,19 @@
  * components/dashboard/CalendarSection.tsx, inchangé (règle n° 1).
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useLocale } from '@/lib/i18n/context'
 import { estAppMobile } from '@/lib/app-mobile'
 import { surActivationClavier } from '@/lib/a11y/activation-clavier'
-import { cleDate, dateDeCle, dateLisible } from '@/lib/agenda/dates'
+import { dateDeCle, dateLisible } from '@/lib/agenda/dates'
+import {
+  CALQUE_CHANTIERS, CALQUE_RESERVATIONS, elementDeReservation, useAgendaBtp, versEnvoi, type DemandesAgenda,
+} from '@/hooks/dashboard/useAgendaBtp'
 import {
   COULEURS_AGENDA,
   chronogrammeFins,
   decalerPeriode,
-  elementsDuJour,
   grilleDuMois,
   heurePleine,
   heuresDeLaGrille,
@@ -32,45 +34,30 @@ import {
   interlocuteurElement,
   joursDeLaSemaine,
   libelleType,
-  plageAffichee,
   TYPES_EVENEMENT,
-  type ContexteAgenda,
   type ElementAgenda,
   type EvenementEcran,
   type JalonChantier,
-  type VueAgenda,
 } from '@/lib/btp/agenda-regles'
-import {
-  EVENEMENT_AGENDA_MODIFIE,
-  changerStatutEvenement,
-  creerAgenda,
-  creerEvenement,
-  lireAgenda,
-  messageAgenda,
-  modifierAgenda,
-  modifierEvenement,
-  retirerAgenda,
-  supprimerEvenement,
-  type EvenementAEnvoyer,
-} from '@/lib/btp/agenda-client'
-import { ecrireAgendasMasques, lireAgendasMasques } from '@/lib/btp/rappels-agenda'
+import { messageAgenda, type EvenementAEnvoyer } from '@/lib/btp/agenda-client'
 import ModaleAbsence, { type AbsenceForm } from '@/components/dashboard/agenda/ModaleAbsence'
 import { useThemeVars } from '@/components/dashboard/useThemeVars'
 import BulleAgenda, { type ActionsBulle } from './BulleAgenda'
 import ChronogrammeFins from './ChronogrammeFins'
 import ModaleAgendaBtp from './ModaleAgendaBtp'
-import ModaleEvenement, { evenementVide } from './ModaleEvenement'
+import ModaleEvenement from './ModaleEvenement'
 import type { PaysObra } from '@/lib/btp/jours-feries'
 import { paysOuLangue } from '@/lib/btp/pays-societe'
 import type { Artisan, Booking } from '@/lib/types'
 
-/** Calques retenus avec les agendas masqués (mêmes clés de l'appareil). */
-const CALQUE_CHANTIERS = '__chantiers'
-const CALQUE_RESERVATIONS = '__reservations'
-
 interface AbsenceInfo { absent: boolean; reason: string; label: string; source: string; id: string }
 
-export interface AgendaBtpSectionProps {
+/**
+ * Demandes de la page. « RDV » d'un client dans la Base clients (ClientsSection) : elle pose newRdv (nom du client) et
+ * showNewRdv ; l'agenda ouvre alors « Nouvel événement » prérempli, et remet le drapeau à faux en le fermant.
+ * Notification « nouvelle réservation » : elle pose selectedBooking et showBookingDetail ; l'agenda ouvre sa bulle.
+ */
+export interface AgendaBtpSectionProps extends DemandesAgenda {
   artisan: Artisan
   bookings: Booking[]
   pendingBookings: Booking[]
@@ -89,18 +76,6 @@ export interface AgendaBtpSectionProps {
   openDashMessages: (booking: Booking) => void
   transformBookingToDevis: (booking: Booking) => void
   onNavigate: (page: string) => void
-  /**
-   * « RDV » d'un client dans la Base clients (ClientsSection) : la page pose newRdv (nom du client) et showNewRdv ;
-   * l'agenda ouvre alors « Nouvel événement » prérempli, et remet le drapeau à faux en le fermant.
-   */
-  showNewRdv?: boolean
-  setShowNewRdv?: (v: boolean) => void
-  newRdv?: { client_name: string; date: string; time: string; address: string; phone: string }
-  /** Notification « nouvelle réservation » : la page pose selectedBooking et showBookingDetail ; l'agenda ouvre sa bulle. */
-  showBookingDetail?: boolean
-  setShowBookingDetail?: (v: boolean) => void
-  selectedBooking?: Booking | null
-  setSelectedBooking?: (v: Booking | null) => void
   /** Pays de la fiche de la société : fériés d'une obra dont le code postal ne dit pas le pays. */
   pays?: PaysObra
 }
@@ -126,92 +101,31 @@ function iconeElement(el: ElementAgenda): string {
   }
 }
 
-function versEnvoi(e: EvenementEcran): EvenementAEnvoyer {
-  return {
-    agendaId: e.agendaId, type: e.type, titre: e.titre, date: e.date, journeeEntiere: e.journeeEntiere,
-    heureDebut: e.heureDebut, heureFin: e.heureFin, interlocuteur: e.interlocuteur, telephone: e.telephone,
-    adresse: e.adresse, chantierId: e.chantierId, notes: e.notes, rappelMinutes: e.rappelMinutes, statut: e.statut,
-  }
-}
-
 export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
   const {
     artisan, bookings, pendingBookings, getCalendarHours, availability, isDateAbsent, deleteAbsence,
     showAbsenceModal, setShowAbsenceModal, newAbsence, setNewAbsence, createAbsence,
     updateBookingStatus, openDashMessages, transformBookingToDevis, onNavigate,
-    showNewRdv, setShowNewRdv, newRdv, showBookingDetail, setShowBookingDetail, selectedBooking, setSelectedBooking,
   } = props
   const tv = useThemeVars(true)
   const isPt = useLocale() === 'pt'
   const pays = paysOuLangue(props.pays, isPt)
   const dateLocale = isPt ? 'pt-PT' : 'fr-FR'
-  const aujourdhui = cleDate(new Date())
   const heuresBase = getCalendarHours()
   const joursOuvres = (availability ?? []).filter(a => a.is_available).map(a => a.day_of_week)
 
-  const [vue, setVue] = useState<VueAgenda>('week')
-  const [reference, setReference] = useState(aujourdhui)
-  const { du, au } = plageAffichee(vue, reference)
-  const [contexte, setContexte] = useState<ContexteAgenda | null>(null)
-  const [erreur, setErreur] = useState<string | null>(null)
-  const [version, setVersion] = useState(0)
-  const [masques, setMasques] = useState<Set<string>>(() => lireAgendasMasques(artisan.id))
+  const agenda = useAgendaBtp({ ficheId: artisan.id, reservations: bookings, isPt, demandes: props })
+  const {
+    aujourdhui, vue, setVue, reference, setReference, contexte, erreur, recharger, agendas, evenements, chantiers, ecriture, enCours,
+    masques, basculer, elementsDe, duJour, nouveau, rendezVousDemande, clore, reservationDemandee, cloreReservation,
+  } = agenda
   const [bulle, setBulle] = useState<{ element: ElementAgenda; x: number; y: number } | null>(null)
   const [modaleEvt, setModaleEvt] = useState<ModaleEvt | null>(null)
   const [modaleAg, setModaleAg] = useState<ModaleAg | null>(null)
-  const [enCours, setEnCours] = useState(false)
   // Notification du navigateur (hors de l'appli) : le bouton « Activer » ne s'affiche que tant qu'elle n'est ni accordée
   // ni refusée. L'écran ne s'affiche qu'une fois connecté, jamais rendu côté serveur.
   const [permissionNavigateur, setPermissionNavigateur] = useState<string | null>(() =>
     typeof window !== 'undefined' && !estAppMobile() && typeof Notification !== 'undefined' ? Notification.permission : null)
-
-  useEffect(() => {
-    let actif = true
-    void lireAgenda(du, au).then(r => {
-      if (!actif) return
-      if (r.ok) { setContexte(r.valeur); setErreur(null) } else setErreur(r.code)
-    })
-    return () => { actif = false }
-  }, [du, au, version])
-
-  const recharger = useCallback(() => setVersion(v => v + 1), [])
-
-  // Le jour même, lu à part : le compteur « Aujourd'hui » reste juste quand une autre période est affichée.
-  const [contexteDuJour, setContexteDuJour] = useState<ContexteAgenda | null>(null)
-  useEffect(() => {
-    let actif = true
-    void lireAgenda(aujourdhui, aujourdhui).then(r => { if (actif && r.ok) setContexteDuJour(r.valeur) })
-    return () => { actif = false }
-  }, [aujourdhui, version])
-
-  const agendas = useMemo(() => contexte?.agendas ?? [], [contexte])
-  const evenements = useMemo(() => contexte?.evenements ?? [], [contexte])
-  const chantiers = useMemo(() => contexte?.chantiers ?? [], [contexte])
-  const ecriture = !!contexte?.disponible && !!contexte?.ecriture
-
-  const elementsPar = useMemo(() => {
-    const parJour = new Map<string, ElementAgenda[]>()
-    const jours = vue === 'month' ? grilleDuMois(reference) : vue === 'week' ? joursDeLaSemaine(reference) : [reference]
-    for (const jour of jours) {
-      parJour.set(jour, elementsDuJour(jour, {
-        evenements, agendas, agendasMasques: masques, reservations: bookings, chantiers,
-        avecChantiers: !masques.has(CALQUE_CHANTIERS), avecReservations: !masques.has(CALQUE_RESERVATIONS), avecAnnules: true,
-      }))
-    }
-    return parJour
-  }, [vue, reference, evenements, agendas, masques, bookings, chantiers])
-  const elementsDe = (jour: string) => elementsPar.get(jour) ?? []
-
-  const basculer = (id: string) => {
-    setMasques(prev => {
-      const suivant = new Set(prev)
-      if (suivant.has(id)) suivant.delete(id)
-      else suivant.add(id)
-      ecrireAgendasMasques(artisan.id, suivant)
-      window.dispatchEvent(new Event(EVENEMENT_AGENDA_MODIFIE))
-      return suivant
-    })
-  }
 
   const ouvrirBulle = (element: ElementAgenda, cible: HTMLElement) => {
     const r = cible.getBoundingClientRect()
@@ -220,30 +134,22 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
 
   const nouvelEvenement = (date: string, heure: string | null) => {
     if (!ecriture) return
-    const premier = agendas.find(a => !masques.has(a.id)) ?? agendas[0] ?? null
-    setModaleEvt({ id: null, initial: evenementVide(date, heure, premier?.id ?? null) })
+    setModaleEvt({ id: null, initial: nouveau(date, heure) })
   }
 
   const enregistrerEvenement = async (e: EvenementAEnvoyer) => {
-    setEnCours(true)
-    const r = modaleEvt?.id ? await modifierEvenement(modaleEvt.id, e) : await creerEvenement(e, isPt)
-    setEnCours(false)
+    const r = await agenda.enregistrer(modaleEvt?.id ?? null, e)
     if (!r.ok) { toast.error(messageAgenda(r.code, isPt)); return }
     toast.success(modaleEvt?.id ? (isPt ? 'Evento guardado' : 'Événement enregistré') : (isPt ? 'Evento criado' : 'Événement créé'))
     fermerModaleEvt()
-    recharger()
   }
 
   const enregistrerAgenda = async (a: { nom: string; couleur: string }) => {
     if (!modaleAg) return
-    setEnCours(true)
     // L'employé de l'agenda (membre_id, sans écran pour l'instant) est gardé tel quel au renommage.
-    const saisie = { nom: a.nom, couleur: a.couleur, membreId: modaleAg.membreId }
-    const r = modaleAg.id ? await modifierAgenda(modaleAg.id, saisie) : await creerAgenda(saisie)
-    setEnCours(false)
+    const r = await agenda.enregistrerAgenda(modaleAg.id, { nom: a.nom, couleur: a.couleur, membreId: modaleAg.membreId })
     if (!r.ok) { toast.error(messageAgenda(r.code, isPt)); return }
     setModaleAg(null)
-    recharger()
   }
 
   const retirerAgendaCourant = async () => {
@@ -251,51 +157,38 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
     if (!window.confirm(isPt
       ? 'Retirar esta agenda? Os seus eventos deixam de ser mostrados.'
       : 'Retirer cet agenda ? Ses événements ne seront plus affichés.')) return
-    setEnCours(true)
-    const r = await retirerAgenda(modaleAg.id)
-    setEnCours(false)
+    const r = await agenda.retirerAgenda(modaleAg.id)
     if (!r.ok) { toast.error(messageAgenda(r.code, isPt)); return }
     setModaleAg(null)
-    recharger()
   }
 
-  // Demandes de la page (Base clients, notification) : déduites des propriétés, closes à la fermeture.
-  const demandeNouveau: ModaleEvt | null = !modaleEvt && showNewRdv && ecriture && newRdv ? {
-    id: null,
-    initial: {
-      ...evenementVide(newRdv.date || aujourdhui, newRdv.time || null, (agendas.find(a => !masques.has(a.id)) ?? agendas[0])?.id ?? null),
-      interlocuteur: newRdv.client_name || null, telephone: newRdv.phone || null, adresse: newRdv.address || null,
-    },
-  } : null
-  const modaleAffichee = modaleEvt ?? demandeNouveau
+  // Demandes de la page (Base clients, notification) : closes à la fermeture.
+  const modaleAffichee: ModaleEvt | null = modaleEvt ?? (rendezVousDemande && { id: null, initial: rendezVousDemande })
   const fermerModaleEvt = () => {
     setModaleEvt(null)
-    if (showNewRdv) setShowNewRdv?.(false)
+    clore()
   }
-  const bulleDemandee = !bulle && showBookingDetail && selectedBooking ? {
-    element: { genre: 'reservation' as const, cle: `r:${selectedBooking.id}`, heure: selectedBooking.booking_time?.slice(0, 5) ?? null, reservation: selectedBooking },
+  const bulleAffichee = bulle ?? (reservationDemandee && {
+    element: reservationDemandee,
     x: Math.max(8, (typeof window === 'undefined' ? 1024 : window.innerWidth) / 2 - 170),
     y: 120,
-  } : null
-  const bulleAffichee = bulle ?? bulleDemandee
-  const fermerBulle = useCallback(() => {
+  })
+  const fermerBulle = () => {
     setBulle(null)
-    if (showBookingDetail) { setShowBookingDetail?.(false); setSelectedBooking?.(null) }
-  }, [showBookingDetail, setShowBookingDetail, setSelectedBooking])
+    cloreReservation()
+  }
 
   const reservationParId = (id: string) => bookings.find(b => b.id === id)
   const changerStatut = async (id: string, statut: 'prevu' | 'fait' | 'annule') => {
-    const r = await changerStatutEvenement(id, statut)
+    const r = await agenda.changerStatut(id, statut)
     if (!r.ok) { toast.error(messageAgenda(r.code, isPt)); return }
     fermerBulle()
-    recharger()
   }
   const supprimer = async (id: string) => {
     if (!window.confirm(isPt ? 'Apagar este evento?' : 'Supprimer cet événement ?')) return
-    const r = await supprimerEvenement(id)
+    const r = await agenda.supprimer(id)
     if (!r.ok) { toast.error(messageAgenda(r.code, isPt)); return }
     fermerBulle()
-    recharger()
   }
   const actionsBulle: ActionsBulle = {
     ecriture,
@@ -324,9 +217,6 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
   })()
 
   // ── Chiffres du haut ──────────────────────────────────────────────────────
-  const duJour = elementsDuJour(aujourdhui, {
-    evenements: contexteDuJour?.evenements ?? [], agendas: contexteDuJour?.agendas ?? agendas, agendasMasques: masques, reservations: bookings, chantiers,
-  })
   const compteType = (type: EvenementEcran['type']) => duJour.filter(el => el.genre === 'evenement' && el.evenement.type === type).length
   // En retard : un jour de travail perdu (règle d'Obras), pas seulement la date passée.
   const fins = chronogrammeFins(chantiers, aujourdhui, pays)
@@ -643,7 +533,7 @@ export default function AgendaBtpSection(props: AgendaBtpSectionProps) {
             </div>
             <ul style={{ listStyle: 'none', margin: 0, padding: '8px 20px 14px' }}>
               {pendingBookings.map(b => {
-                const el: ElementAgenda = { genre: 'reservation', cle: `r:${b.id}`, heure: b.booking_time?.slice(0, 5) ?? null, reservation: b }
+                const el = elementDeReservation(b)
                 return (
                   <li key={b.id} style={{ padding: '6px 0', borderBottom: '1px solid #F3F4F6', display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span style={{ fontSize: 12, fontFamily: 'monospace', color: '#555', flexShrink: 0 }}>{b.booking_date && dateLisible(b.booking_date, dateLocale, { day: 'numeric', month: 'short' })} {b.booking_time?.slice(0, 5)}</span>
