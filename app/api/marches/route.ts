@@ -7,6 +7,7 @@ import { createMarcheSchema, validateBody } from '@/lib/validation'
 import { parsePagination, logger } from '@/lib/logger'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { haversineDistance } from '@/lib/geo'
+import { alerteNouveauMarche } from '@/lib/alertes-bourse'
 import { METIER_CPV_MAP, resolveMetierKeys } from '@/lib/marches-cpv-mapping'
 // crypto.randomUUID() is available globally (Web Crypto API)
 
@@ -37,6 +38,7 @@ interface MarcheRow {
 interface ArtisanCandidate {
   id: string
   user_id: string
+  language?: string | null
   latitude?: number | null
   longitude?: number | null
   category?: string
@@ -402,12 +404,12 @@ export async function POST(request: NextRequest) {
         .update({ location_lat: coords.lat, location_lng: coords.lng })
         .eq('id', marcheId)
 
-      // 2. Query eligible artisans
+      // 2. Query eligible artisans : tout compte qui a activé ses alertes. L'abonnement « artisan_pro » demandé avant n'est
+      // écrit nulle part (même filtre que l'ancienne candidature) : personne n'était prévenu.
       const { data: artisans } = await supabaseAdmin
         .from('profiles_artisan')
-        .select('id, user_id, latitude, longitude, zone_radius_km, rating_avg, rc_pro_valid, decennale_valid, rge_valid, qualibat_valid, marches_work_mode, marches_categories, company_name')
+        .select('id, user_id, language, latitude, longitude, zone_radius_km, rating_avg, rc_pro_valid, decennale_valid, rge_valid, qualibat_valid, marches_work_mode, marches_categories, company_name')
         .eq('marches_opt_in', true)
-        .eq('subscription_tier', 'artisan_pro')
         .not('latitude', 'is', null)
         .not('longitude', 'is', null)
 
@@ -450,28 +452,23 @@ export async function POST(request: NextRequest) {
         })
 
         // 8. Store matched artisan user_ids
-        const matchedUserIds = compliant.map((a: ArtisanCandidate) => a.user_id as string)
+        const prevenues = compliant.filter((a) => a.user_id)
+        const matchedUserIds = prevenues.map((a) => a.user_id)
         if (matchedUserIds.length > 0) {
           await supabaseAdmin
             .from('marches')
             .update({ matched_artisans: matchedUserIds })
             .eq('id', marcheId)
 
-          // 9. Create notifications for matched artisans
-          const artisanIds = compliant.map((a: ArtisanCandidate) => a.id as string)
-          const notifications = artisanIds.map((artisanId: string) => ({
-            artisan_id: artisanId,
-            type: 'marche_new',
-            title: `Nouveau marché : ${v.title}`,
-            body: `Un appel d'offres "${v.category}" à ${v.location_city} correspond à votre profil.`,
-            read: false,
-          }))
-          await supabaseAdmin
-            .from('artisan_notifications')
-            .insert(notifications)
-            .then(null, (err: Error) => {
-              logger.error('[marches] Notification insert error', { error: err.message })
-            })
+          // 9. Create notifications for matched artisans. Publier ne demande pas de compte, et une annonce prévient toute une
+          // zone : au-delà de 20 annonces par heure pour tout le site, elles restent publiées mais ne préviennent plus personne.
+          if (await checkRateLimit('marches_alertes', 20, 3_600_000)) {
+            const { error: alerteError } = await supabaseAdmin.from('artisan_notifications')
+              .insert(prevenues.map((a) => alerteNouveauMarche(a, v.category)))
+            if (alerteError) logger.error('[marches] alertes du nouveau marché non enregistrées', { marcheId, error: alerteError.message })
+          } else {
+            logger.warn('[marches] trop d’annonces publiées en une heure : alertes non envoyées', { marcheId })
+          }
         }
 
         logger.info('[marches] V2 matching complete', {
