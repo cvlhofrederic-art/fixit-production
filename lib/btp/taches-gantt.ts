@@ -15,6 +15,10 @@ export interface SousTache extends RefLigneDevis {
   heureDebut?: string; heureFin?: string
 }
 
+/** Tâches d'une liste enregistrée ; un élément vide ou une liste abîmée ne ferme pas l'écran. */
+export const tachesLisibles = (liste: unknown): SousTache[] =>
+  (Array.isArray(liste) ? liste.filter((tache): tache is SousTache => typeof tache === 'object' && tache !== null) : [])
+
 export type StatutTache = 'planifié' | 'en_cours' | 'terminé' | 'en_retard'
 
 /** Statut d'une tâche. Avec un horaire, en retard après l'heure de fin du dernier jour (et non dès le matin de ce jour). */

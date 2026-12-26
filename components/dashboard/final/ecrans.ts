@@ -18,6 +18,7 @@ const ECRANS_FINAUX: CartePrechargement = {
   equipes: () => import('./equipes/EquipesFinal'),
   photos_chantier: () => import('./photos/PhotosFinal'),
   outillage: () => import('./outillage/OutillageFinal'),
+  gantt: () => import('./gantt/GanttFinal'),
   horaires: () => import('./horaires/HorairesFinal'),
   gestion_comptes: () => import('./comptes/ComptesFinal'),
   meteo: () => import('./meteo/MeteoFinal'),

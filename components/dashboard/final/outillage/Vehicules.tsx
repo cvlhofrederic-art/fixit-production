@@ -7,7 +7,7 @@ import { Role, Statut, Tuile } from '../commun/Etiquettes'
 import { ABSENT, INSECABLE } from '../commun/formats'
 import { contenuTrie, messageDuRefus, nomDeLEtat, nomDuLieu, repereDuGroupe, type Lieux } from './lignes'
 import { derniereVerification } from './ListeDesOutils'
-import type { Personnel } from './usePersonnel'
+import type { Personnel } from '../commun/usePersonnel'
 
 interface VehiculesProps {
   lieux: Lieux

@@ -1070,6 +1070,7 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['chantiers', 'ChantiersFinal', 'ChantiersBTPV2'],
     ['equipes', 'EquipesFinal', 'EquipesBTPV2'],
     ['photos_chantier', 'PhotosFinal', 'PhotosChantierSection'],
+    ['gantt', 'GanttFinal', 'GanttSection'],
     ['outillage', 'OutillageFinal', 'OutillageSection'],
     ['horaires', 'HorairesFinal', 'HorairesSection'],
     ['gestion_comptes', 'ComptesFinal', 'CompteUtilisateursSection'],
@@ -1077,7 +1078,7 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
   ] as const
 
   it.each(ECRANS_REFAITS)('écran %s : %s et son propre fil dans le design final ; sinon %s, sous le fil de la page', async (ecran, final, actuel) => {
-    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo']), name: 'Pilotage' }]
+    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt']), name: 'Pilotage' }]
     mocks.useModuleCategories.mockReturnValue({ categories: menu, setCategories: () => {} })
     const options = ecran === 'home' ? {} : { adresse: `p=${ecran}` }
     choisirDesign('final')
@@ -1095,10 +1096,10 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
   })
 
   it('design final : un écran pas encore refait garde celui d’avant et le fil de la page', async () => {
-    mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'gantt']), name: 'Pilotage' }], setCategories: () => {} })
+    mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'situations']), name: 'Pilotage' }], setCategories: () => {} })
     choisirDesign('final')
-    const { container } = await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: 'p=gantt' })
-    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('GanttSection')])
+    const { container } = await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: 'p=situations' })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('SituationsTravaux')])
     expect(container.querySelector('.dn-crumb')).toHaveTextContent('Tableau de bordGestion')
   })
 

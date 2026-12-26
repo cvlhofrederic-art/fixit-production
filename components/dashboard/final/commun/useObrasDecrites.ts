@@ -14,6 +14,7 @@ import { useTelephones } from './useTelephones'
 
 interface ObrasDecrites extends ObrasLues {
   enLecture: boolean
+  relire: () => Promise<unknown>
   aujourdhui: Date
   /** Chaque chantier prêt à montrer, par identifiant, dans l'ordre du serveur. */
   chantiers: ReadonlyMap<string, Chantier>

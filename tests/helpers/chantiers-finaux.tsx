@@ -43,6 +43,8 @@ export const LIES: Record<string, unknown[]> = {
 // Le hook garde ses lectures en mémoire, compte par compte : un compte neuf à chaque essai.
 let compte = 0
 export const autreCompte = () => { compte += 1 }
+/** La société du compte en cours. */
+export const compteCourant = () => ({ id: `fiche-${compte}`, user_id: `soc-${compte}` })
 
 /** À appeler avant chaque essai : nous sommes le mercredi 2 décembre 2026, tout répond et rien n'est encore écrit. */
 export function preparer(): void {
@@ -66,7 +68,7 @@ export function ranger(): void {
 }
 
 const proprietes = (langue: Langue, plus: Partial<Props>): Props => ({
-  artisan: { id: `fiche-${compte}`, user_id: `soc-${compte}`, language: langue } as unknown as Props['artisan'],
+  artisan: { ...compteCourant(), language: langue } as unknown as Props['artisan'],
   documents: DOCUMENTS as unknown as Props['documents'], lectureDocuments: 'faite', relireDocuments: vi.fn(), droits: toutOuvrir, rubrique: 'Rubrica', aller: vi.fn(),
   creationDemandee: false, creationServie: vi.fn(), chantierDemande: null, chantierServi: vi.fn(), ...plus,
 })

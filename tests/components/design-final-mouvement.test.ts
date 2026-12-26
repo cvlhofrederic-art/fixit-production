@@ -7,7 +7,7 @@ import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import {
-  animer, compter, declarerEntree, entrerBlocs, entrerEnTete, lireNombre, mesurerAvecTexteFinal,
+  animer, compter, declarerEntree, entrerBlocs, entrerEnTete, entrerFrise, lireNombre, mesurerAvecTexteFinal,
 } from '@/components/dashboard/final/commun/mouvement'
 import { CarteAnneau } from '@/components/dashboard/final/commun/CarteAnneau'
 import { CarteBarres } from '@/components/dashboard/final/commun/CarteBarres'
@@ -308,6 +308,28 @@ describe('entrée d’un écran', () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(vue.querySelector('.h1row')).not.toHaveClass('ax-clip')
+  })
+})
+
+describe('frise d’un planning', () => {
+  const ligne = (nom: string, gauche: number, haut: number) => `<div class="pg-r" data-haut="${haut}"><div class="pg-l"><b>${nom}</b></div><button class="pg-bt" style="left:${gauche}%"></button></div>`
+  const placer = () => vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function placeSimulee(this: Element) {
+    return this.matches('.v5-ct') ? new DOMRect(0, 0, 800, 600) : new DOMRect(0, Number(this.closest<HTMLElement>('[data-haut]')?.dataset.haut ?? 0), 100, 40)
+  })
+
+  it('chaque barre se découvre, et d’autant plus tard qu’elle commence tard', () => {
+    placer()
+    const zone = poser(`<div class="v5-ct"><div class="pg-card"><div class="pg-r pg-h"></div>${ligne('A', 10, 100)}${ligne('B', 60, 140)}</div></div>`)
+    entrerFrise(zone.firstElementChild!, 40)
+    const retards = jouees.filter(({ element }) => element.matches('.pg-bt')).map(({ options }) => options.delay as number)
+    expect(retards).toHaveLength(2)
+    expect(retards[1] - retards[0]).toBe(14 + 50 * 9)
+  })
+  it('une ligne hors de la vue ne s’anime pas : elle est déjà là quand on y arrive', () => {
+    placer()
+    const zone = poser(`<div class="v5-ct"><div class="pg-card">${ligne('A', 10, 100)}${ligne('B', 60, 900)}</div></div>`)
+    entrerFrise(zone.firstElementChild!, 0)
+    expect(jouees.filter(({ element }) => element.matches('.pg-bt'))).toHaveLength(1)
   })
 })
 

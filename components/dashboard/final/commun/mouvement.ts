@@ -224,6 +224,31 @@ function decouvrirImage(carte: Element, retard: number): void {
   tous(carte, '.pill,.rf-cat,.st').slice(0, 3).forEach((etiquette, i) => surgir(etiquette, retard + 520 + i * 60, 0.7))
 }
 
+/** Lignes animées d'une frise ; les suivantes sont sous le bord de l'écran. */
+const LIGNES_D_UNE_FRISE = 48
+
+/**
+ * Frise d'un planning : à chaque ligne, le nom arrive, la barre se découvre depuis sa gauche, puis viennent le losange de fin
+ * et le pourcentage. Plus une barre commence tard, plus elle attend : la frise se remplit dans le sens du temps.
+ */
+export function entrerFrise(carte: Element, retard: number): void {
+  const zone = (carte.closest('.v5-ct') ?? document.documentElement).getBoundingClientRect()
+  const visibles = tous(carte, '.pg-r:not(.pg-h)').filter((ligne) => {
+    const { top, bottom, height } = ligne.getBoundingClientRect()
+    return height > 0 && bottom > zone.top && top < zone.bottom
+  })
+  visibles.slice(0, LIGNES_D_UNE_FRISE).forEach((ligne, i) => {
+    const barre = ligne.querySelector<HTMLElement>('.pg-bo,.pg-bt')
+    const depart = retard + i * 14
+    const dansLeTemps = depart + (Number.parseFloat(barre?.style.left ?? '') || 0) * 9
+    tous(ligne, '.pg-l>*').forEach((nom) => glisser(nom, depart, -8, 420))
+    if (barre) devoiler(barre, dansLeTemps + 120, barre.matches('.pg-bo') ? 900 : 620)
+    animer(ligne.querySelector('.pg-j'), [{ opacity: 0, transform: 'rotate(45deg) scale(0)' }, { opacity: 1, transform: 'rotate(45deg) scale(1)' }], { delay: dansLeTemps + 780, duration: 420, easing: RESSORT })
+    apparaitre(ligne.querySelector('.pg-p'), dansLeTemps + 860, 320)
+  })
+  animer(carte.querySelector('.pg-now'), [{ clipPath: 'inset(-30px -80px 100% -80px)' }, { clipPath: 'inset(-30px -80px 0% -80px)' }], { delay: retard + 260, duration: 900, easing: SYMETRIQUE })
+}
+
 /** Contenu d'une carte, dans l'ordre de lecture. */
 function entrerContenu(bloc: HTMLElement, retard: number, estVisible: (element: Element, marge?: number) => boolean): void {
   const lignes = bloc.matches(LIGNES) ? [] : tous(bloc, LIGNES).filter((ligne) => {
@@ -251,6 +276,7 @@ function entrerContenu(bloc: HTMLElement, retard: number, estVisible: (element: 
   if (bloc.matches(CARTES_A_IMAGE)) decouvrirImage(bloc, retard)
   if (bloc.matches('.qa')) tournerIcone(bloc.querySelector('.ic'), retard)
   if (bloc.matches('.mt-c')) entrerPrevisions(bloc, retard)
+  if (bloc.matches('.pg-card')) entrerFrise(bloc, retard)
 }
 
 /** Les jours d'une carte météo montent l'un après l'autre, l'icône du temps tourne en se posant, puis vient la consigne. */

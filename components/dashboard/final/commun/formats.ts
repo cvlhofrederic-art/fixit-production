@@ -101,3 +101,6 @@ export const jourCourt = (date: Date, isPt: boolean): string => NOMS_JOURS_COURT
 
 /** Nom d'un chantier dans une liste : « Travaux · lieu » se réduit aux travaux, le lieu étant écrit à côté. */
 export const nomCourt = (nom: string): string => nom.split(' · ', 1)[0]
+
+/** Le design final écrit l'apostrophe droite ; les textes partagés avec les écrans actuels ont la courbe. */
+export const apostropheDroite = (texte: string): string => texte.replaceAll('’', "'")

@@ -8,7 +8,7 @@ import { metierDe } from '../commun/metiers'
 import {
   aUnProbleme, bilanDe, derniereVerificationDe, enElements, enOutils, etatAffiche, jourDeLaVerification, messageDuRefus, ouAbsent, precisions, titreDuChantier,
 } from './lignes'
-import type { Personnel } from './usePersonnel'
+import type { Personnel } from '../commun/usePersonnel'
 
 interface VerificationsProps {
   contexte: ContexteOutillage

@@ -37,12 +37,12 @@ export function useDefilement(zone: RefObject<HTMLElement | null>): Defilement {
 interface ZoneQuiDefileProps {
   /** Nom du contenu, lu quand le clavier entre dans la zone pour la faire défiler. */
   libelle: string
-  /** `tbl-wrap` autour d'une table qui porte elle-même la classe `tbl`. */
-  classe?: 'tbl' | 'tbl-wrap'
+  /** `tbl-wrap` autour d'une table qui porte elle-même la classe `tbl`. `pg-sc` : frise d'un planning. */
+  classe?: 'tbl' | 'tbl-wrap' | 'pg-sc'
   children: ReactNode
 }
 
-/** Conteneur d'un tableau : s'il manque de place, il défile, avec un fondu à droite tant qu'il reste quelque chose à voir. */
+/** Conteneur d'un tableau ou d'une frise : s'il manque de place, il défile, avec un fondu à droite tant qu'il reste quelque chose à voir. */
 export function ZoneQuiDefile({ libelle, classe = 'tbl', children }: Readonly<ZoneQuiDefileProps>) {
   const zone = useRef<HTMLDivElement>(null)
   const etat = useDefilement(zone)

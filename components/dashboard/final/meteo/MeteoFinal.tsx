@@ -18,6 +18,7 @@ import { compte, INSECABLE } from '../commun/formats'
 import { phraseDuManque } from '../commun/manque'
 import { usePatienceEpuisee } from '../commun/useFacturation'
 import { useObras, type Obra } from '../commun/useObras'
+import { useUneFoisVrai } from '../commun/useUneFoisVrai'
 import { heureDeLecture, type Suivi } from './alertes'
 import { CarteMeteo } from './CarteMeteo'
 import ImportDevis from './ImportDevis'
@@ -132,13 +133,6 @@ function useChantiersSuivis(obras: readonly Obra[], numeros: ReadonlyMap<string,
       return { id, numero, titre, statut, adresse, ville, codePostal, latitude, longitude, dateDebut, alerteMeteo: fiche.alerteMeteo === true }
     })
     .sort(parDebut), [obras, numeros, paysSociete, jour])
-}
-
-/** Vrai dès la première fois : une relecture n'efface pas l'écran déjà montré. */
-function useUneFoisVrai(valeur: boolean): boolean {
-  const [vrai, setVrai] = useState(valeur)
-  if (valeur && !vrai) setVrai(true)
-  return vrai || valeur
 }
 
 /** La plus ancienne lecture à l'écran : importer un lieu ne rajeunit pas les autres. Une carte en échec dit déjà la sienne. */

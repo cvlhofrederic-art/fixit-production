@@ -13,6 +13,7 @@ import { EtatVide } from '../commun/EtatVide'
 import { compte, INSECABLE } from '../commun/formats'
 import { donneeOuManque, phraseDuManque } from '../commun/manque'
 import { useFacturation, usePatienceEpuisee, type EntreeFacturation } from '../commun/useFacturation'
+import { useUneFoisVrai } from '../commun/useUneFoisVrai'
 import DetailDuChantier from './DetailDuChantier'
 import FenetresDesChantiers from './FenetresDesChantiers'
 import IndicateursDesChantiers from './IndicateursDesChantiers'
@@ -152,13 +153,6 @@ function AucunChantier({ lue, relire, modifiable, nouveau, isPt }: Readonly<Aucu
     )
   }
   return <EtatVide carte icone={HardHat} titre={isPt ? 'Nenhuma obra' : 'Aucun chantier'} phrase={isPt ? 'Registe a sua primeira obra' : 'Créez votre premier chantier'}>{nouveau}</EtatVide>
-}
-
-/** Vrai dès la première fois : une relecture (ouvrir une fenêtre relit devis et employés) n'efface pas l'écran déjà montré. */
-function useUneFoisVrai(valeur: boolean): boolean {
-  const [vrai, setVrai] = useState(valeur)
-  if (valeur && !vrai) setVrai(true)
-  return vrai || valeur
 }
 
 /** La fenêtre ouverte ; celles qui montrent la fiche d'un chantier l'ouvrent avec elles. */

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBTPData, type OptionsModification } from '@/lib/hooks/use-btp-data'
-import type { SousTache } from '@/lib/btp/taches-gantt'
+import { tachesLisibles, type SousTache } from '@/lib/btp/taches-gantt'
 
 export interface ChantierPlanifie {
   id: string; titre: string; client: string; dateDebut: string
@@ -29,10 +29,10 @@ const _listesEnEnvoi = new Map<string, SousTache[]>()
 export function usePlanningObras({ userId, authUserId }: { userId: string; authUserId?: string }) {
   const SUBTASKS_KEY = `gantt_subtasks_${userId}`
   const compte = authUserId || userId
-  const { items: chantiers, loading, error, coupee, update } = useBTPData<ChantierPlanifie>({ table: 'chantiers', artisanId: userId, userId: compte })
+  const { items: chantiers, loading, error, coupee, update, refresh } = useBTPData<ChantierPlanifie>({ table: 'chantiers', artisanId: userId, userId: compte })
 
   const [sousTaches, setSousTaches] = useState<SousTache[]>(() => {
-    try { return JSON.parse(localStorage.getItem(SUBTASKS_KEY) || '[]') } catch { return [] }
+    try { return tachesLisibles(JSON.parse(localStorage.getItem(SUBTASKS_KEY) || '[]')) } catch { return [] }
   })
 
   // ── Enregistrement en base (constat donnees-btp-8) ──
@@ -83,7 +83,7 @@ export function usePlanningObras({ userId, authUserId }: { userId: string; authU
   const sbMergedRef = useRef(false)
   useEffect(() => {
     if (sbMergedRef.current || chantiers.length === 0) return
-    const sbItems: SousTache[] = chantiers.flatMap(c => _listesEnEnvoi.get(`${compte}/${c.id}`) ?? (c.sousTaches || []))
+    const sbItems: SousTache[] = chantiers.flatMap(c => _listesEnEnvoi.get(`${compte}/${c.id}`) ?? tachesLisibles(c.sousTaches))
     if (sbItems.length === 0) return
     sbMergedRef.current = true
     setSousTaches(prev => {
@@ -113,7 +113,7 @@ export function usePlanningObras({ userId, authUserId }: { userId: string; authU
   }
 
   return {
-    chantiers, loading, error, coupee, sousTaches,
+    chantiers, loading, error, coupee, sousTaches, relire: refresh,
     ajouter: (tache: SousTache) => saveST([...sousTaches, tache]),
     avancer: (id: string, avancement: number) => saveST(sousTaches.map(st => st.id === id ? { ...st, avancement } : st)),
     supprimer: (id: string) => saveST(sousTaches.filter(st => st.id !== id)),

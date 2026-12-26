@@ -25,7 +25,7 @@ import Historique from './Historique'
 import Indicateurs, { type FicheDe } from './Indicateurs'
 import { avecNomsCourts, lieuDisparu, messageDuRefus, nomDeLEcran, nomDuGroupe, reponsesPossibles, texteDuLieu, type Lieux } from './lignes'
 import ListeDesOutils from './ListeDesOutils'
-import { usePersonnel, type Personnel } from './usePersonnel'
+import { usePersonnel, type Personnel } from '../commun/usePersonnel'
 import Vehicules from './Vehicules'
 import Verifications from './Verifications'
 

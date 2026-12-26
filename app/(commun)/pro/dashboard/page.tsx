@@ -154,6 +154,7 @@ const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrat
 const EquipesFinal = dynamic(() => import('@/components/dashboard/final/equipes/EquipesFinal'), { loading: SectionLoader })
 const PrestationsFinal = dynamic(() => import('@/components/dashboard/final/prestations/PrestationsFinal'), { loading: SectionLoader })
 const RapportsFinal = dynamic(() => import('@/components/dashboard/final/rapports/RapportsFinal'), { loading: SectionLoader })
+const GanttFinal = dynamic(() => import('@/components/dashboard/final/gantt/GanttFinal'), { loading: SectionLoader })
 const HorairesFinal = dynamic(() => import('@/components/dashboard/final/horaires/HorairesFinal'), { loading: SectionLoader })
 const PhotosFinal = dynamic(() => import('@/components/dashboard/final/photos/PhotosFinal'), { loading: SectionLoader })
 const MeteoFinal = dynamic(() => import('@/components/dashboard/final/meteo/MeteoFinal'), { loading: SectionLoader })
@@ -1662,9 +1663,11 @@ function DashboardPage() {
           {/* ────── GANTT (Société BTP) ────── */}
           {activePage === 'gantt' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro no planeamento Gantt' : 'Erreur dans le planning Gantt'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <GanttSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} pays={paysSociete} devisParLeServeur={estSousCompteSociete(artisan)} />
-            </div>
+            {designFinal && artisan ? <GanttFinal artisan={artisan} {...entreeEcranFinal} /> : (
+              <div className="p-4 lg:p-5 animate-fadeIn">
+                <GanttSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} pays={paysSociete} devisParLeServeur={estSousCompteSociete(artisan)} />
+              </div>
+            )}
             </FiletSocieteBtp>
           )}
 

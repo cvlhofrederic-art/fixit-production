@@ -9,7 +9,8 @@ import { contenuDe, emplacementDe, type PointOutillage } from '@/lib/btp/outilla
 import type { OutilEcran } from '@/lib/btp/outillage-regles'
 import { contenuLaisseSurPlace } from '@/lib/btp/outillage-textes'
 import { Fenetre } from '../commun/Fenetre'
-import { apostropheDroite, messageDuRefus, nomDeLEcran, nomDuLieu, type Lieux } from './lignes'
+import { apostropheDroite } from '../commun/formats'
+import { messageDuRefus, nomDeLEcran, nomDuLieu, type Lieux } from './lignes'
 
 interface ConfirmationProps {
   titre: string

@@ -11,7 +11,7 @@ import {
 } from '@/lib/btp/outillage-regles'
 import { dateEtHeure, libelleGroupe, messageErreurOutillage, resumeVerification } from '@/lib/btp/outillage-textes'
 import type { TeinteTuile, TonStatut } from '../commun/Etiquettes'
-import { ABSENT, compte, INSECABLE, jourCourt, jourMois, jourMoisAnnee, nomCourt } from '../commun/formats'
+import { ABSENT, apostropheDroite, compte, INSECABLE, jourCourt, jourMois, jourMoisAnnee, nomCourt } from '../commun/formats'
 
 /** Nom de l'écran, dans son titre et au-dessus du titre de ses fenêtres. */
 export const nomDeLEcran = (isPt: boolean): string => (isPt ? 'Ferramentas e viaturas' : 'Outils et véhicules')
@@ -47,8 +47,6 @@ export const nomDuGroupe = (groupe: GroupeOutil, isPt: boolean): string => (isPt
 
 // ── Textes ───────────────────────────────────────────────────────────────────
 
-/** Le design final écrit l'apostrophe droite ; les textes partagés avec l'écran actuel ont la courbe. */
-export const apostropheDroite = (texte: string): string => texte.replaceAll('’', "'")
 /** Pourquoi le serveur a refusé, dans la langue de l'écran. */
 export const messageDuRefus = (code: string, isPt: boolean): string => apostropheDroite(messageErreurOutillage(code, isPt))
 
