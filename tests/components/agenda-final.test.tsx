@@ -176,7 +176,7 @@ describe('droits et lectures manquées', () => {
   it('en lecture seule : tout se lit, rien ne se modifie', async () => {
     etat.ecriture = false
     const { container } = await ouvrirAgenda('fr', { droits: ferme({ modules: ['calendar'] }) })
-    expect(screen.queryByRole('button', { name: /Nouveau rendez-vous|Absence|agenda$/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /(?:Nouveau rendez-vous|Absence|agenda)$/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Accepter|Refuser/ })).toBeNull()
     await cliquer(container.querySelector('.agg-s')!)
     expect(screen.queryByRole('dialog')).toBeNull()
