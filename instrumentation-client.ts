@@ -38,6 +38,10 @@ try {
     beforeSendTransaction(event) {
       return effacerJetonsNavigateurSentryQr(event);
     },
+    // Mesure d'une interaction (INP) : envoyée seule, chemin de la page compris, sans passer par beforeSendTransaction.
+    beforeSendSpan(span) {
+      return effacerJetonsNavigateurSentryQr(span);
+    },
 
     // Contexte agents IA + redaction PII (RGPD compliance)
     beforeSend(event) {
