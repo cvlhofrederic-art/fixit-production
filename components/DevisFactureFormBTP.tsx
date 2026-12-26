@@ -24,12 +24,10 @@ import type { ProductLine, DevisAcompte, DevisEtape, DevisFactureFormProps, Serv
 import { isStableDocId } from '@/lib/devis-utils'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
 import {
-  codeStatutJuridiqueBtp, documentExistant, mentionIdentificationBtp, statutAvecCapitalSocial, statutPortugais,
+  codeStatutJuridiqueBtp, mentionIdentificationBtp, statutAvecCapitalSocial, statutPortugais,
 } from '@/lib/statut-juridique-btp'
-import { estClientProfessionnel, formaterImmatriculationRcs, ligneTvaHorsClassique } from '@/lib/devis-btp-affichage'
-import {
-  decouperAdresse, lignePreremplie, montantEstUnTotal, prixUniqueDuCatalogue, uniteDuCatalogue,
-} from '@/lib/devis-prerempli'
+import { formaterImmatriculationRcs, ligneTvaHorsClassique } from '@/lib/devis-btp-affichage'
+import { lignePreremplie, montantEstUnTotal, prixUniqueDuCatalogue, uniteDuCatalogue } from '@/lib/devis-prerempli'
 import { montantAnnonce, prestationAuPrixClient } from '@/lib/prix-client'
 import { descriptionAvecFourchette } from '@/lib/service-utils'
 import { fmtQty, fmtN, fmtN4 } from '@/lib/devis-format'
@@ -54,7 +52,6 @@ import { traducteurPour } from '@/lib/i18n/context'
 import { ChantierSelect } from '@/components/dashboard/btp/ChantierSelect'
 import { phrasePhotosAnnexePt } from '@/lib/devis-btp-traduction'
 import { supabase } from '@/lib/supabase'
-import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import { syncDocumentSafe } from '@/lib/document-sync'
 import { avecListes } from '@/lib/rapports-listes'
 import { lireCatalogueBTPNavigateur } from '@/lib/btp/catalogue-prestations'
@@ -68,8 +65,10 @@ import {
 import { useLanguesDevis } from '@/hooks/dashboard/devis-btp/useLanguesDevis'
 import { useDocumentDevis } from '@/hooks/dashboard/devis-btp/useDocumentDevis'
 import { useEntrepriseDevis } from '@/hooks/dashboard/devis-btp/useEntrepriseDevis'
+import { useClientDevis } from '@/hooks/dashboard/devis-btp/useClientDevis'
 import { useRegimeTvaDevis } from '@/hooks/dashboard/devis-btp/useRegimeTvaDevis'
 import { useNumeroDevis } from '@/hooks/dashboard/devis-btp/useNumeroDevis'
+import { useSelecteurClients } from '@/hooks/dashboard/devis-btp/useSelecteurClients'
 
 /**
  * Largeurs des colonnes des tableaux de lignes (Désignation, Qté, Unité, Prix, [Remise], TVA,
@@ -132,99 +131,16 @@ export default function DevisFactureFormBTP({
     mediatorUrl, setMediatorUrl,
   } = useEntrepriseDevis({ artisan, initialData, langueDoc })
 
-  // Client
-  const [clientType, setClientType] = useState<'particulier' | 'professionnel'>(
-    (initialData?.clientType as 'particulier' | 'professionnel') || 'particulier'
-  )
-  const [clientName, setClientName] = useState(initialData?.clientName || '')
-  const [clientEmail, setClientEmail] = useState(initialData?.clientEmail || '')
-  const [clientPhone, setClientPhone] = useState(initialData?.clientPhone || '')
-  const [clientSiret, setClientSiret] = useState(initialData?.clientSiret || '')
-  const [clientAddress, setClientAddress] = useState(initialData?.clientAddress || '')
-  // BTP — identité et adresse client détaillées (pré-remplies depuis la base clients)
-  // Document neuf prérempli d'une adresse sur une seule ligne (agenda, Fixy, ancienne fiche client), sans les champs
-  // détaillés : elle y est découpée (rue, code postal, ville, pays ; lib/devis-prerempli.ts). Ces champs, obligatoires,
-  // restaient vides (09/12/2026). Un document numéroté garde ce qu'il porte ; un brouillon enregistré à l'adresse
-  // « Portugal » (le pays seul y était recopié) s'ouvre sans rue. Le pays de cette adresse passe devant celui reçu avec
-  // elle (bouton « Devis » d'une fiche client), que la base clients met à « France » par défaut : il en retirait
-  // « Portugal ».
-  const [adresseDecoupee] = useState(() => {
-    const init = initialData as Record<string, unknown> | undefined
-    const detaillee = ['clientStreet', 'clientFloor', 'clientApartmentNumber', 'clientPostalCode', 'clientCity']
-      .some((cle) => typeof init?.[cle] === 'string' && (init[cle] as string).trim() !== '')
-    const uneLigne = typeof initialData?.clientAddress === 'string' ? initialData.clientAddress.trim() : ''
-    return !detaillee && !initialData?.docNumber && uneLigne ? decouperAdresse(uneLigne) : null
-  })
-  const [clientFirstName, setClientFirstName] = useState((initialData as Record<string, unknown>)?.clientFirstName as string || '')
-  const [clientLastName, setClientLastName] = useState((initialData as Record<string, unknown>)?.clientLastName as string || '')
-  const [clientStreet, setClientStreet] = useState((initialData as Record<string, unknown>)?.clientStreet as string || adresseDecoupee?.rue || '')
-  const [clientFloor, setClientFloor] = useState((initialData as Record<string, unknown>)?.clientFloor as string || '')
-  const [clientApartmentNumber, setClientApartmentNumber] = useState((initialData as Record<string, unknown>)?.clientApartmentNumber as string || '')
-  const [clientPostalCode, setClientPostalCode] = useState((initialData as Record<string, unknown>)?.clientPostalCode as string || adresseDecoupee?.codePostal || '')
-  const [clientCity, setClientCity] = useState((initialData as Record<string, unknown>)?.clientCity as string || adresseDecoupee?.ville || '')
-  const [clientCountry, setClientCountry] = useState(adresseDecoupee?.pays || ((initialData as Record<string, unknown>)?.clientCountry as string) || (langueDoc === 'pt' ? 'Portugal' : 'France'))
-
-  // BTP — composer clientName à partir de prénom+nom (B2C uniquement)
-  // Le PDF V3 utilise clientName ; les champs détaillés sont aussi persistés à part pour la base clients
-  useEffect(() => {
-    if (clientType !== 'particulier') return
-    const composed = `${clientFirstName} ${clientLastName}`.trim()
-    if (composed) setClientName(composed)
-  }, [clientFirstName, clientLastName, clientType])
-
-  // BTP — composer clientAddress à partir des champs adresse détaillés (rue, étage, app, CP, ville, pays)
-  // Champs détaillés vidés : l'adresse que cet effet avait composée est vidée aussi (elle restait sur le PDF,
-  // 09/12/2026). Une adresse venue d'ailleurs reste telle quelle : reçue sans champ détaillé (le pays seul), ou apportée
-  // par le client importé de la base (selectClient).
-  const adresseComposee = React.useRef<string | null>(null)
-  // Document déjà enregistré (documentExistant ; un duplicata est neuf) avec ses propres champs détaillés : son adresse
-  // reste celle qu'il porte tant que ces champs sont ceux qu'il a enregistrés. Composée avant le 18/12/2026, elle écrit
-  // le pays en français, « Autre » compris : recomposée à l'ouverture, elle changeait (sauvegarde automatique, PDF d'un
-  // document émis).
-  const champsAdresse = [clientStreet, clientFloor, clientApartmentNumber, clientPostalCode, clientCity, clientCountry].join('\n')
-  const [adresseEnregistree] = useState(() => {
-    const adresse = initialData?.clientAddress || ''
-    return documentExistant(initialData) && !adresseDecoupee && adresse.trim()
-      ? { adresse, champs: champsAdresse }
-      : null
-  })
-  useEffect(() => {
-    const parts: string[] = []
-    if (clientStreet.trim()) parts.push(clientStreet.trim())
-    const fa = [
-      clientFloor.trim() ? `Étage ${clientFloor.trim()}` : '',
-      clientApartmentNumber.trim() ? `Apt ${clientApartmentNumber.trim()}` : '',
-    ].filter(Boolean).join(' ')
-    if (fa) parts.push(fa)
-    const cityLine = [clientPostalCode.trim(), clientCity.trim()].filter(Boolean).join(' ')
-    if (cityLine) parts.push(cityLine)
-    // Pays dans la langue du document (txDoc) : « Suíça » sur un orçamento, « Suisse » sur un devis ; la valeur du
-    // sélecteur reste française. Ni la France, omise depuis l'origine, ni « Autre », qui n'est pas un pays (18/12/2026).
-    const pays = clientCountry.trim()
-    if (pays && pays !== 'France' && pays !== 'Autre') parts.push(txDoc(pays))
-    // Le pays seul n'est pas une adresse : sans rue, étage, appartement, code postal ni ville, l'adresse reçue reste
-    // telle quelle (elle devenait « Portugal » pour une société portugaise, 09/12/2026).
-    const adresseDetaillee = Boolean(clientStreet.trim() || fa || cityLine)
-    if (adresseDetaillee && adresseEnregistree?.champs === champsAdresse) {
-      adresseComposee.current = adresseEnregistree.adresse
-      setClientAddress(adresseEnregistree.adresse)
-    } else if (adresseDetaillee) {
-      const composee = parts.join(', ')
-      adresseComposee.current = composee
-      setClientAddress(composee)
-    } else if (adresseComposee.current !== null) {
-      const derniere = adresseComposee.current
-      adresseComposee.current = null
-      setClientAddress((actuelle) => (actuelle === derniere ? '' : actuelle))
-    }
-  }, [clientStreet, clientFloor, clientApartmentNumber, clientPostalCode, clientCity, clientCountry, champsAdresse, adresseEnregistree, txDoc])
-
-  const [interventionAddress, setInterventionAddress] = useState(initialData?.interventionAddress || '')
-  const [interventionBatiment, setInterventionBatiment] = useState(initialData?.interventionBatiment || '')
-  const [interventionEtage, setInterventionEtage] = useState(initialData?.interventionEtage || '')
-  const [interventionEspacesCommuns, setInterventionEspacesCommuns] = useState(initialData?.interventionEspacesCommuns || '')
-  const [interventionExterieur, setInterventionExterieur] = useState(initialData?.interventionExterieur || '')
-  const [ordreDeService, setOrdreDeService] = useState(initialData?.ordreDeService || '')
+  const client = useClientDevis({ initialData, langueDoc, txDoc })
+  const {
+    clientType, setClientType, clientName, setClientName, clientEmail, setClientEmail, clientPhone, setClientPhone,
+    clientSiret, setClientSiret, clientAddress, clientFirstName, setClientFirstName, clientLastName,
+    setClientLastName, clientStreet, setClientStreet, clientFloor, setClientFloor, clientApartmentNumber,
+    setClientApartmentNumber, clientPostalCode, setClientPostalCode, clientCity, setClientCity, clientCountry,
+    setClientCountry, interventionAddress, setInterventionAddress, interventionBatiment, setInterventionBatiment,
+    interventionEtage, setInterventionEtage, interventionEspacesCommuns, setInterventionEspacesCommuns,
+    interventionExterieur, setInterventionExterieur, ordreDeService, setOrdreDeService,
+  } = client
 
   // Sous-type facture (méthode pro 2026, cf. lib/devis-types.ts).
   // 'standard'  = après prestation (cas général)
@@ -461,13 +377,6 @@ export default function DevisFactureFormBTP({
   // (affiché en libellé discret « Enregistré » près du bouton brouillon).
   const [lastAutosaveAt, setLastAutosaveAt] = useState<number | null>(null)
   const [pdfLoading, setPdfLoading] = useState(false)
-
-  // Modals
-  const [showClientPicker, setShowClientPicker] = useState(false)
-  const [clientDb, setClientDb] = useState<Array<{ id: string; name: string; email?: string; phone?: string; siret?: string; mainAddress?: string; address?: string; interventionAddresses?: Array<{ id: string; label: string; address: string }> }>>([])
-  const [clientDbSearch, setClientDbSearch] = useState('')
-  const [clientDbLoading, setClientDbLoading] = useState(false)
-  const [selectedClientInterventionAddresses, setSelectedClientInterventionAddresses] = useState<Array<{ id: string; label: string; address: string }>>([])
 
   /* ──────── Prestations BTP (merge Supabase services + localStorage catalogue) ──────── */
 
@@ -887,90 +796,10 @@ export default function DevisFactureFormBTP({
 
   const totalAcomptePct = acomptes.reduce((s, a) => s + (a.pourcentage || 0), 0)
 
-  /* ──────── Import client ──────── */
-
-  // Clients saisis à la main (localStorage `fixit_manual_clients_<artisan.id>`), lus à part de l'appel réseau
-  // pour rester proposés quand /api/artisan-clients échoue. Ne lève jamais : localStorage inaccessible ou JSON
-  // illisible → aucun client manuel.
-  const lireClientsManuels = (artisanId: string): typeof clientDb => {
-    try {
-      const brut = localStorage.getItem(`fixit_manual_clients_${artisanId}`)
-      if (!brut) return []
-      const clients = JSON.parse(brut)
-      if (!Array.isArray(clients)) throw new Error('liste attendue')
-      return clients
-    } catch (e: unknown) {
-      console.warn('[DevisBTP] clients manuels illisibles :', e instanceof Error ? e.message : e)
-      return []
-    }
-  }
-
-  const openClientPicker = async () => {
-    if (!artisan?.id) return
-    setShowClientPicker(true)
-    setClientDbLoading(true)
-    setClientDbSearch('')
-    const clientsManuels = lireClientsManuels(artisan.id)
-    try {
-      // Appel authentifié (Bearer) comme les autres routes du dashboard : un fetch nu recevait 401 (lot 4 Sentry
-      // du 28/10/2026). Un 403 (compte sans fiche artisan) n'a pas de clients enregistrés : clients manuels seuls.
-      const res = await fetchAuthentifie(`/api/artisan-clients?artisan_id=${artisan.id}`)
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok && res.status !== 403) throw new Error(data.error || `HTTP ${res.status}`)
-      const authClients = (data.clients || []).map((c: Record<string, unknown>) => ({ ...c }))
-      setClientDb([...authClients, ...clientsManuels])
-    } catch (e: unknown) {
-      console.warn('[DevisBTP] clients non chargés :', e instanceof Error ? e.message : e)
-      toast.error(tx('Impossible de charger vos clients enregistrés'))
-      // Appel en échec (500, 429, réseau) : les clients saisis à la main restent proposés.
-      setClientDb(clientsManuels)
-    }
-    setClientDbLoading(false)
-  }
-
-  const selectClient = (c: typeof clientDb[0]) => {
-    setClientName(c.name || '')
-    setClientEmail(c.email || '')
-    setClientPhone(c.phone || '')
-    setClientSiret(c.siret || '')
-    // BTP — pré-remplir les champs détaillés s'ils existent (clients créés avec le nouveau format)
-    const cAny = c as Record<string, unknown>
-    // Fiche sans champs détaillés (client d'un rendez-vous, ancienne fiche) : son adresse sur une ligne y est découpée,
-    // comme celle d'un document prérempli (adresseDecoupee). Ces champs, obligatoires, restaient vides à l'import, et
-    // l'effet de composition vidait l'adresse du document s'ils avaient été remplis avant (09/12/2026).
-    const ficheDetaillee = ['street', 'floor', 'apartmentNumber', 'postalCode', 'city']
-      .some((cle) => typeof cAny[cle] === 'string' && (cAny[cle] as string).trim() !== '')
-    const adresseFiche = (c.mainAddress || c.address || '').trim()
-    const decoupee = !ficheDetaillee && adresseFiche ? decouperAdresse(adresseFiche) : null
-    // Fiche qui donne une rue, un étage, un appartement, un code postal ou une ville : l'adresse du document est
-    // composée de ces champs (effet plus haut), pays dans la langue du document. Recopiée, celle de la fiche (pays en
-    // français, « Autre ») restait quand ces champs étaient déjà à l'écran : client importé deux fois (18/12/2026).
-    if (!ficheDetaillee && !decoupee?.rue && !decoupee?.codePostal && !decoupee?.ville) {
-      setClientAddress(c.mainAddress || c.address || '')
-    }
-    // Même règle que la base clients (type B2B ou SIRET) : un client pro passe en « Professionnel »,
-    // avec raison sociale et SIRET ; le type restait sur « Particulier » à l'import.
-    setClientType(estClientProfessionnel(cAny) ? 'professionnel' : 'particulier')
-    setClientFirstName((cAny.firstName as string) || '')
-    setClientLastName((cAny.lastName as string) || '')
-    setClientStreet((cAny.street as string) || decoupee?.rue || '')
-    setClientFloor((cAny.floor as string) || '')
-    setClientApartmentNumber((cAny.apartmentNumber as string) || '')
-    setClientPostalCode((cAny.postalCode as string) || decoupee?.codePostal || '')
-    setClientCity((cAny.city as string) || decoupee?.ville || '')
-    // Fiche sans champs détaillés : le pays de son adresse passe devant le sien, que la base clients met à « France »
-    // par défaut (components/dashboard/ClientsSection.tsx) ; il retirait « Portugal » de l'adresse (09/12/2026).
-    setClientCountry(decoupee?.pays || (cAny.country as string) || (langueDoc === 'pt' ? 'Portugal' : 'France'))
-    // Charger la liste des lieux d'intervention enregistrés pour ce client
-    setSelectedClientInterventionAddresses(c.interventionAddresses || [])
-    // Réinitialiser les champs lieu d'intervention (l'artisan choisira dans le dropdown)
-    setInterventionAddress('')
-    setInterventionBatiment('')
-    setInterventionEtage('')
-    setInterventionEspacesCommuns('')
-    setInterventionExterieur('')
-    setShowClientPicker(false)
-  }
+  const {
+    showClientPicker, setShowClientPicker, clientDb, clientDbSearch, setClientDbSearch, clientDbLoading,
+    selectedClientInterventionAddresses, openClientPicker, selectClient,
+  } = useSelecteurClients({ artisan, tx, langueDoc, client })
 
   /* ──────── Import depuis intervention (booking confirmé/terminé) ──────── */
 

@@ -3,6 +3,7 @@ import type { DevisFactureFormProps } from '@/lib/devis-types'
 import type { useLanguesDevis } from './useLanguesDevis'
 import type { useDocumentDevis } from './useDocumentDevis'
 import type { useEntrepriseDevis } from './useEntrepriseDevis'
+import type { useClientDevis } from './useClientDevis'
 import type { useRegimeTvaDevis } from './useRegimeTvaDevis'
 
 export type PropsEditeurDevis = DevisFactureFormProps
@@ -17,7 +18,15 @@ export type DocumentInitial = DevisFactureFormProps['initialData']
  */
 export type FactureSubType = 'standard' | 'acompte' | 'situation' | 'avoir'
 
+/** Lieu d'intervention enregistré sur la fiche d'un client. */
+export type LieuClient = { id: string; label: string; address: string }
+export type ClientEnregistre = {
+  id: string; name: string; email?: string; phone?: string; siret?: string; mainAddress?: string; address?: string
+  interventionAddresses?: LieuClient[]
+}
+
 export type LanguesDevis = ReturnType<typeof useLanguesDevis>
 export type DocumentDevis = ReturnType<typeof useDocumentDevis>
 export type EntrepriseDevis = ReturnType<typeof useEntrepriseDevis>
+export type ClientDevis = ReturnType<typeof useClientDevis>
 export type RegimeDevis = ReturnType<typeof useRegimeTvaDevis>
