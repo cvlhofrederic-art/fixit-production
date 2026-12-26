@@ -153,6 +153,7 @@ const BolsaFinal = dynamic(() => import('@/components/dashboard/final/bolsa/Bols
 const ClientsFinal = dynamic(() => import('@/components/dashboard/final/clients/ClientsFinal'), { loading: SectionLoader })
 const ComptesFinal = dynamic(() => import('@/components/dashboard/final/comptes/ComptesFinal'), { loading: SectionLoader })
 const ConcursosFinal = dynamic(() => import('@/components/dashboard/final/concursos/ConcursosFinal'), { loading: SectionLoader })
+const SubempreitadasFinal = dynamic(() => import('@/components/dashboard/final/subempreitadas/SubempreitadasFinal'), { loading: SectionLoader })
 const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrats/ContratsFinal'), { loading: SectionLoader })
 const EquipesFinal = dynamic(() => import('@/components/dashboard/final/equipes/EquipesFinal'), { loading: SectionLoader })
 const PrestationsFinal = dynamic(() => import('@/components/dashboard/final/prestations/PrestationsFinal'), { loading: SectionLoader })
@@ -1752,9 +1753,9 @@ function DashboardPage() {
           {/* ────── SOUS-TRAITANCE DC4 (Société BTP) ────── */}
           {activePage === 'sous_traitance' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na subempreitada' : 'Erreur dans la sous-traitance'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
+            {designFinal && artisan ? <SubempreitadasFinal artisan={artisan} {...entreeEcranFinal} /> : <div className="p-4 lg:p-5 animate-fadeIn">
               <SousTraitanceDC4Section userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} pays={paysSociete} />
-            </div>
+            </div>}
             </FiletSocieteBtp>
           )}
 

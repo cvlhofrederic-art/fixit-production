@@ -26,6 +26,7 @@ const ECRANS_FINAUX: CartePrechargement = {
   gestion_comptes: () => import('./comptes/ComptesFinal'),
   meteo: () => import('./meteo/MeteoFinal'),
   dpgf: () => import('./concursos/ConcursosFinal'),
+  sous_traitance: () => import('./subempreitadas/SubempreitadasFinal'),
   pipeline: () => import('./pipeline/PipelineFinal'),
   marches: () => import('./bolsa/BolsaFinal'),
 }

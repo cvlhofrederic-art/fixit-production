@@ -48,6 +48,7 @@ const CIBLES = [
   // Écran Subempreitadas (26/12/2026) : textes sortis de components/dashboard/btp/SousTraitanceDC4Section.tsx.
   'lib/btp/reponse-appel-offres.ts',
   'lib/btp/analyse-dce.ts',
+  'lib/btp/resultat-dce.ts',
   // Documents d'obra pour l'équipe (18/12/2026) : libellés des catégories, vus sur le site et dans l'appli Vitfix Equipa.
   'lib/btp/documents-obra.ts',
   // Appli Vitfix Equipa (fiche Obra, version 1.1) : ses textes et ses messages d'échec, vus par les salariés.

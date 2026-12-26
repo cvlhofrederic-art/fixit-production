@@ -33,6 +33,8 @@ export interface AnalysesDce {
   lue: boolean
   /** Le serveur n'a rendu que les plus récentes. */
   coupee: boolean
+  /** Demande de nouveau la liste au serveur. */
+  relire: () => Promise<unknown>
   /** Dossier en cours de saisie, gardé après l'envoi. */
   saisie: SaisieDossier
   setSaisie: Dispatch<SetStateAction<SaisieDossier>>
@@ -68,7 +70,7 @@ async function demander(dossier: SaisieDossier, champDuLot: 'intitule' | 'design
 /** Analyses d'appels d'offres : liste, dossier saisi, envoi. Partagé par l'écran actuel et par le design final. */
 export function useAnalyseDce({ userId, authUserId, pays, champDuLot = 'intitule' }: EntreeAnalyseDce): AnalysesDce {
   const lecture = useBTPData<AnalyseDce>({ table: 'dce_analyses', artisanId: userId, userId: authUserId || userId })
-  const { items: analyses, loading, coupee, add, update } = lecture
+  const { items: analyses, loading, coupee, refresh: relire, add, update } = lecture
   const lue = useListeLue(lecture)
   const [saisie, setSaisie] = useState(() => dossierVide(pays))
   const [enCours, setEnCours] = useState(false)
@@ -89,5 +91,5 @@ export function useAnalyseDce({ userId, authUserId, pays, champDuLot = 'intitule
     return { ...analyse, ...reponse }
   }
 
-  return { analyses, enLecture: loading, lue, coupee, saisie, setSaisie, enCours, lancer }
+  return { analyses, enLecture: loading, lue, coupee, relire, saisie, setSaisie, enCours, lancer }
 }

@@ -2,7 +2,7 @@
 
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import { cleDate } from '@/lib/agenda/dates'
-import { fichierDeLaFiche, tauxDuPays, texteDeLaFiche, type SousTraitance } from '@/lib/btp/sous-traitance'
+import { fichierDeLaFiche, tauxDuPays, texteDeLaFiche, type ContratDeLaFiche, type SousTraitance } from '@/lib/btp/sous-traitance'
 import type { Country } from '@/lib/config/companyTypes'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
 import { useListeLue } from './useListeLue'
@@ -38,7 +38,7 @@ export interface SousTraitances {
   /** Agrée un sous-traitant, à la date du jour. Rend vrai une fois enregistré. */
   agreer: (id: string) => Promise<boolean>
   /** Télécharge la fiche à signer, puis note qu'elle a été faite. Rend vrai une fois cette note enregistrée. */
-  genererFiche: (contrat: SousTraitance, isPt: boolean) => Promise<boolean>
+  genererFiche: (contrat: ContratDeLaFiche, isPt: boolean) => Promise<boolean>
 }
 
 const saisieVide = (pays: Country): SaisieSousTraitance => ({
@@ -46,7 +46,7 @@ const saisieVide = (pays: Country): SaisieSousTraitance => ({
   tauxTVA: tauxDuPays(pays)[0],
 })
 
-function telecharger(contrat: SousTraitance, pays: Country, isPt: boolean): void {
+function telecharger(contrat: ContratDeLaFiche, pays: Country, isPt: boolean): void {
   const blob = new Blob([texteDeLaFiche(contrat, pays, isPt)], { type: 'text/plain;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const lien = document.createElement('a')
@@ -69,7 +69,7 @@ export function useSousTraitance({ userId, authUserId, pays }: EntreeSousTraitan
     return cree !== null
   }
   const agreer = (id: string) => update(id, { statut: 'agréé', dateAgrement: cleDate(new Date()) })
-  const genererFiche = (contrat: SousTraitance, isPt: boolean) => {
+  const genererFiche = (contrat: ContratDeLaFiche, isPt: boolean) => {
     telecharger(contrat, pays, isPt)
     return update(contrat.id, { dc4Genere: true })
   }
