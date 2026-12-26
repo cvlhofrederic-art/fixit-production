@@ -4,10 +4,10 @@ import { useState } from 'react'
 import { CalendarClock, CalendarDays, Layers, Lock, Timer } from 'lucide-react'
 import { echeanceImprimee, documentsLisibles } from '@/lib/btp/factures'
 import { cleDate, dateDeCle, dateValide, joursEntre } from '@/lib/agenda/dates'
-import { formatDelaiExecution } from '@/lib/devis-btp-libelles'
 import { Champ } from '../../commun/Champ'
 import { compte } from '../../commun/formats'
 import { inviteDuChamp, useCadre } from '../cadre'
+import { delaiEcrit } from '../chiffres'
 import { Section } from '../Section'
 import { ChampDate, ChampNombre } from './ChampsDuDocument'
 import { useTextes } from './textes'
@@ -46,11 +46,10 @@ function Validite() {
 
 /** Échéance d'une facture : celle que le PDF imprime, d'après le délai de la section Paiement. Elle ne se choisit pas ici. */
 function Echeance() {
-  const { ed, documents, lecture } = useCadre()
+  const { ed, doc, lecture } = useCadre()
   const { isPt, tx } = useTextes()
   // Facture émise : l'échéance de la liste des factures, qui lit aussi celle que d'anciens documents gardent à part.
-  const enregistree = lecture ? documents.find(({ id }) => id === ed.docId) : undefined
-  const [facture] = documentsLisibles([enregistree ?? { docDate: ed.docDate, paymentDelay: ed.paymentDelay }])
+  const [facture] = documentsLisibles([(lecture && doc) || { docDate: ed.docDate, paymentDelay: ed.paymentDelay }])
   const jour = echeanceImprimee(facture)
   const nom = <>{isPt ? 'Vencimento' : 'Échéance'} <Lock className="i" aria-hidden="true" /></>
   const commun = {
@@ -67,16 +66,16 @@ function DelaiDExecution() {
   const { ed, lecture } = useCadre()
   const { isPt, tx } = useTextes()
   const libelle = tx("Délai d'exécution")
-  const delaiEcrit = (nombre: number): string => formatDelaiExecution(nombre, ed.executionDelayType, isPt ? 'pt' : 'fr')
+  const { executionDelayDays: jours, executionDelayType: unite } = ed
   if (!lecture) {
     return (
       <ChampNombre
-        libelle={libelle} requis icone={Timer} couleur="b" entier min={0} zeroVide exemple={`${isPt ? 'Ex.: ' : 'Ex.\u00a0: '}${delaiEcrit(7)}`}
-        valeur={ed.executionDelayDays} changer={(jours) => ed.setExecutionDelayDays(jours ?? 0)}
+        libelle={libelle} requis icone={Timer} couleur="b" entier min={0} zeroVide exemple={`${isPt ? 'Ex.: ' : 'Ex.\u00a0: '}${delaiEcrit(7, unite, isPt)}`}
+        valeur={jours} changer={(nombre) => ed.setExecutionDelayDays(nombre ?? 0)}
       />
     )
   }
-  return <Champ libelle={libelle} icone={Timer} couleur="b" readOnly value={ed.executionDelayDays > 0 ? delaiEcrit(ed.executionDelayDays) : ''} placeholder={inviteDuChamp(lecture, isPt)} />
+  return <Champ libelle={libelle} icone={Timer} couleur="b" readOnly value={jours > 0 ? delaiEcrit(jours, unite, isPt) : ''} placeholder={inviteDuChamp(lecture, isPt)} />
 }
 
 function UniteDuDelai() {
@@ -86,22 +85,6 @@ function UniteDuDelai() {
     <Champ genre="liste" libelle={isPt ? 'Unidade do prazo' : 'Unité du délai'} icone={Layers} couleur="v" value={ed.executionDelayType} onChange={(e) => ed.setExecutionDelayType(e.target.value)}>
       {UNITES.map(([unite, nom]) => <option key={unite} value={unite}>{tx(nom)}</option>)}
     </Champ>
-  )
-}
-
-/** Rappels de la section : la date qui peut rester vide, et la rétractation d'un consommateur, que la loi portugaise n'accorde pas aux travaux. */
-function Rappels() {
-  const { ed } = useCadre()
-  const { tx, enPortugal } = useTextes()
-  const devis = ed.docType === 'devis'
-  const consommateur = devis && !enPortugal && ed.clientSiret.trim() === ''
-  return (
-    <p className="cap ft-sub">
-      <b>{devis ? tx('Début du chantier') : tx('Date de prestation')}</b> {tx('(optionnel — si vide : « À convenir » sur le PDF)')}
-      {consommateur && (
-        <><br /><b>{tx('Droit de rétractation 14 jours inclus')}</b> {tx('Contrat hors établissement (domicile du client, chantier, démarchage, à distance) — Mention obligatoire art. L. 221-18 C. conso.')}</>
-      )}
-    </p>
   )
 }
 
@@ -119,11 +102,10 @@ export function Dates() {
         <DelaiDExecution />
         <ChampDate
           libelle={devis ? tx('Début du chantier') : prestation} icone={CalendarDays} couleur="b"
-          valeur={ed.prestationDate} changer={ed.setPrestationDate}
+          valeur={ed.prestationDate} changer={ed.setPrestationDate} title={lecture ? undefined : tx('(optionnel — si vide : « À convenir » sur le PDF)').slice(1, -1)}
         />
         {!lecture && <UniteDuDelai />}
       </div>
-      {!lecture && <Rappels />}
     </Section>
   )
 }

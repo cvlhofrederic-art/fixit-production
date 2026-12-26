@@ -171,7 +171,7 @@ function Editeur({ genre, ouvert = null, garder, repartirDe, ouvrirEditeur, docu
   // Dépliée d'office quand il y manque quelque chose à saisir, comme la maquette ; ensuite, le choix de la personne.
   const ouverte = (cle: CleDeSection) => depliees[cle] ?? (etats[cle] === false && !lecture)
   const cadre: Cadre = {
-    ed, artisan, droits, documents, lecture, etats, ouverte,
+    ed, artisan, droits, documents, doc: courant.doc, lecture, etats, ouverte,
     basculer: (cle) => setDepliees((avant) => ({ ...avant, [cle]: !ouverte(cle) })),
     allerA: (cle) => {
       // Dépliée tout de suite : le défilement vise sa place définitive.
@@ -191,7 +191,7 @@ function Editeur({ genre, ouvert = null, garder, repartirDe, ouvrirEditeur, docu
         dupliquer={lecture && peutModifier && genre === 'devis' && courant.doc ? () => gestesDeDevis.dupliquer(courant.doc as unknown as DevisDocument) : undefined}
         avoir={lecture && genre === 'facture' && <BoutonAvoir ouvert={courant} gestes={gestesDeFacture} droits={droits} isPt={isPt} />}
       />
-      <IndicateursEditeur ed={ed} ouvert={courant} points={points} isPt={isPt} />
+      <IndicateursEditeur ed={ed} artisan={artisan} droits={droits} ouvert={courant} points={points} isPt={isPt} />
       {!lecture && <Etapes cadre={cadre} isPt={isPt} />}
       <CadreDeLEditeur value={cadre}>
         <div className={classes('oc-ed oc-novo', lecture && 'oc-ro')} ref={page}>

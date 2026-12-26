@@ -63,21 +63,33 @@ export interface PointDeConformite {
   section: CleDeSection
 }
 
+/** Ce que la loi du pays de la société fait contrôler, dit dans la langue de l'écran. */
+const MOTS_DE_LA_LOI = {
+  PT: {
+    pt: { entreprise: 'Designação e NIPC da empresa', siege: 'Sede e alvará', mediateur: 'Entidade RAL', client: 'NIF do cliente (profissional)' },
+    fr: { entreprise: "Dénomination et NIPC de l'entreprise", siege: 'Siège et alvará', mediateur: 'Entité RAL (litiges)', client: 'NIF du client (professionnel)' },
+  },
+  FR: {
+    pt: { entreprise: 'Designação e número fiscal da empresa', siege: 'Sede e registo comercial', mediateur: 'Mediador de consumo', client: 'Número fiscal do cliente (profissional)' },
+    fr: { entreprise: "Dénomination et SIRET de l'entreprise", siege: 'Siège et RCS', mediateur: 'Médiateur de la consommation', client: 'SIRET du client (professionnel)' },
+  },
+} as const
+
 /**
  * Points contrôlés, chacun dans un champ réel du document : ceux du logiciel et ceux de la maquette. Un point que rien ne
  * contrôle (garanties, texte automatique) n'est pas dans la liste, plutôt que toujours vert.
  */
 export function pointsDeConformite(ed: EditeurDevisBtp, isPt: boolean): PointDeConformite[] {
-  const enPortugal = ed.langueDoc === 'pt'
   const devis = ed.docType === 'devis'
+  const loi = MOTS_DE_LA_LOI[ed.langueDoc === 'pt' ? 'PT' : 'FR'][isPt ? 'pt' : 'fr']
   const lignes = lignesDecrites(ed)
   const points: (PointDeConformite | false)[] = [
-    { section: 'entreprise', ok: rempli(ed.companyName) && ed.conformite.siret, libelle: isPt ? 'Designação e NIPC da empresa' : `Dénomination et ${enPortugal ? 'NIPC' : 'SIRET'} de l'entreprise` },
-    { section: 'entreprise', ok: rempli(ed.companyAddress) && ed.conformite.rcs, libelle: isPt ? 'Sede e alvará' : `Siège et ${enPortugal ? 'alvará' : 'RCS'}` },
+    { section: 'entreprise', ok: rempli(ed.companyName) && ed.conformite.siret, libelle: loi.entreprise },
+    { section: 'entreprise', ok: rempli(ed.companyAddress) && ed.conformite.rcs, libelle: loi.siege },
     devis && { section: 'assurance', ok: ed.conformite.assurance, libelle: isPt ? 'Seguro de responsabilidade civil' : 'Assurance responsabilité civile' },
-    { section: 'assurance', ok: ed.conformite.mediateur, libelle: isPt ? 'Entidade RAL' : 'Médiateur de la consommation' },
+    { section: 'assurance', ok: ed.conformite.mediateur, libelle: loi.mediateur },
     { section: 'client', ok: ed.conformite.client, libelle: isPt ? 'Nome do cliente' : 'Nom du client' },
-    ed.clientType === 'professionnel' && { section: 'client', ok: numeroDuClient(ed), libelle: isPt ? 'NIF do cliente (profissional)' : `${enPortugal ? 'NIF' : 'SIRET'} du client (professionnel)` },
+    ed.clientType === 'professionnel' && { section: 'client', ok: numeroDuClient(ed), libelle: loi.client },
     { section: 'client', ok: rempli(ed.clientAddress), libelle: isPt ? 'Morada do cliente' : 'Adresse du client' },
     devis && { section: 'client', ok: rempli(ed.interventionAddress || ed.clientAddress), libelle: isPt ? 'Local de intervenção' : "Lieu d'intervention" },
     devis
@@ -99,10 +111,10 @@ export function pointsDeConformite(ed: EditeurDevisBtp, isPt: boolean): PointDeC
 
 /** Ce qui manque à un document qu'on vient de valider sans que cela l'empêche : objet, numéro fiscal, phases qui ne font pas le total. */
 export function avertissements(ed: EditeurDevisBtp, isPt: boolean): string[] {
-  const numero = ed.langueDoc === 'pt' ? 'NIF' : 'SIRET'
+  const enPortugal = ed.langueDoc === 'pt'
   const oublis: (string | false)[] = [
     !rempli(ed.docTitle) && (isPt ? 'o objeto está vazio' : "l'objet est vide"),
-    ed.clientType === 'professionnel' && !numeroDuClient(ed) && (isPt ? 'o NIF do cliente falta ou está incompleto' : `le ${numero} du client manque ou est incomplet`),
+    ed.clientType === 'professionnel' && !numeroDuClient(ed) && (isPt ? `o ${enPortugal ? 'NIF' : 'número fiscal'} do cliente falta ou está incompleto` : `le ${enPortugal ? 'NIF' : 'SIRET'} du client manque ou est incomplet`),
     ed.docType === 'devis' && etatsDesSections(ed).phases === false && (isPt ? 'as fases não somam 100 %' : 'les phases ne font pas 100 %'),
   ]
   return oublis.filter((oubli) => oubli !== false)

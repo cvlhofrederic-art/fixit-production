@@ -2,6 +2,7 @@
 import type { EditeurDevisBtp } from '@/hooks/dashboard/devis-btp/useEditeurDevisBtp'
 import { dateDeCle, dateValide } from '@/lib/agenda/dates'
 import { echeanceImprimee, type Facture } from '@/lib/btp/factures'
+import { formatDelaiExecution } from '@/lib/devis-btp-libelles'
 import { compte } from '../commun/formats'
 
 /** Le mot de la langue de l'écran. */
@@ -27,5 +28,10 @@ export const pointsManquants = (n: number, isPt: boolean): string => (
   isPt ? compte(n, 'ponto em falta', 'pontos em falta', true) : compte(n, 'point manquant', 'points manquants', false)
 )
 
+/** Délai d'exécution avec son unité. Le PDF portugais écrit « dias de calendário » : « dias corridos » est brésilien. */
+export const delaiEcrit = (nombre: number, unite: string, enPortugais: boolean): string => (
+  formatDelaiExecution(nombre, unite, enPortugais ? 'pt' : 'fr').replace(/corridos?$/, 'de calendário')
+)
+
 /** Au téléphone, un long montant de la barre du bas rapetisse au lieu de passer sous les boutons ; ailleurs, la taille de la feuille (19 px). */
-export const tailleDuTotal = (total: string): string | undefined => (total.length > 9 ? `clamp(10px, ${Math.round(420 / total.length) / 10}vw, 19px)` : undefined)
+export const tailleDuTotalDuBas = (total: string): string | undefined => (total.length > 9 ? `clamp(10px, ${Math.round(420 / total.length) / 10}vw, 19px)` : undefined)

@@ -6,14 +6,21 @@ import { REGIME_ERROR_MESSAGES } from '@/lib/tva-calculator'
 import { Champ } from '../../commun/Champ'
 import type { TeinteTuile } from '../../commun/Etiquettes'
 import { POINT } from '../../commun/formats'
-import { useCadre } from '../cadre'
+import { inviteDuChamp, useCadre } from '../cadre'
 import { Section } from '../Section'
 import { ChampTexte } from './ChampsDuDocument'
 import { AUTOLIQUIDATION, CONDITIONS_DE_L_AUTOLIQUIDATION, numeroLisible, SOUS_TRAITANCE, STATUT_VERROUILLE, useTextes, VERROUILLES } from './textes'
 
 /** Donnée de l'inscription : elle se lit, avec son cadenas. */
 function ChampVerrouille({ libelle, valeur, icone, couleur, title }: Readonly<{ libelle: string; valeur: string; icone: LucideIcon; couleur: TeinteTuile; title: string }>) {
-  return <Champ libelle={<>{libelle} <Lock className="i" aria-hidden="true" /></>} icone={icone} couleur={couleur} readOnly title={title} value={valeur} />
+  const { lecture } = useCadre()
+  const { isPt } = useTextes()
+  return (
+    <Champ
+      libelle={<>{libelle} <Lock className="i" aria-hidden="true" /></>} icone={icone} couleur={couleur} readOnly title={title} value={valeur}
+      placeholder={inviteDuChamp(lecture, isPt)}
+    />
+  )
 }
 
 type Regime = ReturnType<typeof useCadre>['ed']['regimeTva']

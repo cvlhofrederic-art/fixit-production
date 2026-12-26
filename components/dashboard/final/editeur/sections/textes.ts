@@ -109,9 +109,11 @@ export const MEDIATEUR_OBLIGATOIRE: readonly [titre: TexteDeDroit, texte: TexteD
 /** Exemple d'un champ : une donnée du pays de la société. Le portugais du dictionnaire est écrit pour une société portugaise. */
 interface Exemples { FR: string; PT: string }
 const EXEMPLES = {
-  registre: { FR: 'RM Marseille 953951589', PT: 'Alvará IMPIC n.º 12345' },
+  registre: { FR: 'RCS Marseille 123 456 789', PT: 'Alvará IMPIC n.º 12345' },
   taxe: { FR: 'FR 00 123456789', PT: 'PT 123456789' },
   activite: { FR: '4339Z', PT: '43390' },
+  email: { FR: 'contact@email.fr', PT: 'contacto@email.pt' },
+  telephone: { FR: '06 12 34 56 78', PT: '912 345 678' },
   capital: { FR: '10 000 €', PT: '5 000 €' },
   police: { FR: 'RC-2024-123456', PT: 'RC-2024-123456' },
   siteMediateur: { FR: 'https://www.cnpm-mediation.fr', PT: 'https://www.cniacc.pt' },

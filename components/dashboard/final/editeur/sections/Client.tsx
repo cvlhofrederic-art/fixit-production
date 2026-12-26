@@ -101,12 +101,12 @@ const PAYS = ['France', 'Portugal', 'Belgique', 'Suisse', 'Luxembourg', 'Espagne
 /** Contact, précisions de l'adresse et ordre de service : le logiciel les demande, la maquette ne les montre pas. */
 function Precisions() {
   const { ed } = useCadre()
-  const { tx } = useTextes()
+  const { tx, exemple } = useTextes()
   const connus: readonly string[] = PAYS
   return (
     <>
-      <ChampTexte libelle={tx('Email')} nature="email" accessoire icone={Mail} couleur="t" exemple={tx('contact@email.fr')} valeur={ed.clientEmail} changer={ed.setClientEmail} />
-      <ChampTexte libelle={tx('Téléphone')} accessoire icone={Phone} couleur="t" exemple={tx('06 …')} valeur={ed.clientPhone} changer={ed.setClientPhone} />
+      <ChampTexte libelle={tx('Email')} nature="email" accessoire icone={Mail} couleur="t" exemple={exemple('email')} valeur={ed.clientEmail} changer={ed.setClientEmail} />
+      <ChampTexte libelle={tx('Téléphone')} accessoire icone={Phone} couleur="t" exemple={exemple('telephone')} valeur={ed.clientPhone} changer={ed.setClientPhone} />
       <ChampTexte libelle={tx('Étage')} accessoire icone={Layers} couleur="v" exemple="3" valeur={ed.clientFloor} changer={ed.setClientFloor} />
       <ChampTexte libelle={tx('N° appartement')} accessoire icone={Building2} couleur="m" exemple="12" valeur={ed.clientApartmentNumber} changer={ed.setClientApartmentNumber} />
       <Champ genre="liste" libelle={tx('Pays')} icone={Globe} couleur="b" value={ed.clientCountry} onChange={(e) => ed.setClientCountry(e.target.value)}>
@@ -162,7 +162,7 @@ export function Client() {
       <TypeDeClient />
       {lecture ? <IdentiteEnLecture /> : <IdentiteEnSaisie />}
       <CaseDuLieu {...lieu} />
-      <div className={classes('oc-g2', lecture && !lieu.different && 'ft-sub')}>
+      <div className={classes('oc-g2', !lieu.different && 'ft-sub')}>
         {lieu.different && <ChampsDuLieu />}
         <Precisions />
       </div>

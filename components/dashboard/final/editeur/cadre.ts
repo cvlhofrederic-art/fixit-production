@@ -1,6 +1,7 @@
 // Ce que la page de l'éditeur donne à ses deux colonnes : sections à gauche (sections/), cartes à droite (cote/).
 import { createContext, useContext } from 'react'
 import type { EditeurDevisBtp } from '@/hooks/dashboard/devis-btp/useEditeurDevisBtp'
+import type { Facture } from '@/lib/btp/factures'
 import type { Artisan, SavedDocument } from '@/lib/types'
 import type { DroitsDuCompte } from '../commun/droits'
 
@@ -20,6 +21,8 @@ export interface Cadre {
   droits: DroitsDuCompte
   /** Devis et factures de la société : clients récents, facture d'origine d'un avoir. */
   documents: readonly SavedDocument[]
+  /** Le document ouvert, tel que sa liste le connaît ; nul pour un document neuf. */
+  doc: Facture | null
   /** Document émis ou compte sans droit d'écriture : tout se lit, rien ne se remplit. */
   lecture: boolean
   etats: Readonly<Record<CleDeSection, EtatDeSection>>

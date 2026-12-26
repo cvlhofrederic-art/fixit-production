@@ -74,7 +74,7 @@ export function Paiement() {
   )
 }
 
-const ESPACE = { marginTop: 12 }
+const ESPACE = { margin: '12px 0 0' }
 
 /** Ce que le PDF imprimera du compte bancaire. Rien ne se corrige ici : tout vient de « Mon profil ». */
 function Iban() {

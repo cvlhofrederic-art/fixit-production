@@ -132,7 +132,7 @@ describe('type du document', () => {
     expect(banc.ed.parentInvoiceNumber).toBe('')
     ecrire(champ('Numéro de la facture'), 'FACT-2025-9')
     expect(banc.ed.parentInvoiceNumber).toBe('FACT-2025-9')
-    expect(screen.getByText(/AVOIR sur facture FACT-2025-9/)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /^Avoir/ }).title).toContain('AVOIR sur facture FACT-2025-9')
     // Taper un numéro de la liste ne retire pas le champ sous les doigts.
     ecrire(champ('Numéro de la facture'), 'FACT-2026-001')
     expect(champ('Numéro de la facture')).toHaveValue('FACT-2026-001')
@@ -257,6 +257,32 @@ describe('entreprise et assurance', () => {
       ecrire(champ(libelle), valeur)
       expect((banc.ed as unknown as Record<string, unknown>)[cle]).toBe(valeur)
     }
+  })
+})
+
+describe('phrases du formulaire actuel que la maquette n’a pas', () => {
+  it('au survol et à la voix : elles ne déplacent aucune section', async () => {
+    const { container } = await monter()
+    expect(container.textContent).not.toMatch(/Pré-remplit automatiquement|CONFORMITÉ LÉGALE FRANÇAISE|rétractation|À convenir/)
+    expect(champ('Import rapide depuis une intervention')).toHaveAccessibleDescription(/^Pré-remplit automatiquement vos infos/)
+    expect(champ('Début du chantier')).toHaveAttribute('title', 'optionnel — si vide : « À convenir » sur le PDF')
+  })
+
+  it('avoir : sa règle est dans sa carte, avec la facture citée ; les limites du motif, dans son champ', async () => {
+    const { container } = await monter({ genre: 'facture', ouvert: { docType: 'facture', factureSubType: 'avoir', status: 'brouillon', docNumber: '', parentInvoiceNumber: 'FACT-9' } })
+    expect(container.textContent).not.toContain('Mode AVOIR')
+    const carte = screen.getByRole('radio', { name: /^Avoir/ })
+    expect(carte.title).toContain('prix unitaires négatifs sont autorisés')
+    expect(carte.title).toContain('AVOIR sur facture FACT-9')
+    expect(champ("Motif d'annulation")).toHaveAttribute('title', '5–500 chars, preuve fiscale L123-22')
+  })
+
+  it('champs gardés sous « lieu différent » : espacés de la case, sans décaler les champs du lieu', async () => {
+    const { container } = await monter()
+    const grille = () => container.querySelector('.oc-chk + .oc-g2')
+    expect(grille()).toHaveClass('ft-sub')
+    fireEvent.click(screen.getByRole('checkbox', { name: /lieu d'intervention est différent/ }))
+    expect(grille()).not.toHaveClass('ft-sub')
   })
 })
 
@@ -465,15 +491,6 @@ describe('dates', () => {
     expect(absent('Validité')).toBe(true)
     expect(absent('Date de la prestation')).toBe(false)
   })
-
-  it.each([
-    ['société française, particulier', FRANCAISE, {}, true],
-    ['société portugaise', PORTUGAISE, {}, false],
-    ['client avec un numéro d’entreprise', FRANCAISE, { clientType: 'professionnel', clientSiret: '98765432100011' }, false],
-  ])('rétractation, %s', async (_cas, artisan, plus, dite) => {
-    await monter({ artisan, ouvert: { docType: 'devis', status: 'brouillon', docNumber: '', ...plus } })
-    expect(screen.queryByText('Droit de rétractation 14 jours inclus') !== null).toBe(dite)
-  })
 })
 
 describe('langue de l’écran et pays de la société', () => {
@@ -503,6 +520,17 @@ describe('langue de l’écran et pays de la société', () => {
     expect(paroles(container).filter((texte) => FRANCAIS.test(texte) || /\bTVA\b/.test(texte))).toEqual([])
     expect(container.textContent).not.toContain('144/2015')
     expect(container.textContent).toMatch(/lei francesa Pinel/)
+  })
+
+  it.each([
+    ['fr', FRANCAISE, 'contact@email.fr', /^06 /], ['fr', PORTUGAISE, 'contacto@email.pt', /^9\d\d /],
+    ['pt', PORTUGAISE, 'contacto@email.pt', /^9\d\d /], ['pt', FRANCAISE, 'contact@email.fr', /^06 /],
+  ] as const)('exemples du client, écran %s : ceux du pays de la société', async (locale, artisan, courriel, telephone) => {
+    ecran.locale = locale
+    await monter({ artisan })
+    const zones = section(locale === 'pt' ? 'INFORMAÇÕES DO CLIENTE' : 'INFORMATIONS DU CLIENT')
+    expect(zones.getByLabelText('Email').getAttribute('placeholder')).toContain(courriel)
+    expect(zones.getByLabelText(locale === 'pt' ? 'Telefone' : 'Téléphone').getAttribute('placeholder')?.replace(/^Ex\.\s?:\s?/, '')).toMatch(telephone)
   })
 
   it('valeurs enregistrées inchangées par la langue : pays et unité en français', async () => {
@@ -556,6 +584,21 @@ describe('document émis, en lecture', () => {
     const facture = { ...EMIS, docType: 'facture', docNumber: 'FACT-2026-010', paymentDue: '2026-06-21' }
     await monter({ lecture: true, genre: 'facture', ouvert: facture, documents: [facture] })
     expect(champ('Échéance')).toHaveValue('2026-06-21')
+  })
+
+  it('échéance d’une vieille facture sans identifiant : celle de la liste, pas le délai proposé par le formulaire', async () => {
+    const { id: _id, ...sansId } = { ...EMIS, docType: 'facture', docNumber: 'FACT-2020-003', paymentDue: '2026-06-21' }
+    await monter({ lecture: true, genre: 'facture', ouvert: sansId, documents: [sansId] })
+    expect(champ('Échéance')).toHaveValue('2026-06-21')
+  })
+
+  it('identité verrouillée mais vide : le champ le dit', async () => {
+    await monter({ lecture: true, ouvert: EMIS, artisan: { ...FRANCAISE, siret: '' } })
+    expect(champ('SIRET')).toHaveAttribute('placeholder', 'non renseigné')
+    cleanup()
+    ecran.locale = 'pt'
+    await monter({ lecture: true, ouvert: EMIS, artisan: { ...PORTUGAISE, siret: '' } })
+    expect(champ('NIF')).toHaveAttribute('placeholder', 'por indicar')
   })
 
   it('avoir émis : sa facture d’origine et son motif, sans la règle des prix négatifs', async () => {

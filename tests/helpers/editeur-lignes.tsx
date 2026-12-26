@@ -54,7 +54,7 @@ function Colonne({ lecture = false, ...ouverture }: Readonly<Ouverture>) {
   banc.ed = ed
   const [repliees, setRepliees] = useState<ReadonlySet<CleDeSection>>(new Set())
   const cadre = {
-    ed, artisan: props.artisan, documents: [], lecture, etats: etatsDesSections(ed), ouverte: (cle: CleDeSection) => !repliees.has(cle),
+    ed, artisan: props.artisan, documents: [], doc: null, lecture, etats: etatsDesSections(ed), ouverte: (cle: CleDeSection) => !repliees.has(cle),
     basculer: (cle: CleDeSection) => setRepliees((avant) => new Set([...avant, cle])), allerA: vi.fn(), droits: { modifie: () => !lecture },
   } as unknown as Cadre
   return (

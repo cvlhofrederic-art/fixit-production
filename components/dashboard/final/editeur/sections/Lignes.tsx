@@ -39,6 +39,7 @@ export function Lignes() {
 
   const choisir = (element: ServiceBasic, ligne: number | null) => {
     if (!ouvert) return
+    const remplacee = ligne !== null && !ouvert.lignes.filter(({ id }) => id === ligne).every(ligneVierge)
     if (ligne === null) {
       aPoser.current = { cle: ouvert.cle, id: prochainNumero(ouvert.lignes), element }
       ouvert.ajouter()
@@ -46,7 +47,8 @@ export function Lignes() {
       ouvert.reprendre(ligne, element)
     }
     fermer()
-    toast.success(isPt ? `Linha acrescentada: ${element.name}` : `Ligne ajoutée : ${element.name}`)
+    if (remplacee) toast.success(isPt ? `Linha substituída: ${element.name}` : `Ligne remplacée : ${element.name}`)
+    else toast.success(isPt ? `Linha acrescentada: ${element.name}` : `Ligne ajoutée : ${element.name}`)
   }
 
   const eliminer = (cle: string) => {

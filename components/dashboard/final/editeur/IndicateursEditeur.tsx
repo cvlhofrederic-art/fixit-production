@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react'
 import { CalendarClock, FileText, ReceiptText, ShieldCheck, TrendingUp } from 'lucide-react'
 import type { EditeurDevisBtp } from '@/hooks/dashboard/devis-btp/useEditeurDevisBtp'
-import { ABSENT, compte, euros, INSECABLE, jourMois, joursEntre, POINT, rangDansLaSemaine } from '../commun/formats'
+import type { Artisan } from '@/lib/types'
+import { useBTPSettings } from '@/lib/hooks/use-btp-data'
+import type { DroitsDuCompte } from '../commun/droits'
+import { ABSENT, compte, euros, INSECABLE, jourMois, joursEntre, POINT, pourcent, rangDansLaSemaine } from '../commun/formats'
 import { Indicateur, RangeeIndicateurs, type Chiffres } from '../commun/Indicateurs'
 import type { DonneesMiniGraphique } from '../commun/MiniGraphique'
 import { dateLimite, libelleDuTotal, mot } from './chiffres'
@@ -24,11 +27,27 @@ function chiffresDuTotal({ totaux }: EditeurDevisBtp, isPt: boolean): Chiffres {
   }
 }
 
+/** Bout de l'échelle des marges, comme la maquette ; un objectif plus haut l'allonge. */
+const MARGE_AU_PLUS = 60
+
 /** Le logiciel ne connaît pas les coûts d'un document : la marge ne vient que de l'analyse, lancée à la demande. */
-const chiffresDeLaMarge = (isPt: boolean): Chiffres => ({
-  ton: 'n', valeur: ABSENT, legende: isPt ? 'análise a pedido' : 'analyse à la demande',
-  graphique: { type: 'graduations', pourcentage: 0, maximum: 60, objectif: 30, couleur: 'y', bulle: isPt ? 'objetivo 30 %' : 'objectif 30 %' },
-})
+function chiffresDeLaMarge(objectif: number | undefined, isPt: boolean): Chiffres {
+  const legende = isPt ? 'análise a pedido' : 'analyse à la demande'
+  return {
+    ton: 'n', valeur: ABSENT, legende,
+    graphique: {
+      type: 'graduations', pourcentage: 0, maximum: Math.max(MARGE_AU_PLUS, objectif ?? 0), objectif, couleur: 'y',
+      bulle: objectif === undefined ? legende : `${isPt ? 'objetivo' : 'objectif'} ${pourcent(objectif)}`,
+    },
+  }
+}
+
+/** Objectif de marge des réglages de la société ; aucun tant qu'il n'est pas lu, ou pour un compte qui n'y a pas droit. */
+function useObjectifDeMarge(artisan: Artisan, droits: DroitsDuCompte): number | undefined {
+  const { settings, loading, error } = useBTPSettings(artisan)
+  if (loading || error || !droits.modifie('settings')) return undefined
+  return settings.objectif_marge_pct > 0 ? settings.objectif_marge_pct : undefined
+}
 
 function chiffresDeLaConformite(points: readonly PointDeConformite[], isPt: boolean): Chiffres {
   const [bons, manquants] = [points.filter(({ ok }) => ok), points.filter(({ ok }) => !ok)]
@@ -90,19 +109,22 @@ function chiffresDeLaLimite(ed: EditeurDevisBtp, { facture, devis, emis, aujourd
 
 interface IndicateursEditeurProps {
   ed: EditeurDevisBtp
+  artisan: Artisan
+  droits: DroitsDuCompte
   ouvert: DocumentOuvert
   points: readonly PointDeConformite[]
   isPt: boolean
 }
 
 /** Total, marge, conformité et date limite du document ouvert, calculés sur ce qui est saisi. */
-export function IndicateursEditeur({ ed, ouvert, points, isPt }: Readonly<IndicateursEditeurProps>) {
+export function IndicateursEditeur({ ed, artisan, droits, ouvert, points, isPt }: Readonly<IndicateursEditeurProps>) {
+  const objectif = useObjectifDeMarge(artisan, droits)
   const devis = ed.docType === 'devis'
   const nomDeLaLimite = devis ? mot(isPt, 'Validade', 'Validité') : mot(isPt, 'Vencimento', 'Échéance')
   return (
     <RangeeIndicateurs libelle={isPt ? 'Indicadores' : 'Indicateurs'} classe="rg">
       <Indicateur icone={devis ? FileText : ReceiptText} libelle={libelleDuTotal(ed, isPt)} {...chiffresDuTotal(ed, isPt)} />
-      <Indicateur icone={TrendingUp} libelle={isPt ? 'Margem estimada' : 'Marge estimée'} {...chiffresDeLaMarge(isPt)} />
+      <Indicateur icone={TrendingUp} libelle={isPt ? 'Margem estimada' : 'Marge estimée'} {...chiffresDeLaMarge(objectif, isPt)} />
       <Indicateur icone={ShieldCheck} libelle={isPt ? 'Conformidade' : 'Conformité'} {...chiffresDeLaConformite(points, isPt)} />
       <Indicateur icone={CalendarClock} libelle={nomDeLaLimite} {...chiffresDeLaLimite(ed, ouvert, isPt)} />
     </RangeeIndicateurs>

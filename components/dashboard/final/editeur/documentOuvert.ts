@@ -30,7 +30,8 @@ export interface DocumentOuvert {
   aujourdhui: Date
 }
 
-const memeDocument = (ouvert: Facture) => (doc: Facture): boolean => (ouvert.id ? doc.id === ouvert.id : cleDuDocument(doc) === cleDuDocument(ouvert))
+/** Le même document : par son identifiant, sinon par ce qui le distingue dans sa liste. */
+export const memeDocument = (ouvert: Facture) => (doc: Facture): boolean => (ouvert.id ? doc.id === ouvert.id : cleDuDocument(doc) === cleDuDocument(ouvert))
 
 /** L'état du document, comme le montre sa liste ; un document annulé n'y est plus. */
 function etatDe(doc: Facture | null, devis: DevisSuivi | null, facture: FactureSuivie | null): EtatDocument {

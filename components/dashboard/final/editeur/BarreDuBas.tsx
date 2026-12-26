@@ -6,7 +6,7 @@ import { classes } from '../commun/classes'
 import { Statut, Tuile } from '../commun/Etiquettes'
 import { euros } from '../commun/formats'
 import { LARGEUR_TELEPHONE } from '../commun/largeurs'
-import { libelleDuTotal, mot, pointsManquants, tailleDuTotal } from './chiffres'
+import { libelleDuTotal, mot, pointsManquants, tailleDuTotalDuBas } from './chiffres'
 import type { DocumentOuvert } from './documentOuvert'
 
 interface BoutonProps {
@@ -90,7 +90,7 @@ export function BarreDuBas({ ed, ouvert: { etat }, lecture, manquants, isPt, chi
       <div className="br-i">
         <span className="br-t">
           <Tuile icone={ed.docType === 'devis' ? FileText : ReceiptText} teinte="y" />
-          <span><small>{libelleDuTotal(ed, isPt)}</small><b style={{ fontSize: tailleDuTotal(total) }}>{total}</b></span>
+          <span><small>{libelleDuTotal(ed, isPt)}</small><b style={{ fontSize: tailleDuTotalDuBas(total) }}>{total}</b></span>
         </span>
         {lecture && <Statut ton={etat.ton}>{mot(isPt, etat.pt, etat.fr)}</Statut>}
         {!lecture && <Statut ton={manquants === 0 ? 'ok' : 'warn'}>{manquants === 0 ? mot(isPt, 'Pronta a emitir', 'Prêt à émettre') : pointsManquants(manquants, isPt)}</Statut>}

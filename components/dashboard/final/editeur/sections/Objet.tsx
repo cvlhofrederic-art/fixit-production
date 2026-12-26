@@ -7,7 +7,7 @@ import { useObras } from '../../commun/useObras'
 import { useCadre } from '../cadre'
 import { Section } from '../Section'
 import { ChampTexte } from './ChampsDuDocument'
-import { CONFORMITE, useTextes } from './textes'
+import { useTextes } from './textes'
 
 /** Chantier du document. Un choix, « Aucun » compris, est noté comme tel : sans cela, le lien connu de la base ne s'efface pas. */
 function ChantierAssocie() {
@@ -34,7 +34,7 @@ function ImportRapide() {
   return (
     <Champ
       genre="liste" libelle={isPt ? 'Importação rápida a partir de uma intervenção' : 'Import rapide depuis une intervention'} icone={Sparkles} couleur="v"
-      aide={tx('Pré-remplit automatiquement vos infos, celles du client et le motif — tout reste modifiable')}
+      title={tx('Pré-remplit automatiquement vos infos, celles du client et le motif — tout reste modifiable')}
       value={ed.selectedBookingId}
       onChange={({ target: { value } }) => {
         ed.setSelectedBookingId(value)
@@ -59,7 +59,7 @@ function titreDeLaSection(devis: boolean, isPt: boolean): string {
 /** Objet du document, son chantier, et la reprise d'un rendez-vous. */
 export function Objet() {
   const { ed, lecture } = useCadre()
-  const { isPt, tx, droit, enPortugal } = useTextes()
+  const { isPt } = useTextes()
   return (
     <Section cle="objet" titre={titreDeLaSection(ed.docType === 'devis', isPt)}>
       <div className="oc-g2">
@@ -70,7 +70,6 @@ export function Objet() {
         <ChantierAssocie />
       </div>
       {!lecture && <ImportRapide />}
-      {!lecture && <p className="cap ft-sub"><b>{tx(enPortugal ? 'CONFORMITÉ LÉGALE PORTUGAISE' : 'CONFORMITÉ LÉGALE FRANÇAISE')}</b> {droit(CONFORMITE)}</p>}
     </Section>
   )
 }

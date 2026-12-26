@@ -20,7 +20,7 @@ vi.mock('@/components/dashboard/final/editeur/sections/Sections', async () => ({
 vi.mock('@/components/dashboard/btp/RentabiliteDevisModal', () => ({ default: ({ onClose }: { onClose: () => void }) => <button type="button" onClick={onClose}>Analyse ouverte</button> }))
 
 import { ACCEPTE, ENVOYE, REFUSE, SANS_NUMERO } from '../helpers/devis-envois'
-import { tailleDuTotal } from '@/components/dashboard/final/editeur/chiffres'
+import { delaiEcrit, tailleDuTotalDuBas } from '@/components/dashboard/final/editeur/chiffres'
 import { arreterLesMinuteurs, attendre, cadre, cliquer, faire, ouvrir } from '../helpers/editeur-final'
 import { ferme, indicateurs, paroles, propre } from '../helpers/ecran-final'
 import { valider } from '../helpers/gestes-de-liste'
@@ -45,6 +45,12 @@ const enTete = (container: HTMLElement) => {
 const etapes = (container: HTMLElement) => [...container.querySelectorAll('.oc-ps b')].map((b) => b.textContent)
 /** Ce que l'éditeur envoie, sans ce qu'il lit à l'ouverture (rapports, fiche de la société). */
 const parti = () => envois.filter(([genre, methode]) => genre !== 'requête' || methode !== 'GET')
+/** Réglages de la société, tels que la base les rend. */
+const poserLesReglages = (settings: Record<string, unknown>) => {
+  const autres = globalThis.fetch
+  vi.stubGlobal('fetch', async (adresse: string, options?: RequestInit) => (
+    String(adresse).includes('table=settings') ? Response.json({ settings }) : autres(adresse, options)))
+}
 const synchros = () => envois.filter(([genre]) => genre === 'synchro')
 
 describe('en-tête et étapes', () => {
@@ -118,6 +124,54 @@ describe('indicateurs et colonne de droite', () => {
     expect(validite).toMatch(/^Validité \d\d\/\d\d dans \d+ jours?$/)
     expect(container.querySelector('.rt-v')).toHaveTextContent("Ajoutez une ligne de main-d'œuvre chiffrée")
     expect(screen.queryByRole('button', { name: 'Analyser la rentabilité' })).not.toBeInTheDocument()
+  })
+
+  it('marge : l’objectif est celui des réglages de la société, jamais un chiffre d’office', async () => {
+    const bulle = (container: HTMLElement) => container.querySelectorAll('.kpis > .kpi')[1].querySelector('.kx-goal')
+    const { container } = ouvrir()
+    expect(bulle(container)).toBeNull()
+    poserLesReglages({ objectif_marge_pct: 24 })
+    const lu = ouvrir()
+    await attendre(0)
+    expect(bulle(lu.container)).toHaveStyle({ left: '40%' })
+    // Un compte sans les réglages ne lit pas l'objectif.
+    expect(bulle(ouvrir({ droits: ferme({ modules: ['settings'] }) }).container)).toBeNull()
+  })
+
+  it.each([
+    ['fr', 'FR', ['Dénomination et SIRET', 'Siège et RCS', 'Médiateur de la consommation']],
+    ['fr', 'PT', ['Dénomination et NIPC', 'Siège et alvará', 'Entité RAL']],
+    ['pt', 'PT', ['Designação e NIPC', 'Sede e alvará', 'Entidade RAL']],
+    ['pt', 'FR', ['Designação e número fiscal', 'Sede e registo comercial', 'Mediador de consumo']],
+  ] as const)('conformité, écran %s, société %s : la loi de la société, les mots de l’écran', (locale, pays, attendus) => {
+    ecran.locale = locale
+    const { container } = ouvrir({ fiche: { ...SOCIETE, language: pays.toLowerCase(), country: pays } })
+    const points = [...container.querySelectorAll('#oc-conf li')].map((li) => propre(li.textContent))
+    for (const attendu of attendus) expect(points.some((point) => point?.startsWith(attendu)), attendu).toBe(true)
+  })
+
+  it('conformité : les rappels de la loi du formulaire actuel, au survol et à la voix', () => {
+    const { container } = ouvrir()
+    const rappels = container.querySelector('.cf-p + .ax-sr')?.textContent
+    expect(rappels).toContain('obligations légales françaises')
+    expect(container.querySelector('.cf-p')).toHaveAttribute('title', rappels)
+  })
+
+  it.each([
+    ['société française, particulier', 'FR', {}, true],
+    ['société portugaise', 'PT', {}, false],
+    ['client avec un numéro d’entreprise', 'FR', { clientType: 'professionnel', clientSiret: '98765432100011' }, false],
+  ])('rétractation, %s', (_cas, pays, plus, dite) => {
+    const { container } = ouvrir({ fiche: { ...SOCIETE, language: pays.toLowerCase(), country: pays }, ouvert: { ...SANS_NUMERO, clientType: 'particulier', clientSiret: '', ...plus } })
+    expect(container.querySelector('.cf-p + .ax-sr')?.textContent?.includes('rétractation 14 jours')).toBe(dite)
+  })
+
+  it('délai de l’aperçu : son unité, en portugais du Portugal', async () => {
+    expect([delaiEcrit(3, 'semaines', true), delaiEcrit(1, 'mois', false), delaiEcrit(7, 'calendaires', true), delaiEcrit(1, 'calendaires', true)])
+      .toEqual(['3 semanas', '1 mois', '7 dias de calendário', '1 dia de calendário'])
+    const { container } = ouvrir()
+    await faire((ed) => { ed.setExecutionDelayDays(3); ed.setExecutionDelayType('semaines') })
+    expect(container.querySelector('.oc-pmen')).toHaveTextContent("Délai d'exécution : 3 semaines")
   })
 
   it('résumé : brut, remise, total, une ligne par taux, et le même total partout', () => {
@@ -320,9 +374,9 @@ describe('suites d’un document émis', () => {
 
 describe('barre du bas', () => {
   it('un long montant rapetisse au téléphone, un montant court garde la taille de la feuille', () => {
-    expect(tailleDuTotal('100 €')).toBeUndefined()
-    expect(tailleDuTotal('9 253,80 €')).toBe('clamp(10px, 4.2vw, 19px)')
-    expect(tailleDuTotal('1 046 913 581,30 €')).toBe('clamp(10px, 2.3vw, 19px)')
+    expect(tailleDuTotalDuBas('100 €')).toBeUndefined()
+    expect(tailleDuTotalDuBas('9 253,80 €')).toBe('clamp(10px, 4.2vw, 19px)')
+    expect(tailleDuTotalDuBas('1 046 913 581,30 €')).toBe('clamp(10px, 2.3vw, 19px)')
   })
 })
 

@@ -5,7 +5,7 @@ import { montantNetLigne } from '@/lib/remise-commerciale'
 import { COUPER } from '../../commun/classes'
 import { euros } from '../../commun/formats'
 import { useCadre } from '../cadre'
-import { mot } from '../chiffres'
+import { delaiEcrit, mot } from '../chiffres'
 import { lignesDecrites } from '../etats'
 import { Carte } from './Carte'
 
@@ -25,13 +25,10 @@ function titreDuDocument({ docType, factureSubType }: EditeurDevisBtp, enPortuga
 
 /** Délai d'exécution et début du chantier d'un devis, comme les écrira son PDF. */
 function Delais({ ed, enPortugais }: Readonly<{ ed: EditeurDevisBtp; enPortugais: boolean }>) {
-  const { executionDelayDays: jours, executionDelayType, debutChantierAffiche: debut } = ed
-  const ouvres = executionDelayType === 'ouvres'
-  const unite = ouvres ? mot(enPortugais, 'dias úteis', 'jours ouvrés') : mot(enPortugais, 'dias seguidos', 'jours calendaires')
-  const uniteSeule = ouvres ? mot(enPortugais, 'dia útil', 'jour ouvré') : mot(enPortugais, 'dia seguido', 'jour calendaire')
+  const { executionDelayDays: delai, executionDelayType, debutChantierAffiche: debut } = ed
   return (
     <div className="oc-pmen">
-      {jours > 0 && <small>{mot(enPortugais, 'Prazo de execução:', "Délai d'exécution :")} {jours} {jours === 1 ? uniteSeule : unite}</small>}
+      {delai > 0 && <small>{mot(enPortugais, 'Prazo de execução:', "Délai d'exécution :")} {delaiEcrit(delai, executionDelayType, enPortugais)}</small>}
       <small>
         {debut
           ? `${mot(enPortugais, 'Início da obra previsto em', 'Début du chantier prévu le')} ${debut}`

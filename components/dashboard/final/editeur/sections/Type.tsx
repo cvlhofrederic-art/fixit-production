@@ -108,21 +108,12 @@ function Acompte() {
 }
 
 /** Ce qu'un avoir change au document : prix négatifs, et la facture qu'il cite. */
-function EffetDeLAvoir() {
-  const { ed: { parentInvoiceNumber } } = useCadre()
-  const { isPt, enPortugal } = useTextes()
-  const numero = parentInvoiceNumber && `${isPt ? ': ' : ' : '}${parentInvoiceNumber}`
-  if (isPt) {
-    return <p className="cap ft-sub"><b>Modo NOTA DE CRÉDITO:</b> os preços unitários negativos são permitidos. O total final será negativo (crédito a favor do cliente). O documento indica a fatura de origem{numero}.</p>
-  }
-  return (
-    <p className="cap ft-sub">
-      <b>Mode AVOIR :</b> les prix unitaires négatifs sont autorisés. Le total final sera négatif (créance en faveur du client).{' '}
-      {enPortugal
-        ? <>Le document indique la facture d'origine{numero}.</>
-        : <>Référence légale : art. 272 CGI + BOI-TVA-DECLA-30-20-20-30 §70 (rectification TVA collectée par l'émetteur / déductible par le preneur). Le PDF affichera la mention « AVOIR sur facture {parentInvoiceNumber || 'FACT-...'} ».</>}
-    </p>
-  )
+function effetDeLAvoir(numero: string, isPt: boolean, enPortugal: boolean): string {
+  const suite = numero && `${isPt ? ': ' : ' : '}${numero}`
+  if (isPt) return `Modo NOTA DE CRÉDITO: os preços unitários negativos são permitidos. O total final será negativo (crédito a favor do cliente). O documento indica a fatura de origem${suite}.`
+  const effet = 'Mode AVOIR : les prix unitaires négatifs sont autorisés. Le total final sera négatif (créance en faveur du client).'
+  if (enPortugal) return `${effet} Le document indique la facture d'origine${suite}.`
+  return `${effet} Référence légale : art. 272 CGI + BOI-TVA-DECLA-30-20-20-30 §70 (rectification TVA collectée par l'émetteur / déductible par le preneur). Le PDF affichera la mention « AVOIR sur facture ${numero || 'FACT-...'} ».`
 }
 
 /** Facture annulée et motif d'un avoir. */
@@ -137,12 +128,11 @@ function Avoir() {
         <div className="ft-sub">
           <Champ
             genre="texte" rows={2} libelle={tx("Motif d'annulation")} required icone={Pencil} couleur="a" value={ed.avoirMotif}
-            aide={!lecture && droit(LIMITES_DU_MOTIF)} placeholder={exempleDe('Ex : erreur de facturation client, retour matériel, sortie comptable annulée…')}
+            title={lecture ? undefined : droit(LIMITES_DU_MOTIF).slice(1, -1)} placeholder={exempleDe('Ex : erreur de facturation client, retour matériel, sortie comptable annulée…')}
             onChange={(e) => ed.setAvoirMotif(e.target.value)}
           />
         </div>
       )}
-      {!lecture && <EffetDeLAvoir />}
     </>
   )
 }
@@ -151,8 +141,10 @@ const PRECISIONS: Readonly<Partial<Record<FactureSubType, () => ReactNode>>> = {
 
 /** Type de facture, puis ce que ce type demande. `versDevis` : facture ouverte depuis la liste des factures, qui peut encore devenir un devis. */
 function TypeDeFacture({ versDevis }: Readonly<{ versDevis: boolean }>) {
-  const { ed } = useCadre()
-  const { isPt, droit } = useTextes()
+  const { ed, lecture } = useCadre()
+  const { isPt, enPortugal, droit } = useTextes()
+  // Les règles se lisent au survol et à la voix : écrites dessous, elles décaleraient toutes les sections suivantes.
+  const regleDe = (cle: FactureSubType) => [droit(AIDES_DES_TYPES[cle]), !lecture && cle === 'avoir' && effetDeLAvoir(ed.parentInvoiceNumber, isPt, enPortugal)].filter(Boolean).join('\n')
   const Precisions = PRECISIONS[ed.factureSubType]
   return (
     <Section cle="type" titre={isPt ? 'TIPO DE FATURA *' : 'TYPE DE FACTURE *'}>
@@ -160,7 +152,7 @@ function TypeDeFacture({ versDevis }: Readonly<{ versDevis: boolean }>) {
         nom={isPt ? 'Tipo de fatura' : 'Type de facture'} choixUnique
         cartes={TYPES_DE_FACTURE.map(({ cle, fr, pt, ...carte }) => {
           const [nom, detail] = isPt ? pt : fr
-          return { ...carte, cle, nom, detail, title: droit(AIDES_DES_TYPES[cle]), choisie: ed.factureSubType === cle, choisir: () => ed.handleSelectSubType(cle) }
+          return { ...carte, cle, nom, detail, title: regleDe(cle), choisie: ed.factureSubType === cle, choisir: () => ed.handleSelectSubType(cle) }
         })}
       />
       {Precisions && <Precisions />}

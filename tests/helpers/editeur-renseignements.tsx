@@ -18,6 +18,8 @@ import DevisFactureFormBTP from '@/components/DevisFactureFormBTP'
 import { useEditeurDevisBtp, type EditeurDevisBtp } from '@/hooks/dashboard/devis-btp/useEditeurDevisBtp'
 import type { DevisFactureFormProps } from '@/lib/devis-types'
 import type { Artisan, SavedDocument } from '@/lib/types'
+import type { Facture } from '@/lib/btp/factures'
+import { memeDocument } from '@/components/dashboard/final/editeur/documentOuvert'
 import { propre, toutOuvrir } from './ecran-final'
 
 export const ID = 'art-renseignements'
@@ -48,16 +50,17 @@ const propsDe = ({ artisan = FRANCAISE, genre = 'devis', ouvert, bookings = [] }
 export const banc: { ed: EditeurDevisBtp } = { ed: undefined as unknown as EditeurDevisBtp }
 
 function Banc(montage: Readonly<Montage>) {
-  const { artisan = FRANCAISE, documents = [], lecture = false, droits = toutOuvrir } = montage
+  const { artisan = FRANCAISE, documents = [], ouvert, lecture = false, droits = toutOuvrir } = montage
   const [props] = useState(() => propsDe(montage))
   const ed = useEditeurDevisBtp(props)
+  const doc = ouvert ? (documents as unknown as Facture[]).find(memeDocument(ouvert as unknown as Facture)) ?? ouvert : null
   const [depliees, setDepliees] = useState<Partial<Record<CleDeSection, boolean>>>({})
   banc.ed = ed
   const ouverte = (cle: CleDeSection) => depliees[cle] ?? false
   return (
     <CadreDeLEditeur
       value={{
-        ed, artisan, droits, documents: documents as unknown as SavedDocument[], lecture, etats: etatsDesSections(ed), ouverte,
+        ed, artisan, droits, documents: documents as unknown as SavedDocument[], doc: doc as unknown as Facture | null, lecture, etats: etatsDesSections(ed), ouverte,
         basculer: (cle) => setDepliees((avant) => ({ ...avant, [cle]: !ouverte(cle) })), allerA: vi.fn(),
       }}
     >

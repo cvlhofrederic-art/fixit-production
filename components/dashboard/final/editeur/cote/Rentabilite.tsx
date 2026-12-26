@@ -18,7 +18,7 @@ export function Rentabilite() {
         <Tuile icone={TrendingUp} teinte="m" grande />
         <p>
           {pret
-            ? mot(isPt, "A análise só considera a mão de obra, nas linhas com preço.", "L'analyse ne prend que la main-d'œuvre, dans les lignes chiffrées.")
+            ? mot(isPt, 'A análise só considera a mão de obra, nas linhas com preço.', "L'analyse ne prend que la main-d'œuvre, dans les lignes chiffrées.")
             : mot(isPt, 'Junte uma linha de mão de obra com preço para analisar a rentabilidade.', "Ajoutez une ligne de main-d'œuvre chiffrée pour analyser la rentabilité.")}
         </p>
       </div>
