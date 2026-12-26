@@ -719,35 +719,48 @@ const MENTIONS_SANS_NOM: ReadonlySet<string> = new Set(
 /** Mentions et conjonctions d'une fiche (« et son épouse », « née », « & Fils ») : jamais un mot d'un nom de famille. */
 const MENTIONS_LUES: ReadonlySet<string> = new Set('et ou epouse epoux ep nee cts heritiers famille cie fils freres associes'.split(' '))
 
-/** Mots-outils qui sont aussi un nom ou un prénom (« Son Le », « Au Van ») : ils n'ouvrent pas une mention à eux seuls. */
-const OUTILS_ET_NOMS: ReadonlySet<string> = new Set('au bien lui ma ni on qui si son ta te ton tu'.split(' '))
-/** Ce qui suit un nom entier (« chez sa fille », « c/o son fils ») sans être une mention de `MENTIONS_LUES`. */
-const SUITES_D_UN_NOM: ReadonlySet<string> = new Set(['chez', 'dit', 'dite', 'co'])
+/** Mots qui ouvrent une mention après le nom : « par son fils », « sous tutelle », « chez sa fille », « (il est parti) ». */
+const OUVREURS_DE_MENTION: ReadonlySet<string> = new Set(
+  'par pour sous sur dans en avec sans contre chez dit dite ne il elle ils elles est sont tous toutes'.split(' '),
+)
+/** Ce qui sépare deux personnes, ou une personne et sa mention : virgule, barre, parenthèse, chiffre, tiret isolé. */
+const SEPARATEURS_DE_FICHE = /[^\p{L}\p{M}\s.'’\-\u2010\u2011]+|\s[-\u2010\u2011]|[-\u2010\u2011]\s/u
+
+/** Rangs des mots qui ne sont pas du nom dans un morceau de fiche : civilité, « et », « gérant », « de la société », « par »… */
+function lireMentions(mots: readonly MotEcrit[], poids: (mot: string) => Poids): (rang: number) => boolean {
+  const lu = (rang: number) => mots[rang]?.mot ?? ''
+  const listee = (rang: number) => [TITRES_LUS, MENTIONS_LUES, MENTIONS_DE_FICHE].some((liste) => liste.has(lu(rang)))
+  /** « de la société », « de son fils » : « de » et son article, derrière ou devant un mot de mention. */
+  const deMention = (rang: number) =>
+    lu(rang) === 'de' && (ARTICLES.has(lu(rang + 1)) || POSSESSIFS.has(lu(rang + 1))) && (MENTIONS_DE_FICHE.has(lu(rang - 1)) || listee(rang + 2))
+  /** « Van Est », « Le Sur » : derrière une seule particule, le mot peut finir le nom ; pas « Le Van sous tutelle ». */
+  const finitUnNom = (rang: number) =>
+    PARTICULES_LUES.has(lu(rang - 1)) &&
+    (lu(rang - 2) === 'de' || !PARTICULES_LUES.has(lu(rang - 2))) &&
+    (rang + 1 === mots.length || listee(rang + 1) || OUVREURS_DE_MENTION.has(lu(rang + 1)) || poids(lu(rang + 1)) === 'prénom')
+  return (rang) => listee(rang) || deMention(rang) || (OUVREURS_DE_MENTION.has(lu(rang)) && !finitUnNom(rang))
+}
 
 /**
- * Noms de famille d'une fiche de personne faits de mots neutres seulement : chaque suite de mots neutres qui finit la
- * fiche ou précède une mention ou une civilité (« Paul Le Dû », « Awen Le Dû - LOT 12 », « M. Le Dû et Mme Le Bien »), ou
- * que suit un prénom, en tête de fiche ou après une mention (« LE DU Paul », « Succession de LE DU Paul »). Jamais les mots
- * d'une mention : « Le Dû » d'« Awen Le Dû par son fils », rien d'« Indivision de la famille Kerbrat » ni de « gérant de
- * la société » (relecture du 26/12/2026 : « DE LA TOITURE » était récrit). Ni les particules d'un mot propre (« De La
- * Fontaine Jean »). Une suite d'un seul mot ne compte pas (l'appelant).
+ * Noms de famille d'une fiche de personne faits de mots neutres seulement, lus entre deux séparateurs : chaque suite de
+ * mots neutres qui finit le morceau, ou que suit une mention ou une civilité (« Paul Le Dû », « Awen Le Dû, son fils »,
+ * « M. Le Dû et Mme Le Bien »), ou que suit un prénom, en tête du morceau ou après une mention (« LE DU Paul »,
+ * « Succession de LE DU Paul »). Jamais les mots d'une mention : rien d'« Indivision de la famille Kerbrat » ni de
+ * « gérant de la société » (relecture du 26/12/2026 : « DE LA TOITURE » était récrit). Ni les particules d'un mot propre
+ * (« De La Fontaine Jean »). Une suite d'un seul mot ne compte pas (l'appelant).
  */
-function nomsDeFamilleFaitsDeNeutres(ecrits: readonly MotEcrit[], poids: (mot: string) => Poids): MotEcrit[][] {
-  const mots = ecrits.filter(({ mot }) => mot.length >= 2)
-  const lu = (rang: number) => mots[rang]?.mot ?? ''
-  /** Mot qui ouvre une mention : « de la », « de son », « par », « sous », « pour »… ; pas « Sur » de « Le Sur ». */
-  const ouvreMention = (rang: number) =>
-    lu(rang) === 'de'
-      ? ARTICLES.has(lu(rang + 1)) || POSSESSIFS.has(lu(rang + 1))
-      : MOTS_OUTILS.has(lu(rang)) && !OUTILS_ET_NOMS.has(lu(rang)) && !ARTICLES.has(lu(rang - 1))
-  const mention = (rang: number) => [TITRES_LUS, MENTIONS_LUES, MENTIONS_SANS_NOM, SUITES_D_UN_NOM].some((liste) => liste.has(lu(rang))) || ouvreMention(rang)
+function nomsDeFamilleFaitsDeNeutres(nom: string, poids: (mot: string) => Poids): MotEcrit[][] {
   const noms: MotEcrit[][] = []
-  let debut = 0
-  for (let fin = 0; fin <= mots.length; fin++) {
-    if (fin < mots.length && poids(lu(fin)) === 'neutre' && !mention(fin)) continue
-    const ouvreNom = debut === 0 || mention(debut - 1)
-    if (fin === mots.length || mention(fin) || (ouvreNom && poids(lu(fin)) === 'prénom')) noms.push(mots.slice(debut, fin))
-    debut = fin + 1
+  for (const morceau of nom.normalize('NFKC').split(SEPARATEURS_DE_FICHE)) {
+    const mots = motsDuNom(morceau).filter(({ mot }) => mot.length >= 2 || TITRES_LUS.has(mot))
+    const mention = lireMentions(mots, poids)
+    let debut = 0
+    for (let fin = 0; fin <= mots.length; fin++) {
+      const duNom = fin < mots.length && !mention(fin) ? poids(mots[fin].mot) : undefined
+      if (duNom === 'neutre') continue
+      if (!duNom || (duNom === 'prénom' && (debut === 0 || mention(debut - 1)))) noms.push(mots.slice(debut, fin))
+      debut = fin + 1
+    }
   }
   return noms
 }
@@ -1065,7 +1078,7 @@ function construire(repertoire: RepertoireNoms): Index {
       }
     }
     if (!personne) continue
-    for (const neutres of nomsDeFamilleFaitsDeNeutres(ecrits, poids)) {
+    for (const neutres of nomsDeFamilleFaitsDeNeutres(nom, poids)) {
       for (let i = 1; i < neutres.length; i++) index.suitesNeutres.set(`${neutres[i - 1].mot} ${neutres[i].mot}`, `${neutres[i - 1].affiche} ${neutres[i].affiche}`)
     }
   }

@@ -2571,6 +2571,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       ['Indivision de la famille LE DÛ Paul', 'Le Dû'],
       ['LOT 12 - LE DÛ Paul', 'Le Dû'],
       ['Awen Le Dû par son fils', 'Le Dû'],
+      ['Paul Le Dû héritier de la succession', 'Le Dû'],
       ['Awen Le Dû, son fils', 'Le Dû'],
       ['AWEN LE DÛ EN VENTE', 'Le Dû'],
       ['M. Kerbrat Yann / Mme Le Dû Marie', 'Le Dû'],
@@ -2581,6 +2582,17 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       ['Awen Le Dû c/o sa fille', 'Le Dû'],
       ['Awen Le Dû chez sa fille', 'Le Dû'],
       ['Awen Le Van ne paie pas', 'Le Van'],
+      ['Paul De Vos', 'De Vos'],
+      ['Linh Do Que', 'Do Que'],
+      ['Héritiers de Van Est', 'Van Est'],
+      ['Marie Le Sans pour le lot 12', 'Le Sans'],
+      ['Jean-Louis TU VAN EN VENTE', 'Tu Van'],
+      ['Maria De La O', 'De La'],
+      // Plusieurs personnes dans la même fiche, séparées par une civilité, une virgule, une barre ou un tiret.
+      ['Mme Kerbrat Anne / M. Le Dû Paul', 'Le Dû'],
+      ['Mme Kerbrat Anne M. Le Dû Paul', 'Le Dû'],
+      ['KERBRAT Yann - LE DÛ Marie', 'Le Dû'],
+      ['Paul Le Dû, Anne Le Bien, Linh Le Van', 'Le Bien'],
     ])('fiche « %s » : « %s » n’est jamais envoyé sans question', async (nom, cite) => {
       for (const ecrit of [cite, cite.replace(' ', '')]) {
         const message = `Relancer pour la pièce ${ecrit}.pdf.`
@@ -2594,6 +2606,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       ['Mme Kerbrat, gérante de la boutique', 'Le courrier de La Poste est revenu.'],
       ['Paul Kerbrat gérant de la société', 'ENTRETIEN DE LA TOITURE'],
       ['Paul Kerbrat représenté par la société', 'TRAVAUX PAR LA COPROPRIÉTÉ'],
+      ['Paul Kerbrat héritier de la succession', 'ENTRETIEN DE LA TOITURE'],
       ['Paul Le Dû usufruitier pour le tout', 'DEVIS POUR LE PORTAIL'],
       ['Awen Le Dû - lots 12 et 13 en plus', 'TRAVAUX EN PLUS'],
       ['Paul Kerbrat et Anne Kerbrat tous les 2', 'TOUS LES LOTS'],
