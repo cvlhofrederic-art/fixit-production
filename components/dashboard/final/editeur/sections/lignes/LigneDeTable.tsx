@@ -11,6 +11,7 @@ import { lireRemise, montantNetLigne } from '@/lib/remise-commerciale'
 import { tauxTvaSelecteur, type TvaLocale } from '@/lib/tva-calculator'
 import { COUPER } from '../../../commun/classes'
 import { euros, INSECABLE, pourcent } from '../../../commun/formats'
+import { passerLeClavier } from '../../passerLeClavier'
 import { avecUneEtape, ETAPES_MAXIMUM, EtapesDeLigne } from './EtapesDeLigne'
 import {
   montantHT, montantTTC, prixPourUnTotalHT, prixPourUnTotalTTC, prixUnitaireLu, placeDuNombre, tailleDuTotal, tauxApplique, uniteDeLaLigne, type ModificationDeLigne,
@@ -251,7 +252,13 @@ function LigneSaisie({ ligne, rang, regles, gestes }: Readonly<LigneProps>) {
       <CaseDeRemise ligne={ligne} rang={rang} regles={regles} gestes={gestes} />
       <td className="n" data-l={cases.total}><Totaux ligne={ligne} rang={rang} regles={regles} gestes={gestes} /></td>
       <td>
-        <button type="button" className="oc-x" aria-label={noms.retirer} title={isPt ? 'Eliminar linha' : 'Supprimer la ligne'} onClick={() => gestes.retirer(ligne.id)}>
+        <button
+          type="button" className="oc-x" data-oc-del="" aria-label={noms.retirer} title={isPt ? 'Eliminar linha' : 'Supprimer la ligne'}
+          onClick={(e) => {
+            passerLeClavier(e.currentTarget, '.oc-tab', '[data-oc-del]', '[data-oc-lin]')
+            gestes.retirer(ligne.id)
+          }}
+        >
           <X className="i" aria-hidden="true" />
         </button>
         {ajoutPossible && etapes.length === 0 && <AjoutDEtape rang={rang} ajouter={ajouterUneEtape} premiere />}

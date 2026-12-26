@@ -1,6 +1,6 @@
 'use client'
 
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import {
   BadgeCheck, Banknote, Building2, CalendarDays, Camera, ChevronDown, MessageCircle, Pencil, Receipt, Recycle, ShieldCheck, User,
   Wallet, type LucideIcon,
@@ -74,7 +74,8 @@ export function Section({ cle, titre, resume, entamee = false, children }: Reado
   const depliee = !repliable || ouverte(cle)
   const corps = useDepliage(depliee)
   const etat = etats[cle]
-  const onglet = <h2 className="oc-h"><Icone className="i" aria-hidden="true" />{titre}</h2>
+  const id = useId()
+  const onglet = <h2 className="oc-h" id={`${id}-titre`}><Icone className="i" aria-hidden="true" />{titre}</h2>
   if (!repliable) {
     return (
       <section className={`card oc-sec tom-${teinte}`} data-sec={cle}>
@@ -89,7 +90,9 @@ export function Section({ cle, titre, resume, entamee = false, children }: Reado
     <section className={classes('card oc-sec', `tom-${teinte}`, 'dobra', !depliee && 'fechada')} data-sec={cle}>
       {onglet}
       <div
-        className="oc-dob" role="button" tabIndex={0} aria-expanded={depliee} onClick={() => basculer(cle)}
+        className="oc-dob" role="button" tabIndex={0} aria-expanded={depliee} aria-controls={`${id}-contenu`}
+        // Le titre est dans l'onglet, hors du bouton : sans lui, on n'entendrait que « À remplir ».
+        id={id} aria-labelledby={`${id}-titre ${id}`} onClick={() => basculer(cle)}
         onKeyDown={(e) => {
           if (e.key !== 'Enter' && e.key !== ' ') return
           e.preventDefault()
@@ -102,7 +105,7 @@ export function Section({ cle, titre, resume, entamee = false, children }: Reado
         {!lecture && <span><EtatSection etat={etat} /></span>}
         <ChevronDown className="i chv" aria-hidden="true" />
       </div>
-      <div className="oc-corpo" ref={corps}>{children}</div>
+      <div className="oc-corpo" id={`${id}-contenu`} ref={corps}>{children}</div>
     </section>
   )
 }

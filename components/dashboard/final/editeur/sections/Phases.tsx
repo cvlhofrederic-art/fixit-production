@@ -9,6 +9,7 @@ import { computeAcomptesAmounts, parseDecimalInput } from '@/lib/money'
 import { classes, COUPER } from '../../commun/classes'
 import { euros, INSECABLE } from '../../commun/formats'
 import { useCadre } from '../cadre'
+import { passerLeClavier } from '../passerLeClavier'
 import { Section } from '../Section'
 import { placeDuNombre } from './lignes/ligne'
 import { nombreSaisi } from './lignes/RemiseDeLigne'
@@ -95,7 +96,13 @@ export function Phases() {
                   <td className="n"><b>{euros(montants[i] ?? 0)}</b></td>
                   <td>
                     {!lecture && (
-                      <button type="button" className="oc-x" aria-label={isPt ? `Eliminar a fase ${i + 1}` : `Supprimer la phase ${i + 1}`} onClick={() => removeAcompte(phase.id)}>
+                      <button
+                        type="button" className="oc-x" aria-label={isPt ? `Eliminar a fase ${i + 1}` : `Supprimer la phase ${i + 1}`}
+                        onClick={(e) => {
+                          passerLeClavier(e.currentTarget, '[data-sec="phases"]', '.oc-x', '[data-oc-addfase]')
+                          removeAcompte(phase.id)
+                        }}
+                      >
                         <X className="i" aria-hidden="true" />
                       </button>
                     )}

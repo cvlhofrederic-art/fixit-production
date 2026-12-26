@@ -242,6 +242,24 @@ describe('tableaux', () => {
     expect(banc.ed.customTables).toHaveLength(0)
   })
 
+  it('supprimer au clavier : le clavier passe au bouton voisin, puis à ce qui permet d’en ajouter, jamais au haut de la page', async () => {
+    const tables = [{ id: 'a', name: 'VIERGE', category: 'labor', lines: [ligne(1, '')] }, { id: 'b', name: 'ZINC', category: 'labor', lines: [ligne(1, 'Gouttière')] }]
+    await ouvrir({ ouvert: { ...rempli, lines: [ligne(1, 'Un'), ligne(2, 'Deux'), ligne(3, 'Trois')], customTables: tables } })
+    const auClavier = (nom: string, dans: ReturnType<typeof tableau>) => {
+      dans.getByRole('button', { name: nom }).focus()
+      cliquer(nom, dans)
+    }
+    auClavier('Supprimer la ligne 1', tableau(MAIN))
+    expect(tableau(MAIN).getByRole('button', { name: 'Supprimer la ligne 1' })).toHaveFocus()
+    auClavier('Supprimer la ligne 2', tableau(MAIN))
+    expect(tableau(MAIN).getByRole('button', { name: 'Supprimer la ligne 1' })).toHaveFocus()
+    // Dernière ligne : elle emporte son tableau.
+    auClavier('Supprimer la ligne 1', tableau('ZINC'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ajouter un tableau' })).toHaveFocus())
+    auClavier('Supprimer le tableau', tableau('VIERGE'))
+    expect(screen.getByRole('button', { name: 'Ajouter un tableau' })).toHaveFocus()
+  })
+
   it('acomptes déduits d’une facture de solde : prix négatif, sans remise', async () => {
     const deduits = [{ id: ID_TABLE_ACOMPTES_DEDUITS, name: 'ACOMPTES DÉDUITS', category: 'frais', lines: [ligne(1, 'Acompte 1', { priceHT: -300 })] }]
     await ouvrir({ genre: 'facture', ouvert: { ...rempli, docType: 'facture', customTables: deduits } })

@@ -87,6 +87,17 @@ describe('phases', () => {
     expect(section(PHASES).getByRole('status')).toHaveTextContent('doit faire 100 %')
   })
 
+  it('supprimées au clavier : le clavier passe à la phase voisine, puis au bouton qui en ajoute', async () => {
+    await ouvrir()
+    cliquer('50 / 30 / 20')
+    for (const [supprimee, suivante] of [[3, 'Supprimer la phase 2'], [1, 'Supprimer la phase 1'], [1, 'Ajouter une phase']] as const) {
+      const bouton = screen.getByRole('button', { name: `Supprimer la phase ${supprimee}` })
+      bouton.focus()
+      fireEvent.click(bouton)
+      await waitFor(() => expect(screen.getByRole('button', { name: suivante })).toHaveFocus())
+    }
+  })
+
   it('coupées puis reprises : les phases n’ont pas bougé ; enregistrées comme défaut pour les prochains devis', async () => {
     await ouvrir({ ouvert: avecPhases })
     cliquer('Sans échéancier')
@@ -298,5 +309,7 @@ describe('lecture', () => {
     const repli = section('NOTES COMPLÉMENTAIRES').getByRole('button', { expanded: true })
     fireEvent.keyDown(repli, { key: 'Enter' })
     expect(repli).toHaveAttribute('aria-expanded', 'false')
+    // Le titre est dans l'onglet, hors du bouton : il fait partie de son nom.
+    expect(repli).toHaveAccessibleName(/^NOTES COMPLÉMENTAIRES /)
   })
 })

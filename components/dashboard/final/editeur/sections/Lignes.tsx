@@ -25,6 +25,7 @@ export function Lignes() {
   const [fenetre, setFenetre] = useState<FenetreOuverte>(null)
   const ouvert = tableaux.find(({ cle }) => cle === fenetre?.cle)
   const fermer = () => setFenetre(null)
+  const ajout = useRef<HTMLButtonElement>(null)
 
   // Élément du catalogue attendu par une ligne que le logiciel vient d'ajouter : il la remplit dès qu'elle existe. Dans
   // le même geste, la ligne et son contenu s'effaceraient l'un l'autre.
@@ -54,8 +55,13 @@ export function Lignes() {
   const eliminer = (cle: string) => {
     const tableau = tableaux.find((autre) => autre.cle === cle)
     // Un tableau encore vierge s'en va sans question ; des lignes écrites ne se perdent pas sur un clic.
-    if (tableau?.lignes.every(ligneVierge)) tableau.eliminer?.()
-    else setFenetre({ genre: 'suppression', cle })
+    if (tableau?.lignes.every(ligneVierge)) {
+      // Le bouton cliqué part avec le tableau : le clavier va au bouton qui en ajoute un.
+      ajout.current?.focus({ preventScroll: true })
+      tableau.eliminer?.()
+    } else {
+      setFenetre({ genre: 'suppression', cle })
+    }
   }
 
   const ecranPt = ed.docType === 'devis' ? 'Orçamentos' : 'Faturas'
@@ -70,7 +76,7 @@ export function Lignes() {
         />
       ))}
       {!lecture && (
-        <button type="button" className="btn oc-addt" onClick={() => ed.setNewTableModal({ open: true, cat: 'labor', catLabel: "Main d'œuvre", name: '' })}>
+        <button type="button" className="btn oc-addt" ref={ajout} onClick={() => ed.setNewTableModal({ open: true, cat: 'labor', catLabel: "Main d'œuvre", name: '' })}>
           <Plus className="i" aria-hidden="true" />{isPt ? 'Adicionar uma tabela' : 'Ajouter un tableau'}
         </button>
       )}

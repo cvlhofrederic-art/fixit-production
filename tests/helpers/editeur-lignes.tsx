@@ -59,7 +59,7 @@ function Colonne({ lecture = false, ...ouverture }: Readonly<Ouverture>) {
   } as unknown as Cadre
   return (
     <CadreDeLEditeur value={cadre}>
-      <fieldset disabled={lecture}>
+      <fieldset className="oc-main" disabled={lecture}>
         <Lignes />{ed.docType === 'devis' && <Phases />}<Paiement /><Garanties /><Notes /><Joints /><Dechets />
       </fieldset>
     </CadreDeLEditeur>

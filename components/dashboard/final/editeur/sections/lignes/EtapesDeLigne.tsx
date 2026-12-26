@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
 import type { DevisEtape } from '@/lib/devis-types'
+import { passerLeClavier } from '../../passerLeClavier'
 import { ZoneDeTexte } from './ZoneDeTexte'
 
 /** Au-delà, le document deviendrait illisible : la limite du formulaire actuel. */
@@ -57,7 +58,13 @@ export function EtapesDeLigne({ etapes, rang, changer }: Readonly<EtapesDeLigneP
             }}
             onChange={(e) => changer(etapes.map((autre, j) => (j === i ? { ...autre, designation: e.target.value.replaceAll(/\r?\n/g, ' ') } : autre)))}
           />
-          <button type="button" className="oc-x" aria-label={isPt ? `Eliminar etapa ${i + 1}` : `Supprimer l'étape ${i + 1}`} onClick={() => changer(etapes.filter((_, j) => j !== i))}>
+          <button
+            type="button" className="oc-x" data-oc-etape="" aria-label={isPt ? `Eliminar etapa ${i + 1}` : `Supprimer l'étape ${i + 1}`}
+            onClick={(e) => {
+              passerLeClavier(e.currentTarget, 'tr', '[data-oc-etape]', '[data-oc-del]')
+              changer(etapes.filter((_, j) => j !== i))
+            }}
+          >
             <X className="i" aria-hidden="true" />
           </button>
         </div>
