@@ -42,7 +42,7 @@
 //   factures.artisan_id en ON DELETE RESTRICT : la fiche reste, réduite aux mentions de l'émetteur que garde la
 //   requête 7 de la procédure, assurance et médiateur compris tant que le comptable ne les a pas tranchés, cas B ; la
 //   requête 0 y mène aussi un compte qui n'a que la numérotation), les autres pièces comptables d'une société
-//   (dépenses, situations de travaux, retenues de garantie :
+//   (dépenses saisies dans les chantiers, situations de travaux, retenues de garantie :
 //   ON DELETE RESTRICT, refus de la base, gardées par le support comme les factures ; DC4, pointages et charges fixes
 //   sont, eux, effacés à la main), les chantiers auxquels ces documents se rattachent (chantier_id de devis, factures,
 //   situations, retenues et dépenses : la requête 5 les garde, la requête 7 les vide de leur client, de leur adresse,
@@ -90,9 +90,12 @@
 //   (dossiersDuCompte), en ligne comme à la main (procédure du support : requête 5, et requête 1 pour les fichiers).
 //   Vitfix les traite pour la société, responsable du traitement (décision du 06/12/2026 pour les notes de frais,
 //   app/api/user/export-data/route.ts, étendue le 19/12/2026 aux deux autres), qui choisit leur effacement en
-//   supprimant son compte (RGPD, art. 28.3.g) : la page l'invite à les télécharger avant, depuis les écrans nommés
-//   comme dans le menu BTP (hooks/useModulesConfig.ts). Ce ne sont pas les « autres pièces comptables » gardées
-//   10 ans, que la page nomme (dépenses, situations de travaux, retenues de garantie).
+//   supprimant son compte (RGPD, art. 28.3.g) : la page l'invite à les télécharger avant, sur vitfix.io (l'appli masque
+//   les archives ZIP : telechargementsDisponibles, toutTelechargerDisponible), depuis les écrans nommés comme dans le
+//   menu BTP (hooks/useModulesConfig.ts). Ce ne sont pas les « autres pièces comptables » gardées 10 ans : la page y
+//   nomme les « dépenses saisies dans les chantiers » (depenses_btp), jamais « dépenses » seul, car l'écran Notes de
+//   frais appelle aussi « dépense » chaque note, et la fiche d'un chantier montre celles qui y sont rattachées
+//   (lib/btp/contas-obra.ts).
 // Mise en page des pages légales (components/legal/PolitiqueConfidentialite.tsx). Chaque phrase est écrite dans les deux
 // langues côte à côte : la page FR et la page PT ne divergent pas sans que le test le voie
 // (tests/components/suppression-compte-page-publique.test.tsx).
@@ -199,8 +202,8 @@ const EFFACE: ReadonlyArray<Ligne> = [
   },
   {
     id: 'societe',
-    fr: '**Pour une société** : la liste de son équipe, les documents déposés pour ses salariés et pour l’entreprise (fiches de paie, contrats, attestations…), ses notes de frais avec leurs justificatifs et les documents pour l’équipe de ses chantiers. Téléchargez-les avant de supprimer le compte (écrans Équipes, Notes de frais et Chantiers) : nous ne pourrons plus vous les fournir ensuite.',
-    pt: '**No caso de uma empresa**: a lista da sua equipa, os documentos carregados para os seus trabalhadores e para a empresa (recibos de vencimento, contratos, declarações…), os talões, faturas e recibos registados em Contas, com as respetivas fotografias, e os documentos para a equipa das suas obras. Descarregue-os antes de eliminar a conta (ecrãs Equipas, Contas e Obras): depois, já não os poderemos fornecer.',
+    fr: '**Pour une société** : la liste de son équipe, les documents de ses salariés et de l’entreprise (fiches de paie, contrats, attestations…), ses notes de frais avec leurs justificatifs et les documents pour l’équipe de ses chantiers. Téléchargez-les sur vitfix.io avant de supprimer le compte (écrans Équipes, Notes de frais et Chantiers) : nous ne pourrons plus vous les fournir ensuite.',
+    pt: '**No caso de uma empresa**: a lista da sua equipa, os documentos dos seus trabalhadores e da empresa (recibos de vencimento, contratos, declarações…), os talões, faturas e recibos registados em Contas, com os respetivos comprovativos, e os documentos para a equipa das suas obras. Descarregue-os em vitfix.io antes de eliminar a conta (ecrãs Equipas, Contas e Obras): depois, já não os poderemos fornecer.',
   },
   {
     id: 'fichiers',
@@ -232,8 +235,8 @@ const CONSERVE: ReadonlyArray<Ligne> = [
   },
   {
     id: 'pieces',
-    fr: '**Pour une société** : ses autres pièces comptables (dépenses, situations de travaux, retenues de garantie) : 10 ans, la durée de conservation des pièces comptables imposée par la loi. Elles empêchent aussi la suppression en ligne (voir ci-dessous).',
-    pt: '**No caso de uma empresa**: os seus outros documentos contabilísticos (despesas, autos de medição, retenções de garantia): 10 anos, o prazo de conservação dos documentos contabilísticos imposto por lei. Também impedem a eliminação online (ver abaixo).',
+    fr: '**Pour une société** : ses autres pièces comptables (dépenses saisies dans les chantiers, situations de travaux, retenues de garantie) : 10 ans, la durée de conservation des pièces comptables imposée par la loi. Elles empêchent aussi la suppression en ligne (voir ci-dessous).',
+    pt: '**No caso de uma empresa**: os seus outros documentos contabilísticos (despesas registadas nas obras, autos de medição, retenções de garantia): 10 anos, o prazo de conservação dos documentos contabilísticos imposto por lei. Também impedem a eliminação online (ver abaixo).',
   },
   {
     id: 'chantiers',
@@ -243,7 +246,7 @@ const CONSERVE: ReadonlyArray<Ligne> = [
   {
     id: 'salarie',
     fr: '**Salarié d’une société inscrite sur Vitfix** : les devis et les factures que vous avez établis pour elle appartiennent à la société et restent dans son compte, comme les photos et les rapports de ses chantiers, le logo ou la photo de la société que vous avez changés dans Mon profil, votre fiche dans son équipe (nom, e-mail, téléphone), vos pointages (heures et, pour un pointage géolocalisé, position), vos notes de frais avec leurs justificatifs, les documents de votre fiche (fiches de paie, contrat, justificatifs que vous avez envoyés…) et les messages que vous avez envoyés dans ses conversations. La société les gère et décide de leur durée de conservation. Les photos que vous avez ajoutées aux Références chantiers et les documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui.',
-    pt: '**Trabalhador de uma empresa inscrita na Vitfix**: os orçamentos e as faturas que emitiu para ela pertencem à empresa e ficam na conta dela, tal como as fotografias e os relatórios das obras da empresa, o logótipo ou a fotografia da empresa que alterou em O meu perfil, a sua ficha na equipa (nome, e-mail, telefone), os seus registos de ponto (horas e, quando o registo é feito com localização, a posição), os talões, faturas e recibos registados em seu nome em Contas, com as fotografias, os documentos da sua ficha (recibos de vencimento, contrato, comprovativos que enviou…) e as mensagens que enviou nas conversas da empresa. É a empresa que os gere e decide durante quanto tempo os conserva. Já as fotografias que acrescentou às Referências de obra e os documentos de Conformidade carregados a partir da sua conta são eliminados com a sua conta.',
+    pt: '**Trabalhador de uma empresa inscrita na Vitfix**: os orçamentos e as faturas que emitiu para ela pertencem à empresa e ficam na conta dela, tal como as fotografias e os relatórios das obras da empresa, o logótipo ou a fotografia da empresa que alterou em O meu perfil, a sua ficha na equipa (nome, e-mail, telefone), os seus registos de ponto (horas e, quando o registo é feito com localização, a posição), os talões, faturas e recibos registados em seu nome em Contas, com os respetivos comprovativos, os documentos da sua ficha (recibos de vencimento, contrato, comprovativos que enviou…) e as mensagens que enviou nas conversas da empresa. É a empresa que os gere e decide durante quanto tempo os conserva. Já as fotografias que acrescentou às Referências de obra e os documentos de Conformidade carregados a partir da sua conta são eliminados com a sua conta.',
   },
   {
     id: 'journal',
@@ -258,12 +261,12 @@ const DOCUMENTS_TITRE: Bilingue = {
 }
 const DOCUMENTS: Morceaux<'avant' | 'apres'> = {
   avant: {
-    fr: 'C’est le cas d’un compte qui contient des devis ou des factures, ou des données que la suppression en ligne n’efface pas : pour une société, ses pointages, dépenses, situations de travaux, retenues de garantie, DC4 et charges fixes ; pour tout compte, la numérotation de ses devis et factures, une offre publiée ou une candidature déposée sur la Bourse aux Marchés. Rien n’est alors effacé : un message vous invite à contacter le support. Écrivez-nous à ',
-    pt: 'É o caso de uma conta que tenha orçamentos ou faturas, ou dados que a eliminação online não apaga: no caso de uma empresa, os seus registos de ponto, despesas, autos de medição, retenções de garantia, declarações DC4 e encargos fixos; em qualquer conta, a numeração dos seus orçamentos e faturas, uma oferta publicada ou uma candidatura apresentada na Bolsa de Mercados. Nada é então apagado: uma mensagem convida-o a contactar o suporte. Escreva-nos para ',
+    fr: 'C’est le cas d’un compte qui contient des devis ou des factures, ou des données que la suppression en ligne n’efface pas : pour une société, ses pointages, dépenses saisies dans les chantiers, situations de travaux, retenues de garantie, DC4 et charges fixes ; pour tout compte, la numérotation de ses devis et factures, une offre publiée ou une candidature déposée sur la Bourse aux Marchés. Rien n’est alors effacé : un message vous invite à contacter le support. Écrivez-nous à ',
+    pt: 'É o caso de uma conta que tenha orçamentos ou faturas, ou dados que a eliminação online não apaga: no caso de uma empresa, os seus registos de ponto, despesas registadas nas obras, autos de medição, retenções de garantia, declarações DC4 e encargos fixos; em qualquer conta, a numeração dos seus orçamentos e faturas, uma oferta publicada ou uma candidatura apresentada na Bolsa de Mercados. Nada é então apagado: uma mensagem convida-o a contactar o suporte. Escreva-nos para ',
   },
   apres: {
-    fr: ' depuis l’adresse de votre compte. Nous traitons alors votre demande à la main : vos devis et vos factures, avec leur numérotation et les mentions de leur émetteur, et les autres pièces comptables d’une société (dépenses, situations de travaux, retenues de garantie) sont conservés pendant les 10 ans qu’impose la loi, comme les chantiers auxquels ces documents se rattachent ; vos autres données, vos fichiers compris, sont supprimées dans les 30 jours.',
-    pt: ' a partir do endereço da sua conta. Tratamos então o pedido manualmente: os seus orçamentos e faturas, com a respetiva numeração e as menções do emitente, e os outros documentos contabilísticos de uma empresa (despesas, autos de medição, retenções de garantia) são conservados durante os 10 anos exigidos por lei, tal como as obras a que esses documentos se referem; os seus outros dados, incluindo os seus ficheiros, são eliminados no prazo de 30 dias.',
+    fr: ' depuis l’adresse de votre compte. Nous traitons alors votre demande à la main : vos devis et vos factures, avec leur numérotation et les mentions de leur émetteur, et les autres pièces comptables d’une société (dépenses saisies dans les chantiers, situations de travaux, retenues de garantie) sont conservés pendant les 10 ans qu’impose la loi, comme les chantiers auxquels ces documents se rattachent ; vos autres données, vos fichiers compris, sont supprimées dans les 30 jours.',
+    pt: ' a partir do endereço da sua conta. Tratamos então o pedido manualmente: os seus orçamentos e faturas, com a respetiva numeração e as menções do emitente, e os outros documentos contabilísticos de uma empresa (despesas registadas nas obras, autos de medição, retenções de garantia) são conservados durante os 10 anos exigidos por lei, tal como as obras a que esses documentos se referem; os seus outros dados, incluindo os seus ficheiros, são eliminados no prazo de 30 dias.',
   },
 }
 

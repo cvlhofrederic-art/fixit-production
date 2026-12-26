@@ -163,9 +163,9 @@ lui-même — demande reçue par e-mail (page publique, « Ou par e-mail »), co
 compte existe encore) —, il efface ses données et ses fichiers **dans les 30 jours** qui suivent la demande (promesse de
 la page publique), sauf ce que la page dit conservé : devis et factures, leur numérotation et leurs brouillons, le
 profil professionnel qu'ils désignent réduit aux mentions de l'émetteur que portent ces documents (cas B), les autres
-pièces comptables d'une société (dépenses, situations de travaux, retenues de garantie) et, pour une société, les
-chantiers auxquels ces documents se rattachent, réduits aux colonnes que garde la requête 7 (cas B), 10 ans ; et le
-journal de sécurité, sans lien avec le compte, 1 an. Un compte syndic ou
+pièces comptables d'une société (dépenses saisies dans les chantiers, situations de travaux, retenues de garantie) et,
+pour une société, les chantiers auxquels ces documents se rattachent, réduits aux colonnes que garde la requête 7
+(cas B), 10 ans ; et le journal de sécurité, sans lien avec le compte, 1 an. Un compte syndic ou
 super admin (403
 `suppression_en_ligne_fermee`, décision C16) est hors de cette procédure : la comptabilité des copropriétés n'y est pas
 couverte, Frédéric le traite à part.

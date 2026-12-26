@@ -343,7 +343,7 @@ relancer en `draft`.
   (type Localisation : position, nom affiché, intitulé et adresse de l'intervention, liens des photos, heure de
   départ), quel que soit leur âge, sont effacés avec lui ; pour une société, les documents de ses salariés et de
   l'entreprise, ses notes de frais et leurs justificatifs et les documents pour l'équipe de ses chantiers aussi, jamais
-  avec le compte d'un salarié (la page invite à les télécharger avant) ;
+  avec le compte d'un salarié (la page invite à les télécharger avant, sur vitfix.io : pas d'archive ZIP dans l'appli) ;
   les fichiers les plus anciens, rangés hors du dossier du
   compte, sont effacés à la main par le support dans les 30 jours, après vérification (réponse 207 : le support en est
   prévenu par un e-mail que la route envoie avant de répondre ; docs/conformite/sentry-alerts.md, alerte 8 — l'alerte
@@ -351,8 +351,8 @@ relancer en `draft`.
   la main (même document, « Suppression faite à la main »). Conservés, avec leur durée et leur raison : devis et
   factures, leur numérotation et leurs brouillons, avec le profil professionnel qu'ils désignent réduit aux mentions de
   l'émetteur que portent ces documents (nom, forme juridique, capital, adresse, identifiants légaux, assurance et
-  médiateur), et les autres pièces comptables d'une société (dépenses, situations de travaux, retenues de garantie :
-  10 ans, la loi), les chantiers auxquels ces documents se
+  médiateur), et les autres pièces comptables d'une société (dépenses saisies dans les chantiers, situations de travaux,
+  retenues de garantie : 10 ans, la loi), les chantiers auxquels ces documents se
   rattachent (titre, dates, budget, statut, taux et montants et rayon du pointage, sans client, adresse, description, équipe ni
   position : 10 ans, comme eux), ce qu'un salarié a fait pour sa société (à
   elle, qui le gère : pointages et leur position, notes de frais et documents de sa fiche compris) et le journal de
