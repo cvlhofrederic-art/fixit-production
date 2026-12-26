@@ -10,7 +10,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
+import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
 import { installerFetchIA, poserCles, reponseOpenAI, retirerWorkersAI, versGroq } from '../helpers/faux-fournisseurs-ia'
+import { regrasFalsasEm } from '../helpers/regras-falsas-obras-pt'
 
 vi.mock('@/lib/env', async () => (await import('../helpers/faux-fournisseurs-ia')).envAvecWorkersAI())
 vi.mock('@/lib/rate-limit', async () => (await import('../helpers/mocks-routes-api')).rateLimitPermissif())
@@ -269,9 +271,50 @@ describe('Léa : Segurança Social de l’ENI et du titulaire d’EIRL à 25,2 %
   })
 })
 
+// IVA des travaux et autoliquidação (23/12/2026) : Léa réservait le taux de 6 % aux logements de « mais de 2 anos » (ou
+// « >30 anos ») en résidence principale, sous la verba 2.23, l'étendait aux équipements d'énergie, et limitait
+// l'autoliquidação aux sous-traitances, avec une mention de facture fausse. Règles et textes : lib/droit-travaux-pt.ts.
+describe('Léa en portugais : IVA des travaux et autoliquidação', () => {
+  // Essai réel du 23/12/2026 : sans la règle, elle inventait un seuil de 5 000 € et supposait l'entreprise sans titre.
+  const SEM_SUPOR_TITULO = 'Se a resposta depender deste título e não souberes se o profissional o tem, não suponhas: responde para os dois casos, com e sem título.'
+
+  it('prompt de l’écran (/pt) : verbas 2.27, 2.23 et 2.42, fin de la 2.37, facture et déclaration périodique', async () => {
+    const prompt = await promptEnvoye({ message: 'Que taxa de IVA aplico nesta obra?', locale: 'pt', financialContext: INDEPENDENTE_PT })
+
+    expect(prompt).toContain(`**IVA nas obras:** ${IVA_OBRAS_PT}.`)
+    expect(prompt).toContain('«Taxa reduzida ao abrigo da verba 2.27 da Lista I anexa ao CIVA»')
+    expect(prompt).toContain('a verba 2.37 terminou a 30 de junho de 2025')
+    expect(prompt).toContain(`**Autoliquidação IVA (art.º 2.º n.º 1 alínea j) CIVA):** ${AUTOLIQUIDACAO_IVA_PT}.`)
+    expect(prompt).toContain(`- **Título de empreiteiro:** ${TITULO_EMPREITEIRO_PT}. ${SEM_SUPOR_TITULO}\n`)
+    expect(prompt).toContain('o prestador indica só a base, no campo 8 do quadro 6; o cliente indica a base no campo 1 ou 3 e o imposto no campo 2 ou 4, deduz nos campos 20 a 24 se tiver direito e repete a base no campo 102 do quadro 6-A.')
+    expect(prompt).toContain('na habitação com preço limitado (verba 2.42), nas condições do ponto 2️⃣; 23% nas outras, salvo outra verba da Lista I\n')
+    expect(regrasFalsasEm(prompt)).toEqual([])
+  })
+
+  it.each([
+    ['société', () => promptSocietePtEnFrancais('Sociedade por Quotas (Lda)')],
+    ['indépendant', () => promptArtisanPtEnFrancais()],
+  ])('appel de l’API avec le pays PT et la langue fr, %s : même règle', async (_cas, envoyer) => {
+    const prompt = await envoyer()
+    expect(prompt).toContain(IVA_OBRAS_PT)
+    expect(prompt).toContain(AUTOLIQUIDACAO_IVA_PT)
+    expect(prompt).toContain(`**Título de empreiteiro:** ${TITULO_EMPREITEIRO_PT}. ${SEM_SUPOR_TITULO}`)
+    expect(regrasFalsasEm(prompt)).toEqual([])
+  })
+
+  it('réponse de secours : une ligne par règle, restauration seule à 13 %, autoliquidação', async () => {
+    const reponse = await reponseDeSecours('Que taxa de IVA aplico?')
+
+    for (const regra of REGRAS_IVA_OBRAS_PT) expect(reponse).toContain(`\n- ${regra}\n`)
+    expect(reponse).toContain('**13%** taxa intermédia (restauração)')
+    expect(reponse).toContain(`**Autoliquidação IVA (art.º 2.º n.º 1 al. j) CIVA):** ${AUTOLIQUIDACAO_IVA_PT}.`)
+    expect(regrasFalsasEm(reponse)).toEqual([])
+  })
+})
+
 // Garde : le prompt des pros français ne bouge pas (ni l'année de sa législation, ni aucun texte portugais ajouté).
 describe('Léa en français : prompt inchangé', () => {
-  const ABSENTS_FR = ['legislação portuguesa', 'REFERENCIAL', 'IAS 20', 'Mínimo de existência', 'Retenção na fonte', 'pagamento especial por conta', 'CRCSPSS', '25,2%', '21,4%']
+  const ABSENTS_FR = ['legislação portuguesa', 'REFERENCIAL', 'IAS 20', 'Mínimo de existência', 'Retenção na fonte', 'pagamento especial por conta', 'CRCSPSS', '25,2%', '21,4%', 'verba 2.', 'IMPIC']
 
   for (const [cas, financialContext] of [
     ['artisan', { orgRole: 'artisan', annualCAHT: 30_000, totalExpenses: 5_000 }],

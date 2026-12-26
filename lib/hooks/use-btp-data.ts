@@ -13,6 +13,7 @@ import { lireEquipeParJour } from '@/lib/btp/equipe-par-jour'
 import { formeEnregistree } from '@/lib/btp/calendrier-obra'
 import { estDepenseDeConta, type DepenseObra } from '@/lib/btp/rentabilite-obra'
 import { langueDeLEcran, type Traductions } from '@/lib/btp/erreurs-base-btp'
+import { cleDate } from '@/lib/agenda/dates'
 
 function safeJsonParse(val: unknown, fallback: any = []) {
   if (typeof val !== 'string') return val || fallback
@@ -194,7 +195,7 @@ export function mapToSupabase(table: ShortName, item: any): any {
         membre_id: item.membreId || null,
         chantier_id: item.chantierId || null,
         chantier_nom: item.chantier || null,
-        date: item.date || new Date().toISOString().split('T')[0],
+        date: item.date || cleDate(new Date()),
         heure_arrivee: item.heureArrivee || '08:00',
         heure_depart: item.heureDepart || '17:00',
         pause_minutes: item.pauseMinutes ?? 60,
@@ -208,7 +209,7 @@ export function mapToSupabase(table: ShortName, item: any): any {
         label: item.label || '',
         amount: typeof item.amount === 'string' ? parseFloat(item.amount) || 0 : item.amount || 0,
         category: item.category || 'autre',
-        date: item.date || new Date().toISOString().split('T')[0],
+        date: item.date || cleDate(new Date()),
         notes: item.notes || null,
       }
     case 'situations':
@@ -217,7 +218,7 @@ export function mapToSupabase(table: ShortName, item: any): any {
         chantier: item.chantier || '',
         client: item.client || '',
         numero: item.numero || 1,
-        date: item.date || new Date().toISOString().split('T')[0],
+        date: item.date || cleDate(new Date()),
         montant_marche: item.montantMarche ?? item.montant_marche ?? 0,
         travaux: JSON.stringify(item.travaux || []),
         statut: item.statut || 'brouillon',
@@ -272,7 +273,7 @@ export function mapToSupabase(table: ShortName, item: any): any {
     case 'rapports':
       return {
         titre: item.rapportNumber || item.titre || '',
-        date: item.interventionDate || item.date || new Date().toISOString().split('T')[0],
+        date: item.interventionDate || item.date || cleDate(new Date()),
         chantier_id: item.chantier_id || null,
         contenu: (() => {
           // Store the full RapportIntervention payload as JSONB (minus fields promoted to columns)

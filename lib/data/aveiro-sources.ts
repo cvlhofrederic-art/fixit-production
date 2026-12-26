@@ -22,7 +22,7 @@ export const AVEIRO_CITY_SOURCES: CitySource[] = [
     name: 'Aveiro',
     wikipediaPt: 'https://pt.wikipedia.org/wiki/Aveiro',
     fetchedAt: '2026-05-07',
-    censusPopulation2021: 80978,
+    censusPopulation2021: 80954,
     coordinates: { lat: 40.6443, lng: -8.6455 },
     freguesiasCount: 10,
   },
@@ -43,6 +43,6 @@ export const AVEIRO_CITY_SOURCES: CitySource[] = [
     fetchedAt: '2026-05-07',
     censusPopulation2021: 54953,
     coordinates: { lat: 40.8593, lng: -8.6262 },
-    freguesiasCount: 5,
+    freguesiasCount: 8,
   },
 ]

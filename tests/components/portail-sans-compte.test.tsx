@@ -8,7 +8,7 @@
 import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 
 const adresse = vi.hoisted(() => ({ parametres: '' }))
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(adresse.parametres) }))
@@ -68,7 +68,8 @@ describe('portail sans compte : la demande part vraiment', () => {
     envoyer()
 
     expect(await screen.findByText(/^Votre demande a bien été envoyée à votre syndic le/)).toBeTruthy()
-    expect(screen.getByText('Numéro : A1B2C3D4').closest('[tabindex="-1"]')).toBe(document.activeElement)
+    // Le focus passe sur la confirmation dans un effet, qui peut s’exécuter juste après l’affichage du texte.
+    await waitFor(() => expect(screen.getByText('Numéro : A1B2C3D4').closest('[tabindex="-1"]')).toBe(document.activeElement))
     expect(document.querySelector('form')).toBeNull()
     const [route, requete] = envoi.mock.calls[0]
     expect(route).toBe('/api/coproprietaire/signalement')

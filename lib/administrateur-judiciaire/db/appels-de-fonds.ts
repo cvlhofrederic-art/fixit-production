@@ -40,6 +40,8 @@ import {
   type NatureEcheance,
   type SousComptes450,
 } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
+import { anomaliesClesDeLAppel } from '@/lib/administrateur-judiciaire/domain/saisie-cles'
+import { controlerQuotesPartsLots, trierLotsParNumero, type CodeAnomalieLots } from '@/lib/administrateur-judiciaire/domain/saisie-lots'
 import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
@@ -58,8 +60,8 @@ import { DATE_DU_JOUR_ISO } from '@/lib/administrateur-judiciaire/mode'
  *   d'exercice, ni n'en supprime).
  * Identifiant d'une échéance saisie : « A-<exigibilité AAAAMMJJ>-<code de la clé>-<n° d'ordre> » (sur le modèle des
  * échéances du budget, « B-<exercice>-<clé>-<n°> », appels-budget.ts), unique au sein du syndicat.
- * À brancher (hors de ce fichier) : annulation d'un appel (annulerAppelees), mandats SEPA et règlement des comptes, clés
- * autres que la clé générale, mutations de lots, diffusion des avis.
+ * À brancher (hors de ce fichier) : annulation d'un appel (annulerAppelees), mandats SEPA et règlement des comptes,
+ * mutations de lots, diffusion des avis. Les autres clés se saisissent à l'écran « Lots & copropriétaires » (db/lots.ts).
  */
 
 /** Clé générale tirée des tantièmes des lots (Gestéam : clé « 001 »). */
@@ -176,16 +178,22 @@ const A_SAISIR = 'à saisir ou corriger dans « Lots & copropriétaires »'
  */
 function lotsDeLaCleGenerale(lots: readonly Lot[]): Lot[] {
   if (lots.length === 0) throw new Error(`Clé générale impossible : aucun lot du syndicat avec des tantièmes (${A_SAISIR}).`)
-  const tries = [...lots].sort((a, b) => a.numero.localeCompare(b.numero, 'fr', { numeric: true }))
-  const sansTantiemes = tries.filter((l) => !(Number.isInteger(l.tantiemes?.numerateur) && l.tantiemes.numerateur > 0)).map((l) => lotDansUnePhrase(l.numero.trim()))
-  if (sansTantiemes.length > 0)
+  const tries = trierLotsParNumero(lots)
+  // Mêmes contrôles que l'écran « Lots & copropriétaires » (saisie-lots.ts), messages de l'appel inchangés ; des numéros
+  // en double ne sont pas un refus pour l'appel.
+  const anomalies = controlerQuotesPartsLots(lots)
+  const anomalie = (code: CodeAnomalieLots) => anomalies.find((a) => a.code === code)
+  const sans = anomalie('sans_quote_part')
+  if (sans) {
+    const sansTantiemes = tries.filter((l) => sans.lots.includes(l.id)).map((l) => lotDansUnePhrase(l.numero.trim()))
     throw new Error(`Clé générale impossible : ${sansTantiemes.join(', ')} sans tantièmes (${A_SAISIR}) ; leur part serait appelée aux autres lots.`)
-  const bases = [...new Set(tries.map((l) => l.tantiemes.denominateur))]
-  if (bases.length > 1) throw new Error(`Clé générale impossible : tantièmes des lots sur des bases différentes (${bases.map((base) => formatNombre(base)).join(', ')}) (${A_SAISIR}).`)
-  const total = tries.reduce((s, l) => s + l.tantiemes.numerateur, 0)
-  if (total !== bases[0])
+  }
+  const bases = anomalie('bases_differentes')?.bases
+  if (bases) throw new Error(`Clé générale impossible : tantièmes des lots sur des bases différentes (${bases.map((base) => formatNombre(base)).join(', ')}) (${A_SAISIR}).`)
+  const somme = anomalie('somme_differente')
+  if (somme?.total !== undefined && somme.bases)
     throw new Error(
-      `Clé générale impossible : les lots enregistrés totalisent ${formatNombre(total)}/${formatNombre(bases[0])} tantièmes (lot manquant ou tantièmes ${A_SAISIR}) ; la part manquante serait appelée aux lots saisis.`,
+      `Clé générale impossible : les lots enregistrés totalisent ${formatNombre(somme.total)}/${formatNombre(somme.bases[0])} tantièmes (lot manquant ou tantièmes ${A_SAISIR}) ; la part manquante serait appelée aux lots saisis.`,
     )
   return tries
 }
@@ -321,7 +329,9 @@ export interface ResultatAppel {
  * Écrit l'appel des échéances « Prévu » exigibles jusqu'à `jusquAu` : avis (avisDAppel), écriture
  * (traitementAppelDeFonds, datée de la plus ancienne exigibilité : dateComptableAppel), pièce et « Appelé », dans une
  * seule transaction qui relit tout. Refus, rien n'est écrit : aucune échéance, anomalie de répartition (lot sans compte,
- * clé inconnue…), date comptable hors des exercices du syndicat, mandat d'un autre syndicat.
+ * clé inconnue…), date comptable hors des exercices du syndicat, mandat d'un autre syndicat, clé dont le total diffère de
+ * sa base déclarée ou clé générale libre où manque un lot du syndicat (saisie-cles.anomaliesClesDeLAppel, relecture du
+ * 19/12/2026 : une clé saisie à la main ne contourne plus le refus de lotsDeLaCleGenerale).
  */
 export function ecrireAppelDeFonds(
   coproprieteId: string,
@@ -346,7 +356,8 @@ export function ecrireAppelDeFonds(
     const echeances = await echeancesAppelDuSyndicat(coproprieteId)
     const aAppeler = echeancesAAppeler(echeances, { jusquAu })
     if (aAppeler.length === 0) throw new Error(`Aucune échéance à appeler jusqu'au ${dateIsoVersFr(jusquAu)}.`)
-    const lotIds = (await ajDb.lots.where('coproprieteId').equals(coproprieteId).toArray()).map((l) => l.id)
+    const lots = await ajDb.lots.where('coproprieteId').equals(coproprieteId).toArray()
+    const lotIds = lots.map((l) => l.id)
     const [positions, comptes, cles, exercices] = await Promise.all([
       parLots(lotIds, (ids) => ajDb.positions.where('lotId').anyOf(ids).toArray()),
       ajDb.comptesCoproprietaires.where('coproprieteId').equals(coproprieteId).toArray(),
@@ -361,6 +372,9 @@ export function ecrireAppelDeFonds(
       comptes,
       sousComptes450,
     })
+    // Après les anomalies de l'avis (traitementAppelDeFonds les refuse d'abord, message inchangé).
+    const anomaliesDesCles = anomaliesClesDeLAppel({ aAppeler, cles, lots, echeances })
+    if (anomaliesDesCles.length > 0) throw new Error(`Appel non écrit : ${anomaliesDesCles.join(' ')}`)
     const apres = marquerAppelees(echeances, traitement, avis, { exercices })
     const piece = await enregistrerPieceTraitement({ traitement, coproprieteId, mandatId }, { actor })
     const appelees = await ecrireEcheancesModifiees(echeances, apres, actor)

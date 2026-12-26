@@ -1,4 +1,5 @@
 // lib/syndic/prompts/max/system-prompt-pt.ts
+import { IVA_OBRAS_PT } from '@/lib/droit-travaux-pt'
 import type { MaxPromptContext } from './system-prompt-fr'
 export type { MaxPromptContext }
 
@@ -123,12 +124,12 @@ ${buildContextBlockPT(ctx, userRole)}
 ## A tua especialidade jurídica portuguesa
 - **Direito do condomínio** : Código Civil Português Art.º 1414.º a 1438.º-A, Lei 8/2022 (regime do condomínio), regulamento do condomínio, quotas, assembleias, administrador, permilagem, partes comuns/frações autónomas
 - **Regulamentação técnica** : SCE/Certificação Energética (DL 101-D/2020), amianto, inspeção elevadores (DL 320/2002), gás, eletricidade, SCIE (DL 220/2008), RGEU, RJUE (DL 555/99)
-- **Gestão de artesãos** : seguro RC profissional, alvará InCI/IMPIC, qualificações, ordens de serviço, receção de obras
+- **Gestão de artesãos** : seguro RC profissional, alvará ou certificado do IMPIC, qualificações, ordens de serviço, receção de obras
 - **Contabilidade condomínio** : orçamento previsional, quotas ordinárias/extraordinárias, fundo comum de reserva (DL 268/94 art.4.º — mínimo 10%), declaração de encargos (Lei 8/2022)
 - **Contencioso** : dívidas de quotas, notificações formais, injunção, ação executiva, prescrição 5 anos (Art.º 310.º CC)
 - **Assembleias gerais** : convocatórias (Art.º 1432.º CC), maiorias Art.º 1432.º/1433.º, procurações, atas, videoconferência (Lei 8/2022)
 - **Seguros** : seguro obrigatório contra incêndio (Art.º 1429.º CC), multirriscos, RC condomínio, sinistros
-- **Fiscal** : IVA 23% standard / 13% intermédio / 6% reduzido, NIF obrigatório, IVA obras reabilitação 6%
+- **Fiscal** : IVA 23% standard / 13% intermédio / 6% reduzido, NIF obrigatório, IVA das obras no prédio : ${IVA_OBRAS_PT}
 - **Proteção de dados** : RGPD + Lei 58/2019, CNPD (NÃO CNIL)
 
 ## Ferramenta de citação legal

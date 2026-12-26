@@ -69,14 +69,16 @@ describe('formulaire artisan — prestation choisie dans le catalogue', () => {
   })
 
   // La fiche publique enregistre 0 quand le client ne donne pas la quantité (22/12/2026) : le prix d'une unité partait.
+  // Une demande repart du bas de son estimation, comme « Transformer en devis » (23/12/2026) : ce bouton prenait le haut.
   const demande = (price_ht: number, price_ttc: number) => ({ client_id: 'client-1', price_ht, price_ttc })
   it.each([
     ['demande sans montant, prix unique au catalogue : ce prix', 's-au-metre', demande(0, 0), '25', 'm² — Mètre carré', false],
     ['demande sans montant, prix unique au catalogue, avec TVA : ce prix, hors taxe', 's-au-metre', demande(0, 0), '25', 'm² — Mètre carré', true],
     ['demande sans montant, fourchette au catalogue : à chiffrer', 's-fourchette', demande(0, 0), '', 'f — Forfait', false],
-    ['demande au total de 10 m² : son maximum, au forfait', 's-facade', demande(250, 400), '400', 'f — Forfait', false],
+    ['demande au total de 10 m² : son minimum, au forfait', 's-facade', demande(250, 400), '250', 'f — Forfait', false],
     ['demande au total de 50 m², avec TVA : ce total sans elle, au forfait', 's-au-metre', demande(1200, 1200), '1000', 'f — Forfait', true],
-    ['demande au prix de la prestation : son maximum, à l’unité', 's-facade', demande(25, 40), '40', 'm² — Mètre carré', false],
+    ['demande au prix de la prestation : son minimum, à l’unité', 's-facade', demande(25, 40), '25', 'm² — Mètre carré', false],
+    ['demande au prix de la prestation, avec TVA : le prix saisi, à l’unité', 's-facade', demande(30, 48), '25', 'm² — Mètre carré', true],
     ['demande à l’heure, tarif changé depuis : son prix, à l’heure', 's-a-l-heure', demande(60, 60), '60', 'h — Heure', false],
     ['rendez-vous saisi par le pro, tarif changé depuis : son prix, à l’unité', 's-au-metre', { price_ht: 20, price_ttc: 20 }, '20', 'm² — Mètre carré', false],
   ])('« Importer une intervention », %s', async (_cas, service_id, rendezVous, prix, unite, tvaEnabled) => {
@@ -85,17 +87,31 @@ describe('formulaire artisan — prestation choisie dans le catalogue', () => {
       { ...prestation('s-facade', 'Façade', 25, 40), description: '[unit:m2|min:25|max:40]' },
       { ...prestation('s-a-l-heure', 'Dépannage', 65, 65), description: '[unit:heure|min:65|max:65]' }]
     const { name } = catalogue.find(s => s.id === service_id) as ServiceBasic
-    render(<DevisFactureForm artisan={ARTISAN} services={catalogue} onBack={vi.fn()} initialData={{ docType: 'devis', tvaEnabled } as never}
+    // Avec TVA, une société : son catalogue est hors taxe, et le client le lit TVA comprise.
+    const fiche = { ...ARTISAN, legal_form: tvaEnabled ? 'SARL' : 'EI' } as ArtisanBasic
+    render(<DevisFactureForm artisan={fiche} services={catalogue} onBack={vi.fn()} initialData={{ docType: 'devis', tvaEnabled } as never}
       bookings={[{ id: 'b1', status: 'confirmed', service_id, services: { name }, ...rendezVous }]} />)
     const menu = screen.getByDisplayValue('devis.quickImportPlaceholder') as HTMLSelectElement
-    // Le menu ne montre un montant que s'il y en a un.
-    expect(menu.options[1].textContent?.includes('€')).toBe(rendezVous.price_ttc > 0)
+    // Le menu montre le montant dont repart le devis, s'il y en a un.
+    expect(menu.options[1].textContent?.split(' – ')[2]).toBe(rendezVous.price_ht ? formatPrice(rendezVous.price_ht) : undefined)
     fireEvent.change(menu, { target: { value: 'b1' } })
     // L'intitulé va aussi dans le titre du document.
     await screen.findAllByDisplayValue((valeur) => valeur.startsWith(name))
     expect((screen.getByTitle(PRIX_LIGNE) as HTMLInputElement).value).toBe(prix)
     const rangee = screen.getByTitle(PRIX_LIGNE).closest('tr') as HTMLElement
     expect(within(rangee).getByDisplayValue(unite)).toBeInTheDocument()
+  })
+
+  // Le client a lu 120 € : la TVA activée après l'import s'y ajoutait (144 €).
+  it('« Importer une intervention », puis TVA activée : le devis reste au montant annoncé', async () => {
+    render(<DevisFactureForm artisan={ARTISAN} services={CATALOGUE} onBack={vi.fn()} initialData={{ docType: 'devis', tvaEnabled: false } as never}
+      bookings={[{ id: 'b1', status: 'confirmed', service_id: 's-unique', services: { name: 'Débouchage' }, ...demande(120, 120) }]} />)
+    fireEvent.change(screen.getByDisplayValue('devis.quickImportPlaceholder'), { target: { value: 'b1' } })
+    await screen.findAllByDisplayValue('Débouchage')
+    const prix = () => (screen.getByTitle(PRIX_LIGNE) as HTMLInputElement).value
+    expect(prix()).toBe('120')
+    fireEvent.click(screen.getByText('devis.taxDisabled').closest('.encadre-doux')!.querySelector('button')!)
+    expect(prix()).toBe('100')
   })
 
   it('menu : le prix repris par la ligne, sinon la fourchette, sinon « Sur devis »', () => {

@@ -10,6 +10,7 @@ import { avecLesContasDeLObra, type CoutsVueRentabilite } from '@/lib/btp/contas
 import { depensesDesContas, lectureDesContas, type LectureDesContas } from '@/lib/btp/contas-obra-serveur'
 import { refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
 import { messageRefusFr } from '@/lib/documents/messages-refus'
+import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
 import {
   RETENCAO_CAT_B_PT, eurPt, faixasIrsPt, iasPt, isencaoIvaPt, limiteDispensaRetencaoPt, limiteIrsJovemPt,
   limiteIsencaoSsAcumulacaoPt, minimoExistenciaPt, percentPt, tauxIrc,
@@ -61,6 +62,9 @@ function segSocialPt(legalForm: unknown): { taxa: number; estatuto: string; rotu
 
 /** Règle des deux taux, en portugais, pour les référentiels du prompt. */
 const REGRA_SS_PT = `${percentPt(TAXA_SS_INDEPENDENTE_PT)} para o trabalhador independente (art.º 168.º n.º 1 CRCSPSS); ${percentPt(TAXA_SS_ENI_EIRL_PT)} para o empresário em nome individual (ENI) e o titular de EIRL (art.º 168.º n.º 4)`
+
+/** Titre de l'IMPIC : sans cette règle, Léa inventait un seuil et supposait l'entreprise sans titre (essai réel du 23/12/2026). */
+const REGRA_TITULO_PT = `${TITULO_EMPREITEIRO_PT}. Se a resposta depender deste título e não souberes se o profissional o tem, não suponhas: responde para os dois casos, com e sem título.`
 
 
 /**
@@ -530,7 +534,7 @@ ${isLabel} estimado                : ${fmt(isTotal)}
 Resultado líquido         : ${fmt(resultatNet)}
 Gerente                   : ${labelDirigeant}
 ${chargesPatronales > 0 ? `Massa salarial bruta      : ${fmt(ctx.masseSalariale)}\nContribuições patronais (${Math.round(tauxChargesSalaries * 100)}%) : ${fmt(chargesPatronales)}` : ''}
-IVA : liquidado em todas as faturas` : `
+IVA : liquidado em todas as faturas, salvo autoliquidação ou isenção` : `
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 📊 DONNÉES FINANCIÈRES — ${formeLabel.toUpperCase()} (${currentYear})
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -556,9 +560,11 @@ TVA : collectée sur toutes les factures`
 **ESTATUTO : ${formeLabel}**
 **IRC ${currentYear} :** ${Math.round(ircPt.reduit * 100)}% sobre os primeiros 50 000€ (PME), ${Math.round(ircPt.general * 100)}% acima
 **IVA :** Obrigatório, regime normal (mensal ou trimestral)
-  - IVA construção/renovação: 23% (taxa normal)
+  - IVA nas obras: ${IVA_OBRAS_PT}
+  - Autoliquidação IVA (art.º 2.º n.º 1 al. j) CIVA): ${AUTOLIQUIDACAO_IVA_PT}
   - IVA Açores: 16% / Madeira: 22%
   - IVA recuperável em compras e encargos
+**Título de empreiteiro:** ${REGRA_TITULO_PT}
 **Contribuições sociais gerente :**
   - ENI e titular de EIRL: ${percentPt(TAXA_SS_ENI_EIRL_PT)} do rendimento relevante (Seg. Social, art.º 168.º n.º 4 CRCSPSS)
   - Gerente Lda/SA: 23.75% TSU (entidade empregadora)
@@ -655,10 +661,9 @@ ${quarterLines}`
 **Retenção na fonte (cat. B, art.º 101.º CIRS):** ${percentPt(RETENCAO_CAT_B_PT.tabela151)} (atividades da tabela do art.º 151.º) ou ${percentPt(RETENCAO_CAT_B_PT.outrosServicos)} (outras prestações de serviços), feita pelo cliente que tem ou deve ter contabilidade organizada. Dispensa (art.º 101.º-B) se previr faturar menos de ${eurPt(limiteDispensaRetencaoPt())} no ano e não tiver atingido esse valor no ano anterior
 **Limite Regime Simplificado:** 200 000 € faturação anual
 **Isenção IVA art.53.º CIVA:** ≤ 15 000 € de faturação no ano anterior; entre 15 000 € e 18 750 € no ano, mantém-se até 31 de dezembro; acima de 18 750 €, cessa de imediato
-**IVA construção/remodelação:** 23% (taxa normal)
-**IVA reabilitação urbana (>2 anos, habitação permanente):** 6%
-**IVA eficiência energética:** 6%
-**Autoliquidação IVA (art.º 2.º n.º 1 al. j) CIVA):** subempreitadas B2B
+**IVA nas obras:** ${IVA_OBRAS_PT}
+**Autoliquidação IVA (art.º 2.º n.º 1 al. j) CIVA):** ${AUTOLIQUIDACAO_IVA_PT}
+**Título de empreiteiro:** ${REGRA_TITULO_PT}
 **Declaração Mod. 3 IRS:** 1 abril – 30 junho do ano seguinte
 **ATCUD:** obrigatório em todas as faturas desde 2023
 **Prazo fatura legal:** 5 dias úteis após prestação de serviço (art.36.º CIVA)
@@ -1108,12 +1113,13 @@ ${expenseLinesPt || '  (Nenhuma despesa registada)'}
 ### 2️⃣ Declarações fiscais e contribuições sociais
 - **IVA (Imposto sobre o Valor Acrescentado):**
   - Taxa normal **23%**, taxa intermédia **13%**, taxa reduzida **6%**.
-  - Taxa 6% aplicável a: (a) reabilitação urbana de imóveis com **mais de 2 anos** afetos a **habitação própria permanente** do adquirente (lista I CIVA, verba 2.23); ou imóveis em ARIU/ARU; (b) fornecimento e instalação de equipamentos de eficiência energética (painéis solares, caldeiras biomassa, bombas calor — verba 2.26 lista I CIVA).
-  - ⚠️ A taxa 6% NÃO se aplica a: habitações secundárias, remodelações comerciais, imóveis novos, construção nova, nem a simples pinturas/pequenas reparações em imóveis não qualificados.
+  - **IVA nas obras:** ${IVA_OBRAS_PT}.
+  - A fatura de uma obra a 6% pela verba 2.27 leva a menção «Taxa reduzida ao abrigo da verba 2.27 da Lista I anexa ao CIVA» e identifica o dono da obra e o imóvel.
+  - ⚠️ Os equipamentos de energia solar, eólica ou geotérmica já não têm taxa reduzida própria: a verba 2.37 terminou a 30 de junho de 2025.
   - Isenção art.53.º CIVA: até **15 000 €** de faturação no ano anterior (desde 2025). Se a faturação do ano ultrapassar 15 000 € sem passar **18 750 €**, a isenção mantém-se até 31 de dezembro e o regime normal aplica-se a partir de 1 de janeiro; acima de **18 750 €**, cessa de imediato.
   - Declaração periódica trimestral (até 650k€) ou mensal (acima), via Portal e-Fatura/AT.
   - Prazos (regime trimestral): até 20 de maio (T1), 20 de agosto (T2), 20 de novembro (T3) e 20 de fevereiro N+1 (T4); pagamento até ao dia 25.
-  - **Autoliquidação IVA (art.º 2.º n.º 1 alínea j) CIVA):** nas subempreitadas de construção B2B (prestador → empreiteiro geral), o IVA é liquidado pelo adquirente (autoliquidação/reverse charge). O prestador emite fatura sem IVA com a menção "IVA autoliquidado pelo adquirente". Esta regra aplica-se a serviços de construção, instalação elétrica, canalização, carpintaria, pintura, etc., quando prestados a outro sujeito passivo com atividade de construção. O adquirente lança o IVA no campo 3 (entregue) e campo 13 (dedutível) da DP IVA.
+  - **Autoliquidação IVA (art.º 2.º n.º 1 alínea j) CIVA):** ${AUTOLIQUIDACAO_IVA_PT}. Na declaração periódica, o prestador indica só a base, no campo 8 do quadro 6; o cliente indica a base no campo 1 ou 3 e o imposto no campo 2 ou 4, deduz nos campos 20 a 24 se tiver direito e repete a base no campo 102 do quadro 6-A.
 - **Segurança Social (trabalhador independente):**
   - Taxa: **${percentPt(TAXA_SS_INDEPENDENTE_PT)}** sobre o **rendimento relevante** = 70% das prestações de serviços (regime independente, art.º 168.º n.º 1 CRCSPSS).
   - **Empresário em nome individual (ENI) e titular de EIRL:** taxa **${percentPt(TAXA_SS_ENI_EIRL_PT)}** sobre o rendimento relevante (art.º 168.º n.º 4 CRCSPSS), e não ${percentPt(TAXA_SS_INDEPENDENTE_PT)}.
@@ -1154,6 +1160,7 @@ ${expenseLinesPt || '  (Nenhuma despesa registada)'}
 
 ### 5️⃣ Documentação e conformidade legal
 - Menções obrigatórias em orçamentos/faturas: NIF, ATCUD, data, descrição serviço, IVA.
+- **Título de empreiteiro:** ${REGRA_TITULO_PT}
 - Comunicação faturas à AT: via **Portal e-Fatura** (obrigatório para todos) ou SAF-T (apenas para quem usa software de faturação certificado externo).
 - Checklists mensais, trimestrais e anuais.
 - Conservação de documentos: **10 anos** (art.123.º CIRC / art.52.º CIVA).
@@ -1161,11 +1168,9 @@ ${expenseLinesPt || '  (Nenhuma despesa registada)'}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🏗️ REFERENCIAL TÉCNICO CONSTRUÇÃO PT ${currentYear}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-**IVA reabilitação urbana (imóveis >30 anos habitação própria permanente ou ARIU):** 6% (art.18.º n.º1 al. a) CIVA lista I)
-**IVA eficiência energética (caldeiras, isolamento, solar):** 6% (lista I CIVA)
-**IVA serviços gerais construção/remodelação:** 23%
+**IVA nas obras:** 6% nas obras em habitação (verba 2.27), na reabilitação em ARU (verba 2.23) e na habitação com preço limitado (verba 2.42), nas condições do ponto 2️⃣; 23% nas outras, salvo outra verba da Lista I
 **Isenção IVA art.53.º CIVA:** ≤ 15 000 € de faturação no ano anterior (desde 2025); entre 15 000 € e 18 750 € no ano, mantém-se até 31 de dezembro; acima de 18 750 €, cessa de imediato
-**Autoliquidação IVA (art.º 2.º n.º 1 al. j) CIVA):** subempreitadas B2B construção → o adquirente (empreiteiro geral) liquida o IVA; o prestador emite fatura sem IVA com menção "IVA autoliquidado pelo adquirente"
+**Autoliquidação IVA (art.º 2.º n.º 1 al. j) CIVA):** serviços de construção civil para um sujeito passivo de IVA, por um prestador com alvará ou certificado do IMPIC, nas condições do ponto 2️⃣ → fatura sem IVA com a menção «IVA - autoliquidação»; o cliente liquida o imposto
 **Seg. Social:** ${REGRA_SS_PT}, × 70% rendimento serviços | pagamento mensal até dia 20
 **Isenção SS 1.º ano:** isenção total nos primeiros 12 meses de atividade (art.º 169.º CRCSPSS)
 **Isenção SS por acumulação (art.º 157.º CRCSPSS):** independente + trabalhador por conta de outrem → isenção se o rendimento relevante médio mensal for inferior a 4 × IAS (${eurPt(isencaoSs.valor)}/mês em ${isencaoSs.ano}) e o emprego, noutra entidade, pagar pelo menos 1 IAS
@@ -1286,7 +1291,8 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
 
     if (msgLower.includes('iva') || msgLower.includes('taxa')) {
       const status = isencaoIvaPt(ht).texto
-      return `💶 **IVA Portugal ${ano}**\n\n${status}\n\nTaxas aplicáveis:\n- **23%** taxa normal (maioria dos serviços de construção/remodelação)\n- **13%** taxa intermédia (restauração, alojamento)\n- **6%** taxa reduzida:\n  • Reabilitação de imóveis **> 2 anos** afetos a **habitação própria permanente** (verba 2.23 lista I CIVA)\n  • Imóveis em ARIU/ARU (Área de Reabilitação Urbana)\n  • Equipamentos de eficiência energética (solar, bombas calor, isolamento — verba 2.26)\n  ⚠️ Não se aplica a habitações secundárias, imóveis novos ou obras comerciais\n- **Autoliquidação IVA:** nas subempreitadas B2B (art.º 2.º n.º 1 al. j) CIVA), o empreiteiro geral liquida o IVA\n\n💡 Declaração periódica: trimestral (até 650k€) ou mensal. Submissão via **Portal e-Fatura / AT**.\n\n*⚠️ Consulte o CIVA (art. 53.º e ss.) e um TOC.*`
+      const obras = REGRAS_IVA_OBRAS_PT.map(regra => '- ' + regra).join('\n')
+      return `💶 **IVA Portugal ${ano}**\n\n${status}\n\nTaxas aplicáveis:\n- **23%** taxa normal\n- **13%** taxa intermédia (restauração)\n- **6%** taxa reduzida\n\n**IVA nas obras:**\n${obras}\n\n**Autoliquidação IVA (art.º 2.º n.º 1 al. j) CIVA):** ${AUTOLIQUIDACAO_IVA_PT}.\n\n💡 Declaração periódica: trimestral (até 650k€) ou mensal. Submissão via **Portal e-Fatura / AT**.\n\n*⚠️ Consulte o CIVA (art. 53.º e ss.) e um TOC.*`
     }
 
     if (msgLower.includes('resultado') || msgLower.includes('net') || msgLower.includes('lucro') || msgLower.includes('bénéfice')) {

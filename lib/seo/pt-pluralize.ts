@@ -46,6 +46,14 @@ export function pluralizarServico(nome: string): string {
   return PLURAIS[nome] || 'profissionais de ' + nome.toLowerCase()
 }
 
+/** Noms des titres et des cartes qui s'écrivent autrement au milieu d'une phrase : trait d'union, activité plutôt que personne. */
+const EM_FRASE: Record<string, string> = { 'Faz Tudo': 'faz-tudo', 'Jardineiro e Paisagismo': 'jardinagem e paisagismo' }
+
+/** Le nom du service au milieu d'une phrase : « eletricista », « faz-tudo », « jardinagem e paisagismo ». */
+export function nomeEmFrase(nome: string): string {
+  return EM_FRASE[nome] ?? nome.toLowerCase()
+}
+
 /** pluralizarServico au singulier, avec son article : « um eletricista » pour un métier, « um profissional de pladur » pour une activité. */
 export function umProfissional(nome: string): string {
   if (nome === 'Faz Tudo') return 'um faz-tudo'
@@ -58,9 +66,12 @@ export function terminaNoPlural(texto: string): boolean {
   return texto.endsWith('os')
 }
 
-/** « eletricista urgente », « um profissional de pladur urgente ». Si le tour finit encore au pluriel : « um profissional de estores e portões automáticos com urgência ». */
+/** Un métier ou un ouvrage joint à une activité : l'urgence porte sur le professionnel, « um pedreiro urgente » et non « pedreiro e alvenaria urgente ». */
+const NOMES_DUPLOS = new Set(['Telhado e Cobertura', 'Pedreiro e Alvenaria', 'Jardineiro e Paisagismo'])
+
+/** « eletricista urgente », « um profissional de pladur urgente ». Si le tour finit encore au pluriel : « um profissional de telhados com urgência ». */
 export function servicoUrgente(nome: string): string {
-  const servico = terminaNoPlural(nome) ? umProfissional(nome) : nome.toLowerCase()
+  const servico = terminaNoPlural(nome) || NOMES_DUPLOS.has(nome) ? umProfissional(nome) : nomeEmFrase(nome)
   return `${servico} ${terminaNoPlural(servico) ? 'com urgência' : 'urgente'}`
 }
 

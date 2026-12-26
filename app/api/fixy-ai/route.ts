@@ -12,6 +12,7 @@ import { fixyAiSchema, validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { agendaPourFixy } from '@/lib/btp/agenda-serveur'
 import { cleDate, dateValide } from '@/lib/btp/agenda-regles'
+import { IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
 
 export const maxDuration = 30
 
@@ -72,9 +73,9 @@ const JOUR_NOMS_LC = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendre
 
 // ── Build system prompt ─────────────────────────────────────────────────────
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Artisan context from frontend with dynamic shape
-function buildSystemPrompt(context: Record<string, any>, locale?: string, agendaSociete?: string | null, aujourdhuiLocal?: string): string {
-  // Société BTP : la date du jour de l'utilisateur (la même que la section AGENDA) ; sinon, l'heure du serveur, comme avant.
-  const today = aujourdhuiLocal ? new Date(`${aujourdhuiLocal}T12:00:00Z`) : new Date()
+function buildSystemPrompt(context: Record<string, any>, locale: string | undefined, agendaSociete: string | null, aujourdhuiLocal: string): string {
+  // Date du jour de l'utilisateur, la même que la section AGENDA d'une société BTP.
+  const today = new Date(`${aujourdhuiLocal}T12:00:00Z`)
   const todayStr = today.toISOString().split('T')[0]
   const dayName = DAY_NAMES[today.getDay()]
 
@@ -373,9 +374,9 @@ REGRAS PROFISSIONAIS PORTUGAL:
 - Horários obras com ruído: dias úteis, 8h00-20h00 (DL 9/2007)
 - Fins de semana: trabalhos ruidosos proibidos em condomínios
 - Eletricistas: certificação DGEG obrigatória
-- Empreiteiros: alvará IMPIC obrigatório
+- Empreiteiros: ${TITULO_EMPREITEIRO_PT}
 - Seguro RC obrigatório para profissionais
-- IVA: 23% standard, 6% reabilitação urbana
+- IVA nas obras: ${IVA_OBRAS_PT}
 
 EMAILS em PT:
 - Abertura: "Exmo(a) Sr(a) [Nome]," ou "Caro(a) [Nome],"
@@ -415,16 +416,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, response: 'Service IA indisponible. Réessaie plus tard.', actions_executed: [], client_actions: [] })
     }
 
+    // Date du jour de l'utilisateur, envoyée par son navigateur : le serveur, à l'heure UTC, est encore à la veille en
+    // France entre minuit et 1 h (2 h l'été). Absente ou mal formée, celle du serveur.
+    const dateRecue = typeof context?.aujourdhui === 'string' ? context.aujourdhui : ''
+    const aujourdhui = dateValide(dateRecue) ? dateRecue : cleDate(new Date())
+
     // Société BTP : l'agenda de la société (réunions, rendez-vous sur place ou téléphoniques, réservations, débuts et fins
-    // de chantier), lu en base pour aujourd'hui et les six jours suivants (29/11/2026). La date du jour est celle du
-    // navigateur (fuseau de l'utilisateur) ; une lecture en échec laisse Fixy répondre sans cette section.
+    // de chantier), lu en base pour aujourd'hui et les six jours suivants (29/11/2026). Une lecture en échec laisse Fixy
+    // répondre sans cette section.
     let agendaSociete: string | null = null
-    let aujourdhuiSociete: string | undefined
     const role = getUserRole(user)
     if (role === 'pro_societe' || role === 'super_admin') {
-      const dateRecue = typeof context?.aujourdhui === 'string' ? context.aujourdhui : ''
-      const aujourdhui = dateValide(dateRecue) ? dateRecue : cleDate(new Date())
-      aujourdhuiSociete = aujourdhui
       try {
         // Réservations de la fiche vérifiée ci-dessus (artisan_id), pas d'une autre fiche du même compte.
         agendaSociete = await agendaPourFixy(user, aujourdhui, locale === 'pt', undefined, artisan_id)
@@ -434,7 +436,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Build system prompt with full context
-    const systemPrompt = buildSystemPrompt(context || {}, locale, agendaSociete, aujourdhuiSociete)
+    const systemPrompt = buildSystemPrompt(context || {}, locale, agendaSociete, aujourdhui)
 
     // Build conversation messages
     const messages: Array<{ role: string; content: string }> = [
@@ -532,7 +534,7 @@ export async function POST(request: NextRequest) {
 
       // Execute the tool
       try {
-        const result: ToolResult = await toolDef.execute(action.params || {}, artisan_id)
+        const result: ToolResult = await toolDef.execute(action.params || {}, artisan_id, aujourdhui)
         actionsExecuted.push({
           tool: toolName,
           result: result.success ? 'success' : 'error',

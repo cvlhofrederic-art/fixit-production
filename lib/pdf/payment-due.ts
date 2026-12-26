@@ -19,6 +19,7 @@
  *  - Date ISO string (YYYY-MM-DD) pour override manuel
  *  - null / undefined / "" → fallback days
  */
+import { dateDeCle, dateValide, lireDateLocale } from '@/lib/agenda/dates'
 
 export interface ComputeEcheanceOptions {
   /** Jours par défaut si raw vide ou non parseable. Défaut 30. */
@@ -93,10 +94,7 @@ export function computeEcheanceDate(
   const fallbackDays = options.fallbackDays ?? 30
 
   // 1. Date ISO explicite → use it directly
-  if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-    const iso = new Date(raw)
-    if (!isNaN(iso.getTime())) return iso
-  }
+  if (raw && dateValide(raw)) return dateDeCle(raw)
 
   // 2. Texte parseable « X jours [fin de mois] »
   if (raw) {
@@ -136,13 +134,10 @@ export function formatPaymentDueDate(
 ): string {
   if (!raw) return '---'
   // Date ISO directe → formate
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-    const d = new Date(raw)
-    if (!isNaN(d.getTime())) return d.toLocaleDateString(dateLocaleStr)
-  }
+  if (dateValide(raw)) return dateDeCle(raw).toLocaleDateString(dateLocaleStr)
   // Délai parseable → calcule depuis emission
   if (emissionDateIso) {
-    const emission = new Date(emissionDateIso)
+    const emission = lireDateLocale(emissionDateIso)
     if (!isNaN(emission.getTime())) {
       const days = parsePaymentDelayDays(raw)
       if (days != null) {

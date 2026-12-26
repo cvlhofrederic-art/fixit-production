@@ -111,31 +111,59 @@ describe('calculateScoresPt — critères de base', () => {
   })
 })
 
-describe('calculateScoresPt — alvará conditionnel', () => {
-  it('alvará marked NA when montant_ht < 16 750 €', () => {
-    const r = calculateScoresPt(orcamentoExtracted, orcamentoRawText, { nifVerified: true })
-    const alvara = r.conformite.details.find(c => c.id === 'alvara')
-    expect(alvara?.status).toBe('na')
+// Titre de l'entrepreneur (Lei n.º 41/2015, art. 17.º et 23.º à 25.º ; lib/droit-travaux-pt.ts) : exigé pour toute obra,
+// quel que soit son prix, avec son numéro sur le document ; le certificado suffit jusqu'à 40 000 € sans IVA. Le score le
+// disait sans objet sous 16 750 €, montant absent de la loi, et se contentait au-delà du mot « alvará » (« sem alvará »).
+describe('calculateScoresPt — titre de l’IMPIC (alvará ou certificado)', () => {
+  // Texte tel que le rend la lecture d'un PDF (api/syndic/extract-pdf) : une seule ligne, quantités et prix collés à la mention.
+  const avaliar = (extraido: Record<string, unknown> = {}, mencao = '') => {
+    const texto = `${orcamentoRawText} ${mencao} 120 m2 de pintura 1 200,00 €`.replace(/\s+/g, ' ')
+    return calculateScoresPt({ ...orcamentoExtracted, travaux_batiment: true, ...extraido }, texto, { nifVerified: true })
+  }
+  const titulo = (...args: Parameters<typeof avaliar>) => avaliar(...args).conformite.details.find(c => c.id === 'alvara')
+
+  it.each([undefined, 1_350, 16_749, 16_750, 40_000])('travaux de %s €, aucun titre : manquant, même si l’IA le dit « não aplicável »', montant => {
+    expect(orcamentoExtracted.mentions_manquantes.join()).toContain('Alvará (não aplicável')
+    expect(titulo({ montant_ht: montant })).toMatchObject({ status: 'missing', label: 'Número do alvará ou do certificado de empreiteiro (IMPIC, Lei 41/2015)' })
   })
 
-  it('alvará marked missing when montant_ht ≥ 16 750 € and no mention', () => {
-    const ext = { ...orcamentoExtracted, montant_ht: 20000 }
-    const r = calculateScoresPt(ext, orcamentoRawText, { nifVerified: true })
-    expect(r.conformite.details.find(c => c.id === 'alvara')?.status).toBe('missing')
+  it.each(['Certificado de empreiteiro de obras particulares n.º 12345', 'Certificado do IMPIC n.º 12345', 'Inscrita no IMPIC com o n.º 57'])('jusqu’à 40 000 € : « %s » suffit', mencao => {
+    for (const montant of [1_350, 40_000]) expect(titulo({ montant_ht: montant }, mencao)?.status).toBe('ok')
   })
 
-  it('alvará marked ok when present in rawText AND montant qualifies', () => {
-    const ext = { ...orcamentoExtracted, montant_ht: 20000 }
-    const raw = orcamentoRawText + '\nAlvará de construção n.º 12345'
-    const r = calculateScoresPt(ext, raw, { nifVerified: true })
-    expect(r.conformite.details.find(c => c.id === 'alvara')?.status).toBe('ok')
+  it.each([
+    'ALVARÁ N.º 12345-PAR', 'Alvará de construção civil 12345 - PUB', 'N.º do alvará: 12345',
+    'Alvará de Empreiteiro de Obras Públicas e Particulares emitido pelo IMPIC com o número 12345',
+  ])('à tout prix : « %s » suffit', mencao => {
+    for (const montant of [1_350, 45_000]) expect(titulo({ montant_ht: montant }, mencao)?.status).toBe('ok')
   })
 
-  it('alvará NA does not count in max (conformite ratio reflects N applicable items)', () => {
-    const r = calculateScoresPt(orcamentoExtracted, orcamentoRawText, { nifVerified: true })
-    const max = r.conformite.max
-    expect(max).toBeGreaterThan(0)
-    expect(max).toBeLessThanOrEqual(120)
+  it.each([
+    'Sem alvará', 'Empresa sem alvará. NIF 500000000.', 'Alvará: não aplicável.', 'Não possuímos alvará nem certificado', 'Não inclui licenças nem alvará camarário',
+    'Não inclui licenças nem alvará de construção da Câmara', 'Alvará de utilização do prédio n.º 1234', 'Alvará de obras n.º 12/2019', 'Taxa do alvará 1350,00 €',
+    'Trabalhos nos termos da Lei n.º 41/2015', 'Alvará nos termos da Lei n.º 41/2015, de 3 de junho', 'Consulte www.impic.pt',
+  ])('« %s » : aucun numéro de titre, manquant', mencao => {
+    for (const montant of [1_350, 45_000]) expect(titulo({ montant_ht: montant }, mencao)?.status).toBe('missing')
+  })
+
+  it('au-delà de 40 000 € : l’alvará, le certificado ne suffit plus', () => {
+    const obra = { montant_ht: 40_000.01 }
+    expect(titulo(obra, 'Certificado do IMPIC n.º 12345 (Lei 41/2015)')).toMatchObject({ status: 'missing', label: 'Número do alvará de empreiteiro (IMPIC, Lei 41/2015, obras acima de 40 000 € sem IVA)' })
+    expect(titulo(obra, 'Alvará n.º 12345')?.status).toBe('ok')
+  })
+
+  // undefined, null : extraction en échec. Un contrat de nettoyage ne doit pas se voir réclamer un alvará.
+  it.each([false, 'false', undefined, null])('l’extraction ne dit pas qu’il y a une obra (travaux_batiment = %j) : sans objet, retiré du maximum', travaux_batiment => {
+    const semObras = avaliar({ travaux_batiment })
+    expect(semObras.conformite.details.find(c => c.id === 'alvara')?.status).toBe('na')
+    expect(semObras.conformite.max).toBe(avaliar().conformite.max - 8)
+  })
+
+  it('document de référence : à compléter sans titre, à valider avec lui', () => {
+    const sem = avaliar({ travaux_batiment: 'true' })
+    expect(sem.action_recommandee).toBe('negocier')
+    expect(sem.messages_negociation.join('\n')).toContain('Número do alvará ou do certificado de empreiteiro (IMPIC, Lei 41/2015)')
+    expect(avaliar({}, 'Certificado do IMPIC n.º 12345').action_recommandee).toBe('valider')
   })
 })
 

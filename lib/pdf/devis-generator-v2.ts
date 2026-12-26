@@ -1120,6 +1120,7 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
 
   checkPageBreak(55)
   const condStartY = y
+  const condPage = pdf.getNumberOfPages()
 
   // CONDITIONS (fond blanc, pas de bordure) — aligné avec BON POUR ACCORD (+5mm)
   pdf.setFontSize(10); pdf.setFont(FONT, 'bold'); pdf.setTextColor(COLOR.TEXT)
@@ -1128,6 +1129,16 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
 
   pdf.setFontSize(9); pdf.setFont(FONT, 'normal'); pdf.setTextColor(COLOR.TEXT)
   const isFacture = input.devis.docType === 'facture'
+  // Rétractation et délai 7 jours : applicables UNIQUEMENT B2C hors établissement
+  // et seulement pour un devis (pas sur une facture émise après prestation).
+  // PT : un NIF ne signifie pas B2B (tous les particuliers ont un NIF).
+  // On exclut la rétractation uniquement si le client a un SIRET FR (pas NIF PT).
+  const clientIsB2B = !isPt && !!input.client.siret
+  const showRetractation = !isFacture && input.isHorsEtablissement !== false && !clientIsB2B
+  // PT : paragraphe légal plus long qu'en FR (DL 24/2014 + Livro de Reclamações
+  // + CNIACC font 4 lignes au lieu de 2-3) → on remonte le slot pour éviter
+  // que la dernière ligne ne chevauche le numéro de page (rendu à pageH - 3.2).
+  const legalY = isPt ? pageH - 24 : pageH - 18
   // Mode de paiement : PT traduit une valeur française du formulaire (« Virement bancaire », défaut du téléchargement)
   // et garde une valeur déjà portugaise ou libre. FR : retraduit "Transferência bancária" → "Virement bancaire"
   // si l'utilisateur a sélectionné le label PT par erreur.
@@ -1159,41 +1170,60 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
     cy += wrapped.length * ptToMm(13)
   })
 
-  if (input.notes && input.notes.trim()) {
-    cy += 2
-    pdf.setFont(FONT, 'italic'); pdf.setFontSize(9); pdf.setTextColor(COLOR.TEXT)
-    const noteWrapped = pdf.splitTextToSize(input.notes.trim(), EM_W - 4)
-    pdf.text(noteWrapped, ML, cy)
-    cy += noteWrapped.length * ptToMm(13)
-  }
-
   // FIX FINAL #1: Pénalités de retard / Juros de mora (obligation légale)
   // FR : Art. L.441-9 / L.441-10 / D.441-5 C. com. — indemnité 40 € B2B uniquement
   // PT : taxa de juro legal em vigor + Lei 144/2015 (RAL) — pas d'indemnité 40 €
-  cy += 3
-  pdf.setFontSize(7); pdf.setFont(FONT, 'normal'); pdf.setTextColor('#888888')
   const penaltyRate = input.penalite_retard || T.defaultRate
   const isB2B = !!input.client.siret
   // Escompte saisi (documents enregistrés depuis la correction) ; sinon la mention d'origine.
   const ligneEscompte = input.escompte && input.escompte.trim()
     ? `${T.earlyDiscount}${DP} ${input.escompte.trim().replace(/\.$/, '')}.`
     : null
+  pdf.setFontSize(7); pdf.setFont(FONT, 'normal')
   const penaltyLines = [
     `${T.penaltyLabel}${DP} ${penaltyRate}.`,
     ...(isB2B && T.b2bIndemnity ? [T.b2bIndemnity] : []),
-    ligneEscompte ?? T.noEarlyDiscount,
-  ]
-  penaltyLines.forEach(line => {
     // Texte libre de l'escompte : renvoyé à la ligne dans la colonne des conditions.
-    const morceaux = line === ligneEscompte ? (pdf.splitTextToSize(line, DEST_X0 - ML - 4) as string[]) : [line]
-    for (const morceau of morceaux) {
-      pdf.text(morceau, ML, cy)
-      cy += ptToMm(10)
+    ...(ligneEscompte ? (pdf.splitTextToSize(ligneEscompte, DEST_X0 - ML - 4) as string[]) : [T.noEarlyDiscount]),
+  ]
+
+  let condBas = 0 // bas de la colonne sur la page du bloc, quand la note continue à la suivante
+  if (input.notes && input.notes.trim()) {
+    cy += 2
+    pdf.setFont(FONT, 'italic'); pdf.setFontSize(9); pdf.setTextColor(COLOR.TEXT)
+    const noteWrapped = pdf.splitTextToSize(input.notes.trim(), EM_W - 4) as string[]
+    // Note plus longue que la place restante (23/12/2026) : elle poussait sa fin et les pénalités de retard sous le bas
+    // de la page, ou sur le pied légal quand il reste sur cette page (ni rétractation, ni échéancier). Tant que tout le
+    // texte tient, le document ne change pas. Sinon le blanc réservé sous la note (13 points par ligne, écrites à
+    // 10,35) est retiré ; si cela ne suffit pas, la note continue à la page suivante.
+    const interligne = ptToMm(9 * pdf.getLineHeightFactor())
+    const suiteH = 3 + (penaltyLines.length - 1) * ptToMm(10) // de la fin de la note à la dernière ligne des pénalités
+    const derniereLigne = (parLigne: number) => cy + noteWrapped.length * parLigne + suiteH
+    const limite = showRetractation || input.acomptes?.length ? pageH : legalY
+    const tient = derniereLigne(ptToMm(13)) <= limite - 0.5
+    if (tient || derniereLigne(interligne) <= Math.min(limite - 1, pageH - 5)) {
+      pdf.text(noteWrapped, ML, cy)
+      cy += noteWrapped.length * (tient ? ptToMm(13) : interligne)
+    } else {
+      const pageSuivante = () => { condBas = condBas || cy; pdf.addPage(); cy = 18 + 4 }
+      for (const ligne of noteWrapped) {
+        if (cy > legalY - 2) pageSuivante()
+        pdf.text([ligne], ML, cy) // tableau : jsPDF ne recoupe pas une ligne déjà coupée
+        cy += interligne
+      }
+      if (cy + suiteH > legalY - 1) pageSuivante()
     }
+  }
+  cy += 3
+  pdf.setFontSize(7); pdf.setFont(FONT, 'normal'); pdf.setTextColor('#888888')
+  penaltyLines.forEach(line => {
+    pdf.text(line, ML, cy)
+    cy += ptToMm(10)
   })
 
   // BON POUR ACCORD / ACEITAÇÃO — FIX #7: fond gris + bordure DROITE et BAS uniquement
-  const sigH = Math.max(cy - condStartY, 46)
+  pdf.setPage(condPage)
+  const sigH = Math.max((condBas || cy) - condStartY, 46)
   // Fond gris (sans bordure complète)
   pdf.setFillColor(COLOR.BG_GRAY)
   pdf.rect(DEST_X0, condStartY, DEST_W, sigH, 'F')
@@ -1230,7 +1260,9 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
     pdf.text(T.signature, DEST_X0 + boxPadX, sy)
   }
 
-  y = condStartY + sigH + 4
+  // Note continuée : le document reprend sous sa fin, à la dernière page.
+  pdf.setPage(pdf.getNumberOfPages())
+  y = condBas ? cy + 4 : condStartY + sigH + 4
 
   // ═══════════════════════════════════════════════════════════
   // 10. ACOMPTES — carré gris sous BON POUR ACCORD (côté droit)
@@ -1310,12 +1342,6 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
   } else {
     throw new Error('Assurance RC Pro obligatoire pour générer un devis (art. L243-2 C. assurances)')
   }
-  // Rétractation et délai 7 jours : applicables UNIQUEMENT B2C hors établissement
-  // et seulement pour un devis (pas sur une facture émise après prestation).
-  // PT : un NIF ne signifie pas B2B (tous les particuliers ont un NIF).
-  // On exclut la rétractation uniquement si le client a un SIRET FR (pas NIF PT).
-  const clientIsB2B = !isPt && !!input.client.siret
-  const showRetractation = !isFacture && input.isHorsEtablissement !== false && !clientIsB2B
   // isFranchise293B d\u00E9j\u00E0 d\u00E9clar\u00E9 ligne 501 (coh\u00E9rence avec en-t\u00EAte tableau).
   const legalParagraph = [
     // Société (04/12/2026) : sa mention d'identification au lieu de « Entrepreneur individuel (EI) ».
@@ -1336,10 +1362,6 @@ export async function generateDevisPdfV2(input: DevisGeneratorInput) {
     `${T.generatedBy} ${genDate}.`,
   ].filter(Boolean).join(' ')
 
-  // PT : paragraphe légal plus long qu'en FR (DL 24/2014 + Livro de Reclamações
-  // + CNIACC font 4 lignes au lieu de 2-3) → on remonte le slot pour éviter
-  // que la dernière ligne ne chevauche le numéro de page (rendu à pageH - 3.2).
-  const legalY = isPt ? pageH - 24 : pageH - 18
   // Si la branche inline ferait déborder le footer sous le numéro de page,
   // on diffère son rendu au bas de la dernière page (i.e. de la page
   // rétractation B2C si elle existe, sinon de la page courante après une
