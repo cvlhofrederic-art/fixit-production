@@ -457,6 +457,14 @@ describe('longue liste au téléphone', () => {
 describe('ligne qui s’ouvre', () => {
   const avecBouton: Colonne<Dossier>[] = [...COLONNES, { id: 'actions', titre: 'Actions', cellule: (d) => <button type="button">Modifier {d.ref}</button> }]
 
+  it('double clic : ouverte une seule fois', () => {
+    const onOuvrir = vi.fn()
+    render(tableau({ onOuvrir }))
+    fireEvent.click(screen.getByText('Dossier 1'), { detail: 1 })
+    fireEvent.click(screen.getByText('Dossier 1'), { detail: 2 })
+    expect(onOuvrir).toHaveBeenCalledTimes(1)
+  })
+
   it('s’ouvre au clic, avec Entrée ou avec Espace, une seule fois par appui', () => {
     const onOuvrir = vi.fn()
     render(tableau({ onOuvrir }))
