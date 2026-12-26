@@ -4,12 +4,10 @@ import { useState } from 'react'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { FolderOpen, Download } from 'lucide-react'
 import { useThemeVars } from '../useThemeVars'
-import { useBTPData } from '@/lib/hooks/use-btp-data'
+import { useConcursos } from '@/hooks/dashboard/useConcursos'
+import { numeroDuConcurso, taxeDuPays, totalDesLots, type Concurso } from '@/lib/btp/concursos'
 import { paysOuLangue } from '@/lib/btp/pays-societe'
 import type { Country } from '@/lib/config/companyTypes'
-
-interface Lot { numero: string; designation: string; montantHT: number }
-interface AppelOffre { id: string; titre: string; client: string; dateRemise: string; montantEstime: number; statut: 'en_cours' | 'soumis' | 'gagné' | 'perdu'; lots: Lot[] }
 
 // userId : fiche société (clés du navigateur) ; authUserId : compte, clé de cache commune aux écrans BTP (donnees-btp-15).
 export function DPGFSection({ userId, authUserId, orgRole, country }: { userId: string; authUserId?: string; orgRole?: string; country?: Country }) {
@@ -20,48 +18,20 @@ export function DPGFSection({ userId, authUserId, orgRole, country }: { userId: 
   const isPt = locale === 'pt'
   const dateLocale = isPt ? 'pt-PT' : 'fr-FR'
 
-  const { items: appels, loading, add, update } = useBTPData<AppelOffre>({ table: 'dpgf', artisanId: userId, userId: authUserId || userId })
-  const [selected, setSelected] = useState<AppelOffre | null>(null)
+  const {
+    concursos: appels, enLecture: loading, ouvert: selected, ouvrir: setSelected, saisie: form, setSaisie: setForm, creer,
+    lot: newLot, setLot: setNewLot, ajouterLot: addLot, changerStatut: changeStatut, exporter: exportDPGF,
+  } = useConcursos({ userId, authUserId })
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ titre: '', client: '', dateRemise: '', montantEstime: 0 })
-  const [newLot, setNewLot] = useState<Lot>({ numero: '', designation: '', montantHT: 0 })
 
   const createAppel = async () => {
-    const created = await add({ ...form, statut: 'en_cours', lots: [] })
-    if (created) { setSelected(created); setShowForm(false) }
+    if (await creer()) setShowForm(false)
   }
-  const addLot = async () => {
-    if (!selected) return
-    const newLots = [...selected.lots, { ...newLot }]
-    const ok = await update(selected.id, { lots: newLots })
-    if (ok) {
-      const updated = { ...selected, lots: newLots }
-      setSelected(updated)
-      setNewLot({ numero: '', designation: '', montantHT: 0 })
-    }
-  }
-  const getTotal = (a: AppelOffre) => a.lots.reduce((s, l) => s + l.montantHT, 0)
-  const changeStatut = async (id: string, statut: AppelOffre['statut']) => {
-    await update(id, { statut })
-    if (selected?.id === id) setSelected(prev => prev ? { ...prev, statut } : null)
-  }
+  const getTotal = (a: Concurso) => totalDesLots(a.lots)
   // Taux TVA dynamique selon le pays (France 20%, Portugal 23% standard) : celui de la fiche de la société, que la page
   // passe dans `country` ; sans lui, celui de la langue.
   const pays = paysOuLangue(country, isPt)
-  const tauxTVA = pays === 'PT' ? 0.23 : 0.20
-  const tvaTxt = pays === 'PT' ? 'IVA' : 'TVA'
-
-  const exportDPGF = (a: AppelOffre) => {
-    const dateRemise = a.dateRemise ? new Date(a.dateRemise).toLocaleDateString(dateLocale) : ''
-    const total = getTotal(a)
-    const content = isPt
-      ? `Mapa de quantidades: ${a.titre}\nCliente: ${a.client}\nData de entrega: ${dateRemise}\n\n${a.lots.map(l => `LOTE ${l.numero}: ${l.designation.substring(0, 40).padEnd(40)} ${l.montantHT.toLocaleString(dateLocale)} € s/ IVA`).join('\n')}\n\nTOTAL s/ IVA: ${total.toLocaleString(dateLocale)} €\n${tvaTxt} ${(tauxTVA * 100).toFixed(0)}%: ${(total * tauxTVA).toLocaleString(dateLocale)} €\nTOTAL c/ IVA: ${(total * (1 + tauxTVA)).toLocaleString(dateLocale)} €`
-      : `DPGF — ${a.titre}\nClient : ${a.client}\nDate remise : ${dateRemise}\n\n${a.lots.map(l => `LOT ${l.numero} — ${l.designation.substring(0, 40).padEnd(40)} ${l.montantHT.toLocaleString(dateLocale)} € HT`).join('\n')}\n\nTOTAL HT : ${total.toLocaleString(dateLocale)} €\n${tvaTxt} ${(tauxTVA * 100).toFixed(0)}% : ${(total * tauxTVA).toLocaleString(dateLocale)} €\nTOTAL TTC : ${(total * (1 + tauxTVA)).toLocaleString(dateLocale)} €`
-    const blob = new Blob([content], { type: 'text/plain' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a'); link.href = url; link.download = `${isPt ? 'Mapa_de_quantidades' : 'DPGF'}_${a.titre.replace(/\s+/g, '_')}.txt`; link.click()
-    URL.revokeObjectURL(url)
-  }
+  const { taux: tauxTVA, nom: tvaTxt } = taxeDuPays(pays)
 
   const dpgfBadgeV5: Record<string, string> = {
     en_cours: 'v5-badge v5-badge-orange',
@@ -151,7 +121,7 @@ export function DPGFSection({ userId, authUserId, orgRole, country }: { userId: 
               <tr><td colSpan={6} className="etat-vide etat-vide-t" style={{ textAlign: 'center', padding: '40px 16px', color: '#999', fontSize: 13 }}><div className="etat-vide-ic" style={{ marginBottom: 6, opacity: 0.4, fontSize: 28 }}>{'📂'}</div>{t('proDash.btp.dpgf.aucunAppel')}</td></tr>
             ) : appels.map(a => (
               <tr key={a.id} onClick={() => setSelected(a)} style={{ cursor: 'pointer', ...(isV5 ? {} : { borderBottom: `1px solid ${tv.border}` }) }}>
-                <td style={{ fontWeight: 600, ...(isV5 ? {} : { padding: '8px 12px' }) }}>AO-{a.id.slice(-6)}</td>
+                <td style={{ fontWeight: 600, ...(isV5 ? {} : { padding: '8px 12px' }) }}>AO-{numeroDuConcurso(a.id)}</td>
                 <td style={isV5 ? undefined : { padding: '8px 12px' }}>{a.titre}</td>
                 <td style={isV5 ? undefined : { padding: '8px 12px' }}>{a.client}</td>
                 <td style={isDeadlineWarning(a.dateRemise) ? { color: 'var(--tv-red, #C62828)', fontWeight: 600, ...(isV5 ? {} : { padding: '8px 12px' }) } : (isV5 ? undefined : { padding: '8px 12px' })}>
@@ -173,7 +143,7 @@ export function DPGFSection({ userId, authUserId, orgRole, country }: { userId: 
           <div className="carte-entete" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.25rem', borderBottom: '1px solid var(--tv-border, #E8E8E8)' }}>
             <div className={isV5 ? 'v5-st' : 'v22-card-title'} style={{ margin: 0 }}>{isPt ? 'Mapa de quantidades: ' : 'DPGF — '}{selected.titre}</div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-              <button className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn'} style={isV5 ? undefined : { fontSize: 11, padding: '4px 8px' }} onClick={() => exportDPGF(selected)}><Download size={10} /> {t('proDash.btp.dpgf.export')}</button>
+              <button className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn'} style={isV5 ? undefined : { fontSize: 11, padding: '4px 8px' }} onClick={() => exportDPGF(selected, pays, isPt)}><Download size={10} /> {t('proDash.btp.dpgf.export')}</button>
               {(['en_cours', 'soumis', 'gagné', 'perdu'] as const).map(s => (
                 <button
                   key={s}
@@ -223,7 +193,7 @@ export function DPGFSection({ userId, authUserId, orgRole, country }: { userId: 
               <input className={isV5 ? 'v5-fi' : 'v22-form-input'} style={{ width: 64 }} placeholder={t('proDash.btp.dpgf.numLotPlaceholder')} value={newLot.numero} onChange={e => setNewLot({...newLot, numero: e.target.value})} />
               <input className={isV5 ? 'v5-fi' : 'v22-form-input'} style={{ flex: 1 }} placeholder={t('proDash.btp.dpgf.designationPlaceholder')} value={newLot.designation} onChange={e => setNewLot({...newLot, designation: e.target.value})} />
               <input type="number" className={isV5 ? 'v5-fi' : 'v22-form-input'} style={{ width: 110 }} placeholder={t('proDash.btp.dpgf.montantPlaceholder')} value={newLot.montantHT || ''} onChange={e => setNewLot({...newLot, montantHT: Number(e.target.value)})} />
-              <button className={isV5 ? 'v5-btn v5-btn-p v5-btn-sm' : 'v22-btn'} onClick={addLot} disabled={!newLot.designation}>+</button>
+              <button className={isV5 ? 'v5-btn v5-btn-p v5-btn-sm' : 'v22-btn'} onClick={() => addLot(selected.id)} disabled={!newLot.designation}>+</button>
             </div>
           </div>
         </div>
