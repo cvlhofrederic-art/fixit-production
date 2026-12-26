@@ -183,6 +183,32 @@ describe('Léa en portugais : réponses de secours (IA indisponible)', () => {
     expect(await reponseDeSecours('Segurança Social')).toContain('Contribuições Segurança Social 2026 (Portugal)')
     expect(await reponseDeSecours('Olá')).toContain('Léa — Contabilista IA BTP Portugal 2026')
   })
+
+  it('« resultado » passe avant les contributions et l’IRS que la question nomme aussi', async () => {
+    // Boutons « Resultado líquido real » et « Este mês » de l'écran (ComptabiliteSection) : ils recevaient le texte sur la Segurança Social.
+    for (const pergunta of [
+      'Qual é o meu resultado líquido real depois de todas as despesas, contribuições SS e IRS? Faz o cálculo completo.',
+      'Resultado líquido do mês em curso: receitas menos despesas menos contribuições?',
+    ]) expect(await reponseDeSecours(pergunta)).toContain('Resultado líquido estimado 2026')
+  })
+
+  it('« resultado », « lucro » et « net » laissent la place à l’IRS et à l’IVA nommés d’abord', async () => {
+    expect(await reponseDeSecours('O IRS paga-se sobre o lucro ou sobre a faturação?')).toContain('IRS — Trabalhadores Independentes (Portugal 2026)')
+    expect(await reponseDeSecours('O IRS é calculado sobre o lucro líquido?')).toContain('IRS — Trabalhadores Independentes (Portugal 2026)')
+    expect(await reponseDeSecours('O IVA entra no resultado líquido?')).toContain('IVA Portugal 2026')
+    expect(await reponseDeSecours('Que taxa de IVA na fatura da net?')).toContain('IVA Portugal 2026')
+    expect(await reponseDeSecours('Qual foi o meu lucro este ano?')).toContain('Resultado líquido estimado 2026')
+    expect(await reponseDeSecours('Posso deduzir a internet do gabinete?')).toContain('Léa — Contabilista IA BTP Portugal 2026')
+  })
+
+  it('Groq rend une réponse vide et Workers AI échoue : message en portugais', async () => {
+    installerFetchIA(() => reponseOpenAI('', GROQ_MODEL_PRIMARY, 'length'))
+    installerWorkersAI(() => { throw new Error('3040: Capacity temporarily exceeded') })
+    const reponse = await comptableAi(requete({ message: 'IRS?', locale: 'pt', financialContext: INDEPENDENTE_PT }))
+    const { response } = (await reponse.json()) as { response: string }
+
+    expect(response).toContain('Não foi possível gerar uma resposta. Tente novamente.')
+  })
 })
 
 // Segurança Social (29/11/2026) : l'ENI et le titulaire d'EIRL cotisent à 25,2 % (Código dos Regimes Contributivos,
@@ -318,7 +344,7 @@ describe('Léa en portugais : IVA des travaux et autoliquidação', () => {
 
   // Essai réel du 25/12/2026 : ces règles étaient dans le prompt, loin de la question, et Léa ne les suivait pas (« aucun titre »
   // pour une peinture de 3 000 €, autoliquidação au choix). Le contenu du rappel est gardé dans tests/lib/droit-travaux-pt.test.ts.
-  it('écran /pt : rappel des règles juste après la question, sans toucher à la conversation', async () => {
+  it('écran /pt : rappel des règles juste avant la question, sans toucher à la conversation', async () => {
     const messages = await messagesEnvoyes({
       message: 'Preciso de alvará para pintar uma sala?', locale: 'pt', financialContext: INDEPENDENTE_PT,
       conversationHistory: [{ role: 'user', content: 'Quanto IRS vou pagar?' }, { role: 'assistant', content: 'Depende.' }],
@@ -327,7 +353,7 @@ describe('Léa en portugais : IVA des travaux et autoliquidação', () => {
     expect(messages.slice(1)).toEqual([
       { role: 'user', content: 'Quanto IRS vou pagar?' },
       { role: 'assistant', content: 'Depende.' },
-      { role: 'user', content: `Preciso de alvará para pintar uma sala?\n\n${LEMBRETE_OBRAS_PT}` },
+      { role: 'user', content: `${LEMBRETE_OBRAS_PT}\n\nPreciso de alvará para pintar uma sala?` },
     ])
   })
 
@@ -361,18 +387,20 @@ describe('Léa : IA de secours quand le quota du modèle principal est atteint',
     expect(response).toContain('Réponse du relais.')
   })
 
-  it('écran /pt : une réponse longue de Workers AI (50 s) arrive, pas le texte de secours', async () => {
+  // Mesuré en ligne le 26/12/2026 avec un délai de 55 s : Cloudflare coupe la requête entre 32 et 37 s (erreur 1102, page 503).
+  it('écran /pt : Workers AI trop lent, texte de secours rendu avant la coupure de Cloudflare', async () => {
     vi.useFakeTimers()
     installerFetchIA(() => erreurFournisseur(429, 'rate_limit_exceeded'))
-    const relais = installerWorkersAI(() => new Promise(rendre => setTimeout(() => rendre(sortieWorkersAI('Resposta longa.')), 50_000)))
+    const relais = installerWorkersAI(() => new Promise(() => {}))
 
-    const attente = comptableAi(requete({ message: 'IRS?', locale: 'pt', financialContext: INDEPENDENTE_PT }))
+    const attente = comptableAi(requete({ message: 'Despesas do mês por categoria', locale: 'pt', financialContext: INDEPENDENTE_PT }))
     await vi.waitFor(() => expect(relais).toHaveLength(1))
-    await vi.advanceTimersByTimeAsync(50_000)
+    await vi.advanceTimersByTimeAsync(29_000)
     const corps = (await (await attente).json()) as { response: string; fallback?: boolean }
 
-    expect(corps.fallback).toBeUndefined()
-    expect(corps.response).toContain('Resposta longa.')
+    expect(corps.fallback).toBe(true)
+    // En portugais, et d'après la question seule : le rappel, lui, parle d'IVA.
+    expect(corps.response).toContain('Léa — Contabilista IA BTP Portugal')
   })
 
   it('en français : le petit modèle de Groq reste essayé avant Workers AI', async () => {

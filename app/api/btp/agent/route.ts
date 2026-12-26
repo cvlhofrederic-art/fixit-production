@@ -14,8 +14,10 @@ import { AGENTS_BTP, type LangueAgentBtp } from '@/lib/btp/agents/agents'
 import { extraireAction } from '@/lib/btp/agents/reponse'
 import { lireContexteAgentBtp } from '@/lib/btp/agents/lecture-contexte'
 import { lectureDesContas } from '@/lib/btp/contas-obra-serveur'
-import { construirePromptAgentBtp, dateDuJour } from '@/lib/btp/agents/prompts'
+import { construirePromptAgentBtp, dateDuJour, repondSurLesObrasPt } from '@/lib/btp/agents/prompts'
 import { agendaPourFixy } from '@/lib/btp/agenda-serveur'
+import { GROQ_MODEL_PRIMARY } from '@/lib/constants'
+import { LEMBRETE_OBRAS_COM_TAXA_PT } from '@/lib/droit-travaux-pt'
 
 export const maxDuration = 30
 
@@ -119,10 +121,15 @@ export async function POST(request: NextRequest) {
     // Données personnelles masquées (e-mails, téléphones, IBAN, adresses) dans le contexte ET l'historique, avec la
     // même table : une réponse précédente, remise en clair pour l'utilisateur, revient dans l'historique.
     const { sanitized, tokenMap } = sanitizeContextForLLM({ contexte, historique, message })
+    // Fixy, Max et Léa en portugais, comme l'assistant comptable (app/api/comptable-ai) : pas de petit modèle de repli. Rappel
+    // des règles des travaux juste avant la question à Max et à Léa, pas à Fixy : avec lui, un essai sur trois inventait le
+    // budget et les dates d'un chantier à créer (26/12/2026).
+    const obrasPt = repondSurLesObrasPt(agent, langue)
+    const question = obrasPt && agent !== 'fixy' ? `${LEMBRETE_OBRAS_COM_TAXA_PT}\n\n${sanitized.message}` : sanitized.message
     const messages = [
       { role: 'system' as const, content: construirePromptAgentBtp(agent, langue, sanitized.contexte, aujourdhui) },
       ...sanitized.historique,
-      { role: 'user' as const, content: sanitized.message },
+      { role: 'user' as const, content: question },
     ]
 
     let reponseIA: GroqResponse
@@ -130,7 +137,10 @@ export async function POST(request: NextRequest) {
       reponseIA = await traceAgent(
         // Trace sans texte : les questions et les données portent des noms de clients et d'employés.
         { agent_id: `btp_${agent}`, user_id: user.id, metadonneesSeules: true, metadata: { agent, langue, historique: historique.length } },
-        () => appelerIA({ messages, temperature: 0.3, max_tokens: 2500 }, { contexte: `btp-agent-${agent}` }),
+        () => appelerIA(
+          { messages, temperature: 0.3, max_tokens: 2500 },
+          { contexte: `btp-agent-${agent}`, ...(obrasPt ? { fallbackModel: GROQ_MODEL_PRIMARY } : {}) },
+        ),
       )
     } catch (err) {
       logger.error('[btp-agent] IA injoignable', { agent, error: err instanceof Error ? err.message : String(err) })

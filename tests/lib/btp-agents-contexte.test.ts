@@ -12,6 +12,7 @@ import {
 } from '@/lib/btp/agents/contexte'
 import { construirePromptAgentBtp, dateDuJour, formaterContexte, tableDesDates } from '@/lib/btp/agents/prompts'
 import { AGENTS_BTP, agentDeLaSection, sectionDeLAgent, SECTIONS_AGENTS_BTP } from '@/lib/btp/agents/agents'
+import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
 
 const AUJOURDHUI = '2026-11-28'
 
@@ -210,6 +211,22 @@ describe('prompts', () => {
     expect(prompt).toContain('português europeu')
     expect(prompt).toContain('Data de hoje: 2026-11-28.')
     expect(prompt).toContain('Empresa: BTP Test.')
+  })
+
+  it('Fixy, Max et Léa en portugais : règles vérifiées des travaux ; rien en français ni pour les autres agents', () => {
+    const regles = [
+      `- Título do empreiteiro: ${TITULO_EMPREITEIRO_PT}.`,
+      `- IVA nas obras: ${IVA_OBRAS_PT}.`,
+      `- Autoliquidação (art. 2.º n.º 1 alínea j) do Código do IVA): ${AUTOLIQUIDACAO_IVA_PT}.`,
+    ]
+    for (const agent of AGENTS_BTP) {
+      const pt = construirePromptAgentBtp(agent, 'pt', ctx(true), AUJOURDHUI)
+      const fr = construirePromptAgentBtp(agent, 'fr', ctx(true), AUJOURDHUI)
+      for (const regle of regles) {
+        expect(pt.includes(regle), `${agent} pt : ${regle.slice(0, 40)}`).toBe(['fixy', 'max', 'lea'].includes(agent))
+        expect(fr.includes(regle), `${agent} fr : ${regle.slice(0, 40)}`).toBe(false)
+      }
+    }
   })
 
   it('date du jour dans le fuseau du pays, table des 7 jours suivants', () => {
