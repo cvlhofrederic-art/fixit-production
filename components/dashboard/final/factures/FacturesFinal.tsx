@@ -1,9 +1,9 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
-import { Download, Plus, X } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { cleDocumentBtp, useRechercheDocuments, useSelectionDocuments, useTelechargementGroupe } from '@/components/dashboard/documents/OutilsListeDocuments'
+import { cleDocumentBtp, useRechercheDocuments, useSelectionDocuments } from '@/components/dashboard/documents/OutilsListeDocuments'
 import { useFactures, type EntreeFactures } from '@/hooks/dashboard/useFactures'
 import { dateDeCle } from '@/lib/agenda/dates'
 import { jourLocal } from '@/lib/btp/accueil'
@@ -14,14 +14,14 @@ import { useTranslation } from '@/lib/i18n/context'
 import type { SavedDocument } from '@/lib/types'
 import { BarreOutils, Filtres, Recherche } from '../commun/BarreOutils'
 import { EcranFinal, EnLecture, EnTeteEcran, type EntreeEcran } from '../commun/EcranFinal'
-import { rendreLeFocus } from '../commun/focus'
+import { FenetreAnnulation, FenetreBrouillon } from '../commun/FenetresDeRetrait'
 import { donneeOuManque, estManque, phraseDuManque } from '../commun/manque'
 import { ecrireOuRien, NON_ENREGISTRE } from '../commun/stockage'
+import { Telechargements, useUnParUn } from '../commun/Telechargements'
 import { useFacturation, usePatienceEpuisee, type EntreeFacturation } from '../commun/useFacturation'
 import { FenetreAcompte } from './FenetreAcompte'
 import { FenetreAvoir } from './FenetreAvoir'
 import { FenetrePaiement } from './FenetrePaiement'
-import { FenetreAnnulation, FenetreBrouillon } from './FenetresDeRetrait'
 import { filtrer, type FiltreEtat, type FiltreType } from './filtres'
 import { IndicateursFactures } from './IndicateursFactures'
 import { seSupprime } from './libelles'
@@ -70,7 +70,7 @@ export default function FacturesFinal({ rubrique, aller, droits, modifierDocumen
   }, [suivies, recherche.documents, type, etat, isPt])
   const affichees = useMemo(() => liste.factures.map(({ doc }) => doc), [liste])
   const selection = useSelectionDocuments(affichees, cleDocumentBtp)
-  const pdf = usePdfUnParUn()
+  const pdf = useUnParUn()
 
   const lisibles = donneeOuManque(droits.ouvre('factures'), lecture.lues || (lecture.surLaCopie && factures.length > 0), suivies)
   const pret = patienceEpuisee || lecture.repondu
@@ -97,7 +97,7 @@ export default function FacturesFinal({ rubrique, aller, droits, modifierDocumen
         lectureSeule={lectureSeule}
         actions={(
           <>
-            <Telechargements artisan={artisan} affichees={affichees} cochees={selection.selectionnes(factures)} decocher={selection.vider} />
+            <Telechargements archive="archiveFactures" artisan={artisan} affichees={affichees} cochees={selection.selectionnes(factures)} decocher={selection.vider} />
             {!lectureSeule && (
               <button type="button" className="btn btn-y" onClick={() => ouvrirEditeur()}><Plus className="i" aria-hidden="true" />{isPt ? 'Nova fatura' : 'Nouvelle facture'}</button>
             )}
@@ -138,26 +138,15 @@ export default function FacturesFinal({ rubrique, aller, droits, modifierDocumen
         fermer={() => setDemande((ouverte) => (ouverte === demande ? null : ouverte))}
       />
       {actions.cancellingDoc && (
-        <FenetreAnnulation facture={actions.cancellingDoc as Facture} annulee={actions.noterAnnulation} fermer={() => actions.setCancellingDoc(null)} />
+        <FenetreAnnulation genre="facture" document={actions.cancellingDoc} annule={actions.noterAnnulation} fermer={() => actions.setCancellingDoc(null)} />
       )}
       {actions.pendingDraftDelete && (
         <FenetreBrouillon
-          brouillon={actions.pendingDraftDelete as Facture} supprimer={() => enregistrerIci(actions.confirmPendingDraftDelete)} fermer={() => actions.setPendingDraftDelete(null)}
+          genre="facture" brouillon={actions.pendingDraftDelete as Facture} supprimer={() => enregistrerIci(actions.confirmPendingDraftDelete)} fermer={() => actions.setPendingDraftDelete(null)}
         />
       )}
     </EcranFinal>
   )
-}
-
-/** Un PDF par facture à la fois : un double clic n'ouvre pas deux onglets et ne télécharge pas deux fichiers. */
-function usePdfUnParUn() {
-  const enCours = useRef(new Set<string>())
-  return (doc: Facture, produire: (doc: Facture) => Promise<void>) => {
-    const cle = cleDocumentBtp(doc)
-    if (enCours.current.has(cle)) return
-    enCours.current.add(cle)
-    void produire(doc).finally(() => enCours.current.delete(cle))
-  }
 }
 
 interface FenetreDemandeeProps {
@@ -182,49 +171,5 @@ function FenetreDemandee({ demande, suivies, factures, actions, artisan, fermer 
       facture={doc} factures={factures} acomptes={actions.acomptesEmisSur(doc.docNumber) as Facture[]} langue={langueDocumentsBtp(artisan, locale)}
       emettre={(acompte) => actions.emettreAcompte(doc, acompte)} fermer={fermer}
     />
-  )
-}
-
-interface TelechargementsProps {
-  artisan: EntreeFactures['artisan']
-  affichees: readonly Facture[]
-  cochees: readonly Facture[]
-  decocher: () => void
-}
-
-/** « Tout télécharger » : les factures affichées, ou celles qui sont cochées, en un seul fichier. */
-function Telechargements({ artisan, affichees, cochees, decocher }: Readonly<TelechargementsProps>) {
-  const { t, locale } = useTranslation()
-  const texte = (cle: string) => t(`proDash.documentsListe.${cle}`)
-  const { progression, telecharger, annuler } = useTelechargementGroupe({ artisan, locale, t, useBtpDesign: true, nomListe: texte('archiveFactures') })
-  const bouton = useRef<HTMLButtonElement>(null)
-  const aTelecharger = cochees.length > 0 ? cochees : affichees
-
-  const lancer = async () => {
-    const complet = await telecharger(aTelecharger)
-    if (complet && cochees.length > 0) decocher()
-    // Grisé pendant la préparation, le bouton a perdu le focus, ou « Annuler » a disparu avec lui.
-    if (document.activeElement === document.body) rendreLeFocus(bouton.current)
-  }
-  let libelle = texte('toutTelecharger')
-  if (progression) libelle = `${texte('preparation')} ${progression.faits}/${progression.total}`
-  else if (cochees.length > 0) libelle = `${texte('telechargerSelection')} (${cochees.length})`
-  return (
-    <>
-      <button
-        type="button" className="btn" ref={bouton} title={texte(cochees.length > 0 ? 'titreSelection' : 'titreToutTelecharger')} aria-busy={progression !== null}
-        disabled={progression !== null || aTelecharger.length === 0} onClick={() => { void lancer() }}
-      >
-        <Download className="i" aria-hidden="true" />{libelle}
-      </button>
-      {progression && progression.total > 1 && (
-        <button type="button" className="btn" disabled={progression.annulationDemandee === true} onClick={annuler}>
-          <X className="i" aria-hidden="true" />{texte(progression.annulationDemandee ? 'annulationEnCours' : 'annuler')}
-        </button>
-      )}
-      {!progression && cochees.length > 0 && (
-        <button type="button" className="btn" onClick={() => { bouton.current?.focus(); decocher() }}><X className="i" aria-hidden="true" />{texte('deselectionner')}</button>
-      )}
-    </>
   )
 }

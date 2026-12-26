@@ -1,13 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { Percent, Pencil, ReceiptText, Timer, Wallet } from 'lucide-react'
+import { Percent, ReceiptText, Wallet } from 'lucide-react'
 import type { AcompteParams } from '@/lib/acompte-prefill'
 import { echeancierDe, estBrouillon, recapitulerAcompte, type EtapeDePaiement, type Facture } from '@/lib/btp/factures'
 import type { LangueDocumentBtp } from '@/lib/btp/langue-documents'
 import { traducteurDevisBtp } from '@/lib/devis-btp-traduction'
 import { useLocale } from '@/lib/i18n/context'
 import { Champ } from '../commun/Champ'
+import { ChampsDAcompte, POURCENTAGE_REFUSE, useSaisieAcompte } from '../commun/ChampsDAcompte'
 import { COUPER } from '../commun/classes'
 import { Tuile } from '../commun/Etiquettes'
 import { Fenetre } from '../commun/Fenetre'
@@ -15,14 +16,6 @@ import { euros, INSECABLE, pourcent } from '../commun/formats'
 
 const PROPOSITIONS = [20, 30, 50] as const
 const POURCENTAGE_PROPOSE = 30
-
-/** Quand l'acompte se paie : écrit sur la facture d'acompte, donc dans la langue des documents de la société. */
-const ECHEANCES: Readonly<Record<LangueDocumentBtp, readonly string[]>> = {
-  fr: ['À la commande', 'À 15 jours', 'À 30 jours', "À l'achèvement"],
-  pt: ['Na adjudicação', 'A 15 dias', 'A 30 dias', 'Na conclusão'],
-}
-/** Choix qui ouvre un champ à remplir librement. Aucune échéance ne porte ce nom. */
-const AUTRE = '#autre'
 
 interface FenetreAcompteProps {
   facture: Facture
@@ -35,49 +28,31 @@ interface FenetreAcompteProps {
   fermer: () => void
 }
 
-/** Nombre entier d'au moins 1, ou null. */
-function rangSaisi(saisie: string): number | null {
-  const rang = Number(saisie)
-  return saisie.trim() !== '' && Number.isInteger(rang) && rang >= 1 ? rang : null
-}
-
 /** « Acompte » : une part de la facture, facturée tout de suite avec son propre numéro. */
 export function FenetreAcompte({ facture, factures, acomptes, langue, emettre, fermer }: Readonly<FenetreAcompteProps>) {
   const isPt = useLocale() === 'pt'
   const etapes = echeancierDe(facture)
   const [pourcentage, setPourcentage] = useState(String(POURCENTAGE_PROPOSE))
-  const [ordre, setOrdre] = useState(String(acomptes.length + 1))
-  const [total, setTotal] = useState(String(Math.max(acomptes.length + 1, etapes.length, 1)))
-  const [echeance, setEcheance] = useState(ECHEANCES[langue][0])
-  const [autre, setAutre] = useState('')
+  const saisie = useSaisieAcompte({
+    langue, etapes, ordre: acomptes.length + 1, total: Math.max(acomptes.length + 1, etapes.length, 1),
+  })
   const [essaye, setEssaye] = useState(false)
 
   const part = Number(pourcentage)
-  const rang = rangSaisi(ordre)
-  const sur = rangSaisi(total)
-  const declencheur = (echeance === AUTRE ? autre : echeance).trim()
   const mauvaisePart = !(part >= 1 && part <= 100)
-  const mauvaisRang = rang === null || sur === null || sur < rang
-  const sansEcheance = declencheur === ''
   const emis = acomptes.filter((acompte) => !estBrouillon(acompte))
   const recapitulatif = recapitulerAcompte(facture, emis, factures, mauvaisePart ? 0 : part)
 
-  // Le devis enregistre ses échéances en français : la facture d'acompte les écrit dans la langue de la société.
-  const ecrite = (etape: EtapeDePaiement) => traducteurDevisBtp(langue)(etape.declencheur)
   const choisirEtape = (etape: EtapeDePaiement) => {
     setPourcentage(String(etape.pourcentage))
-    setOrdre(String(etape.ordre))
-    setTotal(String(etapes.length))
-    setEcheance(ecrite(etape))
+    saisie.choisirEtape(etape)
   }
   const valider = async () => {
     setEssaye(true)
-    if (mauvaisePart || mauvaisRang || sansEcheance) return
-    if (await emettre({ percentage: part, ordre: rang, total: sur, declencheur })) fermer()
+    if (mauvaisePart || saisie.acompte === null) return
+    if (await emettre({ percentage: part, ...saisie.acompte })) fermer()
   }
-  const refus = refusDe({ mauvaisePart, mauvaisRang, sansEcheance }, isPt)
-  // Les échéances du devis s'ajoutent à la liste : l'étape choisie y garde son propre texte.
-  const echeances = [...new Set([...ECHEANCES[langue], ...etapes.map(ecrite)])]
+  const refus = mauvaisePart ? POURCENTAGE_REFUSE[isPt ? 'pt' : 'fr'] : saisie.refus
   return (
     <Fenetre
       icone={ReceiptText} couleur="g" ecran={isPt ? 'Faturas' : 'Factures'} titre={<>{isPt ? 'Adiantamento' : 'Acompte'} · <span className="nb">{facture.docNumber}</span></>}
@@ -99,38 +74,11 @@ export function FenetreAcompte({ facture, factures, acomptes, langue, emettre, f
               ))}
             </div>
           </div>
-          <Champ
-            libelle={isPt ? 'N.º do adiantamento' : "N° de l'acompte"} icone={ReceiptText} couleur="g" type="number" min="1" step="1" inputMode="numeric" required
-            value={ordre} enErreur={essaye && mauvaisRang} onChange={(e) => setOrdre(e.target.value)}
-          />
-          <Champ
-            libelle={isPt ? 'De (total)' : 'Sur (total)'} icone={ReceiptText} couleur="g" type="number" min="1" step="1" inputMode="numeric" required
-            value={total} enErreur={essaye && mauvaisRang} onChange={(e) => setTotal(e.target.value)}
-          />
-          <Champ
-            genre="liste" libelle={isPt ? 'Vencimento' : 'Échéance'} icone={Timer} couleur="b" required value={echeance}
-            onChange={(e) => setEcheance(e.target.value)}
-          >
-            {echeances.map((texte) => <option key={texte}>{texte}</option>)}
-            <option value={AUTRE}>{isPt ? 'Outro…' : 'Autre…'}</option>
-          </Champ>
-          {echeance === AUTRE && (
-            <Champ
-              libelle={isPt ? 'Vencimento a indicar' : 'Échéance à préciser'} icone={Pencil} couleur="a" maxLength={120} required value={autre}
-              enErreur={essaye && sansEcheance} onChange={(e) => setAutre(e.target.value)}
-            />
-          )}
+          <ChampsDAcompte saisie={saisie} essaye={essaye} />
         </div>
       </div>
     </Fenetre>
   )
-}
-
-function refusDe({ mauvaisePart, mauvaisRang, sansEcheance }: { mauvaisePart: boolean; mauvaisRang: boolean; sansEcheance: boolean }, isPt: boolean): string | undefined {
-  if (mauvaisePart) return isPt ? 'A percentagem deve estar entre 1 e 100.' : 'Le pourcentage doit être compris entre 1 et 100.'
-  if (mauvaisRang) return isPt ? 'Verifique o n.º do adiantamento e o total.' : "Vérifiez le n° de l'acompte et le total."
-  if (sansEcheance) return isPt ? 'Indique o vencimento do adiantamento.' : "Indiquez l'échéance de l'acompte."
-  return undefined
 }
 
 interface RecapitulatifProps {
