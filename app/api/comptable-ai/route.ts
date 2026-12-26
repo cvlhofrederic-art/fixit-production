@@ -675,7 +675,7 @@ ${quarterLines}`
     const tauxIR = 0.017
     const urssaf = annualHT * tauxURSSAF
     const ir = annualHT * tauxIR
-    const cfe = 200
+    const cfe = annualHT > 0 ? 200 : 0
     const net = annualHT - urssaf - ir - totalExpenses - cfe
     const plafondMicro = 77700
     const seuilTVA = 37500

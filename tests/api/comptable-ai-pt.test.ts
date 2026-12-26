@@ -213,6 +213,7 @@ describe('Léa en portugais : réponses de secours (IA indisponible)', () => {
 
 describe('Léa en français : réponses de secours (IA indisponible)', () => {
   const demander = (message: string, orgRole: string) => reponseDeSecours(message, { orgRole }, 'fr')
+  const compteVide = { annualCAHT: 0, annualCA: 0, totalExpenses: 0 }
 
   it('« Bénéfice net réel » et « Ce mois » : le résultat net, pas les cotisations citées ensuite', async () => {
     // Boutons de l'écran (ComptabiliteSection) : ils recevaient le texte sur l'URSSAF (artisan) ou les charges sociales (société).
@@ -229,15 +230,23 @@ describe('Léa en français : réponses de secours (IA indisponible)', () => {
 
   it('compte sans chiffre d’affaires : 0 €, aucune CFE retirée', async () => {
     for (const [orgRole, resultat] of [['artisan', '= Résultat net : 0,00 €'], ['pro_societe', '= Résultat net après IS : 0,00 €']]) {
-      expect(await reponseDeSecours('Quel est mon bénéfice net réel ?', { orgRole, annualCAHT: 0, totalExpenses: 0 }, 'fr')).toContain(resultat)
+      const reponse = await reponseDeSecours('Quel est mon bénéfice net réel ?', { orgRole, ...compteVide }, 'fr')
+      expect(reponse).toContain('CFE (estimation) : **0 €**')
+      expect(reponse).toContain(resultat)
     }
     expect(await demander('Quel est mon bénéfice net réel ?', 'artisan')).toContain('CFE (estimation) : **200 €**')
     expect(await demander('Quel est mon bénéfice net réel ?', 'pro_societe')).toContain('CFE (estimation) : **500 €**')
   })
 
+  it('compte sans chiffre d’affaires : même règle dans les chiffres donnés à l’IA', async () => {
+    expect(await promptEnvoye({ message: 'Bonjour', locale: 'fr', financialContext: compteVide })).toMatch(/Résultat net estimé +: 0,00 €/)
+  })
+
   it('« net » en mot entier : une question de TVA sur un robinet garde sa réponse', async () => {
     expect(await demander('Quelle TVA pour un remplacement de robinet ?', 'artisan')).toContain('TVA BTP 2026')
-    expect(await demander('Quelle est ma marge nette ?', 'artisan')).toContain('Résultat net estimé')
+    for (const question of ['Quelle est ma marge nette ?', 'Quels sont mes revenus nets ?']) {
+      expect(await demander(question, 'artisan')).toContain('Résultat net estimé')
+    }
   })
 })
 
