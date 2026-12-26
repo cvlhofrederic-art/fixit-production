@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getAuthUser, getUserRole } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { appelerIA, iaTexteDisponible } from '@/lib/ai/relais'
+import { GROQ_MODEL_PRIMARY } from '@/lib/constants'
 import { logger } from '@/lib/logger'
 import { validateBody, comptableAiRequestSchema } from '@/lib/validation'
 import { supabaseAdmin } from '@/lib/supabase-server'
@@ -1253,7 +1254,13 @@ ${buildEnrichedSections(ctx)}`
     }
 
     try {
-      const groqData = await appelerIA({ messages, temperature: 0.2, max_tokens: 3000 }, { contexte: 'comptable-ai' })
+      const groqData = await appelerIA(
+        { messages, temperature: 0.2, max_tokens: 3000 },
+        // /pt : pas de repli sur le petit modèle de Groq, sans doute moins sûr que Workers AI sur la TVA des travaux
+        // (essais du 26/12/2026). Workers AI écrit plus lentement : 28 s ne suffisent pas à une réponse longue. 55 s, sous
+        // la minute après laquelle Safari peut couper l'attente.
+        { contexte: 'comptable-ai', ...(locale === 'pt' ? { fallbackModel: GROQ_MODEL_PRIMARY, budgetMs: 55_000 } : {}) },
+      )
       let response = groqData.choices?.[0]?.message?.content || 'Je n\'ai pas pu générer une réponse. Réessayez.'
       // Ajouter disclaimer professionnel si conseil fiscal/financier
       const disclaimerLangue = locale === 'pt'
