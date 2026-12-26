@@ -17,21 +17,32 @@ interface NouveauContratProps extends Pick<Contrats, 'types' | 'periodicites' | 
   fermer: () => void
 }
 
+/** Ce qui empêche de créer le contrat, dit au clic sur le bouton. */
+type Faute = 'client' | 'dates'
+const PHRASES: Readonly<Record<Faute, { pt: string; fr: string }>> = {
+  client: { pt: 'Indique o cliente ou prestador.', fr: 'Indiquez le client ou le prestataire.' },
+  dates: { pt: 'A data de fim é anterior à data de início.', fr: 'La date de fin est antérieure à la date de début.' },
+}
+
 /** Fenêtre « Nouveau contrat ». Fermée sans créer, elle garde la saisie pour la fois suivante. */
 export default function NouveauContrat({ types, periodicites, saisie, setSaisie, creer, clients, cree, fermer }: Readonly<NouveauContratProps>) {
   const isPt = useLocale() === 'pt'
-  const [datesInversees, setDatesInversees] = useState(false)
+  const [faute, setFaute] = useState<Faute>()
   const { titre, client, type, montant, periodicite, dateDebut, dateFin, description } = saisie
   const saisir = (champs: Partial<SaisieContrat>) => {
-    setDatesInversees(false)
+    setFaute(undefined)
     setSaisie({ ...saisie, ...champs })
   }
   const choix = (valeurs: readonly string[]) => valeurs.map((valeur) => <option key={valeur}>{valeur}</option>)
 
+  const aCorriger = (): Faute | undefined => {
+    if (!client.trim()) return 'client'
+    return dateDebut && dateFin && dateFin < dateDebut ? 'dates' : undefined
+  }
   const enregistrer = () => {
-    const inversees = Boolean(dateDebut && dateFin && dateFin < dateDebut)
-    setDatesInversees(inversees)
-    const contrat = inversees ? null : creer()
+    const manquante = aCorriger()
+    setFaute(manquante)
+    const contrat = manquante ? null : creer()
     if (!contrat) return
     const reference = referenceContrat(contrat)
     toast.success(isPt ? `Contrato ${reference} criado` : `Contrat ${reference} créé`)
@@ -39,16 +50,15 @@ export default function NouveauContrat({ types, periodicites, saisie, setSaisie,
     fermer()
   }
 
-  const erreurDeDates = isPt ? 'A data de fim é anterior à data de início.' : 'La date de fin est antérieure à la date de début.'
   return (
     <Fenetre
       ecran={isPt ? 'Contratos' : 'Contrats'} titre={isPt ? 'Novo contrato' : 'Nouveau contrat'} icone={FilePenLine} couleur="a" large avecAnnuler
-      action={isPt ? 'Criar o contrato' : 'Créer le contrat'} pret={client.trim() !== ''} erreur={datesInversees ? erreurDeDates : undefined}
+      action={isPt ? 'Criar o contrato' : 'Créer le contrat'} erreur={faute && PHRASES[faute][isPt ? 'pt' : 'fr']}
       fermer={fermer} valider={enregistrer}
     >
       <Champ libelle={isPt ? 'Título do contrato' : 'Titre du contrat'} icone={Pencil} couleur="a" value={titre} onChange={(e) => saisir({ titre: e.target.value })} />
       <Champ
-        libelle={isPt ? 'Cliente / Prestador' : 'Client / Prestataire'} icone={User} couleur="v" required autoComplete="off"
+        libelle={isPt ? 'Cliente / Prestador' : 'Client / Prestataire'} icone={User} couleur="v" required autoComplete="off" enErreur={faute === 'client'}
         value={client} onChange={(e) => saisir({ client: e.target.value })}
       >
         {clients}
@@ -71,7 +81,7 @@ export default function NouveauContrat({ types, periodicites, saisie, setSaisie,
           value={dateDebut} onChange={(e) => saisir({ dateDebut: e.target.value })}
         />
         <Champ
-          libelle={isPt ? 'Data fim' : 'Date de fin'} icone={CalendarClock} couleur="a" type="date" enErreur={datesInversees}
+          libelle={isPt ? 'Data fim' : 'Date de fin'} icone={CalendarClock} couleur="a" type="date" enErreur={faute === 'dates'}
           value={dateFin} onChange={(e) => saisir({ dateFin: e.target.value })}
         />
       </div>

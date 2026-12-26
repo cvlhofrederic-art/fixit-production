@@ -227,19 +227,32 @@ describe('nouveau contrat', () => {
   }
   const saisir = (nom: RegExp, value: string) => fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(nom), { target: { value } })
 
-  it('rien n’est proposé pour les dates ni le montant ; sans client, on ne peut pas créer', () => {
+  it('rien n’est proposé pour les dates ni le montant', () => {
     const fenetre = ouvrirLaFenetre('fr')
     expect(fenetre.getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Maintenance', 'Prestation', 'Sous-traitance', 'Location', 'Assurance', 'Autre', 'Mensuel', 'Trimestriel', 'Annuel', 'Unique',
     ])
     expect([/^Montant/, /^Date de début/, /^Date de fin/].map((nom) => fenetre.getByLabelText<HTMLInputElement>(nom).value)).toEqual(['', '', ''])
     expect(fenetre.getByLabelText(/^Périodicité/)).toHaveValue('Annuel')
-    saisir(/^Titre du contrat/, 'Entretien')
-    expect(fenetre.getByRole('button', { name: 'Créer le contrat' })).toBeDisabled()
-    saisir(/^Client/, '   ')
-    expect(fenetre.getByRole('button', { name: 'Créer le contrat' })).toBeDisabled()
+  })
+
+  it.each([
+    ['pt', 'Criar o contrato', 'Indique o cliente ou prestador.'],
+    ['fr', 'Créer le contrat', 'Indiquez le client ou le prestataire.'],
+  ] as const)('en %s, sans client : « %s » reste cliquable, dit ce qui manque et ne crée rien', async (langue, creer, phrase) => {
+    const fenetre = ouvrirLaFenetre(langue)
+    const avant = ranges()
+    for (const client of ['', '   ']) {
+      saisir(/^Client/, client)
+      expect(bouton(creer)).toBeEnabled()
+      await cliquer(creer)
+      expect(fenetre.getByRole('alert').textContent).toBe(phrase)
+      expect(fenetre.getByLabelText(/^Client/)).toHaveAttribute('aria-invalid', 'true')
+      expect(fenetre.getByLabelText(/^Client/)).toHaveFocus()
+    }
+    expect(ranges()).toEqual(avant)
     saisir(/^Client/, 'Cliente B')
-    expect(fenetre.getByRole('button', { name: 'Créer le contrat' })).toBeEnabled()
+    expect(fenetre.queryByRole('alert')).toBeNull()
   })
 
   it('le champ de l’autre partie propose les clients de la base, une fois chacun, et reste libre', async () => {
