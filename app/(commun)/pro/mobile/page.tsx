@@ -14,7 +14,8 @@ import { cleDate, dateDeCle } from '@/lib/agenda/dates'
 import { enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { SELECT_PROPRE_FICHE } from '@/lib/fiche-publique'
-import { mentionTaxe, notePrixSaisi, prestationAuPrixClient, recetteHorsTaxe } from '@/lib/prix-client'
+import { mentionTaxe, notePrixSaisi, prestationAuPrixClient, recetteHorsTaxe, tauxTvaCatalogue } from '@/lib/prix-client'
+import { parseServiceRange } from '@/lib/service-utils'
 import { genererJetonSuivi } from '@/lib/security/tracking-token'
 import dynamic from 'next/dynamic'
 import type { User } from '@supabase/supabase-js'
@@ -84,8 +85,9 @@ function BottomNav({ active, onChange, pendingCount, notifCount }: { active: Tab
     { tab: 'documents', icon: '📄', label: t('mob.nav.docs') },
     { tab: 'settings', icon: '⚙️', label: t('mob.nav.account') },
   ]
+  // Sous les fenêtres de la page (z-40 et z-50) : elle en cachait le dernier bouton.
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-50 safe-area-pb">
+    <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-30 safe-area-pb">
       <div className="flex">
         {items.map((item) => (
           <button
@@ -931,6 +933,8 @@ export default function MobileDashboard() {
       .from('profiles_artisan').select(SELECT_PROPRE_FICHE).eq('user_id', user.id).single()
     if (!artisanData) { router.push(`/${locale}/auth/login`); return }
     setArtisan(artisanData)
+    // Devis rapide ouvert depuis l'accueil : sans TVA, 0 % et non le taux du pays.
+    if (tauxTvaCatalogue(artisanData) === 0) setDevisForm(f => ({ ...f, tva: '0' }))
     setSettingsForm({
       company_name: artisanData.company_name || '',
       phone: artisanData.phone || '',
@@ -978,7 +982,14 @@ export default function MobileDashboard() {
     // Service price ranges
     try {
       const savedRanges = localStorage.getItem(`fixit_service_ranges_${artisanData.id}`)
-      if (savedRanges) setServiceRanges(JSON.parse(savedRanges))
+      if (savedRanges) {
+        // Le prix de la base fait foi, comme pour le rendez-vous, et son unité le suit : il a pu changer depuis, sur l'ordinateur.
+        const ranges = JSON.parse(savedRanges)
+        for (const s of sData || []) {
+          if (ranges[s.id]) ranges[s.id] = { ...ranges[s.id], priceMin: s.price_ht ?? 0, priceMax: s.price_ttc ?? 0, pricingUnit: parseServiceRange(s).unit }
+        }
+        setServiceRanges(ranges)
+      }
     } catch (e) {
       console.warn('[pro/mobile] service ranges localStorage parse failed:', e)
     }
@@ -1687,10 +1698,10 @@ export default function MobileDashboard() {
                 <label className="text-xs font-semibold text-gray-600 block mb-1">Fourchette de prix{mentionTaxe(artisan, 'ht', 'fr')} (€)</label>
                 <div className="flex items-center gap-2">
                   <input type="number" value={motifForm.price_min} onChange={e => setMotifForm(p => ({ ...p, price_min: e.target.value }))}
-                    placeholder="Min" className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
+                    placeholder="Min" className="flex-1 min-w-0 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
                   <span className="text-gray-500 text-sm font-medium">à</span>
                   <input type="number" value={motifForm.price_max} onChange={e => setMotifForm(p => ({ ...p, price_max: e.target.value }))}
-                    placeholder="Max" className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
+                    placeholder="Max" className="flex-1 min-w-0 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
                   <span className="text-xs text-gray-500 flex-shrink-0">€</span>
                 </div>
                 <p className="text-[10px] text-gray-500 mt-1">Fourchette tarifaire. Le prix exact sera ajusté selon le devis.</p>
@@ -2267,7 +2278,7 @@ export default function MobileDashboard() {
 ━━━━━━━━━━━━━━━━━━━━━
 Artisan : ${artisan?.company_name || 'Vitfix Pro'}
 Date : ${dateDevis}
-Valide jusqu&apos;au : ${dateValidite}
+Valide jusqu'au : ${dateValidite}
 ━━━━━━━━━━━━━━━━━━━━━
 Client : ${devisForm.client}
 Prestation : ${devisForm.service}${devisForm.description ? `\nDétail : ${devisForm.description}` : ''}

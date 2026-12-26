@@ -1,5 +1,6 @@
 // Devis rapide de l'appli mobile pro (components/pro-mobile/pages/MobileDocumentsSection.tsx), constat du 20/11/2026 :
-// le formulaire s'ouvrait à 20 % sur /pt. Il s'ouvre au taux normal du pays : 23 % au Portugal, 20 % en France.
+// le formulaire s'ouvrait à 20 % sur /pt. Il s'ouvre au taux normal du pays : 23 % au Portugal, 20 % en France. Chez un
+// artisan sans TVA (entreprise individuelle, forme inconnue), il proposait ce taux d'office : il propose 0 % (23/12/2026).
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 
@@ -8,12 +9,12 @@ vi.mock('sonner', async () => (await import('../helpers/mocks-formulaires-devis'
 
 import MobileDocumentsSection from '@/components/pro-mobile/pages/MobileDocumentsSection'
 
-function ouvrirDevisRapide(locale: 'fr' | 'pt') {
+function ouvrirDevisRapide(locale: 'fr' | 'pt', forme: string | null, language: string) {
   const setDevisForm = vi.fn()
   const setShowDevisModal = vi.fn()
   render(
     <MobileDocumentsSection
-      artisan={{ id: 'art-mobile-iva' }} bookings={[]} services={[]} serviceRanges={{}} completedBookings={[]}
+      artisan={{ id: 'art-mobile-iva', legal_form: forme, language }} bookings={[]} services={[]} serviceRanges={{}} completedBookings={[]}
       complianceDocs={[]} locale={locale} dateFmtLocale={locale === 'pt' ? 'pt-PT' : 'fr-FR'} t={(cle) => cle}
       isModuleEnabled={(module) => module === 'devis_rapide'}
       setMotifModal={vi.fn()} setShowDevisModal={setShowDevisModal} setShowComplianceModal={vi.fn()}
@@ -28,16 +29,19 @@ function ouvrirDevisRapide(locale: 'fr' | 'pt') {
 afterEach(() => cleanup())
 
 describe('devis rapide de l\'appli : taux à l\'ouverture', () => {
-  it('sur /pt : 23 %', () => {
-    const { setDevisForm, setShowDevisModal } = ouvrirDevisRapide('pt')
+  it.each([
+    ['société sur /pt', 'pt', 'Lda', 'pt', '23'],
+    ['société en France', 'fr', 'SARL', 'fr', '20'],
+    ['société portugaise, écran français', 'fr', 'Lda', 'pt', '20'],
+    ['société française, écran portugais', 'pt', 'SARL', 'fr', '23'],
+    ['artisan sans TVA sur /pt', 'pt', 'ENI', 'pt', '0'],
+    ['artisan sans TVA en France', 'fr', 'EI', 'fr', '0'],
+    ['forme juridique inconnue', 'fr', null, 'fr', '0'],
+  ] as const)('%s, par les deux boutons', (_cas, locale, forme, langue, tva) => {
+    const { setDevisForm, setShowDevisModal } = ouvrirDevisRapide(locale, forme, langue)
     for (const bouton of [screen.getByText('+ Créer'), screen.getByText('📝 Nouveau devis')]) fireEvent.click(bouton)
     expect(setShowDevisModal).toHaveBeenCalledWith(true)
-    expect(setDevisForm.mock.calls.map(([formulaire]) => formulaire.tva)).toEqual(['23', '23'])
-  })
-
-  it('en France : 20 % (inchangé)', () => {
-    const { setDevisForm } = ouvrirDevisRapide('fr')
-    fireEvent.click(screen.getByText('+ Créer'))
-    expect(setDevisForm).toHaveBeenCalledWith(expect.objectContaining({ tva: '20', validite: '30' }))
+    const attendu = expect.objectContaining({ tva, validite: '30' })
+    expect(setDevisForm.mock.calls).toEqual([[attendu], [attendu]])
   })
 })
