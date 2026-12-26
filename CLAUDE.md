@@ -4,7 +4,7 @@
 Plateforme de mise en relation artisans/clients (B2C + B2B) et logiciels métier : Syndic v54, Administrateur
 judiciaire, portail copropriétaire. Production : https://vitfix.io, servie par un Worker Cloudflare (OpenNext).
 Stack : Next.js 16.4 (App Router) · React 19.2 · TS 5 · Tailwind 4 · Zod 4 · Supabase (SSR + Realtime + Storage) ·
-`@opennextjs/cloudflare` 1.20 · wrangler 4.149. IA : Claude Sonnet 5.5 (Syndic, Administrateur judiciaire,
+`@opennextjs/cloudflare` 1.20 · wrangler 4.160. IA : Claude Sonnet 5.5 (Syndic, Administrateur judiciaire,
 Copropriétaire) et Groq (artisan / BTP) — voir `.claude/rules/ai-agents.md`.
 Mobile : Capacitor 8.5, appli Vitfix Pro (`io.vitfix.pro`) qui affiche l'espace mobile du site (`server.url`, voir
 `MOBILE_GUIDE.md`). Observabilité : Sentry 10 · Langfuse 3.
