@@ -361,18 +361,20 @@ describe('Léa : IA de secours quand le quota du modèle principal est atteint',
     expect(response).toContain('Réponse du relais.')
   })
 
-  // Mesuré en ligne le 26/12/2026 : Cloudflare coupe la requête (erreur 1102, page 503) environ 30 s après le début de l'appel.
+  // Mesuré en ligne le 26/12/2026 avec un délai de 55 s : Cloudflare coupe la requête entre 32 et 37 s (erreur 1102, page 503).
   it('écran /pt : Workers AI trop lent, texte de secours rendu avant la coupure de Cloudflare', async () => {
     vi.useFakeTimers()
     installerFetchIA(() => erreurFournisseur(429, 'rate_limit_exceeded'))
     const relais = installerWorkersAI(() => new Promise(() => {}))
 
-    const attente = comptableAi(requete({ message: 'IRS?', locale: 'pt', financialContext: INDEPENDENTE_PT }))
+    const attente = comptableAi(requete({ message: 'Despesas do mês por categoria', locale: 'pt', financialContext: INDEPENDENTE_PT }))
     await vi.waitFor(() => expect(relais).toHaveLength(1))
     await vi.advanceTimersByTimeAsync(29_000)
-    const corps = (await (await attente).json()) as { fallback?: boolean }
+    const corps = (await (await attente).json()) as { response: string; fallback?: boolean }
 
     expect(corps.fallback).toBe(true)
+    // En portugais, et d'après la question seule : le rappel, lui, parle d'IVA.
+    expect(corps.response).toContain('Léa — Contabilista IA BTP Portugal')
   })
 
   it('en français : le petit modèle de Groq reste essayé avant Workers AI', async () => {

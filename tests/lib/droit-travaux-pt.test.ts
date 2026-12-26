@@ -126,7 +126,7 @@ describe('autoliquidação et titre de l’entrepreneur', () => {
   })
 })
 
-// Rappel posé après la question (assistant comptable) : une règle inversée, un seuil faux ou une ligne perdue doit se voir ici.
+// Rappel posé avant la question (assistant comptable) : une règle inversée, un seuil faux ou une ligne perdue doit se voir ici.
 describe('rappel court des règles', () => {
   const linhas = LEMBRETE_OBRAS_PT.split('\n')
 

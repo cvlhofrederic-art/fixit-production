@@ -11,8 +11,8 @@
   Workers AI** (Gemma 4 26B puis Qwen 3.8 27B, `lib/workers-ai.ts`) si Groq échoue ou rend une réponse vide ; ni
   Cerebras ni Claude sur ces routes (sous-traitants non déclarés ; clé Anthropic refusée en production depuis le
   15/11/2026). `iaTexteDisponible()` pour le contrôle de configuration. Une échéance pour toute la chaîne
-  (`budgetMs`, 28 s par défaut : l'écran de Fixy AI abandonne à 30 s ; Groq en prend la moitié quand le relais est
-  possible). Relais possible : pas de nouvel essai Groq après un 429 ; demande de plus de 150 000 caractères : pas de
+  (`budgetMs`, 28 s par défaut : l'écran de Fixy AI abandonne à 30 s, et Cloudflare coupe la requête entre 32 et 37 s
+  quand Workers AI tarde, mesuré le 26/12/2026 ; Groq en prend la moitié quand le relais est possible). Relais possible : pas de nouvel essai Groq après un 429 ; demande de plus de 150 000 caractères : pas de
   relais. Pannes durables (clé refusée, modèle retiré, sortie inattendue) dans Sentry (module `ia-relais`), pannes
   passagères (quota, capacité, délai) en simple avertissement : un retrait de modèle ne doit plus passer inaperçu.
 - **Documents** (pièce d'identité, Kbis, KYC, tickets, factures fournisseurs, OCR de l'agent e-mail) : images lues
