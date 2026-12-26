@@ -9,6 +9,9 @@ import { delaiEcrit, mot } from '../chiffres'
 import { lignesDecrites } from '../etats'
 import { Carte } from './Carte'
 
+/** Un prix ne se coupe jamais : c'est la désignation, à côté, qui cède la place. */
+const D_UN_BLOC = { overflowWrap: 'normal' } as const
+
 const LIGNES_MONTREES = 6
 const TITRES_DES_FACTURES = {
   standard: { pt: 'FATURA', fr: 'FACTURE' },
@@ -63,7 +66,7 @@ export function Apercu({ ouvrirLePdf }: Readonly<{ ouvrirLePdf: () => void }>) {
           {ed.docType === 'devis' && <Delais ed={ed} enPortugais={enPortugais} />}
           <ul>
             {lignes.slice(0, LIGNES_MONTREES).map((ligne, rang) => (
-              <li key={`${rang}-${ligne.id}`}><span>{ligne.description}</span><span>{euros(montantNetLigne(ligne.qty || 0, ligne.priceHT || 0, ligne.remise))}</span></li>
+              <li key={`${rang}-${ligne.id}`}><span>{ligne.description}</span><span style={D_UN_BLOC}>{euros(montantNetLigne(ligne.qty || 0, ligne.priceHT || 0, ligne.remise))}</span></li>
             ))}
             {reste > 0 && <li><span>{enPortugais ? `… mais ${reste}` : `… et ${reste} de plus`}</span><span /></li>}
           </ul>

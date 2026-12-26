@@ -194,6 +194,8 @@ describe('indicateurs et colonne de droite', () => {
     expect(propre(container.querySelector('.br-t')!.textContent)).toBe('Total TTC1 575 €')
     expect(propre(container.querySelector('.oc-ptot')!.textContent)).toBe('Total TTC1 575 €')
     expect(indicateurs(container)[0]).toBe('Total TTC 1 575 € 1 350 € HT')
+    // Dans la petite page, un long prix reste sur une ligne : la désignation cède la place.
+    for (const prix of container.querySelectorAll('#oc-prev li > span:last-child')) expect(prix).toHaveStyle({ overflowWrap: 'normal' })
   })
 
   it('autoliquidation : la mention remplace la taxe, et le total ne se dit plus « TTC »', () => {
