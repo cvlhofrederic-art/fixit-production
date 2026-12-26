@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { BLOG_ARTICLES } from '@/lib/data/seo-pages-data'
+import { categoryLabelPT } from '@/lib/seo/pt-meta'
 
 export const metadata: Metadata = {
   title: 'Blog: dicas e guias para a sua casa',
@@ -17,21 +18,6 @@ export const metadata: Metadata = {
     canonical: 'https://vitfix.io/pt/blog/',
     languages: { 'fr-FR': 'https://vitfix.io/fr/blog/', 'pt-PT': 'https://vitfix.io/pt/blog/' },
   },
-}
-
-const categoryLabelPT = (cat: string) => {
-  switch (cat) {
-    case 'eletricidade': return 'Eletricidade'
-    case 'canalizacao': return 'Canalização'
-    case 'pintura': return 'Pintura'
-    case 'pladur': return 'Pladur'
-    case 'obras': return 'Obras'
-    case 'isolamento': return 'Isolamento'
-    case 'impermeabilizacao': return 'Impermeabilização'
-    case 'desentupimento': return 'Desentupimento'
-    case 'manutencao': return 'Manutenção'
-    default: return cat
-  }
 }
 
 const ptJsonLd = {

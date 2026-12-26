@@ -31,7 +31,7 @@ import {
 import { CITIES } from '@/lib/data/seo-pages-data'
 import { DESCRICAO_MAX, SUFIXO_MARCA, TITULO_MAX } from '@/lib/seo/pt-meta'
 import { ENTITE_PT, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
-import { comAuditoriaSeo, comChantiersGrelha, comFotosEquipa, comPrecoCapoto, comPrecosSemFonte, getAllPtSitemapUrls, sitemapsPt } from '@/lib/sitemap-pt-pages'
+import { comAuditoriaSeo, comChantiersGrelha, comFactosCidades, comFotosEquipa, comPrecoCapoto, comPrecosSemFonte, getAllPtSitemapUrls, sitemapsPt } from '@/lib/sitemap-pt-pages'
 import { DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_LIGACOES_DISTRITO, DATA_LIGACOES_FACHADAS_TV, DATA_VIANA_DO_CASTELO, DATA_ZONA_DISTRITOS } from '@/lib/seo/pt-datas'
 import { precosPara, prazoDistritoPara } from '@/lib/seo/pt-provas-locais'
 import { classer } from '../../scripts/seo/pt-audit/lib/classer.mjs'
@@ -309,11 +309,11 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
     expect(await lienVers('isolamento-termico-agueda', '/pt/servicos/renovacao-de-fachadas/')).toBe(true)
     expect(await lienVers('pedreiro-braga', '/pt/servicos/trabalhos-verticais/')).toBe(false)
     // Dates : puis la réponse « Quanto custa… » sans prix sans source, sur toutes les pages sauf isolamento-termico
-    // (comPrecosSemFonte).
+    // (comPrecosSemFonte), et les faits corrigés sur la ville (comFactosCidades).
     let liees = 0
     for (const city of PORTO) {
       for (const metier of ['pintor', 'impermeabilizacao', 'pedreiro', 'isolamento-termico', 'limpeza-condominio']) {
-        expect(date(`/pt/servicos/${metier}-${city.slug}/`), `${metier}-${city.slug}`).toBe(comPrecosSemFonte(`/pt/servicos/${metier}-${city.slug}/`, comAuditoriaSeo(`/pt/servicos/${metier}-${city.slug}/`, comChantiersGrelha(metier, city.slug, comPrecoCapoto(metier, DATA_LIGACOES_FACHADAS_TV)))))
+        expect(date(`/pt/servicos/${metier}-${city.slug}/`), `${metier}-${city.slug}`).toBe(comFactosCidades(`/pt/servicos/${metier}-${city.slug}/`, comPrecosSemFonte(`/pt/servicos/${metier}-${city.slug}/`, comAuditoriaSeo(`/pt/servicos/${metier}-${city.slug}/`, comChantiersGrelha(metier, city.slug, comPrecoCapoto(metier, DATA_LIGACOES_FACHADAS_TV))))))
         liees++
       }
       expect(date(`/pt/servicos/telhador-${city.slug}/`), `telhador-${city.slug}`).toBe(comPrecosSemFonte(`/pt/servicos/telhador-${city.slug}/`, comAuditoriaSeo(`/pt/servicos/telhador-${city.slug}/`, DATA_LIGACOES_DISTRITO)))
@@ -323,7 +323,7 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
     for (const city of BRAGA_AVEIRO) {
       for (const metier of ['telhador', 'pintor', 'impermeabilizacao', 'pedreiro', 'isolamento-termico', 'limpeza-condominio']) {
         // Puis l'audit SEO de décembre 2026 sur les pages dont il a changé le titre (comAuditoriaSeo).
-        expect(date(`/pt/servicos/${metier}-${city.slug}/`), `${metier}-${city.slug}`).toBe(comPrecosSemFonte(`/pt/servicos/${metier}-${city.slug}/`, comAuditoriaSeo(`/pt/servicos/${metier}-${city.slug}/`, DATA_ZONA_DISTRITOS)))
+        expect(date(`/pt/servicos/${metier}-${city.slug}/`), `${metier}-${city.slug}`).toBe(comFactosCidades(`/pt/servicos/${metier}-${city.slug}/`, comPrecosSemFonte(`/pt/servicos/${metier}-${city.slug}/`, comAuditoriaSeo(`/pt/servicos/${metier}-${city.slug}/`, DATA_ZONA_DISTRITOS))))
         liees++
       }
     }
@@ -347,11 +347,12 @@ describe('maillage et dates des pages qui lient les nouvelles pages', () => {
     // quatre distritos le 15/12/2026 : les 24 pages ville portent la date de ce dernier changement (DATA_VIANA_DO_CASTELO,
     // plus récente que la réécriture de la page d'Águeda et que l'ajout de Ponte de Lima).
     expect(CITIES.filter((city) => ['Porto', 'Braga', 'Aveiro', 'Viana do Castelo'].includes(city.distrito))).toHaveLength(24)
-    // Puis le bloc des guides de prix sans fourchette, sur toutes les pages ville (comPrecosSemFonte).
+    // Puis le bloc des guides de prix sans fourchette, sur toutes les pages ville (comPrecosSemFonte), et les faits corrigés sur
+    // la ville (comFactosCidades).
     for (const city of CITIES) {
       const attendue = [DATA_ZONA_DISTRITOS, DATA_CIDADE_AGUEDA_LOCALIDADES, DATA_VIANA_DO_CASTELO].sort((a, b) => a.localeCompare(b)).at(-1)
       const caminho = `/pt/cidade/${city.slug}/`
-      expect(date(caminho), city.slug).toBe(comPrecosSemFonte(caminho, comAuditoriaSeo(caminho, attendue ?? '')))
+      expect(date(caminho), city.slug).toBe(comFactosCidades(caminho, comPrecosSemFonte(caminho, comAuditoriaSeo(caminho, attendue ?? ''))))
     }
   })
 })
