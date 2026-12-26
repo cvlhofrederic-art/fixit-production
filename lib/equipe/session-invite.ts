@@ -1,8 +1,9 @@
 // lib/equipe/session-invite.ts
 //
-// Connexion de l'invité d'une équipe pro au moment où il accepte son invitation (/api/pro/invite), comme dans les
-// grands logiciels : il n'a pas à se reconnecter ensuite, et un compte existant n'est rattaché qu'après la preuve
-// qu'il est le sien (son mot de passe actuel).
+// Connexion de l'invité d'une équipe pro (/api/pro/invite) ou d'un résident invité par son syndic
+// (/api/coproprietaire/invite) au moment où il accepte son invitation, comme dans les grands logiciels : il n'a pas
+// à se reconnecter ensuite, et un compte existant n'est rattaché qu'après la preuve qu'il est le sien (son mot de passe
+// actuel).
 //
 // Client Supabase anonyme sans session conservée, comme /api/auth/login : rien n'est écrit dans les cookies de la
 // requête, les jetons sont rendus à la page, qui les pose elle-même (supabase.auth.setSession).

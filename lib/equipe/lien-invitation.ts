@@ -134,6 +134,21 @@ export async function nouvelleInvitation(
   return { id: invitation.id, invite_token: invitation.invite_token, jetonLien: await jetonDuLien(espace, invitation) }
 }
 
+/**
+ * Signature d'un message libre avec la clé des invitations, pour un lien qui n'a pas de ligne d'équipe : l'invitation
+ * d'un résident (lib/coproprietaire/invitation.ts). Le message nomme son espace en deuxième position, comme ceux
+ * d'équipe : un lien d'un espace ne vaut rien dans un autre.
+ */
+export async function signerContenu(contenu: readonly (string | number)[]): Promise<string> {
+  return enHex(await crypto.subtle.sign('HMAC', await cleHmac(), encodeur.encode(JSON.stringify(contenu))))
+}
+
+/** Vrai si `signature` est celle de ce contenu (signerContenu ; comparaison à temps constant). */
+export async function contenuSigne(contenu: readonly (string | number)[], signature: string): Promise<boolean> {
+  if (!/^[a-f0-9]{64}$/.test(signature)) return false
+  return crypto.subtle.verify('HMAC', await cleHmac(), depuisHex(signature), encodeur.encode(JSON.stringify(contenu)))
+}
+
 /** Découpe le jeton reçu dans l'URL ; null si son format n'est pas celui d'un lien signé. */
 export function lireJetonDuLien(jeton: string): { jeton: string; signature: string } | null {
   const m = FORMAT_JETON.exec(jeton)

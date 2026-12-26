@@ -7,7 +7,7 @@ import { KPIGrid } from '../primitives/kpi'
 import { Tabs } from '../primitives/tabs'
 import { Panel } from '../primitives/panel'
 import { Empty } from '../primitives/empty'
-import { Pill } from '../primitives/pill'
+import { Pill, type PillKind } from '../primitives/pill'
 import { Button } from '../primitives/button'
 import { Modal, ModalHead, ModalBody, ModalFoot } from '../primitives/modal'
 import { Field } from '../primitives/field'
@@ -23,8 +23,11 @@ import { EXTRANET_MESSAGES } from './i18n/ModExtranet.messages'
 /** Extranet Condóminos — port byte-exact du ModExtranet du bundle V5.7 (stateful : Modal + copy URL). */
 
 type ExtForm = { nome: string; email: string; telefone: string; fracao: string; edificio: string; notas: string }
-/** `coproId` : id Supabase de la fiche syndic_coproprios (null pour l'état local de la preview). */
-type Cond = ExtForm & { id: string; coproId: string | null; acessoAtivo: boolean; saldo: number }
+/**
+ * `coproId` : id Supabase de la fiche syndic_coproprios (null pour l'état local de la preview).
+ * `convidado` : invitation envoyée, que le résident n'a pas encore acceptée.
+ */
+type Cond = ExtForm & { id: string; coproId: string | null; acessoAtivo: boolean; convidado: boolean; saldo: number }
 
 /** URL du portail (route réelle, sans accent), page où les résidents signalent un problème sans compte. */
 const URL_PORTAIL = { 'fr-FR': 'https://vitfix.io/fr/coproprietaire/portail/', 'pt-PT': 'https://vitfix.io/pt/coproprietaire/portail/' }
@@ -42,40 +45,51 @@ export default function ModExtranet() {
   const [form, setForm] = useState<ExtForm>(blank)
   const [errors, setErrors] = useState<Partial<Record<keyof ExtForm, string>>>({})
   const [busy, setBusy] = useState(false)
-  // Fiche dont l'activation de l'accès au portail est en cours (POST /api/syndic/coproprios/[id]/acces).
-  const [activation, setActivation] = useState<string | null>(null)
+  // Fiches dont l'invitation est en cours d'envoi (POST /api/syndic/coproprios/[id]/acces).
+  const [envois, setEnvois] = useState<ReadonlySet<string>>(new Set())
+  // Fiches invitées depuis l'ouverture de l'écran : sans la colonne de la migration 20261223, rien d'autre ne le dit.
+  const [invites, setInvites] = useState<ReadonlySet<string>>(new Set())
   const { push } = useToast()
   // Phase 2 : vrais condóminos du cabinet si syndic connecté, sinon état local (mock/preview).
   const data = useSyndicData()
   const real = data.authenticated
   const displayItems: Cond[] = real
-    ? (data.coproprios ?? []).map((c, i) => ({ id: c.id || String(i), coproId: c.id || null, nome: c.proprietario || '—', email: c.email, telefone: c.telefone, fracao: [c.batiment, c.numeroPorte].filter(Boolean).join(' '), edificio: c.immeuble, notas: '', acessoAtivo: c.acessoPortal ?? false, saldo: c.solde ?? 0 }))
+    ? (data.coproprios ?? []).map((c, i) => ({ id: c.id || String(i), coproId: c.id || null, nome: c.proprietario || '—', email: c.email, telefone: c.telefone, fracao: [c.batiment, c.numeroPorte].filter(Boolean).join(' '), edificio: c.immeuble, notas: '', acessoAtivo: c.acessoPortal ?? false, convidado: c.convitePendente === true || invites.has(c.id), saldo: c.solde ?? 0 }))
     : items
 
-  /** Ouvre l'accès du propriétaire : compte créé par invitation ou rattaché, puis fiche mise à jour. */
+  /** Colonne « Accès » : ouvert par le résident lui-même, invitation en attente, ou rien d'envoyé. */
+  const etatAcces = (it: Cond): { ton: PillKind; libelle: string; action: string } => {
+    if (it.acessoAtivo) return { ton: 'sage', libelle: t.actif, action: t.acces.deja }
+    if (it.convidado) return { ton: 'amber', libelle: t.acces.invite, action: t.acces.renvoyer }
+    return { ton: 'rust', libelle: t.inactif, action: t.acces.activer }
+  }
+
+  /** Invite le propriétaire par e-mail ; son accès n'est « actif » qu'une fois qu'il a ouvert son espace. */
   const activerAcces = async (it: Cond) => {
     if (!it.coproId || !data.token) return
-    setActivation(it.coproId)
+    setEnvois(avant => new Set([...avant, it.id]))
     try {
       const res = await fetch(`/api/syndic/coproprios/${it.coproId}/acces`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.token}` },
-        body: JSON.stringify({ occupant: 'proprietaire' }),
+        body: JSON.stringify({ occupant: 'proprietaire', langue: locale === 'pt-PT' ? 'pt' : 'fr' }),
       })
-      const corps = (await res.json().catch(() => ({}))) as { error?: unknown; invite?: boolean; email?: string }
+      const corps = (await res.json().catch(() => ({}))) as { error?: unknown; email?: string }
       if (!res.ok) {
         const erreurs: Partial<Record<string, string>> = t.acces.erreurs
         push({ kind: 'error', title: t.acces.erreur, desc: (typeof corps.error === 'string' && erreurs[corps.error]) || t.toasts.reessayerPlusTard })
+        // Le résident a ouvert son espace pendant que l'écran était affiché.
+        if (corps.error === 'deja_actif') data.refresh?.()
         return
       }
-      const email = corps.email || it.email
-      push({ kind: 'success', title: t.acces.active, desc: corps.invite ? t.acces.invitationEnvoyee(email) : t.acces.compteRattache(email) })
+      setInvites(avant => new Set([...avant, it.id]))
+      push({ kind: 'success', title: t.acces.invite, desc: t.acces.invitationEnvoyee(corps.email || it.email) })
       data.refresh?.()
     } catch (erreur: unknown) {
-      console.warn('[syndic v54] activation de l’accès au portail impossible', erreur)
+      console.warn('[syndic v54] envoi de l’invitation au portail impossible', erreur)
       push({ kind: 'error', title: t.acces.erreur, desc: t.toasts.reessayerPlusTard })
     } finally {
-      setActivation(null)
+      setEnvois(avant => new Set([...avant].filter(id => id !== it.id)))
     }
   }
 
@@ -94,7 +108,7 @@ export default function ModExtranet() {
       fetch('/api/syndic/coproprios', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.token}` },
-        body: JSON.stringify({ coproprio: { nomProprietaire: form.nome, emailProprietaire: form.email, telephoneProprietaire: form.telefone, numeroPorte: form.fracao, immeuble: form.edificio, notes: form.notas, accesPortail: true } }),
+        body: JSON.stringify({ coproprio: { nomProprietaire: form.nome, emailProprietaire: form.email, telephoneProprietaire: form.telefone, numeroPorte: form.fracao, immeuble: form.edificio, notes: form.notas } }),
       })
         .then((res) => { if (!res.ok) throw new Error('POST failed') })
         .then(() => { data.refresh?.(); setOpen(false); push({ kind: 'success', title: t.toasts.ajoute, desc: form.nome }) })
@@ -102,7 +116,7 @@ export default function ModExtranet() {
         .finally(() => setBusy(false))
       return
     }
-    setItems(prev => [...prev, { ...form, id: String(Date.now()), coproId: null, acessoAtivo: true, saldo: 0 }])
+    setItems(prev => [...prev, { ...form, id: String(Date.now()), coproId: null, acessoAtivo: false, convidado: false, saldo: 0 }])
     setOpen(false)
     push({ kind: 'success', title: t.toasts.ajoute, desc: form.nome })
   }
@@ -160,19 +174,17 @@ export default function ModExtranet() {
                   <td style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtEUR(it.saldo || 0, locale)}</td>
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>
-                      <Pill kind={it.acessoAtivo ? 'sage' : 'rust'}>{it.acessoAtivo ? t.actif : t.inactif}</Pill>
-                      {real && it.coproId && (it.acessoAtivo
-                        ? <Button size="sm" disabled>{t.acces.deja}</Button>
-                        : (
-                          <Button
-                            size="sm"
-                            disabled={!it.email || activation === it.coproId}
-                            title={it.email ? undefined : t.acces.emailManquant}
-                            onClick={() => { void activerAcces(it) }}
-                          >
-                            {t.acces.activer}
-                          </Button>
-                        ))}
+                      <Pill kind={etatAcces(it).ton}>{etatAcces(it).libelle}</Pill>
+                      {real && it.coproId && (
+                        <Button
+                          size="sm"
+                          disabled={it.acessoAtivo || !it.email || envois.has(it.id)}
+                          title={it.acessoAtivo || it.email ? undefined : t.acces.emailManquant}
+                          onClick={() => { void activerAcces(it) }}
+                        >
+                          {etatAcces(it).action}
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>

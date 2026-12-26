@@ -60,6 +60,13 @@ const CAS: Cas[] = [
     }),
   },
   {
+    nom: 'templateInvitationResident',
+    champs: ['residentName', 'cabinetName', 'buildingName', 'inviteUrl'],
+    rendre: (v, locale) => gabarits.templateInvitationResident({
+      residentName: v.residentName, cabinetName: v.cabinetName, buildingName: v.buildingName, inviteUrl: v.inviteUrl, locale,
+    }),
+  },
+  {
     nom: 'templateProTeamInvite',
     champs: ['memberName', 'roleName', 'companyName', 'inviteUrl'],
     rendre: (v, locale) => gabarits.templateProTeamInvite({
@@ -240,6 +247,36 @@ const ORDINAIRES: Array<{ nom: string; rendre: (locale: string) => Rendu; objet:
         'Olá <strong>Claire Martin</strong>,',
         'O gabinete <strong>Cabinet Durand</strong> convida-o(a) a juntar-se à sua equipa como <strong>Gestionnaire</strong> na plataforma VITFIX.',
       ],
+    },
+  },
+  {
+    nom: 'templateInvitationResident',
+    rendre: (locale) => gabarits.templateInvitationResident({
+      residentName: 'Claire Martin', cabinetName: 'Cabinet Durand', buildingName: 'Résidence du Parc',
+      inviteUrl: 'https://vitfix.io/fr/coproprietaire/invite/?token=a1b2c3.d4e5f6', locale, // gitleaks:allow — jeton factice (fixture de test, pas un secret)
+    }),
+    objet: { fr: 'Cabinet Durand vous donne accès à votre espace en ligne', pt: 'Cabinet Durand dá-lhe acesso ao seu espaço online' },
+    phrases: {
+      fr: [
+        'Bonjour <strong>Claire Martin</strong>,',
+        'Votre syndic, <strong>Cabinet Durand</strong>, vous donne accès à votre espace en ligne sur VITFIX, pour l\'immeuble <strong>Résidence du Parc</strong>.',
+        '<a href="https://vitfix.io/fr/coproprietaire/invite/?token=a1b2c3.d4e5f6" style=', // gitleaks:allow — jeton factice (fixture de test, pas un secret)
+        'Ce lien est personnel et valable 7 jours.',
+      ],
+      pt: [
+        'Olá <strong>Claire Martin</strong>,',
+        'O administrador do seu condomínio, <strong>Cabinet Durand</strong>, dá-lhe acesso ao seu espaço online na VITFIX, para o edifício <strong>Résidence du Parc</strong>.',
+        'Este link é pessoal e válido por 7 dias.',
+      ],
+    },
+  },
+  {
+    nom: 'templateInvitationResident (fiche sans nom, sans cabinet ni immeuble)',
+    rendre: (locale) => gabarits.templateInvitationResident({ residentName: '', cabinetName: '', buildingName: '', inviteUrl: 'https://vitfix.io/', locale }),
+    objet: { fr: 'Votre syndic vous donne accès à votre espace en ligne', pt: 'O administrador do seu condomínio dá-lhe acesso ao seu espaço online' },
+    phrases: {
+      fr: ['Bonjour,', 'Votre syndic vous donne accès à votre espace en ligne sur VITFIX. Vous pourrez'],
+      pt: ['Olá,', 'O administrador do seu condomínio dá-lhe acesso ao seu espaço online na VITFIX. Poderá'],
     },
   },
   {

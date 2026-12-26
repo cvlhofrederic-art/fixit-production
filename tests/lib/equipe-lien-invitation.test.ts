@@ -13,6 +13,8 @@ import {
   signatureValide,
   compteRattachable,
   sansJetonInvitation,
+  signerContenu,
+  contenuSigne,
   FIN_FORMAT_V1,
   type InvitationSignee,
 } from '@/lib/equipe/lien-invitation'
@@ -251,6 +253,26 @@ describe('espace vitfixsignal', () => {
     const lu = lireJetonDuLien(inv.jetonLien)
     expect(lu?.jeton).toBe(inv.invite_token)
     expect(await signatureValide('vitfixsignal', lu?.signature ?? '', { id: inv.id, email: 'claire@exemple.fr', invite_token: inv.invite_token, equipe_id: invitation.equipe_id })).toBe(true)
+  })
+})
+
+describe('signerContenu / contenuSigne (invitation d’un résident)', () => {
+  const contenu = ['v1', 'residents', invitation.id, invitation.equipe_id, 'proprietaire', invitation.email, 1]
+
+  it('ne vaut que pour ce contenu exact, et pour une signature bien formée', async () => {
+    const signature = await signerContenu(contenu)
+    expect(await contenuSigne(contenu, signature)).toBe(true)
+    expect(await contenuSigne([...contenu.slice(0, -1), 2], signature)).toBe(false)
+    expect(await contenuSigne(contenu, signature.slice(0, 62))).toBe(false)
+    expect(await contenuSigne(contenu, signature.toUpperCase())).toBe(false)
+  })
+
+  it('un lien de résident ne vaut rien dans une équipe, et inversement', async () => {
+    const resident = await signerContenu(contenu)
+    for (const espace of ['pro', 'syndic', 'vitfixsignal'] as const) {
+      expect(await signatureValide(espace, resident, invitation)).toBe(false)
+      expect(await contenuSigne(contenu, await signatureDe(await jetonDuLien(espace, invitation)))).toBe(false)
+    }
   })
 })
 
