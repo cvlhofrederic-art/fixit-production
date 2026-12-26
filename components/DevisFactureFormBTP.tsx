@@ -295,16 +295,15 @@ export default function DevisFactureFormBTP({
     ? { disabled: true, title: tx('Document déjà numéroté ou envoyé : son type ne change plus. Pour facturer un devis, utilisez « Facturer » dans la liste.') }
     : {})
   /**
-   * Onglets : l'autre type a son propre identifiant, et le brouillon laissé reste le sien. Avec un seul, le brouillon de
-   * devis enregistré remplaçait celui de la facture au rechargement (la liste réunit devis et factures par identifiant).
+   * Onglets : l'autre type est un autre document, avec son identifiant et sa date. Avec un seul identifiant, le brouillon
+   * de devis enregistré remplaçait celui de la facture au rechargement (la liste réunit devis et factures par identifiant).
    */
   const changerDeType = (type: 'devis' | 'facture') => {
     if ((docType === 'devis') !== (type === 'devis')) {
-      const id = docIdRef.current
-      docIdRef.current = autreTypeIdRef.current
-      autreTypeIdRef.current = id
+      setDocId(autreDoc.id)
       // Brouillon de devis d'un autre jour : la facture se date du jour (antidatage interdit, initialBtpDocDate).
-      if (type === 'facture') setDocDate(today)
+      setDocDate(autreDoc.date ?? (type === 'facture' ? today : docDate))
+      setAutreDoc({ id: docId, date: docDate })
     }
     setDocType(type)
   }
@@ -328,8 +327,9 @@ export default function DevisFactureFormBTP({
   const docNumberRef = React.useRef<string>(initialData?.docNumber || '')
   // Identité stable de la ligne (UUID). initialData.id prime (doc existant, ou
   // adopté depuis le cloud au hydrate) ; sinon nouvel UUID = nouveau document.
-  const docIdRef = React.useRef<string>((initialData as { id?: string } | undefined)?.id || stableDocId())
-  const autreTypeIdRef = React.useRef<string>(stableDocId())
+  const [docId, setDocId] = useState<string>(() => (initialData as { id?: string } | undefined)?.id || stableDocId())
+  // Document de l'autre onglet : son identifiant, et sa date s'il a déjà été affiché (voir changerDeType).
+  const [autreDoc, setAutreDoc] = useState<{ id: string; date?: string }>(() => ({ id: stableDocId() }))
   const [docTitle, setDocTitle] = useState(initialData?.docTitle || '')
 
   // Entreprise
@@ -1022,7 +1022,7 @@ export default function DevisFactureFormBTP({
   // Méthode pro (modèle Stripe) : un brouillon n'a PAS de numéro. docNumber reste
   // vide tant que le document n'est pas validé ; le numéro légal (DEV-/FACT-/AV-/
   // AC-) est tiré de next_doc_number UNIQUEMENT à l'émission (saveAndSend).
-  // L'identité de la ligne est portée par docIdRef (UUID stable) → aucun numéro
+  // L'identité de la ligne est portée par docId (UUID stable) → aucun numéro
   // provisoire nécessaire. L'affichage « Brouillon » (docNumber vide) est géré
   // par les listes V5 (DevisSection / FacturesSection).
 
@@ -1509,7 +1509,7 @@ export default function DevisFactureFormBTP({
 
   const buildPayload = useCallback(() => {
     return {
-      id: docIdRef.current,
+      id: docId,
       docType,
       docNumber,
       docTitle,
@@ -1633,7 +1633,7 @@ export default function DevisFactureFormBTP({
       chantierId: chantierId || (chantierChoisiRef.current ? '' : undefined),
     }
   }, [
-    initialData, docNumber, docType, docTitle, docDate, docValidity, executionDelayDays, executionDelayType, prestationDate, chantierId,
+    initialData, docId, docNumber, docType, docTitle, docDate, docValidity, executionDelayDays, executionDelayType, prestationDate, chantierId,
     statutJuridique, companyName, companySiret, companyAddress, companyRCS, companyCapital, companyPhone, companyEmail,
     tvaEnabled, tvaNumber, companyAPE,
     insuranceType, insuranceName, insuranceNumber, insuranceCoverage, mediatorName, mediatorUrl,
