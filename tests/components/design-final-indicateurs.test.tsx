@@ -215,6 +215,11 @@ describe('MiniGraphique', () => {
     expect(barres.map((b) => b.className)).toEqual(['b on', 'b', 'b', 'b neg'])
   })
 
+  it('barres : tous les mois d’un trimestre se mettent en avant', () => {
+    const barres = [...graphique({ type: 'barres', valeurs: [1, 2, 3, 4], enCours: [1, 2], bulle: () => '' }).querySelectorAll('.b')]
+    expect(barres.map((b) => b.className)).toEqual(['b', 'b on', 'b on', 'b'])
+  })
+
   it('l’infobulle suit le pointeur et s’efface en gardant son texte ; au doigt, elle reste le temps d’être lue', () => {
     vi.useFakeTimers()
     poserLesElements()
