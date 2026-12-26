@@ -161,6 +161,7 @@ const MeteoFinal = dynamic(() => import('@/components/dashboard/final/meteo/Mete
 const OutillageFinal = dynamic(() => import('@/components/dashboard/final/outillage/OutillageFinal'), { loading: SectionLoader })
 const PointageFinal = dynamic(() => import('@/components/dashboard/final/pointage/PointageFinal'), { loading: SectionLoader })
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { loading: SectionLoader })
+const SituationsFinal = dynamic(() => import('@/components/dashboard/final/situations/SituationsFinal'), { loading: SectionLoader })
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { loading: SectionLoader })
 const StatistiquesFinal = dynamic(() => import('@/components/dashboard/final/statistiques/StatistiquesFinal'), { loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
@@ -1675,9 +1676,10 @@ function DashboardPage() {
           {/* ────── SITUATIONS DE TRAVAUX (Société BTP) ────── */}
           {activePage === 'situations' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nos autos de medição' : 'Erreur dans les situations de travaux'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <SituationsTravaux userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} />
-            </div>
+            {designFinal && artisan ? <SituationsFinal artisan={artisan} {...entreeEcranFinal} />
+              : <div className="p-4 lg:p-5 animate-fadeIn">
+                <SituationsTravaux userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} />
+              </div>}
             </FiletSocieteBtp>
           )}
 

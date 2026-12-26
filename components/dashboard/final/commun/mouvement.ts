@@ -277,6 +277,15 @@ function entrerContenu(bloc: HTMLElement, retard: number, estVisible: (element: 
   if (bloc.matches('.qa')) tournerIcone(bloc.querySelector('.ic'), retard)
   if (bloc.matches('.mt-c')) entrerPrevisions(bloc, retard)
   if (bloc.matches('.pg-card')) entrerFrise(bloc, retard)
+  if (bloc.matches('.am-det')) entrerEtapes(bloc, retard)
+}
+
+/** Les étapes d'une situation de travaux se posent l'une après l'autre : le point, puis son nom. */
+function entrerEtapes(carte: HTMLElement, retard: number): void {
+  tous(carte, '.am-steps li').forEach((etape, i) => {
+    surgir(etape.querySelector('.dot'), retard + 120 + i * 130, 0.3)
+    apparaitre(etape.querySelector('.am-s>span:last-child'), retard + 220 + i * 130, 300)
+  })
 }
 
 /** Les jours d'une carte météo montent l'un après l'autre, l'icône du temps tourne en se posant, puis vient la consigne. */

@@ -301,6 +301,16 @@ describe('entrée d’un écran', () => {
     expect(de('.pill').map(({ options }) => Number(options.delay) - debut)).toEqual([520, 580])
   })
 
+  it('étapes d’une situation de travaux : chaque point se pose, puis son nom, une étape après l’autre', () => {
+    const etape = '<li><button class="am-s"><span class="dot"></span><span class="nom">Étape</span></button></li>'
+    const vue = poser(`<div class="view"><div class="am-wrap"><article class="card am-det"><ol class="am-steps">${etape}${etape}</ol></article></div></div>`)
+    entrerBlocs(vue)
+    const debuts = (choix: string) => jouees.filter(({ element }) => element.matches(choix)).map(({ options }) => Number(options.delay))
+    const [point, suivant] = debuts('.am-steps .dot')
+    expect(suivant - point).toBe(130)
+    expect(debuts('.am-steps .nom')).toEqual([point + 100, suivant + 100])
+  })
+
   it('le masque du titre part à la fin de son entrée', async () => {
     const vue = poser(ECRAN)
     entrerEnTete(vue)
