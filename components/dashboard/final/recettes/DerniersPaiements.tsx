@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { dateDeCle } from '@/lib/agenda/dates'
 import { clientDe, travauxDe, type FacturePainel, type Paiement } from '@/lib/btp/painel'
-import { derniersPaiements, natureDuPaiement, type NatureDuPaiement } from '@/lib/btp/recettes'
+import { derniersPaiements, natureDuPaiement } from '@/lib/btp/recettes'
 import { numeroDe } from '@/lib/documents/liste-effective'
 import { useLocale } from '@/lib/i18n/context'
 import { rattachementAuxChantiers } from '@/lib/rentabilite/ca-chantier'
@@ -11,25 +11,12 @@ import { Carte } from '../commun/Carte'
 import { CelluleChantier } from '../commun/CelluleChantier'
 import { ABSENT, eurosSignes, jourMoisAnnee } from '../commun/formats'
 import { estManque, phraseDuManque } from '../commun/manque'
+import { natureEnMots } from '../commun/natures'
 import { TableauAdaptatif, type Colonne } from '../commun/TableauAdaptatif'
 import type { Finances } from '../commun/useFinances'
 import type { ObrasLues } from '../commun/useObras'
 
 const COMBIEN = 10
-
-const NATURES: Readonly<Record<Exclude<NatureDuPaiement['genre'], 'acompteSurFacture'>, readonly [pt: string, fr: string]>> = {
-  acompte: ['Adiantamento', 'Acompte'],
-  avoir: ['Nota de crédito', 'Avoir'],
-  situation: ['Auto de medição', 'Situation de travaux'],
-  solde: ['saldo após adiantamentos', 'solde après acomptes'],
-  finale: ['Final', 'Finale'],
-  unique: ['Única', 'Unique'],
-}
-
-function natureEnMots(nature: NatureDuPaiement, isPt: boolean): string {
-  if (nature.genre === 'acompteSurFacture') return `${isPt ? 'adiantamento de' : 'acompte de'} ${nature.facture}`
-  return NATURES[nature.genre][isPt ? 0 : 1]
-}
 
 /** De quoi retrouver et nommer le chantier d'un document. */
 const chantiersConnus = ({ obras, toutesLesObras, numeros }: ObrasLues) => ({

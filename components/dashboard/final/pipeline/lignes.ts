@@ -1,5 +1,6 @@
 import { jourLocal } from '@/lib/btp/accueil'
-import { clientDe, jourDe, somme, statutLisible, type FacturePainel } from '@/lib/btp/painel'
+import { clientDe, jourDe, somme, statutLisible, travauxDe, type FacturePainel } from '@/lib/btp/painel'
+import { natureDuPaiement, type NatureDuPaiement } from '@/lib/btp/recettes'
 import { avantLaFinDu } from '@/lib/btp/statistiques'
 import { estAnnule, estDocumentEmis, numeroDe, parentDe, sousTypeDe, type FactureLisible } from '@/lib/documents/liste-effective'
 import type { CartePipeline, EtapePipeline } from '@/lib/documents/pipeline'
@@ -77,6 +78,9 @@ export interface Affaire {
   cle: string
   etape: EtapePipeline
   client: string
+  /** Ce que règle une facture, écrit devant son objet comme dans la maquette ; null pour un devis. */
+  nature: NatureDuPaiement | null
+  /** Vide si le document ne nomme aucun travail. */
   objet: string
   montant: number
   /** Jour du document, sinon celui de son enregistrement ; null s'il n'en porte aucun. */
@@ -85,11 +89,20 @@ export interface Affaire {
   attente: number | null
 }
 
-/** Titre du devis, sinon sa première ligne écrite. */
+/** Les travaux que nomme le titre du document, sinon sa première ligne écrite. */
 function objetDe(doc: SavedDocument): string {
   const { docTitle } = doc as { docTitle?: unknown }
   const lignes = Array.isArray(doc.lines) ? doc.lines.map((ligne) => ligne?.description) : []
-  return [docTitle, doc.title, doc.description, ...lignes].map(texte).find(Boolean) ?? ABSENT
+  return [travauxDe({ docTitle: texte(docTitle) }), doc.title, doc.description, ...lignes].map(texte).find(Boolean) ?? ''
+}
+
+const DE_FACTURATION: ReadonlySet<EtapePipeline> = new Set(ETAPES.filter(({ famille }) => famille === 'factures').map(({ id }) => id))
+
+/** Une facture déjà réglée en partie par ses propres acomptes est la « finale », comme celle qui suit les acomptes de son devis. */
+function natureDe({ stage, doc }: CartePipeline, factures: readonly SavedDocument[]): NatureDuPaiement | null {
+  if (!DE_FACTURATION.has(stage)) return null
+  const nature = natureDuPaiement(doc as FacturePainel, factures as readonly FacturePainel[])
+  return nature.genre === 'solde' ? { genre: 'finale' } : nature
 }
 
 /** Jour de l'envoi, sinon la date du devis : d'anciens devis n'ont pas gardé leur envoi. */
@@ -103,19 +116,22 @@ function attenteDe({ stage, doc }: CartePipeline, aujourdhui: Date): number | nu
   return jour === null ? null : joursEntre(dateDeCle(jour), aujourdhui)
 }
 
-/** Les affaires, de la plus récente à la plus ancienne ; celles d'un même jour dans l'ordre de leurs numéros, comme la maquette. */
-export function affairesDe(cartes: readonly CartePipeline[], aujourdhui: Date): Affaire[] {
+/**
+ * Les affaires, de la plus récente à la plus ancienne ; celles d'un même jour dans l'ordre de leurs numéros, comme la maquette.
+ * `documents` : devis et factures de la page, dont dépend la nature d'une facture.
+ */
+export function affairesDe(cartes: readonly CartePipeline[], documents: readonly SavedDocument[], aujourdhui: Date): Affaire[] {
+  const factures = documents.filter(({ docType }) => docType === 'facture')
   return cartes
     .map((carte) => ({ carte, jour: jourDe(carte.doc.docDate) ?? jourDe(carte.doc.savedAt) }))
     .sort((a, b) => (b.jour ?? '').localeCompare(a.jour ?? '') || a.carte.ref.localeCompare(b.carte.ref, 'fr', { numeric: true }))
     .map(({ carte, jour }) => ({
       cle: `${carte.stage}-${carte.ref}`, etape: carte.stage, montant: carte.montant, jour,
-      client: texte(clientDe(carte.doc)) || ABSENT, objet: objetDe(carte.doc), attente: attenteDe(carte, aujourdhui),
+      client: texte(clientDe(carte.doc)) || ABSENT, nature: natureDe(carte, factures), objet: objetDe(carte.doc), attente: attenteDe(carte, aujourdhui),
     }))
 }
 
 export const totalDe = (affaires: readonly Affaire[]): number => somme(affaires.map(({ montant }) => montant))
-const DE_FACTURATION: ReadonlySet<EtapePipeline> = new Set(ETAPES.filter(({ famille }) => famille === 'factures').map(({ id }) => id))
 /** Affaires venues des devis, ou des factures. */
 export const deLaFamille = (affaires: readonly Affaire[], famille: Famille): Affaire[] =>
   affaires.filter(({ etape }) => DE_FACTURATION.has(etape) === (famille === 'factures'))

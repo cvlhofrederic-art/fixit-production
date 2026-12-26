@@ -31,7 +31,10 @@ export default function PipelineFinal({ rubrique, aller, nouveauDevis, ...entree
   const patienceEpuisee = usePatienceEpuisee()
   const lecture = useFacturation(entree, patienceEpuisee)
   // Calculées pendant le rendu : rangées après lui, l'écran dirait un instant « 0 affaire » à l'arrivée des documents.
-  const affaires = useMemo(() => affairesDe(cartesDuPipeline(documentsLisibles(recus), isPt, montantHT), aujourdhui), [recus, isPt, aujourdhui])
+  const affaires = useMemo(() => {
+    const documents = documentsLisibles(recus)
+    return affairesDe(cartesDuPipeline(documents, isPt, montantHT), documents, aujourdhui)
+  }, [recus, isPt, aujourdhui])
 
   // La base ne répond pas : la copie du navigateur sert aussi à une société qui n'a encore que des devis.
   const lues = lecture.lues || (lecture.surLaCopie && recus.length > 0)

@@ -75,8 +75,8 @@ describe('ce que montre l’écran', () => {
       ['En attente 0 0 € HT', 'Aucune affaire'],
       ['Demande signée 2 16 000 € HT', 'Cliente A | Façade | 12 000 €', 'Cliente A | Muret | 4 000 €'],
       ['Chantier en cours 0 0 € HT', 'Aucune affaire'],
-      ['Situation / Facture 1 3 000 € HT', 'Cliente A | Façade | 3 000 €'],
-      ['Payé 1 2 000 € HT', 'Cliente A | Muret | 2 000 €'],
+      ['Situation / Facture 1 3 000 € HT', 'Cliente A | Unique · Façade | 3 000 €'],
+      ['Payé 1 2 000 € HT', 'Cliente A | Unique · Muret | 2 000 €'],
     ])
   })
 
@@ -206,9 +206,28 @@ describe('rangement', () => {
     expect(colonne('Envoyé')?.[1]).toBe('Cliente A | Muret | 10 € | À relancer')
   })
 
+  // La maquette écrit devant l'objet d'une facture ce qu'elle règle ; la règle est celle des Recettes (tests/lib/btp-recettes).
+  it.each([
+    ['fr', ['Acompte · Façade', 'Situation de travaux · Façade', 'Finale · Façade', 'Unique · Muret', 'Avoir · Muret']],
+    ['pt', ['Adiantamento · Façade', 'Auto de medição · Façade', 'Final · Façade', 'Única · Muret', 'Nota de crédito · Muret']],
+  ])('une facture dit d’abord ce qu’elle règle, en %s ; un devis non', (locale, attendus) => {
+    etat.locale = locale
+    const duDevis = { status: 'pending', docTitle: 'Façade', sourceDevisNumber: 'D-1' }
+    const { container } = ouvrir([
+      devis('D-1', 9000, { status: 'signe', docTitle: 'Façade' }),
+      acompte('F-1', 1000, 'D-1', { ...duDevis, docTitle: 'Acompte n° 1 sur 2 (30 %) — Façade', docDate: '2026-12-15' }),
+      facture('F-2', 1000, { ...duDevis, factureSubType: 'situation', docDate: '2026-12-14' }),
+      facture('F-3', 1000, { ...duDevis, docTitle: 'Facture de solde — Façade', docDate: '2026-12-13' }),
+      facture('F-4', 1000, { status: 'pending', docTitle: 'Muret', docDate: '2026-12-12' }),
+      avoir('F-5', 100, 'F-4', { status: 'pending', docTitle: 'Muret', docDate: '2026-12-11' }),
+    ])
+    const objets = [...container.querySelectorAll('.pp-o')].map((e) => propre(e.textContent))
+    expect(objets).toEqual(['Façade', ...attendus])
+  })
+
   it('facture sans lignes, ou qui porte son type dans l’ancien champ : son total enregistré', () => {
     ouvrir([{ type: 'facture', docNumber: 'F-1', status: 'pending', docDate: '2026-12-01', total_ht_cents: 45600 }])
-    expect(colonne('Situation')).toEqual(['Situation / Facture 1 456 € HT', '— | — | 456 €'])
+    expect(colonne('Situation')).toEqual(['Situation / Facture 1 456 € HT', '— | Unique | 456 €'])
   })
 
   it('montant illisible : la carte reste, les totaux aussi', () => {
@@ -234,7 +253,7 @@ describe('rangement', () => {
 
   it('facture payée en partie : une carte dans chaque colonne, pour l’argent reçu et pour le reste', () => {
     ouvrir([facture('F-1', 1000, { status: 'pending' }), acompte('AC-1', 300, 'F-1', { status: 'paid' })])
-    expect([colonne('Situation'), colonne('Payé')]).toEqual([['Situation / Facture 1 700 € HT', 'Cliente A | Trabalhos | 700 €'], ['Payé 1 300 € HT', 'Cliente A | Trabalhos | 300 €']])
+    expect([colonne('Situation'), colonne('Payé')]).toEqual([['Situation / Facture 1 700 € HT', 'Cliente A | Finale · Trabalhos | 700 €'], ['Payé 1 300 € HT', 'Cliente A | Finale · Trabalhos | 300 €']])
   })
 
   // Reste à encaisser et encaissé : ceux du Tableau de bord, jamais une somme négative dans « Situation / Facture ».
