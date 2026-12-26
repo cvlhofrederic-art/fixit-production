@@ -39,7 +39,7 @@ const PRICE_GUIDES = [
     slug: 'pintor',
     name: 'Pintor',
     icon: '🎨',
-    description: 'Pintura interior e exterior, tratamento anti-humidade, lacagem de portas, estuque e massa corrida.',
+    description: 'Pintura interior e exterior, tratamento anti-humidade, lacagem de portas, estuque e massa de acabamento.',
   },
 ]
 
@@ -109,7 +109,7 @@ export default function PrecosHubPage() {
               >
                 <span className="text-4xl block mb-4">{guide.icon}</span>
                 <h3 className="font-display text-xl font-bold text-dark group-hover:text-yellow transition-colors mb-2">
-                  Preços {guide.name}
+                  Preços de {guide.name.toLowerCase()}
                 </h3>
                 <p className="text-sm text-text-muted leading-relaxed mb-4">
                   {guide.description}
