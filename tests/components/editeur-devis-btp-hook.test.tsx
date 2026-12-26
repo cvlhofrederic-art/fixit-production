@@ -1,0 +1,253 @@
+// La logique de l'éditeur de devis et de factures BTP, sans son affichage (hooks/dashboard/devis-btp/) : brouillon
+// automatique, numéro tiré une seule fois, onglets, acompte, tables, imports. L'éditeur écrit tout seul : ces règles
+// tiennent quel que soit l'écran qui l'habille.
+import { StrictMode, type ReactNode } from 'react'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DevisFactureFormProps, ProductLine } from '@/lib/devis-types'
+
+vi.mock('@/lib/i18n/context', async () => (await import('../helpers/mocks-formulaires-devis')).traductions())
+vi.mock('@/lib/supabase', async () => (await import('../helpers/mocks-formulaires-devis')).supabaseNavigateur())
+vi.mock('sonner', async () => (await import('../helpers/mocks-formulaires-devis')).notifications())
+vi.mock('@/lib/document-sync', async () => (await import('../helpers/mocks-formulaires-devis')).synchroMuette())
+vi.mock('@/lib/fetch-authentifie', async () => (await import('../helpers/mocks-formulaires-devis')).fetchAuthentifieVide())
+
+import { useEditeurDevisBtp, type EditeurDevisBtp } from '@/hooks/dashboard/devis-btp/useEditeurDevisBtp'
+import { syncDocumentSafe } from '@/lib/document-sync'
+import { fetchAuthentifie } from '@/lib/fetch-authentifie'
+import { toast } from 'sonner'
+
+const ID = 'art-editeur'
+const ARTISAN = { id: ID, user_id: 'uid-societe', company_name: 'BATIR TEST', email: 'contact@batir.test', language: 'fr' } as DevisFactureFormProps['artisan']
+const ligne = (id: number, description: string, qty: number, priceHT: number, plus: Partial<ProductLine> = {}): ProductLine =>
+  ({ id, description, qty, unit: 'u', priceHT, tvaRate: 20, totalHT: Math.round(qty * priceHT * 100) / 100, ...plus })
+const BROUILLON = {
+  id: '6f1c2a34-0000-4000-8000-00000000f001', docType: 'facture', docNumber: '', status: 'brouillon', docTitle: 'Ravalement',
+  clientName: 'SCI Test', lines: [ligne(1, 'Ravalement', 3, 33.33)], materialLines: [ligne(1, 'Enduit', 2, 19.99)], fraisLines: [],
+  customTables: [{ id: 'ct1', name: 'ISOLATION', category: 'labor', lines: [ligne(7, 'Isolant', 1, 250)] }],
+  remiseGlobale: { type: 'montant', valeur: 50 },
+}
+
+const lire = (cle: string) => JSON.parse(localStorage.getItem(`fixit_${cle}_${ID}`) || '[]') as Array<Record<string, unknown>>
+let numerosDemandes = 0
+const options = { onBack: vi.fn(), onSave: vi.fn() }
+
+function monter(initialData?: unknown, plus: Partial<DevisFactureFormProps> = {}, strict = false) {
+  const props = { artisan: ARTISAN, services: [], bookings: [], initialData, ...options, ...plus } as DevisFactureFormProps
+  return renderHook(() => useEditeurDevisBtp(props), strict ? { wrapper: ({ children }: { children: ReactNode }) => <StrictMode>{children}</StrictMode> } : {})
+}
+type Vue = { result: { current: EditeurDevisBtp } }
+const faire = (vue: Vue, geste: (e: EditeurDevisBtp) => unknown) => act(async () => { await geste(vue.result.current) })
+const attendre = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: new Date('2026-12-26T14:30:00.000Z') })
+  localStorage.clear()
+  vi.clearAllMocks()
+  numerosDemandes = 0
+  vi.stubGlobal('fetch', vi.fn(async (url: unknown) => {
+    if (!String(url).includes('/api/doc-number')) return Response.json({})
+    numerosDemandes += 1
+    return Response.json({ number: `FACT-2026-${numerosDemandes}` })
+  }))
+  for (const niveau of ['warn', 'error'] as const) vi.spyOn(console, niveau).mockImplementation(() => {})
+})
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+describe('brouillon automatique', () => {
+  it('1,5 s après la dernière saisie, pas avant, avec le nom et l’adresse composés du client', async () => {
+    const vue = monter()
+    await faire(vue, (e) => { e.setClientFirstName('Léa'); e.setClientLastName('Essai'); e.setClientStreet('3 rue Basse'); e.setClientPostalCode('13001'); e.setClientCity('Marseille') })
+    await attendre(1000)
+    await faire(vue, (e) => e.setNotes('Accès par la cour'))
+    await attendre(1499)
+    expect(lire('drafts')).toEqual([])
+    expect(vue.result.current.lastAutosaveAt).toBeNull()
+    await attendre(1)
+    expect(lire('drafts')).toHaveLength(1)
+    expect(lire('drafts')[0]).toMatchObject({ clientName: 'Léa Essai', clientAddress: '3 rue Basse, 13001 Marseille', notes: 'Accès par la cour', status: 'brouillon', docNumber: '' })
+    expect(vue.result.current.lastAutosaveAt).toBe(Date.now())
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(numerosDemandes).toBe(0)
+  })
+
+  it('éditeur fermé pendant l’attente : plus rien ne s’écrit', async () => {
+    const vue = monter()
+    await faire(vue, (e) => e.setClientFirstName('Léa'))
+    await attendre(1000)
+    vue.unmount()
+    await attendre(5000)
+    expect(lire('drafts')).toEqual([])
+    expect(syncDocumentSafe).not.toHaveBeenCalled()
+  })
+
+  it('document vide, ou déjà émis : jamais enregistré de lui-même', async () => {
+    const vide = monter()
+    await faire(vide, (e) => e.setNotes('Une note seule'))
+    const emis = monter({ ...BROUILLON, docNumber: 'FACT-2026-007', status: 'envoye' })
+    await faire(emis, (e) => e.setNotes('Retouche'))
+    await attendre(5000)
+    expect(localStorage).toHaveLength(0)
+  })
+
+  it('une table ajoutée, seule remplie, suffit à enregistrer', async () => {
+    const vue = monter({ ...BROUILLON, clientName: '', lines: [], materialLines: [] })
+    await attendre(1500)
+    expect(lire('drafts')).toHaveLength(1)
+  })
+})
+
+describe('validation', () => {
+  it('double montage de React : un seul numéro, un seul document émis, plus de brouillon', async () => {
+    localStorage.setItem(`fixit_drafts_${ID}`, JSON.stringify([BROUILLON]))
+    const vue = monter(BROUILLON, {}, true)
+    await faire(vue, (e) => e.saveAndSend())
+    expect(numerosDemandes).toBe(1)
+    expect(lire('documents').map((d) => [d.id, d.docNumber, d.status])).toEqual([[BROUILLON.id, 'FACT-2026-1', 'envoye']])
+    expect(lire('drafts')).toEqual([])
+    expect(options.onBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('numéro déjà tiré, enregistrement en échec : la nouvelle tentative reprend le même numéro', async () => {
+    const vue = monter(BROUILLON)
+    const ecrire = vi.spyOn(Storage.prototype, 'setItem')
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      numerosDemandes += 1
+      // Le navigateur se remplit pendant la demande : le numéro est tiré, l'écriture échoue.
+      ecrire.mockImplementation(() => { throw new Error('QuotaExceededError') })
+      return Response.json({ number: 'FACT-2026-1' })
+    })
+    await faire(vue, (e) => e.saveAndSend())
+    expect(lire('documents')).toEqual([])
+    ecrire.mockRestore()
+    await faire(vue, (e) => e.saveAndSend())
+    expect(numerosDemandes).toBe(1)
+    expect(lire('documents')[0].docNumber).toBe('FACT-2026-1')
+  })
+
+  it.each([
+    ['sans client', (e: EditeurDevisBtp) => e.setClientName(' ')],
+    ['sans ligne chiffrée', (e: EditeurDevisBtp) => { e.updateLine(1, { priceHT: 0 }); e.updateMaterialLine(1, { priceHT: 0 }) }],
+    ['avoir sans facture d’origine', (e: EditeurDevisBtp) => e.handleSelectSubType('avoir')],
+    ['autoliquidation pour un particulier', (e: EditeurDevisBtp) => e.setRegimeTva('autoliquidation_btp')],
+  ])('%s : refusée avant tout numéro', async (_cas, geste) => {
+    const vue = monter(BROUILLON)
+    await faire(vue, geste)
+    await faire(vue, (e) => e.saveAndSend())
+    expect(toast.error).toHaveBeenCalled()
+    expect(numerosDemandes).toBe(0)
+    expect(lire('documents')).toEqual([])
+  })
+
+  it.each([['acompte', 'acompte'], ['avoir', 'avoir'], ['situation', 'facture']] as const)('%s : numéro demandé dans la série « %s »', async (sousType, serie) => {
+    const vue = monter({ ...BROUILLON, factureSubType: sousType, parentInvoiceNumber: 'FACT-2026-007', avoirMotif: 'Erreur de quantité' })
+    await faire(vue, (e) => e.saveAndSend())
+    const demande = vi.mocked(fetch).mock.calls.find(([url]) => String(url).includes('/api/doc-number'))
+    expect(JSON.parse(String(demande?.[1]?.body))).toEqual({ docType: serie, year: 2026 })
+  })
+})
+
+describe('onglets Devis et Facture', () => {
+  it('deux documents distincts : aucun ne remplace l’autre', async () => {
+    const vue = monter({ ...BROUILLON, docType: 'devis', docDate: '2026-11-03' })
+    await attendre(1500)
+    await faire(vue, (e) => e.changerDeType('facture'))
+    expect(vue.result.current.docId).not.toBe(BROUILLON.id)
+    expect(vue.result.current.docDate).toBe('2026-12-26')
+    await attendre(1500)
+    expect(lire('drafts').map((d) => d.docType)).toEqual(['devis', 'facture'])
+    await faire(vue, (e) => e.changerDeType('devis'))
+    expect([vue.result.current.docId, vue.result.current.docDate]).toEqual([BROUILLON.id, '2026-11-03'])
+  })
+})
+
+describe('facture d’acompte', () => {
+  it('lignes, tables et remise suivent le pourcentage depuis les montants pleins, et reviennent intactes', async () => {
+    const vue = monter({ ...BROUILLON, docNumber: 'FACT-2026-007' })
+    const pleins = () => [vue.result.current.lines, vue.result.current.materialLines, vue.result.current.customTables, vue.result.current.remiseGlobale]
+    const avant = pleins()
+    await faire(vue, (e) => e.handleSelectSubType('acompte'))
+    expect(vue.result.current.acomptePourcentage).toBe(50)
+    expect([vue.result.current.docNumber, vue.result.current.parentInvoiceNumber]).toEqual(['', 'FACT-2026-007'])
+    expect(vue.result.current.customTables[0].lines[0].priceHT).toBe(125)
+    for (const pct of [33, 7, undefined, 30]) await faire(vue, (e) => e.changerPourcentageAcompte(pct))
+    expect(vue.result.current.customTables[0].lines[0].priceHT).toBe(75)
+    expect(vue.result.current.materialLines[0].priceHT).toBe(6)
+    expect(vue.result.current.remiseGlobale).toMatchObject({ valeur: 15 })
+    await faire(vue, (e) => e.handleSelectSubType('standard'))
+    expect(pleins()).toEqual(avant)
+  })
+
+  it('document rouvert déjà en acompte : changer le pourcentage ne touche pas ses lignes', async () => {
+    const vue = monter({ ...BROUILLON, factureSubType: 'acompte', acomptePourcentage: 30 })
+    await faire(vue, (e) => e.changerPourcentageAcompte(60))
+    expect(vue.result.current.acomptePourcentage).toBe(60)
+    expect(vue.result.current.lines[0].priceHT).toBe(33.33)
+  })
+})
+
+describe('lignes et tables', () => {
+  it('table créée au nom saisi, avec une ligne ; sa dernière ligne supprimée, elle disparaît', async () => {
+    const vue = monter()
+    await faire(vue, (e) => e.setNewTableModal({ open: true, cat: 'labor', catLabel: "Main d'œuvre", name: ' électricité ' }))
+    await faire(vue, (e) => e.creerTable())
+    const [table] = vue.result.current.customTables
+    expect(table).toMatchObject({ name: 'ÉLECTRICITÉ', category: 'labor', lines: [{ id: 1, unit: 'f', tvaRate: 10 }] })
+    expect(vue.result.current.newTableModal).toMatchObject({ open: false, name: '' })
+    await faire(vue, (e) => e.removeCustomLine(table.id, 1))
+    expect(vue.result.current.customTables).toEqual([])
+  })
+
+  it('section masquée : hors du total et de l’enregistrement, ses lignes restent à l’écran', async () => {
+    const vue = monter({ ...BROUILLON, remiseGlobale: undefined })
+    expect(vue.result.current.totaux.totalHT).toBe(389.97)
+    await faire(vue, (e) => e.setMaterialLinesEnabled(false))
+    expect(vue.result.current.totaux.totalHT).toBe(349.99)
+    await attendre(1500)
+    expect(lire('drafts')[0]).toMatchObject({ materialLines: [], materialLinesEnabled: false })
+    expect(vue.result.current.materialLines).toHaveLength(1)
+  })
+})
+
+describe('client', () => {
+  it('repassé en particulier : son SIRET caché est vidé', async () => {
+    const vue = monter({ ...BROUILLON, clientType: 'professionnel', clientSiret: '73282932000074' })
+    await faire(vue, (e) => e.changerTypeClient('particulier'))
+    expect([vue.result.current.clientType, vue.result.current.clientSiret]).toEqual(['particulier', ''])
+  })
+
+  it('recherche dans la base : nom, e-mail ou SIRET, sans casse, 30 clients au plus', async () => {
+    const clients = Array.from({ length: 40 }, (_, i) => ({ id: `c${i}`, name: `Client ${i}`, email: i === 5 ? 'Contact@Exemple.test' : undefined, siret: i === 6 ? '73282932000074' : undefined }))
+    vi.mocked(fetchAuthentifie).mockResolvedValueOnce(Response.json({ clients }))
+    const vue = monter()
+    await faire(vue, (e) => e.openClientPicker())
+    expect(vue.result.current.clientsTrouves()).toHaveLength(30)
+    const chercher = async (texte: string) => { await faire(vue, (e) => e.setClientDbSearch(texte)); return vue.result.current.clientsTrouves().map((c) => c.id) }
+    expect(await chercher('contact@')).toEqual(['c5'])
+    expect(await chercher('732829')).toEqual(['c6'])
+    expect(await chercher('client 39')).toEqual(['c39'])
+  })
+})
+
+describe('imports', () => {
+  it('devis fournisseur : remplace la ligne vide, puis s’ajoute, totaux au centime', async () => {
+    vi.mocked(fetch).mockImplementation(async (url) => Response.json(String(url).includes('supplier-invoice-scan')
+      ? { result: { confidence: 'haute', lines: [{ name: 'Ciment', qty: 3, unit: 'sac', unitPriceHT: 7.333, tvaRate: 20 }] } }
+      : {}))
+    const vue = monter()
+    vi.useRealTimers() // lecture du fichier par le navigateur simulé
+    for (let i = 0; i < 2; i++) await faire(vue, (e) => e.handleSupplierImport(new File(['x'], 'devis.png', { type: 'image/png' })))
+    expect(vue.result.current.materialLines.map((l) => [l.id, l.description, l.totalHT])).toEqual([[2, 'Ciment', 22], [3, 'Ciment', 22]])
+    expect(vue.result.current.supplierScanning).toBe(false)
+  })
+
+  it('intervention : client, lieu et ligne repris ; le reste de la saisie gardé', async () => {
+    const bookings = [{ id: 'b1', status: 'confirmed', client_name: 'Rosa Test', address: '7 rue du Port', services: { name: 'Carrelage' } }, { id: 'b2', status: 'pending' }]
+    const vue = monter({ ...BROUILLON, notes: 'Accès cour' }, { bookings: bookings as unknown as DevisFactureFormProps['bookings'] })
+    expect(vue.result.current.importableBookings.map((b) => b.id)).toEqual(['b1'])
+    await faire(vue, (e) => e.importFromBooking('b1'))
+    const e = vue.result.current
+    expect([e.clientName, e.interventionAddress, e.notes]).toEqual(['Rosa Test', '7 rue du Port', 'Accès cour'])
+    expect(e.lines.map((l) => [l.id, l.description, l.unit])).toEqual([[1, 'Ravalement', 'u'], [2, 'Carrelage', 'f']])
+  })
+})

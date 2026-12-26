@@ -86,7 +86,16 @@ export function useConversionAcompte({ initialData, facture, lignes, docNumberRe
     setAcomptePourcentage, setParentInvoiceNumber, setFactureSubType, docNumberRef, setDocNumber,
   ])
 
+  const changerPourcentageAcompte = (v: number | undefined) => {
+    setAcomptePourcentage(v)
+    // Si les lignes ont été mises à l'échelle dans cette session
+    // (transition → acompte), on re-applique depuis les lignes
+    // pleines mémorisées. Sinon le % reste une métadonnée (doc
+    // déjà ouvert en acompte avec lignes déjà à la bonne échelle).
+    if (acompteScaledRef.current && v != null) applyAcompteScale(v)
+  }
+
   return {
-    acompteScaledRef, applyAcompteScale, handleSelectSubType,
+    handleSelectSubType, changerPourcentageAcompte,
   }
 }

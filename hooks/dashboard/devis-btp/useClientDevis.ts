@@ -102,6 +102,13 @@ export function useClientDevis({ initialData, langueDoc, txDoc }: {
   const [interventionExterieur, setInterventionExterieur] = useState(initialData?.interventionExterieur || '')
   const [ordreDeService, setOrdreDeService] = useState(initialData?.ordreDeService || '')
 
+  const changerTypeClient = (type: 'particulier' | 'professionnel') => {
+    setClientType(type)
+    // Le champ SIRET n'est visible qu'en professionnel : un SIRET resté
+    // caché ferait traiter le particulier en pro (sans rétractation).
+    if (type === 'particulier') setClientSiret('')
+  }
+
   return {
     clientType, setClientType, clientName, setClientName, clientEmail, setClientEmail, clientPhone, setClientPhone,
     clientSiret, setClientSiret, clientAddress, setClientAddress,
@@ -110,6 +117,6 @@ export function useClientDevis({ initialData, langueDoc, txDoc }: {
     clientPostalCode, setClientPostalCode, clientCity, setClientCity, clientCountry, setClientCountry,
     interventionAddress, setInterventionAddress, interventionBatiment, setInterventionBatiment,
     interventionEtage, setInterventionEtage, interventionEspacesCommuns, setInterventionEspacesCommuns,
-    interventionExterieur, setInterventionExterieur, ordreDeService, setOrdreDeService,
+    interventionExterieur, setInterventionExterieur, ordreDeService, setOrdreDeService, changerTypeClient,
   }
 }

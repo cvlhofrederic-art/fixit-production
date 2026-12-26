@@ -7,9 +7,9 @@ import { lireRemise, montantNetLigne, type Remise } from '@/lib/remise-commercia
 import type { DocumentInitial, CategorieTable, TableDevis, LanguesDevis } from './types'
 
 /** Lignes de prestations, de matériaux et de frais, tables ajoutées, remise sur le total. */
-export function useLignesDevis({ initialData, langueDoc, tauxTvaDefaut, tx }: {
+export function useLignesDevis({ initialData, langueDoc, tauxTvaDefaut, tauxTvaTableAjoutee, tx }: {
   initialData: DocumentInitial
-} & Pick<LanguesDevis, 'langueDoc' | 'tauxTvaDefaut' | 'tx'>) {
+} & Pick<LanguesDevis, 'langueDoc' | 'tauxTvaDefaut' | 'tauxTvaTableAjoutee' | 'tx'>) {
   // Lignes prestations
   const [lines, setLines] = useState<ProductLine[]>(
     initialData?.lines && initialData.lines.length > 0
@@ -208,6 +208,18 @@ export function useLignesDevis({ initialData, langueDoc, tauxTvaDefaut, tx }: {
     }))
   }
 
+  /** Table nommée dans la fenêtre « Nouvelle table » : ajoutée avec une première ligne, fenêtre fermée. */
+  const creerTable = () => {
+    const cat = newTableModal.cat
+    setCustomTables(prev => [...prev, {
+      id: `ct_${Date.now()}_${Math.random().toString(36).slice(2,7)}`,
+      name: newTableModal.name.trim().toUpperCase(),
+      category: cat,
+      lines: [{ id: 1, description: '', qty: 1, unit: cat === 'labor' ? 'f' : 'u', priceHT: 0, tvaRate: tauxTvaTableAjoutee, totalHT: 0 }],
+    }])
+    setNewTableModal(m => ({ ...m, open: false, name: '' }))
+  }
+
   return {
     lines, setLines, materialLines, setMaterialLines, fraisLines, setFraisLines, customTables, setCustomTables,
     linesName, setLinesName, materialLinesName, setMaterialLinesName, fraisLinesName, setFraisLinesName,
@@ -216,6 +228,6 @@ export function useLignesDevis({ initialData, langueDoc, tauxTvaDefaut, tx }: {
     remiseDisponible, remiseGlobale, setRemiseGlobale, langueRemise,
     addLine, removeLine, updateLine, addMaterialLine, removeMaterialLine, updateMaterialLine,
     addFraisLine, removeFraisLine, updateFraisLine,
-    updateCustomTableName, removeCustomTable, addCustomLine, removeCustomLine, updateCustomLine,
+    updateCustomTableName, removeCustomTable, addCustomLine, removeCustomLine, updateCustomLine, creerTable,
   }
 }

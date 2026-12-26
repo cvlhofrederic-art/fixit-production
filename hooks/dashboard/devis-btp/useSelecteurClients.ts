@@ -106,8 +106,19 @@ export function useSelecteurClients({ artisan, tx, langueDoc, client }: {
     setShowClientPicker(false)
   }
 
+  /** Clients qui répondent à la recherche (nom, e-mail, SIRET), 30 au plus. */
+  const clientsTrouves = () => clientDb
+    .filter((c) => {
+      if (!clientDbSearch.trim()) return true
+      const q = clientDbSearch.toLowerCase()
+      return (c.name || '').toLowerCase().includes(q)
+        || (c.email || '').toLowerCase().includes(q)
+        || (c.siret || '').toLowerCase().includes(q)
+    })
+    .slice(0, 30)
+
   return {
     showClientPicker, setShowClientPicker, clientDb, clientDbSearch, setClientDbSearch, clientDbLoading,
-    selectedClientInterventionAddresses, openClientPicker, selectClient,
+    selectedClientInterventionAddresses, openClientPicker, selectClient, clientsTrouves,
   }
 }

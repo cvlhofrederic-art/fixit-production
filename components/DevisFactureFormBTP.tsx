@@ -17,7 +17,7 @@
  * `lib/pdf/build-v2-input.ts` + `lib/pdf/devis-pdf-v3.ts`.
  */
 
-import React, { useState, useEffect } from 'react'
+import React from 'react'
 import NextImage from 'next/image'
 import type { DevisFactureFormProps } from '@/lib/devis-types'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
@@ -38,28 +38,7 @@ import {
   UNITES_TABLEAU, DECLENCHEURS_ACOMPTE, MODES_PAIEMENT, DELAIS_PAIEMENT, ESCOMPTES, TYPES_ASSURANCE, fmt,
   nomEtPrixCatalogue,
 } from '@/lib/btp/editeur-devis'
-import { useLanguesDevis } from '@/hooks/dashboard/devis-btp/useLanguesDevis'
-import { useDocumentDevis } from '@/hooks/dashboard/devis-btp/useDocumentDevis'
-import { useEntrepriseDevis } from '@/hooks/dashboard/devis-btp/useEntrepriseDevis'
-import { useClientDevis } from '@/hooks/dashboard/devis-btp/useClientDevis'
-import { useFactureDevis } from '@/hooks/dashboard/devis-btp/useFactureDevis'
-import { useReglementDevis } from '@/hooks/dashboard/devis-btp/useReglementDevis'
-import { useLignesDevis } from '@/hooks/dashboard/devis-btp/useLignesDevis'
-import { useEcheancierDevis } from '@/hooks/dashboard/devis-btp/useEcheancierDevis'
-import { useRegimeTvaDevis } from '@/hooks/dashboard/devis-btp/useRegimeTvaDevis'
-import { useDechetsDevis } from '@/hooks/dashboard/devis-btp/useDechetsDevis'
-import { useCatalogueDevis } from '@/hooks/dashboard/devis-btp/useCatalogueDevis'
-import { useNumeroDevis } from '@/hooks/dashboard/devis-btp/useNumeroDevis'
-import { useTotauxDevis } from '@/hooks/dashboard/devis-btp/useTotauxDevis'
-import { useConformiteDevis } from '@/hooks/dashboard/devis-btp/useConformiteDevis'
-import { useImportFournisseur } from '@/hooks/dashboard/devis-btp/useImportFournisseur'
-import { useSelecteurClients } from '@/hooks/dashboard/devis-btp/useSelecteurClients'
-import { useImportIntervention } from '@/hooks/dashboard/devis-btp/useImportIntervention'
-import { useContenuDevis } from '@/hooks/dashboard/devis-btp/useContenuDevis'
-import { useConversionAcompte } from '@/hooks/dashboard/devis-btp/useConversionAcompte'
-import { useEnregistrementDevis } from '@/hooks/dashboard/devis-btp/useEnregistrementDevis'
-import { useJointsDevis } from '@/hooks/dashboard/devis-btp/useJointsDevis'
-import { usePdfDevis } from '@/hooks/dashboard/devis-btp/usePdfDevis'
+import { useEditeurDevisBtp } from '@/hooks/dashboard/devis-btp/useEditeurDevisBtp'
 
 /**
  * Largeurs des colonnes des tableaux de lignes (Désignation, Qté, Unité, Prix, [Remise], TVA,
@@ -98,79 +77,45 @@ export default function DevisFactureFormBTP({
   onBack,
   onSave,
 }: DevisFactureFormProps) {
-  const langues = useLanguesDevis(artisan)
-  const { today, locale, tx, langueDoc, txDoc, paysTva, tauxTvaDefaut, tauxTvaTableAjoutee } = langues
-
-  const doc = useDocumentDevis({ initialData, initialDocType, today, tx })
+  // Toute la logique (saisie, calculs, brouillon automatique, numéro, PDF) vit dans hooks/dashboard/devis-btp/ : ce
+  // composant n'en garde que l'affichage.
   const {
-    docType, docNumber, setDocNumber, docNumberRef, ongletFige, changerDeType, chantierId, setChantierId,
+    locale, tx, langueDoc, txDoc, paysTva, docType, docNumber, ongletFige, changerDeType, chantierId, setChantierId,
     chantierChoisiRef, docTitle, setDocTitle, docDate, setDocDate, docValidity, setDocValidity, executionDelayDays,
     setExecutionDelayDays, executionDelayType, setExecutionDelayType, prestationDate, setPrestationDate,
-    debutChantierAffiche,
-  } = doc
-
-  const entreprise = useEntrepriseDevis({ artisan, initialData, langueDoc })
-  const {
-    statutJuridique, companyName, companySiret, companyAddress, setCompanyAddress, companyRCS, setCompanyRCS,
-    companyPhone, setCompanyPhone, companyEmail, setCompanyEmail, tvaNumber, setTvaNumber, companyAPE, setCompanyAPE,
-    companyCapital, setCompanyCapital, insuranceType, setInsuranceType, insuranceName, setInsuranceName,
-    insuranceNumber, setInsuranceNumber, insuranceCoverage, setInsuranceCoverage, mediatorName, setMediatorName,
-    mediatorUrl, setMediatorUrl,
-  } = entreprise
-
-  const client = useClientDevis({ initialData, langueDoc, txDoc })
-  const {
-    clientType, setClientType, clientName, setClientName, clientEmail, setClientEmail, clientPhone, setClientPhone,
-    clientSiret, setClientSiret, clientFirstName, setClientFirstName, clientLastName, setClientLastName,
-    clientStreet, setClientStreet, clientFloor, setClientFloor, clientApartmentNumber, setClientApartmentNumber,
-    clientPostalCode, setClientPostalCode, clientCity, setClientCity, clientCountry, setClientCountry,
-    interventionAddress, setInterventionAddress, interventionBatiment, setInterventionBatiment, interventionEtage,
-    setInterventionEtage, interventionEspacesCommuns, setInterventionEspacesCommuns, interventionExterieur,
-    setInterventionExterieur, ordreDeService, setOrdreDeService,
-  } = client
-
-  const facture = useFactureDevis(initialData)
-  const {
+    debutChantierAffiche, statutJuridique, companyName, companySiret, companyAddress, setCompanyAddress, companyRCS,
+    setCompanyRCS, companyPhone, setCompanyPhone, companyEmail, setCompanyEmail, tvaNumber, setTvaNumber, companyAPE,
+    setCompanyAPE, companyCapital, setCompanyCapital, insuranceType, setInsuranceType, insuranceName,
+    setInsuranceName, insuranceNumber, setInsuranceNumber, insuranceCoverage, setInsuranceCoverage, mediatorName,
+    setMediatorName, mediatorUrl, setMediatorUrl, clientType, clientName, setClientName, clientEmail, setClientEmail,
+    clientPhone, setClientPhone, clientSiret, setClientSiret, clientFirstName, setClientFirstName, clientLastName,
+    setClientLastName, clientStreet, setClientStreet, clientFloor, setClientFloor, clientApartmentNumber,
+    setClientApartmentNumber, clientPostalCode, setClientPostalCode, clientCity, setClientCity, clientCountry,
+    setClientCountry, interventionAddress, setInterventionAddress, interventionBatiment, setInterventionBatiment,
+    interventionEtage, setInterventionEtage, interventionEspacesCommuns, setInterventionEspacesCommuns,
+    interventionExterieur, setInterventionExterieur, ordreDeService, setOrdreDeService, changerTypeClient,
     factureSubType, situationNumber, setSituationNumber, situationAvancement, setSituationAvancement, acompteOrdre,
-    setAcompteOrdre, acompteTotal, setAcompteTotal, acomptePourcentage, setAcomptePourcentage, parentInvoiceNumber,
-    setParentInvoiceNumber, avoirMotif, setAvoirMotif, priceHtParser, priceHtParserDeduction,
-  } = facture
-
-  const reglement = useReglementDevis({ initialData, docType, langueDoc })
-  const {
-    ribMasque, paymentMode, setPaymentMode, paymentDelay, setPaymentDelay, penaltyRate, setPenaltyRate, recoveryFee,
-    setRecoveryFee, escompte, setEscompte, notes, setNotes,
-  } = reglement
-
-  const lignes = useLignesDevis({ initialData, langueDoc, tauxTvaDefaut, tx })
-  const {
-    lines, setLines, materialLines, setMaterialLines, fraisLines, customTables, setCustomTables, linesName,
-    setLinesName, materialLinesName, setMaterialLinesName, fraisLinesName, setFraisLinesName, materialLinesEnabled,
-    setMaterialLinesEnabled, fraisLinesEnabled, setFraisLinesEnabled, showAddTableMenu, setShowAddTableMenu,
-    newTableModal, setNewTableModal, openPrestaDrop, setOpenPrestaDrop, remiseDisponible, remiseGlobale,
-    setRemiseGlobale, langueRemise, addLine, removeLine, updateLine, addMaterialLine, removeMaterialLine,
-    updateMaterialLine, addFraisLine, removeFraisLine, updateFraisLine, updateCustomTableName, removeCustomTable,
-    addCustomLine, removeCustomLine, updateCustomLine,
-  } = lignes
-
-  const echeancier = useEcheancierDevis({ artisan, initialData, docType, tx })
-  const {
-    acomptesEnabled, setAcomptesEnabled, acomptes, addAcompte, updateAcompte, removeAcompte, saveEcheancierAsDefault,
-    totalAcomptePct,
-  } = echeancier
-
-  const regime = useRegimeTvaDevis({ initialData, clientType, clientSiret, tvaNumber, tx })
-  const {
-    tvaEnabled, regimeTva, setRegimeTva, autoliquidationBTP, marchePrincipalRef, setMarchePrincipalRef,
-    maitreOuvrageFinal, setMaitreOuvrageFinal, regimeValidationErrors, blockSaveOnRegimeErrors,
-  } = regime
-
-  const dechets = useDechetsDevis({ initialData, langueDoc })
-  const { dechetsChantier, setDechetsChantier, dechetsExpanded, setDechetsExpanded } = dechets
-
-  const { allServices, allMaterials, selectMotif } = useCatalogueDevis({ artisan, services, tauxTvaDefaut, setLines })
-
-  /* ──────── Calculs ──────── */
+    setAcompteOrdre, acompteTotal, setAcompteTotal, acomptePourcentage, parentInvoiceNumber, setParentInvoiceNumber,
+    avoirMotif, setAvoirMotif, priceHtParser, priceHtParserDeduction, ribMasque, paymentMode, setPaymentMode,
+    paymentDelay, setPaymentDelay, penaltyRate, setPenaltyRate, recoveryFee, setRecoveryFee, escompte, setEscompte,
+    notes, setNotes, lines, materialLines, fraisLines, customTables, linesName, setLinesName, materialLinesName,
+    setMaterialLinesName, fraisLinesName, setFraisLinesName, materialLinesEnabled, setMaterialLinesEnabled,
+    fraisLinesEnabled, setFraisLinesEnabled, showAddTableMenu, setShowAddTableMenu, newTableModal, setNewTableModal,
+    openPrestaDrop, setOpenPrestaDrop, remiseDisponible, remiseGlobale, setRemiseGlobale, langueRemise, addLine,
+    removeLine, updateLine, addMaterialLine, removeMaterialLine, updateMaterialLine, addFraisLine, removeFraisLine,
+    updateFraisLine, updateCustomTableName, removeCustomTable, addCustomLine, removeCustomLine, updateCustomLine,
+    creerTable, acomptesEnabled, setAcomptesEnabled, acomptes, addAcompte, updateAcompte, removeAcompte,
+    saveEcheancierAsDefault, totalAcomptePct, tvaEnabled, regimeTva, setRegimeTva, autoliquidationBTP,
+    marchePrincipalRef, setMarchePrincipalRef, maitreOuvrageFinal, setMaitreOuvrageFinal, regimeValidationErrors,
+    dechetsChantier, setDechetsChantier, dechetsExpanded, setDechetsExpanded, allServices, allMaterials, selectMotif,
+    totaux, ligneTvaResume, conformite, supplierScanning, supplierFileRef, handleSupplierImport, showClientPicker,
+    setShowClientPicker, clientDb, clientDbSearch, setClientDbSearch, clientDbLoading,
+    selectedClientInterventionAddresses, openClientPicker, selectClient, clientsTrouves, selectedBookingId,
+    setSelectedBookingId, importableBookings, importFromBooking, handleSelectSubType, changerPourcentageAcompte,
+    saving, lastAutosaveAt, saveDraft, saveAndSend, attachedRapportId, setAttachedRapportId, availableRapports,
+    availablePhotos, selectedPhotoIds, setSelectedPhotoIds, photosLoading, togglePhotoSelection, pdfLoading,
+    generatePdf, showRentaModal, setShowRentaModal,
+  } = useEditeurDevisBtp({ artisan, services, bookings, initialDocType, initialData, onBack, onSave })
 
   // Ligne remisée : TOTAL HT / TOTAL TTC calculés (prix × quantité − remise), non saisissables —
   // on modifie alors le prix, la quantité ou la remise.
@@ -186,64 +131,6 @@ export default function DevisFactureFormBTP({
       <td style={STYLE_TOTAL_REMISE} title={tx('Total après remise')}>{fmtN(lineTTC)}</td>
     </>
   )
-
-  const { fetchDocNumber } = useNumeroDevis({ artisan, docType, factureSubType, docNumberRef, setDocNumber })
-
-  const { totaux, ligneTvaResume } = useTotauxDevis({ lignes, regimeTva, paysTva })
-
-  const { conformite } = useConformiteDevis({ langueDoc, entreprise, clientName, lignes })
-
-  const {
-    supplierScanning, supplierFileRef, handleSupplierImport,
-  } = useImportFournisseur({ tx, paysTva, materialLines, setMaterialLines })
-
-  const {
-    showClientPicker, setShowClientPicker, clientDb, clientDbSearch, setClientDbSearch, clientDbLoading,
-    selectedClientInterventionAddresses, openClientPicker, selectClient,
-  } = useSelecteurClients({ artisan, tx, langueDoc, client })
-
-  const {
-    selectedBookingId, setSelectedBookingId, importableBookings, importFromBooking,
-  } = useImportIntervention({ artisan, services, bookings, tx, tauxTvaDefaut, client, setLines })
-
-  const {
-    buildPayload,
-  } = useContenuDevis({
-    initialData, doc, entreprise, client, regime, facture, reglement, lignes, echeancier, dechets,
-  })
-
-  const {
-    acompteScaledRef, applyAcompteScale, handleSelectSubType,
-  } = useConversionAcompte({ initialData, facture, lignes, docNumberRef, setDocNumber })
-
-  const {
-    saving, lastAutosaveAt, saveDraft, saveAndSend,
-  } = useEnregistrementDevis({
-    artisan, initialData, onBack, onSave, tx, locale, doc, facture, lignes, clientName, buildPayload, fetchDocNumber,
-    blockSaveOnRegimeErrors,
-  })
-
-  const joints = useJointsDevis(artisan)
-  const {
-    attachedRapportId, setAttachedRapportId, availableRapports, availablePhotos, selectedPhotoIds,
-    setSelectedPhotoIds, photosLoading, togglePhotoSelection,
-  } = joints
-
-  const {
-    pdfLoading, generatePdf,
-  } = usePdfDevis({
-    artisan, initialData, langues, doc, entreprise, client, regime, facture, reglement, lignes, echeancier, dechets,
-    totaux, joints,
-  })
-
-  /* ──────── Rentabilité (placeholder) ──────── */
-  const [showRentaModal, setShowRentaModal] = useState(false)
-  const [showImportList, setShowImportList] = useState(false)
-
-  /* ──────── Effect : pré-remplir docTitle si initialData ──────── */
-  useEffect(() => {
-    if (initialData?.docTitle) setDocTitle(initialData.docTitle)
-  }, [initialData?.docTitle])
 
   /* ─────────────────────────────────────────────────────────────────
      RENDU
@@ -745,12 +632,7 @@ export default function DevisFactureFormBTP({
                 <label>{tx('Type de client')}{' '}<span className="req">*</span></label>
                 <div className="devbtp-bascule" style={{ display: 'flex', gap: 0, border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 5, overflow: 'hidden', background: '#fff' }}>
                   {(['particulier', 'professionnel'] as const).map(t => (
-                    <button key={t} type="button" onClick={() => {
-                      setClientType(t)
-                      // Le champ SIRET n'est visible qu'en professionnel : un SIRET resté
-                      // caché ferait traiter le particulier en pro (sans rétractation).
-                      if (t === 'particulier') setClientSiret('')
-                    }} style={{
+                    <button key={t} type="button" onClick={() => changerTypeClient(t)} style={{
                       flex: 1, padding: '6px 12px', fontSize: 11, fontWeight: 600, cursor: 'pointer',
                       border: 'none', fontFamily: 'inherit', letterSpacing: '.2px', transition: 'all .15s',
                       background: clientType === t ? '#1a1a1a' : 'transparent',
@@ -962,15 +844,7 @@ export default function DevisFactureFormBTP({
                         max={100}
                         step="0.01"
                         value={acomptePourcentage ?? ''}
-                        onChange={(e) => {
-                          const v = e.target.value ? parseFloat(e.target.value) : undefined
-                          setAcomptePourcentage(v)
-                          // Si les lignes ont été mises à l'échelle dans cette session
-                          // (transition → acompte), on re-applique depuis les lignes
-                          // pleines mémorisées. Sinon le % reste une métadonnée (doc
-                          // déjà ouvert en acompte avec lignes déjà à la bonne échelle).
-                          if (acompteScaledRef.current && v != null) applyAcompteScale(v)
-                        }}
+                        onChange={(e) => changerPourcentageAcompte(e.target.value ? Number.parseFloat(e.target.value) : undefined)}
                         placeholder={tx('Ex : 30')}
                       />
                     </div>
@@ -2201,15 +2075,7 @@ export default function DevisFactureFormBTP({
                   {tx('Aucun client trouvé. Créez vos clients depuis l\'onglet Clients.')}
                 </div>
               ) : (
-                clientDb
-                  .filter((c) => {
-                    if (!clientDbSearch.trim()) return true
-                    const q = clientDbSearch.toLowerCase()
-                    return (c.name || '').toLowerCase().includes(q)
-                      || (c.email || '').toLowerCase().includes(q)
-                      || (c.siret || '').toLowerCase().includes(q)
-                  })
-                  .slice(0, 30)
+                clientsTrouves()
                   .map((c) => (
                     <div key={c.id} className="picker-item" onClick={() => selectClient(c)}>
                       <div className="nm">{c.name}</div>
@@ -2245,18 +2111,8 @@ export default function DevisFactureFormBTP({
               maxLength={60}
               onChange={(e) => setNewTableModal(m => ({ ...m, name: e.target.value }))}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && newTableModal.name.trim()) {
-                  const cat = newTableModal.cat
-                  setCustomTables(prev => [...prev, {
-                    id: `ct_${Date.now()}_${Math.random().toString(36).slice(2,7)}`,
-                    name: newTableModal.name.trim().toUpperCase(),
-                    category: cat,
-                    lines: [{ id: 1, description: '', qty: 1, unit: cat === 'labor' ? 'f' : 'u', priceHT: 0, tvaRate: tauxTvaTableAjoutee, totalHT: 0 }],
-                  }])
-                  setNewTableModal(m => ({ ...m, open: false, name: '' }))
-                } else if (e.key === 'Escape') {
-                  setNewTableModal(m => ({ ...m, open: false }))
-                }
+                if (e.key === 'Enter' && newTableModal.name.trim()) creerTable()
+                else if (e.key === 'Escape') setNewTableModal(m => ({ ...m, open: false }))
               }}
               placeholder={tx('Ex : Électricité')}
               style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, fontSize: 14, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }}
@@ -2270,16 +2126,7 @@ export default function DevisFactureFormBTP({
               <button
                 type="button"
                 disabled={!newTableModal.name.trim()}
-                onClick={() => {
-                  const cat = newTableModal.cat
-                  setCustomTables(prev => [...prev, {
-                    id: `ct_${Date.now()}_${Math.random().toString(36).slice(2,7)}`,
-                    name: newTableModal.name.trim().toUpperCase(),
-                    category: cat,
-                    lines: [{ id: 1, description: '', qty: 1, unit: cat === 'labor' ? 'f' : 'u', priceHT: 0, tvaRate: tauxTvaTableAjoutee, totalHT: 0 }],
-                  }])
-                  setNewTableModal(m => ({ ...m, open: false, name: '' }))
-                }}
+                onClick={creerTable}
                 style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: newTableModal.name.trim() ? 'var(--tv-primary-fill, #FFC107)' : 'var(--tv-bg, #F0F0F0)', color: newTableModal.name.trim() ? '#1a1a1a' : 'var(--tv-text-mid, #999)', fontSize: 13, fontWeight: 600, cursor: newTableModal.name.trim() ? 'pointer' : 'not-allowed', fontFamily: 'inherit' }}
               >{tx('Créer la table')}</button>
             </div>
