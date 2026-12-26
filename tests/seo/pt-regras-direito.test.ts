@@ -45,6 +45,11 @@
 //   d'habitation n'est pas assujettie à la TVA et n'en déduit pas, sauf activité économique (antenne, publicité) ;
 // - « A Electricidade em Casa » (Instituto do Consumidor et Instituto Electrotécnico Português, 2002) : toute réparation de
 //   l'installation électrique revient à un électricien ;
+// - plafond qui goutte : « Desligue a água, gás e electricidade » (dépliant « Inundações, Autoprotecção », Autoridade Nacional
+//   de Protecção Civil) ; couper au tableau seulement si c'est sans risque, électricien s'il y a de l'eau dedans (Electrical
+//   Safety First) ; ne pas toucher les appareils mouillés (Notting Hill Genesis). Choix de prudence, pas règles lues :
+//   l'électricité avant l'eau, et sortir sous un plafond gonflé, comme le dit la page pladur, là où Notting Hill Genesis et
+//   Swindon Borough Council le font percer au-dessus d'un seau ;
 // - avis : ce que fait app/api/reviews/route.ts (client connecté qui a réservé, une fois, intervention terminée). Aucun
 //   paiement n'y est contrôlé ; l'invitation n'est ni affirmée ni niée (propriétaire interrogé le 26/12/2026, sans oui ni non).
 
@@ -279,6 +284,22 @@ describe('sécurité, appartement du voisin, TVA d’une copropriété, zone ser
     expect(diagnostico).toMatch(/Antes de o religar, verifique, sem abrir nada, se há cheiro a queimado, fumo, marcas escuras ou humidade nas tomadas, nos interruptores ou no quadro: se houver, não religue nada, desligue o disjuntor geral \(só se o quadro estiver seco\) e chame um eletricista\. Se houver fumo ou faíscas, saia de casa e ligue 112\..*Religue o disjuntor\./)
     expect(diagnostico).toContain('não abra as tomadas: deixe o disjuntor desligado e chame um eletricista, porque o defeito pode estar na cablagem, numa tomada ou no próprio disjuntor')
     expect(diagnostico).toContain('tem uma fuga de corrente à terra: deixe-o desligado e chame um eletricista')
+  })
+
+  it('plafond qui goutte : l’électricité avant tout autre geste, seulement si le tableau est sec ; sortir si le plafond gonfle ; ensuite le seau, les meubles, et la bulle de peinture, hors pladur', () => {
+    const imediato = seccao(ARTIGO_TETO, 'O que fazer imediatamente')
+    const gestos = [
+      'aja nos primeiros minutos. Antes de mais, e só se o quadro elétrico estiver seco, desligue a eletricidade dessa divisão (ou o disjuntor geral, se não souber qual é o circuito)',
+      'Se o quadro estiver molhado, não lhe toque e chame um eletricista; se houver fumo ou faíscas, saia de casa e ligue 112.',
+      'Se a fuga puder vir da sua canalização, feche também a torneira de segurança geral',
+      'Se o teto estiver inchado ou a ceder, sobretudo se for de pladur, não lhe toque e saia da divisão',
+      'Aproxime-se só com a eletricidade desligada e o teto firme: coloque um balde',
+      'cubra-os com plástico, sem tocar nos que estiverem molhados',
+      'Se houver uma bolha de água na tinta, NÃO a rebente',
+      'se tiver a certeza de que o teto não é de pladur, fure-a com um prego fino sobre o balde',
+    ]
+    for (const gesto of gestos) expect(imediato).toContain(gesto)
+    expect([...gestos].sort((a, b) => imediato.indexOf(a) - imediato.indexOf(b))).toEqual(gestos)
   })
 
   it('fuite chez le voisin absent : couper l’eau de la colonne, 112 en cas de danger ; la copropriété ne peut pas faire ouvrir ; responsabilité de qui a le logement en charge, sauf absence de faute', () => {
