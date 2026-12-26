@@ -60,7 +60,13 @@ describe('IVA des travaux (Lista I du Código do IVA)', () => {
 
   // Liste ouverte : occupant à titre gratuit, association… (informations vinculativas 28005, § 8, et 27048, § 11 et 13).
   it('verba 2.27 : seulement sur la facture adressée au maître d’ouvrage ; une sous-traitance reste à 23 %', () => {
-    expect(habitacao).toContain('Só na fatura do empreiteiro ao dono da obra (proprietário, inquilino, condomínio, etc.); entre empreiteiros (subempreitada), 23%, em regra em autoliquidação')
+    expect(habitacao).toContain('Só na fatura do empreiteiro ao dono da obra (proprietário, inquilino, condomínio, etc.)')
+    expect(habitacao).toContain('Entre empreiteiros (subempreitada), 23%, em regra em autoliquidação')
+  })
+
+  // Essai réel du 23/12/2026 : Léa réservait les 6 % aux clients assujettis, condition de la seule autoliquidação.
+  it('verba 2.27 : le client peut être un particulier', () => {
+    expect(habitacao).toContain('que pode ser um particular: os 6% não exigem que o cliente seja sujeito passivo de IVA')
   })
 
   it('matériaux : 6 % jusqu’à 20 % du total ; au-delà, tous à 23 % et séparés de la main-d’œuvre sur la facture', () => {
@@ -92,7 +98,7 @@ describe('IVA des travaux (Lista I du Código do IVA)', () => {
 describe('autoliquidação et titre de l’entrepreneur', () => {
   it('autoliquidação : tout service de construction, prestataire titré, mention légale, règle élargie au 1er janvier 2027', () => {
     expect(AUTOLIQUIDACAO_IVA_PT).toMatch(/^nos serviços de construção civil em imóveis .*, mesmo fora de uma empreitada ou subempreitada, /)
-    expect(AUTOLIQUIDACAO_IVA_PT).toContain('o prestador com alvará ou certificado do IMPIC fatura sem IVA, com a menção «IVA - autoliquidação»')
+    expect(AUTOLIQUIDACAO_IVA_PT).toContain('o prestador com alvará ou certificado do IMPIC fatura sem IVA (é uma obrigação, não uma opção), com a menção «IVA - autoliquidação»')
     expect(AUTOLIQUIDACAO_IVA_PT).toContain('O cliente tem de ser sujeito passivo de IVA em Portugal com direito à dedução, total ou parcial (nas empreitadas da verba 2.42, qualquer sujeito passivo)')
     expect(AUTOLIQUIDACAO_IVA_PT).toContain('exigível a partir de 1 de janeiro de 2027, basta ser sujeito passivo, mesmo sem direito à dedução (Lei n.º 65/2026)')
   })
@@ -110,6 +116,11 @@ describe('autoliquidação et titre de l’entrepreneur', () => {
     expect(TITULO_EMPREITEIRO_PT).toContain('certificado de empreiteiro até 40 000 € sem IVA, alvará acima desse valor')
     expect(TITULO_EMPREITEIRO_PT).toContain('Não tem prazo de validade, e o número consta obrigatoriamente dos contratos, documentos contabilísticos, publicidade e correspondência')
     expect(LIMITE_CERTIFICADO_PT).toBe(40_000)
+  })
+
+  // Essai réel du 23/12/2026 : Léa envoyait demander l'alvará à la câmara municipal, chantier par chantier.
+  it('titre : celui de l’entrepreneur, délivré par l’IMPIC', () => {
+    expect(TITULO_EMPREITEIRO_PT).toContain('É do empreiteiro, não de cada obra, e é ele que o pede ao IMPIC, não à câmara municipal.')
   })
 })
 
