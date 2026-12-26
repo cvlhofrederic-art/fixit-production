@@ -80,6 +80,19 @@ describe('en-tête et étapes', () => {
     expect(francais).toEqual([])
   })
 
+  it('le clavier part de l’éditeur, jamais du haut de la page : à l’ouverture, puis quand « Modifier » disparaît', async () => {
+    const ecranOuvert = document.createElement('main')
+    ecranOuvert.className = 'vfx-main'
+    document.body.append(ecranOuvert)
+    ouvrir({ ouvert: ENVOYE })
+    await attendre(0)
+    expect(ecranOuvert).toHaveFocus()
+    screen.getByRole('button', { name: 'Modifier' }).focus()
+    await cliquer('Modifier')
+    expect(ecranOuvert).toHaveFocus()
+    ecranOuvert.remove()
+  })
+
   it('l’heure n’apparaît qu’après un vrai enregistrement', async () => {
     const { container } = ouvrir()
     await faire((ed) => ed.setClientFirstName('Léa'))

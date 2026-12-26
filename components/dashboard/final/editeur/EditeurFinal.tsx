@@ -15,6 +15,7 @@ import type { SavedDocument } from '@/lib/types'
 import { classes } from '../commun/classes'
 import { EcranFinal, type EntreeEcran } from '../commun/EcranFinal'
 import { Fenetre } from '../commun/Fenetre'
+import { rendreLeFocus } from '../commun/focus'
 import { useUnParUn } from '../commun/Telechargements'
 import { documentsDuNavigateur } from '../commun/uneSeuleEmission'
 import { useRetourFerme } from '../commun/useRetourFerme'
@@ -157,6 +158,12 @@ function Editeur({ genre, ouvert = null, garder, enSaisie, repartirDe, ouvrirEdi
       relire()
     },
   })
+  // « Nouveau devis », « Modifier » ou une ligne de la liste : le bouton cliqué a disparu avec son écran. Le clavier part de
+  // l'éditeur, et de la liste au retour, au lieu du haut de la page.
+  useEffect(() => {
+    rendreLeFocus(null)
+    return () => rendreLeFocus(null)
+  }, [lecture])
   const modifs = useModification(ed, modification || (!lecture && envoyeSansNumero(ouvert)))
   const emission = useEmission({
     ed, compte: artisan.id, ouvert, dejaEmis: chargeEmis, documents: courant.documents, modifierDocuments, isPt, emisAilleurs: reprendre,

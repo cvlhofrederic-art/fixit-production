@@ -193,8 +193,9 @@ describe('objet', () => {
     await monter({ bookings: [
       { id: 'b1', status: 'confirmed', booking_date: '2026-06-20', client_name: 'Léa Essai', address: '3 rue Neuve', services: { name: 'Peinture' }, price_ttc: 120 },
       { id: 'b2', status: 'pending', booking_date: '2026-06-21', client_name: 'Autre' },
+      { id: 'b3', status: 'confirmed', booking_date: '2026-06-24', client_name: 'Noé Essai', services: { name: 'Enduit' } },
     ] })
-    expect(options('Import rapide depuis une intervention')).toEqual(['Choisir un rendez-vous…', '20/06/2026 · Peinture · Léa Essai'])
+    expect(options('Import rapide depuis une intervention')).toEqual(['Choisir un rendez-vous…', '24/06/2026 · Enduit · Noé Essai', '20/06/2026 · Peinture · Léa Essai'])
     ecrire(champ('Import rapide depuis une intervention'), 'b1')
     expect(banc.ed).toMatchObject({ clientName: 'Léa Essai', interventionAddress: '3 rue Neuve' })
     expect(banc.ed.lines.map((l) => l.description)).toContain('Peinture')

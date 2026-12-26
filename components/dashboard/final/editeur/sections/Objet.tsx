@@ -33,6 +33,7 @@ function ChantierAssocie() {
 function ImportRapide() {
   const { ed } = useCadre()
   const { isPt, tx } = useTextes()
+  const plusRecentes = [...ed.importableBookings].sort((a, b) => (b.booking_date ?? '').localeCompare(a.booking_date ?? ''))
   return (
     <Champ
       genre="liste" libelle={isPt ? 'Importação rápida a partir de uma intervenção' : 'Import rapide depuis une intervention'} icone={Sparkles} couleur="v"
@@ -45,7 +46,7 @@ function ImportRapide() {
     >
       <option value="">{isPt ? 'Escolher uma marcação…' : 'Choisir un rendez-vous…'}</option>
       <optgroup label="Agenda">
-        {ed.importableBookings.map(({ id, booking_date: jour, client_name: client, services }) => (
+        {plusRecentes.map(({ id, booking_date: jour, client_name: client, services }) => (
           <option key={id} value={id}>{[jour && dateLue(jour), services?.name || tx('Intervention'), client || tx('Client')].filter(Boolean).join(POINT)}</option>
         ))}
       </optgroup>
