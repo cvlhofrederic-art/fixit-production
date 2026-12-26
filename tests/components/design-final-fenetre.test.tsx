@@ -278,6 +278,16 @@ describe('fenêtre', () => {
     expect(voile().parentElement?.parentElement).toBe(document.body)
   })
 
+  it('un titre fait d’un long mot sans espace se coupe, au lieu de passer sous la croix ; un titre ordinaire ne change pas', () => {
+    const titre = (texte: string) => {
+      const { unmount } = render(<Fenetre icone={User} couleur="b" ecran="Clients" titre={texte} fermer={() => {}}>Texte</Fenetre>)
+      const coupe = screen.getByRole('heading', { name: texte }).style.overflowWrap
+      unmount()
+      return coupe
+    }
+    expect([titre('Messages · Requalificationdestrottoirs'), titre('Messages · Cliente B')]).toEqual(['anywhere', ''])
+  })
+
   it('n’emploie que des classes de la feuille', () => {
     const feuille = readFileSync(join(process.cwd(), 'app/(commun)/pro/dashboard/vitfix-pro.css'), 'utf8')
     const habillees = new Set(feuille.match(/\.[a-z][\w-]*/gi))

@@ -35,7 +35,7 @@ const METIERS: readonly { icone: LucideIcon; teinte: Exclude<TeinteTuile, 'r'>; 
   { icone: ShieldCheck, teinte: 't', mots: ['seguro', 'assurance'] },
   { icone: Truck, teinte: 'b', mots: ['renting', 'carrinha', 'viatura', 'location longue duree', 'fourgon', 'camionnette', 'vehicule'] },
   { icone: Warehouse, teinte: 'p', mots: ['arrendamento', ' bail ', 'contrat de location', 'location de l entrepot', 'location d entrepot', 'location du local', 'location de bureau'] },
-  { icone: Fan, teinte: 'b', mots: ['ar condicionado', 'ventila', ' avac ', 'climatis', ' cvc ', ' vmc '] },
+  { icone: Fan, teinte: 'b', mots: ['ar condicionado', 'ventila', ' avac ', 'climatiz', 'climatis', ' cvc ', ' vmc '] },
   { icone: Umbrella, teinte: 'g', mots: ['impermeab', 'infiltra', 'humidade', 'bolor', 'etanche', 'humidite', 'moisi'] },
   { icone: House, teinte: 't', mots: ['tela asf', 'membrane bitum'] },
   { icone: Umbrella, teinte: 'g', mots: ['membrana', 'poliuret', 'primario', 'membrane', 'polyurethane', 'primaire acryl', 'primaire aqueux', 'primaire bitum', 'primaire epoxy', 'primaire fixat', 'primaire d accrochage'] },
@@ -54,7 +54,7 @@ const METIERS: readonly { icone: LucideIcon; teinte: Exclude<TeinteTuile, 'r'>; 
   { icone: Zap, teinte: 'y', mots: ['eletric', 'tomada', 'quadro', 'ilumina', 'electri', ' prises ', ' prise simple', ' prise encastree', ' tableau ', 'eclairage'] },
   { icone: Droplets, teinte: 'b', mots: ['canaliz', ' agua', 'esgoto', 'torneira', 'plombi', 'plomberie', 'canalisation', 'assainissement', 'robinet', 'mitigeur', 'debouchage d evac', 'reseau d eau', 'reseaux d eau', 'fuite d eau', 'raccordement de l eau', 'eaux pluviales', 'eaux usees'] },
   { icone: BrickWall, teinte: 'a', mots: ['muro', 'alvenaria', 'estrutura', 'betao', 'tijolo', 'calceta', ' laje', ' patio', 'pavimentacao', 'logradouro', 'escavac', 'fundac', ' mur de ', ' mur d ', ' mur en ', ' mur porteur', ' d un mur ', 'muret', 'soutenement', 'maconnerie', 'structure', 'charpente', 'ossature', ' beton ', ' brique', 'parpaing', ' dalle', ' terrasse ', 'terrassement', 'pavage', 'fondation'] },
-  { icone: Hammer, teinte: 'm', mots: ['remodela', 'reabilita', 'apartamento', ' loja', 'requalifica', 'renovation', 'rehabilitation', 'amenagement', 'appartement', 'boutique', 'magasin', 'evacuation des gravats'] },
+  { icone: Hammer, teinte: 'm', mots: ['remodela', 'reabilita', 'apartamento', ' loja', 'requalifica', 'renovac', 'renovation', 'rehabilitation', 'amenagement', 'appartement', 'boutique', 'magasin', 'evacuation des gravats'] },
 ]
 
 /** Minuscules sans accents, un mot séparé des autres par une seule espace. */

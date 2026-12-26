@@ -6,6 +6,7 @@ import { X, type LucideIcon } from 'lucide-react'
 import { garderLeFocusDans } from '@/components/dashboard/nouveau/garder-le-focus'
 import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { useLocale } from '@/lib/i18n/context'
+import { couperUnMotLong } from './classes'
 import type { TeinteTuile } from './Etiquettes'
 import { rendreLeFocus } from './focus'
 
@@ -182,7 +183,7 @@ export function Fenetre({
             {Icone ? <span className={`svc-ic gr tom tom-${couleur} dlg-ic`}><Icone className="i" aria-hidden="true" /></span> : avatar}
             <div className="dlg-tt">
               <small className="dlg-k">{ecran}</small>
-              <h2 id={`${id}-titre`}>{titre}</h2>
+              <h2 id={`${id}-titre`} style={typeof titre === 'string' ? couperUnMotLong(titre) : undefined}>{titre}</h2>
             </div>
             <button type="button" className="icon-btn sm" aria-label={isPt ? 'Fechar' : 'Fermer'} disabled={enCours} ref={croix} onClick={fermer}>
               <X className="i" aria-hidden="true" />
