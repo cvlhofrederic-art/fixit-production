@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Clock, Euro, Info } from 'lucide-react'
+import { Euro, Info } from 'lucide-react'
 import { toast } from 'sonner'
 import type { CoutsHoraires } from '@/lib/rentabilite/chantiers'
 import { useLocale } from '@/lib/i18n/context'
@@ -19,7 +19,7 @@ const FONCTIONS = [
 
 interface FenetreCoutsProps {
   couts: CoutsHoraires
-  /** Faux si le navigateur refuse l'écriture. */
+  /** Reçoit les seuls coûts modifiés ; faux si le navigateur refuse l'écriture. */
   enregistrer: (couts: CoutsHoraires) => boolean
   lectureSeule: boolean
   fermer: () => void
@@ -32,9 +32,11 @@ const estUnCout = (texte: string): boolean => enNombre(texte) > 0
 /** Coût d'une heure de chaque fonction : il chiffre la main-d'œuvre de tous les chantiers. */
 export default function FenetreCouts({ couts, enregistrer, lectureSeule, fermer }: Readonly<FenetreCoutsProps>) {
   const isPt = useLocale() === 'pt'
-  const [saisies, setSaisies] = useState<Record<string, string>>(() => Object.fromEntries(FONCTIONS.map(({ cle }) => [cle, String(couts[cle])])))
+  // Seulement ce qui est tapé ici : un coût changé dans un autre onglet pendant ce temps se montre, et ne s'écrase pas.
+  const [saisies, setSaisies] = useState<Readonly<Record<string, string>>>({})
   const [fautives, setFautives] = useState<ReadonlySet<string>>(new Set())
   const [erreur, setErreur] = useState<string>()
+  const valeurDe = (cle: string): string => saisies[cle] ?? String(couts[cle])
   const titre = isPt ? 'Custos horários' : 'Coûts horaires'
 
   const saisir = (cle: string, valeur: string) => {
@@ -43,17 +45,17 @@ export default function FenetreCouts({ couts, enregistrer, lectureSeule, fermer 
   }
   const valider = () => {
     if (lectureSeule) return fermer()
-    const aCorriger = FONCTIONS.filter(({ cle }) => !estUnCout(saisies[cle])).map(({ cle }) => cle)
+    const aCorriger = FONCTIONS.filter(({ cle }) => !estUnCout(valeurDe(cle))).map(({ cle }) => cle)
     setFautives(new Set(aCorriger))
     if (aCorriger.length > 0) return setErreur(isPt ? 'Indique um custo superior a zero para cada função.' : 'Indiquez un coût supérieur à zéro pour chaque fonction.')
-    if (!enregistrer(Object.fromEntries(FONCTIONS.map(({ cle }) => [cle, enNombre(saisies[cle])])))) return setErreur(NON_ENREGISTRE[isPt ? 'pt' : 'fr'])
+    if (!enregistrer(Object.fromEntries(Object.entries(saisies).map(([cle, saisie]) => [cle, enNombre(saisie)])))) return setErreur(NON_ENREGISTRE[isPt ? 'pt' : 'fr'])
     toast.success(isPt ? 'Custos horários atualizados' : 'Coûts horaires mis à jour')
     fermer()
   }
   const enregistrerOuFermer = isPt ? ['Fechar', 'Guardar'] : ['Fermer', 'Enregistrer']
   return (
     <Fenetre
-      icone={Clock} couleur="b" titre={titre} ecran={isPt ? 'Rentabilidade das obras' : 'Rentabilité des chantiers'} erreur={erreur}
+      icone={Euro} couleur="g" titre={titre} ecran={isPt ? 'Rentabilidade' : 'Rentabilité'} erreur={erreur}
       action={enregistrerOuFermer[lectureSeule ? 0 : 1]} avecAnnuler={!lectureSeule} fermer={fermer} valider={valider}
     >
       <p className="cap jn-nt">
@@ -63,7 +65,7 @@ export default function FenetreCouts({ couts, enregistrer, lectureSeule, fermer 
       <div className="oc-g2">
         {FONCTIONS.map(({ cle, pt, fr }) => (
           <Champ
-            key={cle} icone={Euro} couleur="g" libelle={`${isPt ? pt : fr} (€/h)`} type="number" min="0" step="any" value={saisies[cle]}
+            key={cle} icone={Euro} couleur="g" libelle={`${isPt ? pt : fr} (€/h)`} type="number" min="0" step="any" value={valeurDe(cle)}
             disabled={lectureSeule} enErreur={fautives.has(cle)} onChange={(e) => saisir(cle, e.target.value)}
           />
         ))}

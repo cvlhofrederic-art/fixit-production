@@ -87,9 +87,9 @@ function PrevuEtRealise({ lignes, voirChantier, isPt }: Readonly<GraphiquesProps
 }
 
 function detailDe(ligne: LigneRentabilite, isPt: boolean): DetailDeColonne {
-  const { chantier: { titre }, budget, realise, ecart } = ligne
+  const { chantier: { numero, titre }, budget, realise, ecart } = ligne
   return {
-    titre: nomCourt(titre),
+    titre: numero ?? nomCourt(titre),
     lignes: [
       { couleur: PREVU, libelle: isPt ? 'Previsto' : 'Prévu', valeur: budget === null ? ABSENT : euros(budget) },
       { couleur: depasse(ligne) ? DEPASSE : REALISE, libelle: isPt ? 'Realizado' : 'Réalisé', valeur: estManque(realise) ? ABSENT : euros(realise) },

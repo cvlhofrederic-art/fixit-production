@@ -40,7 +40,7 @@ export default function Simulateur({ chantier, ca, durees, resultat, margePrevue
   const aideJours = isPt ? 'Obra sem datas: o custo de um dia não se conhece' : "Chantier sans dates : le coût d'un jour n'est pas connu"
   return (
     <div className="rn-sim">
-      <h3 className="fc-h"><Tuile icone={Gauge} teinte="b" /><span>{isPt ? 'Simulador «E se...»' : 'Simulateur « Et si... »'}</span></h3>
+      <h2 className="fc-h"><Tuile icone={Gauge} teinte="b" /><span>{isPt ? 'Simulador «E se...»' : 'Simulateur « Et si... »'}</span></h2>
       <div className="cia-sim">
         <Curseur
           libelle={isPt ? 'Dias adicionais' : 'Jours supplémentaires'} maximum={JOURS_MAX} valeur={jours} desactive={sansJours}
@@ -72,10 +72,10 @@ function Resultat({ chantier, resultat, simule, margePrevue, reinitialiser, isPt
     <div className="cia-res rn-res" aria-live="polite">
       <div><small>{isPt ? 'Novo lucro' : 'Nouveau bénéfice'}</small><b className={enPerte} title={avant(euros(resultat.benefice), isPt)}>{euros(benefice)}</b></div>
       <div><small>{isPt ? 'Nova margem' : 'Nouvelle marge'}</small><b className={classes(sousLaPrevue && 'bad')} title={avant(siConnu(resultat.marge, pourcent), isPt)}>{siConnu(marge, pourcent)}</b></div>
-      <div><small>Impact{isPt && 'o'}</small><b>{impact > 0 ? `-${euros(impact)}` : euros(0)}</b></div>
+      <div><small>{isPt ? 'Impacto' : 'Impact'}</small><b>{impact > 0 ? `-${euros(impact)}` : euros(0)}</b></div>
       <button type="button" className="btn" onClick={reinitialiser}><RotateCcw className="i" aria-hidden="true" />{isPt ? 'Reiniciar' : 'Réinitialiser'}</button>
-      {/* Au repos, ces deux chiffres sont déjà sur la fiche. */}
-      {impact > 0 && (
+      {/* Au repos, ces deux chiffres sont déjà sur la fiche. Des jours en plus peuvent ne rien coûter, et baisser la note. */}
+      {(impact > 0 || simule.score !== resultat.score) && (
         <>
           <div><small>{isPt ? 'Nova nota' : 'Nouvelle note'}</small><b title={avant(`${noteDite(resultat.score)}/10`, isPt)}>{noteDite(simule.score)}/10</b></div>
           <div><small>{`${isPt ? 'Lucro' : 'Bénéfice'} / ${unJour(chantier, isPt)}`}</small><b className={enPerte} title={avant(siConnu(resultat.parJour, euros), isPt)}>{siConnu(simule.parJour, euros)}</b></div>

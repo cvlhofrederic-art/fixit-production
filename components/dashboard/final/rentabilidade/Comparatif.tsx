@@ -77,8 +77,8 @@ const margeDe = ({ resultat }: LigneRentabilite): number | null => (estManque(re
 
 /** D'où vient la marge prévue d'un chantier dont la fiche n'en dit rien. */
 const aideDeLaMargePrevue = (objectif: number, isPt: boolean): string => (isPt
-  ? `Sem margem na ficha da obra: objetivo da empresa, ${pourcent(objectif)}`
-  : `Sans marge sur la fiche du chantier : objectif de l'entreprise, ${pourcent(objectif)}`)
+  ? `Sem margem na ficha da obra: objetivo de margem da Contabilidade IA, ${pourcent(objectif)}`
+  : `Sans marge sur la fiche du chantier : objectif de marge de la Comptabilité IA, ${pourcent(objectif)}`)
 
 function colonnes(objectif: number | null, isPt: boolean): Colonne<LigneRentabilite>[] {
   const poste = (id: CleDePoste, titre: string, etroit: { etape: number; avant: string }): Colonne<LigneRentabilite> => ({

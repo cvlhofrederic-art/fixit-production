@@ -36,6 +36,7 @@ vi.mock('@/lib/hooks/use-btp-data', () => ({
 }))
 
 import RentabilidadeFinal from '@/components/dashboard/final/rentabilidade/RentabilidadeFinal'
+import { EVENEMENT_STOCKAGE_RESTAURE } from '@/lib/storage-sync-evenement'
 import { bulles, ferme, indicateurs, lignesDuTableau, paroles, poserLesMiniGraphiques, propre, toutOuvrir } from '../helpers/ecran-final'
 
 type Props = Parameters<typeof RentabilidadeFinal>[0]
@@ -91,7 +92,6 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
-
 describe('ce que montre l’écran', () => {
   it('en portugais : un seul bénéfice, le même dans les indicateurs, le tableau, la carte et le détail', () => {
     const { container } = ouvrir()
@@ -140,7 +140,9 @@ describe('ce que montre l’écran', () => {
   it('les mini graphiques : un chantier par barre, du plus grand au plus petit', () => {
     poserLesMiniGraphiques()
     const { container } = ouvrir()
-    const [ca, benefice, rentables] = container.querySelectorAll('.kpi')
+    const [ca, benefice, rentables, marge] = container.querySelectorAll('.kpi')
+    fireEvent.pointerMove(marge.querySelector('.kx')!, { clientX: 5, clientY: 5 })
+    expect(propre(marge.querySelector('.kx-tip')?.textContent)).toBe('Objetivo 25 % · desvio +29,5 p.p.')
     expect(bulles(ca).map(([, texte]) => texte)).toEqual(['CH-001 · 10 000 €', 'CH-004 · 5 000 €', 'CH-002 · 1 000 €'])
     expect(bulles(benefice).map(([, texte]) => texte)).toEqual(expect.arrayContaining(['CH-001 · 7 792,87 €', 'CH-004 · 4 914,76 €', 'CH-002 · -127,43 €']))
     expect(bulles(rentables).map(([couleur, texte]) => `${couleur} ${texte}`)).toEqual(['c-g CH-001 · 10/10', 'c-g CH-004 · 9/10', 'c-r CH-002 · 0,7/10'])
@@ -152,7 +154,7 @@ describe('ce que montre l’écran', () => {
     // La première flèche montre la colonne du clavier, la suivante avance.
     fireEvent.keyDown(curseur, { key: 'ArrowRight' })
     fireEvent.keyDown(curseur, { key: 'ArrowRight' })
-    expect(propre(curseur.getAttribute('aria-valuetext'))).toBe('Telhado, Previsto 487,50 €, Realizado 1 100 €, Desvio +612,50 €')
+    expect(propre(curseur.getAttribute('aria-valuetext'))).toBe('CH-002, Previsto 487,50 €, Realizado 1 100 €, Desvio +612,50 €')
     // Entrée montre la fiche du chantier, comme un clic sur son numéro.
     fireEvent.keyDown(curseur, { key: 'Enter' })
     const fiche = screen.getByRole('dialog')
@@ -271,7 +273,6 @@ describe('ce qui manque n’embellit aucune marge', () => {
 
   it('pointages coupés : les heures viennent de la vue, qui les a toutes', () => {
     etat.coupees.add('pointages')
-    etat.tables.pointages.push({ id: 'velho', chantier: 'Pintura · Rua de Cima', employe: 'Outro', heuresTravaillees: 1 })
     etat.vue.mockResolvedValue(new Response(JSON.stringify({ rentabilite: [
       { chantier_id: 'o1', detail_ouvriers: [{ employe: 'Ana Chefe', heures: 100 }, { employe: 'Outro', heures: '200' }, null] }, { chantier_id: 'o2', detail_ouvriers: [] }, { chantier_id: 'o4', detail_ouvriers: [] }, null,
     ] })))
@@ -279,8 +280,8 @@ describe('ce qui manque n’embellit aucune marge', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 23, 12, 0) })
     ouvrir()
     return screen.findByRole('table').then(() => {
-      // 100 h à 30 €, 200 h à 22 €, et l'heure qui n'a que le nom du chantier.
-      expect(montants(carte('Pintura'))['Mão de obra']).toBe('−7 422 €')
+      // 100 h à 30 €, 200 h à 22 €.
+      expect(montants(carte('Pintura'))['Mão de obra']).toBe('−7 400 €')
       expect(montants(carte('Telhado'))['Mão de obra']).toBe('0 €')
     })
   })
@@ -330,7 +331,7 @@ describe('lignes abîmées', () => {
 describe('marge prévue', () => {
   it('celle de la fiche, sinon l’objectif réglé, dit au survol du titre', () => {
     ouvrir()
-    expect(screen.getByRole('columnheader', { name: /Margem prev\./ })).toHaveAttribute('title', 'Sem margem na ficha da obra: objetivo da empresa, 25%')
+    expect(screen.getByRole('columnheader', { name: /Margem prev\./ })).toHaveAttribute('title', 'Sem margem na ficha da obra: objetivo de margem da Contabilidade IA, 25%')
   })
 
   it.each([['pas réglé', false], ['pas lu', true]])('objectif %s : tiret, ni budget ni écart', (_cas, enEchec) => {
@@ -414,6 +415,43 @@ describe('détail et simulateur', () => {
     expect(screen.getByLabelText('Dias adicionais')).toHaveAttribute('aria-valuetext', '2 dias úteis')
     fireEvent.click(screen.getByRole('button', { name: 'Reiniciar' }))
     expect(simulation()).toEqual(['Novo lucro 7 792,87 €', 'Nova margem 77,9%', 'Impacto 0 €'])
+  })
+
+  it('le simulateur n’écrit rien : ni navigateur, ni serveur', () => {
+    const ecrire = vi.spyOn(Storage.prototype, 'setItem')
+    const envoyer = vi.spyOn(globalThis, 'fetch')
+    ouvrir()
+    voirLeDetail('Pintura')
+    regler('Dias adicionais', '5')
+    regler('Operários adicionais', '2')
+    regler('Custo extra (€)', '900')
+    fireEvent.click(within(detail()!).getByRole('button', { name: 'Fechar' }))
+    voirLeDetail('Pintura')
+    expect(simulation()).toEqual(['Novo lucro 7 792,87 €', 'Nova margem 77,9%', 'Impacto 0 €'])
+    expect([ecrire.mock.calls, envoyer.mock.calls, etat.vue.mock.calls]).toEqual([[], [], []])
+    expect(rapport('Pintura')).toBe('Esta obra rendeu-lhe 7 792,87 € (77,9% de 10 000 €)')
+  })
+
+  it('jours en plus sur un chantier sans aucun coût : ils ne coûtent rien, mais le retard baisse la note, et cela se dit', () => {
+    etat.tables = { chantiers: [obra('o1', 'Pintura')] }
+    ouvrir()
+    voirLeDetail('Pintura')
+    regler('Dias adicionais', '10')
+    expect(simulation()).toEqual(['Novo lucro 10 000 €', 'Nova margem 100%', 'Impacto 0 €', 'Nova nota 8/10', 'Lucro / dia útil 454,55 €'])
+  })
+
+  it('double clic sur la carte : le second ne tombe pas sur un bouton de la fiche qui vient d’arriver, ni de celle déjà ouverte où l’écran revient', () => {
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 23, 12, 0) })
+    ouvrir()
+    const croix = () => within(detail()!).getByRole('button', { name: 'Fechar' })
+    for (let fois = 0; fois < 2; fois++) {
+      fireEvent.click(within(carte('Pintura')).getAllByRole('link')[0], { detail: 1 })
+      fireEvent.click(croix(), { detail: 2 })
+      expect(detail()).not.toBeNull()
+    }
+    fireEvent.click(croix(), { detail: 1 })
+    expect(detail()).toBeNull()
   })
 
   it.each(['-500', '', 'abc'])('un surcoût « %s » ne compte pas', (saisi) => {
@@ -532,6 +570,54 @@ describe('coûts horaires', () => {
     expect(montants(carte('Pintura'))['Mão de obra']).toBe('−740 €')
   })
 
+  it.each<[string, (fenetre: HTMLElement) => void]>([
+    ['la croix', (fenetre) => fireEvent.click(within(fenetre).getAllByRole('button', { name: 'Fechar' })[0])],
+    ['Échap', (fenetre) => fireEvent.keyDown(fenetre, { key: 'Escape' })],
+  ])('fermée par %s : rien de gardé, et la fenêtre rouvre sur les anciens coûts', (_geste, quitter) => {
+    const ecrire = vi.spyOn(Storage.prototype, 'setItem')
+    ouvrir()
+    const fenetre = ouvrirFenetre()
+    regler('Operário (€/h)', '50')
+    quitter(fenetre)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(ecrire).not.toHaveBeenCalled()
+    expect(montants(carte('Pintura'))['Mão de obra']).toBe('−740 €')
+    ouvrirFenetre()
+    expect(screen.getByLabelText('Operário (€/h)')).toHaveValue(22)
+  })
+
+  it('écran quitté par le Retour du téléphone, fenêtre ouverte : rien de gardé', () => {
+    const { unmount } = ouvrir()
+    ouvrirFenetre()
+    regler('Operário (€/h)', '50')
+    unmount()
+    expect(localStorage.getItem(CLE)).toBeNull()
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it.each(['storage', EVENEMENT_STOCKAGE_RESTAURE])('coûts changés ailleurs pendant que la fenêtre est ouverte (%s) : elle les montre, et ne les écrase pas', (evenement) => {
+    ouvrir()
+    const fenetre = ouvrirFenetre()
+    regler('Operário (€/h)', '50')
+    localStorage.setItem(CLE, JSON.stringify({ ouvrier: 23, chef_chantier: 35, conducteur_travaux: 41, secretaire: 21, gerant: 60, autre: 12 }))
+    act(() => { window.dispatchEvent(new Event(evenement)) })
+    expect(screen.getByLabelText('Encarregado (€/h)')).toHaveValue(35)
+    expect(screen.getByLabelText('Operário (€/h)')).toHaveValue(50)
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Guardar' }))
+    expect(JSON.parse(localStorage.getItem(CLE)!)).toEqual({ ouvrier: 50, chef_chantier: 35, conducteur_travaux: 41, secretaire: 21, gerant: 60, autre: 12 })
+  })
+
+  it('nombre que le navigateur ne lit pas (« 1.234,56 ») : la fenêtre le dit, rien n’est enregistré', () => {
+    ouvrir()
+    const fenetre = ouvrirFenetre()
+    const champ = screen.getByLabelText('Operário (€/h)')
+    fireEvent.change(champ, { target: { value: '' } })
+    Object.defineProperty(champ, 'validity', { value: { badInput: true, valid: false } })
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Guardar' }))
+    expect(within(fenetre).getByRole('alert')).toBeInTheDocument()
+    expect(localStorage.getItem(CLE)).toBeNull()
+  })
+
   it.each(['', '0', '-3'])('« %s » est refusé, la saisie reste', (saisi) => {
     ouvrir()
     const fenetre = ouvrirFenetre()
@@ -606,5 +692,16 @@ describe('rien à montrer', () => {
     etat.tables = { chantiers: [obra('o1', 'Pintura', { budget: '' })] }
     ouvrir()
     expect(screen.getByText('Nenhum valor registado')).toBeInTheDocument()
+  })
+
+  it('un nom sans espace se coupe au lieu d’élargir l’écran ; un nom ordinaire n’est pas touché', () => {
+    const long = 'Impermeabilizacao'.repeat(3)
+    etat.tables.chantiers = [obra('c1', long, { client: long }), obra('c2', 'Telhado')]
+    const { container } = ouvrir()
+    fireEvent.click(carte(long).querySelector('.rn-links a')!)
+    const coupes = [...container.querySelectorAll<HTMLElement>('[style*="overflow-wrap"]')].map((e) => e.textContent ?? '')
+    expect(coupes.filter((texte) => !texte.includes(long))).toEqual([])
+    expect(container.querySelectorAll('.rn-det .c2 [style*="overflow-wrap"]')).toHaveLength(2)
+    expect(container.querySelectorAll('.rn-cmp .c2 [style*="overflow-wrap"]')).toHaveLength(1)
   })
 })

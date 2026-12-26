@@ -29,8 +29,8 @@ function useVueDesHeures(utile: boolean) {
       const { rentabilite } = await reponse.json() as { rentabilite?: unknown }
       if (!Array.isArray(rentabilite)) throw new TypeError('réponse sans liste')
       return rentabilite.filter((ligne): ligne is VueLue => ligne !== null && typeof ligne === 'object')
-    } catch (erreur) {
-      console.warn('[rentabilité] heures par chantier non lues, main-d\'œuvre partielle :', erreur)
+    } catch (error_) {
+      console.warn('[rentabilité] heures par chantier non lues, main-d\'œuvre partielle :', error_)
       return null
     }
   }, [])

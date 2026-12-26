@@ -18,8 +18,8 @@ function lisibles(brut: string | null): CoutsHoraires {
       return [fonction, Number.isFinite(lu) && lu > 0 ? lu : DEFAULT_COUT_HORAIRE]
     })
     return Object.fromEntries(couts)
-  } catch (erreur) {
-    console.warn('[rentabilité] coûts horaires illisibles, valeurs proposées :', erreur)
+  } catch (error_) {
+    console.warn('[rentabilité] coûts horaires illisibles, valeurs proposées :', error_)
     return { ...COUTS_HORAIRES_PAR_DEFAUT }
   }
 }
@@ -27,8 +27,8 @@ function lisibles(brut: string | null): CoutsHoraires {
 function lire(cle: string): string | null {
   try {
     return localStorage.getItem(cle)
-  } catch (erreur) {
-    console.warn('[rentabilité] stockage du navigateur bloqué, coûts horaires proposés :', erreur)
+  } catch (error_) {
+    console.warn('[rentabilité] stockage du navigateur bloqué, coûts horaires proposés :', error_)
     return null
   }
 }
@@ -44,7 +44,8 @@ export function useCoutsHoraires(artisanId: string) {
   }, [cle])
   const couts = useMemo(() => lisibles(brut), [brut])
   const enregistrer = (nouveaux: CoutsHoraires): boolean => {
-    const texte = JSON.stringify({ ...couts, ...nouveaux })
+    // Relus à cet instant : un autre onglet a pu en changer d'autres.
+    const texte = JSON.stringify({ ...lisibles(lire(cle)), ...nouveaux })
     const garde = ecrireOuRien([cle], () => localStorage.setItem(cle, texte))
     if (garde) setBrut(texte)
     return garde

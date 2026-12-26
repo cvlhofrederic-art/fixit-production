@@ -51,10 +51,9 @@ export default function Indicateurs({ totaux, nombre, objectif, isPt }: Readonly
 }
 
 function beneficeTotal({ total, part, rangs }: Exclude<Totaux['benefice'], string>, isPt: boolean): Chiffres {
-  const enFrancais = (pourcentage: string) => `${pourcentage.replace('%', `${INSECABLE}%`)} du CA`
   return {
     ton: total < 0 ? 'bad' : 'ok', valeur: euros(total), graphique: barres(rangs),
-    legende: part !== null && (isPt ? `${pourcent(part)} da faturação` : enFrancais(pourcent(part))),
+    legende: part !== null && (isPt ? `${pourcent(part)} da faturação` : `${pourcent(part, INSECABLE)} du CA`),
   }
 }
 
@@ -74,7 +73,7 @@ function notees({ rangs, rentables, aRisque }: Exclude<Totaux['notes'], string>,
 }
 
 /** Une note s'écrit avec une décimale au plus. */
-export const noteDite = (note: number): string => pourcent(note).replace('%', '')
+export const noteDite = (note: number): string => pourcent(note).slice(0, -1)
 
 function margeMoyenne(marge: number | null, objectif: number | null, isPt: boolean): Chiffres {
   if (marge === null) return { valeur: ABSENT, absent: true, legende: isPt ? 'sem faturação' : "sans chiffre d'affaires" }
@@ -92,7 +91,7 @@ function margeMoyenne(marge: number | null, objectif: number | null, isPt: boole
 function objectifDit(marge: number, objectif: number, isPt: boolean) {
   return (
     <>
-      {isPt ? 'Objetivo' : 'Objectif'}{INSECABLE}<b>{pourcent(objectif)}</b>{POINT}
+      {isPt ? 'Objetivo' : 'Objectif'}{INSECABLE}<b>{pourcent(objectif, INSECABLE)}</b>{POINT}
       {isPt ? 'desvio' : 'écart'}{INSECABLE}<b>{ecartSigne(marge - objectif)}{INSECABLE}{isPt ? 'p.p.' : 'pts'}</b>
     </>
   )

@@ -40,7 +40,7 @@ export default function DetailDuChantier({ ligne, coutOuvrier, pays, carte, dema
     >
       <div className="card-h rn-h">
         <Tuile {...metierDe(chantier.titre)} grande />
-        <span className="c2"><b style={couperUnMotLong(nom)}>{nom}</b><small>{apresLeNumero(chantier, chantier.client)}</small></span>
+        <span className="c2"><b style={couperUnMotLong(nom)}>{nom}</b><small style={couperUnMotLong(chantier.client)}>{apresLeNumero(chantier, chantier.client)}</small></span>
         <Etiquette ligne={ligne} isPt={isPt} />
         <button type="button" className="oc-x" aria-label={isPt ? 'Fechar' : 'Fermer'} onClick={fermer}><X className="i" aria-hidden="true" /></button>
       </div>
@@ -122,7 +122,7 @@ function OuVaLArgent({ ligne, pays, isPt }: Readonly<{ ligne: LigneRentabilite; 
   const sansCout = aucunCout(isPt)
   return (
     <section className="rn-b">
-      <h3 className="fc-h"><Tuile icone={Receipt} teinte="y" /><span>{isPt ? 'Para onde vai o dinheiro' : "Où va l'argent"}</span></h3>
+      <h2 className="fc-h"><Tuile icone={Receipt} teinte="y" /><span>{isPt ? 'Para onde vai o dinheiro' : "Où va l'argent"}</span></h2>
       <div className="fr-t">
         <div><small>{isPt ? 'Volume de negócios' : "Chiffre d'affaires"}</small><b>{estManque(ca) ? ABSENT : euros(ca)}</b></div>
         <div>
@@ -165,7 +165,7 @@ function Seuil({ ligne, isPt }: Readonly<{ ligne: LigneRentabilite; isPt: boolea
   const jour = unJour(chantier, isPt)
   return (
     <section className="rn-b">
-      <h3 className="fc-h"><Tuile icone={Scale} teinte={compte && compte.benefice < 0 ? 'r' : 'g'} /><span>{isPt ? 'Limiar de rentabilidade' : 'Seuil de rentabilité'}</span></h3>
+      <h2 className="fc-h"><Tuile icone={Scale} teinte={compte && compte.benefice < 0 ? 'r' : 'g'} /><span>{isPt ? 'Limiar de rentabilidade' : 'Seuil de rentabilité'}</span></h2>
       <div className="fr-t">
         <div>
           <small>{isPt ? 'A obra paga os seus custos até ao' : "Le chantier paie ses coûts jusqu'au"}</small>
