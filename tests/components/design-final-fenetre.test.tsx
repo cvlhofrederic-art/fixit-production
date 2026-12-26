@@ -291,6 +291,18 @@ describe('fenêtre', () => {
     expect(screen.getByLabelText('Client')).toHaveFocus()
   })
 
+  it('un texte plus long que ce premier champ se lit depuis le début', () => {
+    // Un navigateur fait défiler le champ jusqu'au curseur, placé à la fin du texte.
+    const prendreLeFocus = HTMLElement.prototype.focus
+    vi.spyOn(HTMLInputElement.prototype, 'focus').mockImplementation(function (this: HTMLInputElement) {
+      prendreLeFocus.call(this)
+      this.scrollLeft = 105
+    })
+    ouvrir(rendezVous())
+    expect(screen.getByLabelText('Client')).toHaveFocus()
+    expect(screen.getByLabelText('Client').scrollLeft).toBe(0)
+  })
+
   it.each([
     ['la touche Échap', () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })],
     ['la croix', () => fireEvent.click(bouton('Fermer'))],
