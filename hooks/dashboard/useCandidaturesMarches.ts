@@ -9,12 +9,14 @@ interface EntreeCandidatures {
   ficheId: string | undefined
   isSociete: boolean
   isPt: boolean
+  /** Nombre de candidatures demandées ; sans lui, celui de la route. */
+  parPage?: number
   /** L'écran montre lui-même l'échec : pas de message en plus. */
   muet?: boolean
 }
 
 /** Candidatures du compte. */
-export function useCandidaturesMarches({ ficheId, isSociete, isPt, muet = false }: EntreeCandidatures) {
+export function useCandidaturesMarches({ ficheId, isSociete, isPt, parPage, muet = false }: EntreeCandidatures) {
   const [myBids, setMyBids] = useState<CandidatureMarche[]>([])
   // Compté à la lecture : l'écran d'origine garde le dernier nombre connu quand une relecture échoue.
   const [activeBids, setActiveBids] = useState(0)
@@ -25,7 +27,7 @@ export function useCandidaturesMarches({ ficheId, isSociete, isPt, muet = false 
     let statut = 0
     try {
       // Route réservée au titulaire de la fiche (ses candidatures et leurs prix) : jeton requis.
-      const res = await fetchAuthentifie(`/api/marches?my_bids=true&artisan_id=${ficheId}`)
+      const res = await fetchAuthentifie(`/api/marches?my_bids=true&artisan_id=${ficheId}${parPage ? `&per_page=${parPage}` : ''}`)
       statut = res.status
       if (!res.ok) throw new Error('Failed to fetch bids')
       const data = await res.json()
@@ -43,7 +45,7 @@ export function useCandidaturesMarches({ ficheId, isSociete, isPt, muet = false 
         toast.error(isPt ? 'Não foi possível carregar as suas candidaturas' : 'Impossible de charger vos candidatures', { id: 'marches-mes-candidatures' })
       }
     }
-  }, [ficheId, isSociete, isPt, muet])
+  }, [ficheId, isSociete, isPt, parPage, muet])
 
   return { myBids, activeBids, lecture, fetchMyBids }
 }

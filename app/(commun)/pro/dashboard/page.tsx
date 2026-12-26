@@ -148,6 +148,7 @@ const AgendaBtpSection = dynamic(() => import('@/components/dashboard/btp/agenda
 // Design final de la société BTP (23/12/2026), écran par écran : un écran pas encore refait garde celui d'avant.
 const TableauDeBordFinal = dynamic(() => import('@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'), { loading: SectionLoader })
 const ChantiersFinal = dynamic(() => import('@/components/dashboard/final/chantiers/ChantiersFinal'), { loading: SectionLoader })
+const BolsaFinal = dynamic(() => import('@/components/dashboard/final/bolsa/BolsaFinal'), { loading: SectionLoader })
 const ClientsFinal = dynamic(() => import('@/components/dashboard/final/clients/ClientsFinal'), { loading: SectionLoader })
 const ComptesFinal = dynamic(() => import('@/components/dashboard/final/comptes/ComptesFinal'), { loading: SectionLoader })
 const ConcursosFinal = dynamic(() => import('@/components/dashboard/final/concursos/ConcursosFinal'), { loading: SectionLoader })
@@ -1610,7 +1611,9 @@ function DashboardPage() {
           {/* ────── BOURSE AUX MARCHÉS ────── */}
           {activePage === 'marches' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na bolsa de oportunidades' : 'Erreur dans la bourse aux marchés'}>
-              <BourseAuxMarchesSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} pays={paysSociete} />
+              {designFinal && artisan
+                ? <BolsaFinal artisan={artisan} {...entreeEcranFinal} />
+                : <BourseAuxMarchesSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} pays={paysSociete} />}
             </SectionErrorBoundary>
           )}
 

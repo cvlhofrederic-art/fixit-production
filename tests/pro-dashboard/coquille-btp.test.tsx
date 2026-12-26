@@ -1080,10 +1080,11 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['meteo', 'MeteoFinal', 'MeteoChantierSection'],
     ['dpgf', 'ConcursosFinal', 'DPGFSection'],
     ['pipeline', 'PipelineFinal', 'PipelineSection'],
+    ['marches', 'BolsaFinal', 'BourseAuxMarchesSection'],
   ] as const
 
   it.each(ECRANS_REFAITS)('écran %s : %s et son propre fil dans le design final ; sinon %s, sous le fil de la page', async (ecran, final, actuel) => {
-    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline']), name: 'Pilotage' }]
+    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline', 'marches']), name: 'Pilotage' }]
     mocks.useModuleCategories.mockReturnValue({ categories: menu, setCategories: () => {} })
     const options = ecran === 'home' ? {} : { adresse: `p=${ecran}` }
     choisirDesign('final')

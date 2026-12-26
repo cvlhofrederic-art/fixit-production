@@ -11,8 +11,8 @@ import { useFiltresMarches } from './useFiltresMarches'
 import { usePreferencesMarches } from './usePreferencesMarches'
 import { useRechercheMarches } from './useRechercheMarches'
 
-/** Nombre d'annonces demandées par l'écran final de la société : le plus que la route accepte. */
-export const ANNONCES_AU_PLUS = 500
+/** Lignes demandées par l'écran final de la société, annonces et candidatures : le plus que la route accepte. */
+export const LIGNES_AU_PLUS = 500
 
 interface EntreeBolsa {
   artisan: FicheBourse | null | undefined
@@ -48,19 +48,32 @@ export function useBolsaOportunidades({ artisan, isSociete, isArtisan, isPt, pay
     pays, metiersKey, isArtisan, isPt,
     category: surPlace ? '' : filterCategory,
     marcheType: surPlace ? 'tous' : filterMarcheType,
-    parPage: surPlace ? ANNONCES_AU_PLUS : undefined,
+    parPage: surPlace ? LIGNES_AU_PLUS : undefined,
     muet: surPlace,
   })
-  const candidatures = useCandidaturesMarches({ ficheId, isSociete, isPt, muet: surPlace })
+  const candidatures = useCandidaturesMarches({ ficheId, isSociete, isPt, parPage: surPlace ? LIGNES_AU_PLUS : undefined, muet: surPlace })
 
   const { fetchMarches } = annonces
   const { fetchMyBids } = candidatures
   const { fetchMarchesPrefs } = preferences
   useEffect(() => {
+    if (surPlace) return
     void fetchMarches()
     void fetchMyBids()
     void fetchMarchesPrefs()
-  }, [fetchMarches, fetchMyBids, fetchMarchesPrefs])
+  }, [surPlace, fetchMarches, fetchMyBids, fetchMarchesPrefs])
+
+  // Écran final : les annonces attendent les préférences, qui disent les métiers du compte. Lues plus tôt, elles
+  // seraient celles des métiers de la fiche, et l'écran montrerait un instant une liste vide ou tronquée.
+  useEffect(() => {
+    if (!surPlace) return
+    void fetchMyBids()
+    void fetchMarchesPrefs()
+  }, [surPlace, fetchMyBids, fetchMarchesPrefs])
+  const metiersLus = preferences.lecture !== 'en-cours'
+  useEffect(() => {
+    if (surPlace && metiersLus) void fetchMarches()
+  }, [surPlace, metiersLus, fetchMarches])
 
   const metiersCherches = useMemo(() => (filterCategory ? [filterCategory] : metiers), [filterCategory, metiers])
   const recherche = useRechercheMarches({

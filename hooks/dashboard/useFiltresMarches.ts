@@ -32,15 +32,17 @@ export function useFiltresMarches(ficheId: string | undefined, isArtisan: boolea
     }
   }, [ficheId])
 
-  const saveGeoPrefs = () => {
-    if (!ficheId) return
+  /** Faux si le navigateur a refusé (stockage plein ou bloqué) : le bouton ne dit alors pas « enregistré ». */
+  const saveGeoPrefs = (): boolean => {
+    if (!ficheId) return false
     try {
       localStorage.setItem(`fixit_marches_geo_${ficheId}`, JSON.stringify({ region: filterRegion, departments: filterDepartments }))
-      setPrefsSaved(true)
-      setTimeout(() => setPrefsSaved(false), 2000)
     } catch {
-      // Stockage plein ou interdit : le bouton ne dit pas « enregistré ».
+      return false
     }
+    setPrefsSaved(true)
+    setTimeout(() => setPrefsSaved(false), 2000)
+    return true
   }
 
   return {

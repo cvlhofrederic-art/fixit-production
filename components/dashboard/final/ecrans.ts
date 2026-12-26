@@ -27,6 +27,7 @@ const ECRANS_FINAUX: CartePrechargement = {
   meteo: () => import('./meteo/MeteoFinal'),
   dpgf: () => import('./concursos/ConcursosFinal'),
   pipeline: () => import('./pipeline/PipelineFinal'),
+  marches: () => import('./bolsa/BolsaFinal'),
 }
 
 /** Un écran refait a son propre en-tête, avec son fil « Tableau de bord › rubrique ». */

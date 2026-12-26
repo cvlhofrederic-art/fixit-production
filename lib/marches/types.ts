@@ -48,6 +48,8 @@ export interface CandidatureMarche {
   updated_at?: string | null
   /** L'entreprise a déjà évalué cette mission. */
   artisan_evaluated?: boolean | null
+  /** Le donneur d'ordre a évalué l'entreprise. */
+  publisher_evaluated?: boolean | null
   marche?: AnnonceMarche | null
 }
 

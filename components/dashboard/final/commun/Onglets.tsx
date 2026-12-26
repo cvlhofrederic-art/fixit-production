@@ -19,10 +19,11 @@ interface OngletsProps<T extends string> {
   onChoisir: (id: T) => void
   /**
    * - `ecran` : onglets sous l'en-tête d'un écran ;
+   * - `partie` : onglets sous ses indicateurs ;
    * - `vue` : deux ou trois vues d'une même liste ;
    * - `affichage` : réglage d'un graphique ou d'une carte, qui ne change pas de contenu.
    */
-  genre?: 'ecran' | 'vue' | 'affichage'
+  genre?: 'ecran' | 'partie' | 'vue' | 'affichage'
 }
 
 const PAS: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
@@ -59,7 +60,7 @@ export function Onglets<T extends string>({ libelle, choix, actif, onChoisir, ge
 
   return (
     <div
-      className={classes('tog3', genre === 'ecran' && 'se-tabs', fondu && 'ax-scr')} role={onglets ? 'tablist' : 'group'} aria-label={libelle}
+      className={classes('tog3', genre === 'ecran' && 'se-tabs', genre === 'partie' && 'bo-tabs', fondu && 'ax-scr')} role={onglets ? 'tablist' : 'group'} aria-label={libelle}
       ref={groupe} onKeyDown={onglets ? auClavier : undefined}
     >
       {choix.map(({ id, libelle: nom, desactive }) => {

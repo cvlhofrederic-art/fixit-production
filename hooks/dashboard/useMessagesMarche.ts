@@ -9,13 +9,17 @@ interface EntreeMessages {
   fiche: FicheBourse | null | undefined
   isSociete: boolean
   isPt: boolean
+  /** L'écran montre lui-même l'échec : pas de message en plus. */
+  muet?: boolean
+  /** Message commencé puis laissé, à reprendre. */
+  depart?: string
 }
 
 /** Conversation avec le donneur d'ordre autour d'une candidature. */
-export function useMessagesMarche({ fiche, isSociete, isPt }: EntreeMessages) {
+export function useMessagesMarche({ fiche, isSociete, isPt, muet = false, depart = '' }: EntreeMessages) {
   const [messages, setMessages] = useState<MessageMarche[]>([])
   const [unreadMessages, setUnreadMessages] = useState(0)
-  const [msgInput, setMsgInput] = useState('')
+  const [msgInput, setMsgInput] = useState(depart)
   const [msgSending, setMsgSending] = useState(false)
   const [msgLoading, setMsgLoading] = useState(false)
   const [lecture, setLecture] = useState<EtatLecture>('en-cours')
@@ -56,7 +60,7 @@ export function useMessagesMarche({ fiche, isSociete, isPt }: EntreeMessages) {
       return true
     } catch (e) {
       console.error('Message send failed:', e)
-      toast.error(isPt ? 'Erro ao enviar a mensagem' : 'Erreur d\'envoi du message')
+      if (!muet) toast.error(isPt ? 'Erro ao enviar a mensagem' : 'Erreur d\'envoi du message')
       return false
     } finally {
       setMsgSending(false)

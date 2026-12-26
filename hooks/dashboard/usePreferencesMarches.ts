@@ -43,7 +43,8 @@ export function usePreferencesMarches(ficheId: string | undefined, isPt: boolean
       if (res.ok) {
         setMarchesPrefs(lirePreferences(await res.json()))
         etat = 'ok'
-      } else if (res.status === 403) {
+      } else if (res.status === 403 || res.status === 404) {
+        // 404 : le compte d'un salarié n'a pas de fiche à lui, donc pas de préférences.
         etat = 'refus'
       }
     } catch {

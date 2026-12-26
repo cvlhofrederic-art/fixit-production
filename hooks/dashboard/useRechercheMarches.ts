@@ -24,10 +24,11 @@ export function useRechercheMarches({ fiche, pays, isPt, metiers, region, depart
   const [showScanResults, setShowScanResults] = useState(true)
   const ville = fiche?.city
 
-  const handleScanMarches = useCallback(async () => {
+  /** Rend le nombre de marchés trouvés, ou `null` si la recherche n'a pas abouti (`scanError` dit pourquoi). */
+  const handleScanMarches = useCallback(async (): Promise<number | null> => {
     if (metiers.length === 0) {
       setScanError(isPt ? 'Selecione uma categoria primeiro' : 'Sélectionnez un corps de métier dans le menu déroulant')
-      return
+      return null
     }
     setScanning(true)
     setScanError('')
@@ -36,7 +37,7 @@ export function useRechercheMarches({ fiche, pays, isPt, metiers, region, depart
     try {
       const { data: sess } = await supabase.auth.getSession()
       const token = sess?.session?.access_token
-      if (!token) { setScanError(isPt ? 'Sessão expirada' : 'Session expirée'); return }
+      if (!token) { setScanError(isPt ? 'Sessão expirada' : 'Session expirée'); return null }
       const res = await fetch('/api/marches/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -52,14 +53,17 @@ export function useRechercheMarches({ fiche, pays, isPt, metiers, region, depart
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
         setScanError(err.error || (isPt ? `Erro ${res.status}` : `Erreur ${res.status}`))
-        return
+        return null
       }
       const data = await res.json()
-      setScanResults(data.marches || [])
+      const trouves: AnnonceTrouvee[] = data.marches || []
+      setScanResults(trouves)
       setScanMeta(data.meta || null)
       setShowScanResults(true)
+      return trouves.length
     } catch {
       setScanError(isPt ? 'Erro de ligação ao scanner' : 'Erreur de connexion au scanner')
+      return null
     } finally {
       setScanning(false)
     }
