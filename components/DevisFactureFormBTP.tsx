@@ -20,18 +20,17 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import NextImage from 'next/image'
 import { toast } from 'sonner'
-import {
-  type ProductLine,
-  type DevisAcompte,
-  type DevisEtape,
-  type DevisFactureFormProps,
-  type ServiceBasic,
-} from '@/lib/devis-types'
+import type { ProductLine, DevisAcompte, DevisEtape, DevisFactureFormProps, ServiceBasic } from '@/lib/devis-types'
 import { titleCaseAddress, stableDocId, isStableDocId } from '@/lib/devis-utils'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
-import { codeStatutJuridiqueBtp, couvertureAssuranceBtp, documentExistant, mentionIdentificationBtp, statutAvecCapitalSocial, statutJuridiqueInitialBtp, statutPortugais } from '@/lib/statut-juridique-btp'
+import {
+  codeStatutJuridiqueBtp, couvertureAssuranceBtp, documentExistant, mentionIdentificationBtp,
+  statutAvecCapitalSocial, statutJuridiqueInitialBtp, statutPortugais,
+} from '@/lib/statut-juridique-btp'
 import { estClientProfessionnel, formaterImmatriculationRcs, ligneTvaHorsClassique } from '@/lib/devis-btp-affichage'
-import { decouperAdresse, libellePrixCatalogue, lignePreremplie, montantEstUnTotal, prixUniqueDuCatalogue, uniteDuCatalogue } from '@/lib/devis-prerempli'
+import {
+  decouperAdresse, lignePreremplie, montantEstUnTotal, prixUniqueDuCatalogue, uniteDuCatalogue,
+} from '@/lib/devis-prerempli'
 import { montantAnnonce, prestationAuPrixClient } from '@/lib/prix-client'
 import { descriptionAvecFourchette } from '@/lib/service-utils'
 import { fmtQty, fmtN, fmtN4 } from '@/lib/devis-format'
@@ -43,32 +42,19 @@ import { refusDeNumerotation } from '@/lib/doc-number'
 import { DecimalInput } from '@/components/common/DecimalInput'
 import { ChampRemiseGlobale, ChampRemiseLigne } from '@/components/devis/RemiseCommerciale'
 import {
-  libelleRemiseGlobale, lignesALEchelle, lignesApresRemiseGlobale, lireRemise, montantNetLigne, remiseALEchelle, type Remise,
+  libelleRemiseGlobale, lignesALEchelle, lignesApresRemiseGlobale, lireRemise, montantNetLigne, remiseALEchelle,
+  type Remise,
 } from '@/lib/remise-commerciale'
 import { buildDocumentLines } from '@/lib/devis-totals'
-import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
-import type { PdfV3Photo } from '@/lib/pdf/devis-pdf-v3'
+import { generateDevisPdfV3, type PdfV3Photo } from '@/lib/pdf/devis-pdf-v3'
 import { modeleDocumentSociete } from '@/lib/pdf/modeles-societes'
 import { dateDuJourLocale } from '@/lib/documents/date-paiement'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
-import {
-  sumMoney,
-  round2,
-  parseDecimalInput,
-  parseDecimalInput4,
-  computeAcomptesAmounts,
-  assertInvoiceInvariant,
-} from '@/lib/money'
+import { sumMoney, round2, parseDecimalInput, parseDecimalInput4, assertInvoiceInvariant } from '@/lib/money'
 import { champsDocumentBtp, formatDelaiExecution } from '@/lib/devis-btp-libelles'
 import {
-  computeTva,
-  validateRegime,
-  REGIME_ERROR_MESSAGES,
-  localeTva,
-  tauxTvaParDefaut,
-  tauxTvaSelecteur,
-  type TvaRegime,
+  computeTva, validateRegime, REGIME_ERROR_MESSAGES, localeTva, tauxTvaParDefaut, tauxTvaSelecteur, type TvaRegime,
 } from '@/lib/tva-calculator'
 import * as Sentry from '@sentry/nextjs'
 import { useTranslation, useLocale, traducteurPour } from '@/lib/i18n/context'
@@ -84,130 +70,10 @@ import { lireCatalogueBTPNavigateur } from '@/lib/btp/catalogue-prestations'
 import { ribAffiche, ribDuDocument, type InfosPaiement } from '@/lib/rib-profil'
 import { dateDuDocument, factureEmise } from '@/lib/documents/date-facture'
 import RentabiliteDevisModal from '@/components/dashboard/btp/RentabiliteDevisModal'
-
-/* ─────────────────────────────────────────────────────────────────
-   CONSTANTES
-   ───────────────────────────────────────────────────────────────── */
-
-const STATUTS_JURIDIQUES = [
-  'Entreprise Individuelle (EI)',
-  'EURL',
-  'SARL',
-  'SAS',
-  'SASU',
-  'SA',
-  'Auto-entrepreneur',
-] as const
-
-// Unités BTP complètes — alignées avec le catalogue prestations (UNITES_DEVIS)
-const UNITES_TABLEAU = [
-  // Géométrie
-  { value: 'm2',       label: 'm² — Mètre carré' },
-  { value: 'ml',       label: 'ml — Mètre linéaire' },
-  { value: 'm',        label: 'm — Mètre' },
-  { value: 'm3',       label: 'm³ — Mètre cube' },
-  // Comptage
-  { value: 'u',        label: 'u — Unité' },
-  { value: 'pce',      label: 'pce — Pièce' },
-  { value: 'ens',      label: 'ens — Ensemble' },
-  { value: 'lot',      label: 'lot — Lot' },
-  { value: 'pt',       label: 'pt — Point' },
-  // Poids / volume liquide
-  { value: 'kg',       label: 'kg — Kilogramme' },
-  { value: 't',        label: 't — Tonne' },
-  { value: 'L',        label: 'L — Litre' },
-  // Conditionnement chantier
-  { value: 'sac',      label: 'sac — Sac' },
-  { value: 'rl',       label: 'rl — Rouleau' },
-  { value: 'palette',  label: 'palette' },
-  { value: 'benne',    label: 'benne' },
-  { value: 'camion',   label: 'camion' },
-  // Temps
-  { value: 'h',        label: 'h — Heure' },
-  { value: 'j',        label: 'j — Jour' },
-  { value: 'sem',      label: 'sem — Semaine' },
-  // Facturation
-  { value: 'f',        label: 'f — Forfait' },
-] as const
-
-// Mapping catalogue BTP → devis (identifiants courts). Partagé entre
-// l'aliment allServices et selectMotif (étapes).
-const UNIT_CATALOGUE_TO_DEVIS: Record<string, string> = {
-  'm²': 'm2', 'm2': 'm2', 'ml': 'ml', 'm': 'm', 'm³': 'm3', 'm3': 'm3',
-  'u': 'u', 'pce': 'pce', 'ens': 'ens', 'lot': 'lot', 'pt': 'pt',
-  'kg': 'kg', 't': 't', 'L': 'L', 'l': 'L',
-  'sac': 'sac', 'rl': 'rl', 'palette': 'palette', 'benne': 'benne', 'camion': 'camion',
-  'h': 'h', 'jour': 'j', 'j': 'j', 'semaine': 'sem', 'sem': 'sem',
-  'forfait': 'f', 'f': 'f',
-}
-function mapCatalogueUnit(u?: string): string {
-  if (!u) return 'u'
-  return UNIT_CATALOGUE_TO_DEVIS[u] || 'u'
-}
-
-/** Élément du catalogue du module Prestations, tel que le formulaire le lit (lib/btp/catalogue-prestations.ts). */
-interface ElementCatalogueFormulaire {
-  id: number
-  name: string
-  type: string
-  description?: string
-  price?: { min?: number; max?: number }
-  unit?: string
-  etapes?: Array<string | { label: string; price?: number; unit?: string }>
-}
-
-const DECLENCHEURS_ACOMPTE = [
-  'À la signature',
-  'Au démarrage',
-  'À mi-chantier',
-  'À la livraison',
-  '30 jours',
-  '60 jours',
-] as const
-
-// Plafond espèces : variable selon statut client (B2C 1 000 €, B2B 3 000 €,
-// touriste non résident fiscal FR 15 000 €). Mention générique pour ne pas
-// induire en erreur — l'artisan reste responsable du respect du plafond.
-// Ref : art. L.112-6 C. monétaire et financier + décret 2015-741.
-const MODES_PAIEMENT = [
-  'Virement bancaire',
-  'Chèque',
-  'Carte bancaire',
-  'Espèces (selon plafond légal applicable)',
-  'Prélèvement SEPA',
-] as const
-
-const DELAIS_PAIEMENT = [
-  'Comptant à réception',
-  '30 jours',
-  '45 jours fin de mois',
-  '60 jours',
-] as const
-
-const ESCOMPTES = [
-  'Aucun escompte accordé pour paiement anticipé',
-  '1 % pour paiement à 10 jours',
-  '2 % pour paiement comptant',
-] as const
-
-const TYPES_ASSURANCE = [
-  { value: 'rc_pro',    label: 'RC Professionnelle' },
-  { value: 'decennale', label: 'Décennale' },
-  { value: 'both',      label: 'RC Pro + Décennale' },
-] as const
-
-/* ─────────────────────────────────────────────────────────────────
-   HELPERS
-   ───────────────────────────────────────────────────────────────── */
-
-const fmt = (n: number) =>
-  n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
-
-/** Nom d'un élément du catalogue dans les listes : son prix repris par la ligne, sinon sa fourchette ; sur devis, rien. */
-const nomEtPrixCatalogue = (s: ServiceBasic) => {
-  const prix = libellePrixCatalogue(s, fmt)
-  return prix ? `${s.name} — ${prix}` : s.name
-}
+import {
+  UNITES_TABLEAU, mapCatalogueUnit, type ElementCatalogueFormulaire, DECLENCHEURS_ACOMPTE, MODES_PAIEMENT,
+  DELAIS_PAIEMENT, ESCOMPTES, TYPES_ASSURANCE, fmt, nomEtPrixCatalogue,
+} from '@/lib/btp/editeur-devis'
 
 /**
  * Largeurs des colonnes des tableaux de lignes (Désignation, Qté, Unité, Prix, [Remise], TVA,
@@ -232,7 +98,7 @@ const scaleRemise = remiseALEchelle
 const scaleLinesBy = (arr: ProductLine[], r: number): ProductLine[] => lignesALEchelle(arr, r)
 
 // fmtN / fmtN4 / fmtQty : extraits dans lib/devis-format.ts (partagés avec le
-// formulaire artisan, audit 2026-06-10). fmt (€) reste local (non mutualisé).
+// formulaire artisan, audit 2026-06-10). fmt (€) : lib/btp/editeur-devis.ts.
 
 // DecimalInput : extrait dans components/common/DecimalInput.tsx (partagé avec
 // le formulaire artisan, audit 2026-06-10). Gagne au passage le select() au
@@ -1094,8 +960,6 @@ export default function DevisFactureFormBTP({
   // Autoliquidation ou franchise : pas de taux à afficher dans le résumé (il montrait « TVA 20 % » à 0,00 €)
   const ligneTvaResume = ligneTvaHorsClassique(regimeTva)
 
-  /* ──────── Conformité légale (checklist sidebar) ──────── */
-
   const conformite = useMemo(() => {
     return {
       // Sur /pt, le champ s'appelle NIF (9 chiffres) : accepté, comme le SIRET d'une société française (14)
@@ -1497,8 +1361,6 @@ export default function DevisFactureFormBTP({
     // Notes complémentaires : laisser vide par défaut, l'artisan les remplit s'il veut
     toast.success(tx('Pré-rempli depuis l\'intervention'))
   }
-
-  /* ──────── Sauvegarde ──────── */
 
   const buildPayload = useCallback(() => {
     return {
@@ -1911,8 +1773,6 @@ export default function DevisFactureFormBTP({
     }
   }
 
-  /* ──────── Génération PDF ──────── */
-
   /* ──────── Rapports & Photos — chargement ──────── */
 
   // Derived rapport object for PDF
@@ -1971,8 +1831,6 @@ export default function DevisFactureFormBTP({
     }
     fetchPhotos()
   }, [artisan?.id])
-
-  /* ──────── Motif/Service selector ──────── */
 
   const selectMotif = useCallback(async (lineId: number, serviceId: string) => {
     if (serviceId === 'custom' || !serviceId) {
@@ -4301,4 +4159,3 @@ export default function DevisFactureFormBTP({
     </div>
   )
 }
-

@@ -1,5 +1,5 @@
-// Garde du formulaire de devis et facture BTP en portugais (components/DevisFactureFormBTP.tsx,
-// lib/devis-btp-traduction.ts). Constat de Frédéric du 17/11/2026 : sur /pt, toute la création de devis restait en
+// Garde du formulaire de devis et facture BTP en portugais (components/DevisFactureFormBTP.tsx et sa
+// logique, lib/devis-btp-traduction.ts). Constat de Frédéric du 17/11/2026 : sur /pt, toute la création de devis restait en
 // français. Chaque texte affiché passe par tx('texte français') : ce test lit le composant et exige une traduction
 // portugaise pour chacun, y compris les libellés de listes affichés par tx(variable).
 import { describe, it, expect } from 'vitest'
@@ -9,11 +9,12 @@ import ts from 'typescript'
 import { TEXTES_DEVIS_BTP_PT, traducteurDevisBtp } from '@/lib/devis-btp-traduction'
 import { REGIME_ERROR_MESSAGES } from '@/lib/tva-calculator'
 import { ligneTvaHorsClassique } from '@/lib/devis-btp-affichage'
+import { FICHIERS_EDITEUR_BTP } from '../helpers/sources-editeur-btp'
 
 /** Écrans traduits par lib/devis-btp-traduction.ts : le formulaire et sa fenêtre « Rentabilité du devis ». */
 const lire = (fichier: string) => readFileSync(join(process.cwd(), fichier), 'utf8')
 const SOURCES = [
-  join('components', 'DevisFactureFormBTP.tsx'),
+  ...FICHIERS_EDITEUR_BTP,
   join('components', 'dashboard', 'btp', 'RentabiliteDevisModal.tsx'),
   // Liste des factures (bouton « Marquer payée », fenêtres « → Acompte » et « → Avoir », avoir rédigé, messages) :
   // rapport de Frédéric du 28/11/2026, bouton « proDash.factures.toAvoir » et textes français sur /pt.
