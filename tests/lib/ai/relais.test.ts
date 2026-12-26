@@ -80,6 +80,7 @@ afterEach(() => {
   retirerWorkersAI()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 describe('modèles (lib/constants.ts)', () => {
@@ -202,6 +203,20 @@ describe('appelerIA', () => {
     installerFetchIA(() => erreurFournisseur(413))
     await expect(appelerIA(DEMANDE, { contexte: 'test', budgetMs: 1_000 })).rejects.toThrow(/aucun modèle essayé/)
     expect(workersAI).toHaveLength(0)
+  })
+
+  // Peu après 30 s, Cloudflare coupe la requête et la route ne peut plus rendre son texte de secours.
+  it('échéance commune : Gemma échoue au bout de 19 s, Qwen se tait, abandon à 28 s en tout', async () => {
+    vi.useFakeTimers()
+    installerFetchIA(() => erreurFournisseur(429))
+    const workersAI = installerWorkersAI(modele => new Promise((_, echouer) => {
+      if (modele === GEMMA) setTimeout(() => echouer(new Error('3040: Capacity temporarily exceeded')), 19_000)
+    }))
+    let issue = 'en attente'
+    void appelerIA(DEMANDE, { contexte: 'test' }).then(() => { issue = 'réponse' }, () => { issue = 'abandon' })
+    await vi.advanceTimersByTimeAsync(28_000)
+    expect(workersAI.map(a => a.modele)).toEqual([GEMMA, QWEN])
+    expect(issue).toBe('abandon')
   })
 
   it('quota du compte épuisé (3036) : pas d’essai du second modèle, l’erreur remonte', async () => {
