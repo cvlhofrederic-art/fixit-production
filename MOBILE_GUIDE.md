@@ -396,8 +396,9 @@ relancer en `draft`.
 - **Avant de donner l'adresse de la page à Google Play** : valider le cas B de la procédure du support avec le
   comptable (docs/conformite/sentry-alerts.md, liste d'actions) : colonnes gardées dans la fiche (assurance, médiateur,
   forme juridique, capital), compte qui n'a que la numérotation ou que des brouillons, conservation des brouillons,
-  colonnes gardées des chantiers que désignent les documents conservés, forme de la fermeture du compte. La page
-  annonce l'état d'aujourd'hui ; la réaligner sur la décision.
+  colonnes gardées des chantiers que désignent les documents conservés, forme de la fermeture du compte, effacement
+  des notes de frais et de leurs justificatifs avec le compte de la société. La page annonce l'état d'aujourd'hui ; la
+  réaligner sur la décision.
 - **Avant de donner l'adresse de la page à Google Play** : appliquer en production
   `supabase/migrations/20261128c_suppression_compte_avis_rapports_messages.sql` (Frédéric clique Run ; le plus simple,
   juste après la 20261128b ; elle ne dépend d'aucune version du site, aucun retour arrière n'est nécessaire). Relevé du

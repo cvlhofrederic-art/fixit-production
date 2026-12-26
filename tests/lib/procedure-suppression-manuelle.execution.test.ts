@@ -624,7 +624,8 @@ describe('procédure du support, exécutée (PGlite) : requêtes 1, 2, 3, 3 bis,
 // Documents tenus pour une société BTP, décision de Frédéric du 19/12/2026 (effacés avec le compte de la société ; au
 // cas B, par la requête 5) : sur les migrations réelles, le document d'une fiche d'employé retient cette fiche (membre_id
 // sans action). L'inventaire (requête 6) donne les fiches des employés (membres_btp.owner_id, en cascade) à effacer à la
-// main : avant la requête 5, la base le refuse ; après elle, elles s'effacent.
+// main : avant la requête 5, la base le refuse ; après elle, elles s'effacent. De même, un document pour l'équipe
+// retient son chantier (chantier_id sans action), que la requête 5 efface après lui.
 describe('procédure du support, exécutée (PGlite, migrations réelles) : documents tenus pour une société BTP, au cas B', () => {
   let db: PGlite
 
@@ -640,15 +641,19 @@ describe('procédure du support, exécutée (PGlite, migrations réelles) : docu
     `)
     await db.exec(lireMigrationQr('20261204_documents_salaries_btp.sql'))
     await db.exec(lireMigrationQr('20261204c_btp_contas.sql'))
+    await db.exec(lireMigrationQr('20261218_documents_obra_btp.sql'))
   }, 120_000)
 
   afterAll(async () => {
     await db.close()
   })
 
-  /** Une société, la fiche d'un employé, un document de cette fiche, un document de l'entreprise, une conta et sa photo. */
+  /**
+   * Une société, la fiche d'un employé, un document de cette fiche, un document de l'entreprise, une conta et sa photo,
+   * un chantier et un document pour son équipe.
+   */
   async function poserSociete(): Promise<string> {
-    const [societe, fiche, conta] = [randomUUID(), randomUUID(), randomUUID()]
+    const [societe, fiche, conta, chantier] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
     await db.exec(`
       INSERT INTO auth.users (id) VALUES ('${societe}');
       INSERT INTO public.membres_btp (id, owner_id) VALUES ('${fiche}', '${societe}');
@@ -659,27 +664,41 @@ describe('procédure du support, exécutée (PGlite, migrations réelles) : docu
         VALUES ('${conta}', '${societe}', '${societe}', '${fiche}', 'Employé Exemple', '2026-12-03', 'repas', 12.40);
       INSERT INTO public.contas_btp_fichiers (conta_id, owner_id, chemin, nom_fichier, type_mime, taille)
         VALUES ('${conta}', '${societe}', '${societe}/${conta}_${randomUUID()}.jpg', 'talao.jpg', 'image/jpeg', 2048);
+      INSERT INTO public.chantiers_btp (id, owner_id) VALUES ('${chantier}', '${societe}');
+      INSERT INTO public.documents_obra_btp (owner_id, chantier_id, categorie, titre, chemin, nom_fichier, type_mime, taille, depose_par)
+        VALUES ('${societe}', '${chantier}', 'materiais', 'Matériaux', '${societe}/${chantier}/${randomUUID()}.pdf', 'materiaux.pdf', 'application/pdf', 2048, '${societe}');
     `)
     return societe
   }
   const compter = async (table: string, societe: string) =>
     Number((await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM public.${table} WHERE owner_id = $1`, [societe])).rows[0].n)
 
-  it('requête 5 : les documents des salariés avant les fiches des employés (sans action), les justificatifs des notes de frais en cascade ; une autre société garde tout', async () => {
-    const lignes = REQUETE_5.split('\n').filter((l) => /^delete from public\.(documents_salaries_btp|contas_btp) /.test(l))
-    expect(lignes).toHaveLength(2)
+  it('requête 5 : les documents des salariés avant les fiches des employés, ceux pour l’équipe avant les chantiers (sans action), les justificatifs des notes de frais en cascade ; une autre société garde tout', async () => {
+    const lignes = REQUETE_5.split('\n').filter((l) => /^delete from public\.(documents_salaries_btp|contas_btp|documents_obra_btp) /.test(l))
+    expect(lignes).toHaveLength(3)
     // Dans la requête elle-même, aucune fiche d'employé n'est effacée avant les documents qui la désignent.
     const fiches = REQUETE_5.search(/delete from public\.membres_btp\b/)
     expect(fiches === -1 || fiches > REQUETE_5.indexOf('delete from public.documents_salaries_btp '), 'membres_btp effacé avant documents_salaries_btp').toBe(true)
+    // Et aucun chantier avant les documents pour son équipe.
+    const rangDe = (table: string) => REQUETE_5.indexOf(`delete from public.${table} `)
+    expect(rangDe('documents_obra_btp')).toBeGreaterThan(-1)
+    expect(rangDe('chantiers_btp')).toBeGreaterThan(rangDe('documents_obra_btp'))
     const societe = await poserSociete()
     const autre = await poserSociete()
     const effacerLesFiches = () => db.query('DELETE FROM public.membres_btp WHERE owner_id = $1', [societe])
+    const effacerLesChantiers = () => db.query('DELETE FROM public.chantiers_btp WHERE owner_id = $1', [societe])
     await expect(effacerLesFiches()).rejects.toMatchObject({ code: '23503' })
+    await expect(effacerLesChantiers()).rejects.toMatchObject({ code: '23503' })
     await db.exec(pour(lignes.join('\n'), { compte: societe }))
-    for (const table of ['documents_salaries_btp', 'contas_btp', 'contas_btp_fichiers']) expect(await compter(table, societe), table).toBe(0)
+    for (const table of ['documents_salaries_btp', 'contas_btp', 'contas_btp_fichiers', 'documents_obra_btp']) {
+      expect(await compter(table, societe), table).toBe(0)
+    }
     await effacerLesFiches()
-    expect(await compter('membres_btp', societe)).toBe(0)
-    for (const [table, n] of [['membres_btp', 1], ['documents_salaries_btp', 2], ['contas_btp', 1], ['contas_btp_fichiers', 1]] as const) {
+    await effacerLesChantiers()
+    for (const table of ['membres_btp', 'chantiers_btp']) expect(await compter(table, societe), table).toBe(0)
+    for (const [table, n] of [
+      ['membres_btp', 1], ['documents_salaries_btp', 2], ['contas_btp', 1], ['contas_btp_fichiers', 1], ['chantiers_btp', 1], ['documents_obra_btp', 1],
+    ] as const) {
       expect(await compter(table, autre), table).toBe(n)
     }
   })

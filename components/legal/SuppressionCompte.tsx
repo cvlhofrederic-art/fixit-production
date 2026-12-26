@@ -92,10 +92,13 @@
 //   app/api/user/export-data/route.ts, étendue le 19/12/2026 aux deux autres), qui choisit leur effacement en
 //   supprimant son compte (RGPD, art. 28.3.g) : la page l'invite à les télécharger avant, sur vitfix.io (l'appli masque
 //   les archives ZIP : telechargementsDisponibles, toutTelechargerDisponible), depuis les écrans nommés comme dans le
-//   menu BTP (hooks/useModulesConfig.ts). Ce ne sont pas les « autres pièces comptables » gardées 10 ans : la page y
-//   nomme les « dépenses saisies dans les chantiers » (depenses_btp), jamais « dépenses » seul, car l'écran Notes de
-//   frais appelle aussi « dépense » chaque note, et la fiche d'un chantier montre celles qui y sont rattachées
-//   (lib/btp/contas-obra.ts).
+//   menu BTP (hooks/useModulesConfig.ts), qu'elle supprime son compte en ligne ou nous le demande (une société qui a
+//   des devis ou des factures est refusée en ligne : 409). Ce ne sont pas les « autres pièces comptables » gardées
+//   10 ans : la page y nomme les « dépenses saisies dans les chantiers » (depenses_btp), jamais « dépenses » seul, car
+//   l'écran Notes de frais appelle aussi « dépense » chaque note, et la fiche d'un chantier montre celles qui y sont
+//   rattachées (lib/btp/contas-obra.ts). Un salarié qui supprime son compte n'ouvre plus les documents de sa fiche
+//   (/api/btp/espace-salarie) : la page l'invite à les télécharger avant, depuis l'écran nommé comme dans le menu
+//   (components/dashboard/menu-pro/menu-btp.ts).
 // Mise en page des pages légales (components/legal/PolitiqueConfidentialite.tsx). Chaque phrase est écrite dans les deux
 // langues côte à côte : la page FR et la page PT ne divergent pas sans que le test le voie
 // (tests/components/suppression-compte-page-publique.test.tsx).
@@ -202,8 +205,8 @@ const EFFACE: ReadonlyArray<Ligne> = [
   },
   {
     id: 'societe',
-    fr: '**Pour une société** : la liste de son équipe, les documents de ses salariés et de l’entreprise (fiches de paie, contrats, attestations…), ses notes de frais avec leurs justificatifs et les documents pour l’équipe de ses chantiers. Téléchargez-les sur vitfix.io avant de supprimer le compte (écrans Équipes, Notes de frais et Chantiers) : nous ne pourrons plus vous les fournir ensuite.',
-    pt: '**No caso de uma empresa**: a lista da sua equipa, os documentos dos seus trabalhadores e da empresa (recibos de vencimento, contratos, declarações…), os talões, faturas e recibos registados em Contas, com os respetivos comprovativos, e os documentos para a equipa das suas obras. Descarregue-os em vitfix.io antes de eliminar a conta (ecrãs Equipas, Contas e Obras): depois, já não os poderemos fornecer.',
+    fr: '**Pour une société** : la liste de son équipe, les documents de ses salariés et de l’entreprise (fiches de paie, contrats, attestations…), ses notes de frais avec leurs justificatifs, même rattachées à un chantier, et les documents pour l’équipe de ses chantiers. Téléchargez-les sur vitfix.io (écrans Équipes, Notes de frais et Chantiers) avant de supprimer le compte ou de nous demander sa suppression : nous ne pourrons plus vous les fournir ensuite.',
+    pt: '**No caso de uma empresa**: a lista da sua equipa, os documentos dos seus trabalhadores e da empresa (recibos de vencimento, contratos, declarações…), as compras da equipa registadas em Contas, mesmo quando ligadas a uma obra, com os respetivos comprovativos, e os documentos para a equipa das suas obras. Descarregue-os em vitfix.io (ecrãs Equipas, Contas e Obras) antes de eliminar a conta ou de nos pedir que a eliminemos: depois, já não os poderemos fornecer.',
   },
   {
     id: 'fichiers',
@@ -245,8 +248,8 @@ const CONSERVE: ReadonlyArray<Ligne> = [
   },
   {
     id: 'salarie',
-    fr: '**Salarié d’une société inscrite sur Vitfix** : les devis et les factures que vous avez établis pour elle appartiennent à la société et restent dans son compte, comme les photos et les rapports de ses chantiers, le logo ou la photo de la société que vous avez changés dans Mon profil, votre fiche dans son équipe (nom, e-mail, téléphone), vos pointages (heures et, pour un pointage géolocalisé, position), vos notes de frais avec leurs justificatifs, les documents de votre fiche (fiches de paie, contrat, justificatifs que vous avez envoyés…) et les messages que vous avez envoyés dans ses conversations. La société les gère et décide de leur durée de conservation. Les photos que vous avez ajoutées aux Références chantiers et les documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui.',
-    pt: '**Trabalhador de uma empresa inscrita na Vitfix**: os orçamentos e as faturas que emitiu para ela pertencem à empresa e ficam na conta dela, tal como as fotografias e os relatórios das obras da empresa, o logótipo ou a fotografia da empresa que alterou em O meu perfil, a sua ficha na equipa (nome, e-mail, telefone), os seus registos de ponto (horas e, quando o registo é feito com localização, a posição), os talões, faturas e recibos registados em seu nome em Contas, com os respetivos comprovativos, os documentos da sua ficha (recibos de vencimento, contrato, comprovativos que enviou…) e as mensagens que enviou nas conversas da empresa. É a empresa que os gere e decide durante quanto tempo os conserva. Já as fotografias que acrescentou às Referências de obra e os documentos de Conformidade carregados a partir da sua conta são eliminados com a sua conta.',
+    fr: '**Salarié d’une société inscrite sur Vitfix** : les devis et les factures que vous avez établis pour elle appartiennent à la société et restent dans son compte, comme les photos et les rapports de ses chantiers, le logo ou la photo de la société que vous avez changés dans Mon profil, votre fiche dans son équipe (nom, e-mail, téléphone), vos pointages (heures et, pour un pointage géolocalisé, position), vos notes de frais avec leurs justificatifs, les documents de votre fiche (fiches de paie, contrat, justificatifs que vous avez envoyés…) et les messages que vous avez envoyés dans ses conversations. La société les gère et décide de leur durée de conservation. Une fois votre compte supprimé, vous n’y aurez plus accès : téléchargez avant, sur vitfix.io (écran Mon espace salarié), vos fiches de paie et vos autres documents. Les photos que vous avez ajoutées aux Références chantiers et les documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui.',
+    pt: '**Trabalhador de uma empresa inscrita na Vitfix**: os orçamentos e as faturas que emitiu para ela pertencem à empresa e ficam na conta dela, tal como as fotografias e os relatórios das obras da empresa, o logótipo ou a fotografia da empresa que alterou em O meu perfil, a sua ficha na equipa (nome, e-mail, telefone), os seus registos de ponto (horas e, quando o registo é feito com localização, a posição), as compras registadas em seu nome em Contas, com os respetivos comprovativos, os documentos da sua ficha (recibos de vencimento, contrato, justificativos que enviou…) e as mensagens que enviou nas conversas da empresa. É a empresa que os gere e decide durante quanto tempo os conserva. Depois de eliminar a sua conta, deixará de ter acesso a eles: descarregue antes, em vitfix.io (ecrã A minha área), os seus recibos de vencimento e os outros documentos. Já as fotografias que acrescentou às Referências de obra e os documentos de Conformidade carregados a partir da sua conta são eliminados com a sua conta.',
   },
   {
     id: 'journal',

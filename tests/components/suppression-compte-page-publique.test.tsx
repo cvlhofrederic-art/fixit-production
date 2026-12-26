@@ -70,6 +70,7 @@ import {
 } from '@/lib/suppression-compte'
 import { BTP_TABLES_ECRIVABLES } from '@/lib/btp/schema-tables-btp'
 import { useModulesConfig } from '@/hooks/useModulesConfig'
+import { MODULES_COMPTE } from '@/components/dashboard/menu-pro/menu-btp'
 import { dossiersDuCompte } from '@/lib/suppression-compte-fichiers'
 import {
   BLOQUANTES_APRES_MIGRATIONS_B_C, CLES_PRODUCTION_28_11_2026, FERMETURE_CASCADES_28_11_2026, nomCle,
@@ -209,7 +210,7 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
     effaceTitre: 'Ce qui est effacé',
     conserveTitre: 'Ce qui est conservé, et combien de temps',
     documentsTitre: 'Si la suppression en ligne est refusée',
-    jamaisEfface: /charges fixes|pièces jointes|rapports? d’intervention|dernières 24 heures|plus de 24 heures/i,
+    jamaisEfface: /charges fixes|pièces jointes|rapports? d’intervention|dernières 24 heures|plus de 24 heures|dépenses saisies dans les chantiers|situations de travaux|retenues de garantie/i,
     efface: [
       'Vos fichiers', 'photo de profil', 'logo', 'photos de chantier', 'justificatifs d’inscription', 'Suivi GPS', 'vos sessions de suivi',
       'position', 'nom affiché', 'adresse de l’intervention', 'liens des photos', 'heure de départ', 'après avoir vérifié qu’il est bien à vous',
@@ -219,8 +220,9 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'messages envoyés', 'notifications', 'abonnement', 'Pour une société : la liste de son équipe, ',
       // Documents tenus pour une société BTP, effacés avec elle (décision de Frédéric du 19/12/2026).
       'les documents de ses salariés et de l’entreprise (fiches de paie, contrats, attestations…)',
-      'ses notes de frais avec leurs justificatifs', 'les documents pour l’équipe de ses chantiers',
-      'Téléchargez-les sur vitfix.io avant de supprimer le compte', 'nous ne pourrons plus vous les fournir ensuite.',
+      'ses notes de frais avec leurs justificatifs, même rattachées à un chantier', 'les documents pour l’équipe de ses chantiers',
+      'Téléchargez-les sur vitfix.io (écrans ',
+      'avant de supprimer le compte ou de nous demander sa suppression : nous ne pourrons plus vous les fournir ensuite.',
       // Cinquième passe : les favoris (client_favorites), et seulement les parrainages faits par le compte (celui par
       // lequel il s'est inscrit reste à son parrain : décision de Frédéric en attente).
       'favoris', 'déclarations sociales et vos parrainages.', 'messages envoyés, rapports de chantier, notifications',
@@ -263,6 +265,8 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'les messages que vous avez envoyés dans ses conversations',
       'vos pointages (heures et, pour un pointage géolocalisé, position)',
       'vos notes de frais avec leurs justificatifs, les documents de votre fiche (fiches de paie, contrat, justificatifs que vous avez envoyés…)',
+      'Une fois votre compte supprimé, vous n’y aurez plus accès : téléchargez avant, sur vitfix.io (écran ',
+      'vos fiches de paie et vos autres documents.',
       'ajoutées aux Références chantiers', 'documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui', 'Journal de sécurité',
       'adresse IP',
     ],
@@ -306,7 +310,7 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
     effaceTitre: 'O que é eliminado',
     conserveTitre: 'O que é conservado e durante quanto tempo',
     documentsTitre: 'Se a eliminação online for recusada',
-    jamaisEfface: /encargos fixos|anexos|relatórios de intervenção|últimas 24 horas|mais de 24 horas/i,
+    jamaisEfface: /encargos fixos|anexos|relatórios de intervenção|últimas 24 horas|mais de 24 horas|despesas registadas nas obras|autos de medição|retenções (?:de|para) garantia/i,
     efface: [
       'Os seus ficheiros', 'fotografia de perfil', 'logótipo', 'fotografias de obra', 'documentos da inscrição', 'Seguimento GPS',
       'as suas sessões de seguimento', 'localização', 'nome apresentado', 'morada da intervenção', 'ligações das fotografias', 'hora de partida',
@@ -316,8 +320,10 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'nome da empresa', 'contactos', 'apresentação', 'serviços', 'disponibilidades', 'ausências', 'reservas',
       'mensagens enviadas', 'notificações', 'subscrição', 'No caso de uma empresa: a lista da sua equipa, ',
       'os documentos dos seus trabalhadores e da empresa (recibos de vencimento, contratos, declarações…)',
-      'os talões, faturas e recibos registados em Contas, com os respetivos comprovativos', 'os documentos para a equipa das suas obras',
-      'Descarregue-os em vitfix.io antes de eliminar a conta', 'depois, já não os poderemos fornecer.',
+      'as compras da equipa registadas em Contas, mesmo quando ligadas a uma obra, com os respetivos comprovativos',
+      'os documentos para a equipa das suas obras',
+      'Descarregue-os em vitfix.io (ecrãs ',
+      'antes de eliminar a conta ou de nos pedir que a eliminemos: depois, já não os poderemos fornecer.',
       'favoritos', 'declarações à Segurança Social e as suas referenciações no programa de recomendação.',
       'mensagens enviadas, relatórios de obra, notificações',
     ],
@@ -354,7 +360,9 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'as fotografias e os relatórios das obras da empresa', 'alterou em O meu perfil', 'a sua ficha na equipa',
       'as mensagens que enviou nas conversas da empresa',
       'os seus registos de ponto (horas e, quando o registo é feito com localização, a posição)',
-      'os talões, faturas e recibos registados em seu nome em Contas, com os respetivos comprovativos, os documentos da sua ficha (recibos de vencimento, contrato, comprovativos que enviou…)',
+      'as compras registadas em seu nome em Contas, com os respetivos comprovativos, os documentos da sua ficha (recibos de vencimento, contrato, justificativos que enviou…)',
+      'Depois de eliminar a sua conta, deixará de ter acesso a eles: descarregue antes, em vitfix.io (ecrã ',
+      'os seus recibos de vencimento e os outros documentos.',
       'acrescentou às Referências de obra', 'documentos de Conformidade carregados a partir da sua conta são eliminados com a sua conta',
       'Registo de segurança', 'endereço IP',
     ],
@@ -545,6 +553,16 @@ describe.each(LANGUES)('page publique de suppression du compte (%s)', (langue) =
       .map((id) => result.current.ALL_MODULES.find((m) => m.id === id)?.label ?? `(module ${id} absent du menu)`)
     unmount()
     expect(societe).toContain(langue === 'fr' ? `(écrans ${equipes}, ${contas} et ${chantiers})` : `(ecrãs ${equipes}, ${contas} e ${chantiers})`)
+  })
+
+  // Les documents de sa fiche restent à la société, mais le salarié qui supprime son compte ne les ouvre plus
+  // (/api/btp/espace-salarie, compte connecté et relié à sa fiche) : la page l'invite à les télécharger avant, depuis
+  // l'écran nommé comme dans le bloc « Compte » du menu BTP.
+  it('salarié d’une société : ses documents, à télécharger avant depuis l’écran nommé comme dans le menu', () => {
+    const lignes = [...sectionTitree(afficher(langue), attendu.conserveTitre).querySelectorAll('li')].map(texte)
+    const salarie = lignes.find((ligne) => ligne.startsWith(langue === 'fr' ? 'Salarié d’une société' : 'Trabalhador de uma empresa'))
+    const ecran = MODULES_COMPTE.find((module) => module.id === 'espace_salarie')?.[langue] ?? '(écran absent du menu)'
+    expect(salarie).toContain(langue === 'fr' ? `(écran ${ecran})` : `(ecrã ${ecran})`)
   })
 
   // L'écran Notes de frais appelle « dépense » chaque note (components/dashboard/btp/contas/textes.ts), et la fiche
