@@ -117,7 +117,7 @@ interface EcranFinalProps {
  */
 export function EcranFinal({ pret = true, vue: montree, children }: Readonly<EcranFinalProps>) {
   const vue = useRef<HTMLDivElement>(null)
-  const ecarterLeSecondClic = useSecondClicEcarte()
+  const ecarterLeSecondClic = useSecondClicEcarte(montree)
   useLayoutEffect(() => {
     if (vue.current) entrerEnTete(vue.current)
   }, [])
