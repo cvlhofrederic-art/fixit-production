@@ -12,6 +12,7 @@
 // …/constat/liens/reponse. L'effacement des chemins est gardé (défense en profondeur) ; s'y ajoutent le fragment, que le
 // SDK du navigateur joint à l'adresse de la page, et le corps des deux nouvelles routes, retiré comme celui des autres.
 
+import * as sdk from '@sentry/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const optionsInit = vi.hoisted(() => [] as Array<Record<string, unknown>>)
@@ -103,7 +104,7 @@ describe('événement Sentry du serveur : jeton du constat et jeton un clic effa
 
 // Corps de la requête (ajout du tour 1) : ni sendDefaultPii ni la taille de corps capturée ne sont fixés ; selon la
 // version du SDK, un événement du serveur peut emporter request.data. Celui des routes du constat porte les réponses,
-// les noms et la signature : il est retiré, avec les cookies ; les autres routes gardent le leur.
+// les noms et la signature : il est retiré ; les autres routes gardent le leur. Les cookies sont retirés partout.
 
 /** Corps d'une réponse d'invité tel que Sentry pourrait le joindre : noms et signature. */
 const CORPS_REPONSE = { valeurs: { b_nom: 'Voisin Exemple', a_nom: 'Résident Exemple' }, signature: 'data:image/png;base64,AAAA' }
@@ -173,9 +174,9 @@ describe('corps des requêtes du constat retiré des événements du serveur', (
     ['dépôt d’un signalement', 'https://vitfix.io/api/vitfixsignal/signalements'],
     ['réglage du constat du cabinet', 'https://vitfix.io/api/vitfixsignal/cabinets/ca000000-0000-4000-8000-000000000001/constat-dde'],
     ['autre route du site', 'https://vitfix.io/api/devis/send-email'],
-  ])('témoin, %s : request.data et request.cookies gardés tels quels', (_cas, url) => {
-    const requete = { url, method: 'POST', data: { description: 'fuite sous l’évier' }, cookies: { a: 'b' } }
-    const rendu = effacerJetonsServeurSentryQr({ request: structuredClone(requete) })
+  ])('témoin, %s : request.data gardé tel quel, cookies retirés', (_cas, url) => {
+    const requete = { url, method: 'POST', data: { description: 'fuite sous l’évier' } }
+    const rendu = effacerJetonsServeurSentryQr({ request: { ...structuredClone(requete), cookies: COOKIES } })
     expect(rendu.request).toEqual(requete)
   })
 
@@ -231,6 +232,26 @@ describe('configurations Sentry du serveur et de l’edge : beforeSend et before
     return { erreur: optionsInit[0].beforeSend as Crochet, transaction: optionsInit[0].beforeSendTransaction as Crochet }
   }
 
+  /** Ce que le vrai client du SDK envoie pour `agir`, avec les crochets de ce fichier (transport local, aucun envoi). */
+  async function envoyer(fichier: 'sentry.server.config' | 'sentry.edge.config', agir: () => void): Promise<string> {
+    const { erreur, transaction } = await crochets(fichier)
+    const enveloppes: string[] = []
+    const client = new sdk.ServerRuntimeClient({
+      dsn: `https://${'1'.repeat(32)}@o0.ingest.sentry.io/0`,
+      integrations: [sdk.requestDataIntegration()], stackParser: () => [], tracesSampleRate: 1,
+      beforeSend: erreur as never, beforeSendTransaction: transaction as never,
+      transport: (o) => sdk.createTransport(o, async ({ body }) => {
+        enveloppes.push(typeof body === 'string' ? body : new TextDecoder().decode(body))
+        return { statusCode: 200 }
+      }),
+    })
+    sdk.setCurrentClient(client)
+    client.init()
+    agir()
+    await client.flush(2000)
+    return enveloppes.join('\n')
+  }
+
   it.each(['sentry.server.config', 'sentry.edge.config'] as const)('%s : erreur et transaction sans jeton du constat', async (fichier) => {
     const { erreur, transaction } = await crochets(fichier)
     const rendu = erreur({
@@ -255,26 +276,31 @@ describe('configurations Sentry du serveur et de l’edge : beforeSend et before
   // Une vraie transaction porte des objets internes du SDK (portées, client), en partie en lecture seule : l'effacement
   // échouait dessus, et aucune transaction du serveur n'arrivait chez Sentry (relecture du 26/12/2026).
   it.each(['sentry.server.config', 'sentry.edge.config'] as const)('%s : une vraie transaction part, sans jeton, en-têtes de l’envoi compris', async (fichier) => {
-    const { transaction } = await crochets(fichier)
-    const { ServerRuntimeClient, createTransport, setCurrentClient, startSpan } = await import('@sentry/core')
-    const enveloppes: string[] = []
-    const client = new ServerRuntimeClient({
-      // DSN d'exemple (aucun envoi : transport local).
-      dsn: `https://${'1'.repeat(32)}@o0.ingest.sentry.io/0`,
-      integrations: [], stackParser: () => [], tracesSampleRate: 1, beforeSendTransaction: transaction as never,
-      transport: (o) => createTransport(o, async ({ body }) => {
-        enveloppes.push(typeof body === 'string' ? body : new TextDecoder().decode(body))
-        return { statusCode: 200 }
-      }),
-    })
-    setCurrentClient(client)
-    client.init()
-    startSpan({ name: `GET ${API}`, forceTransaction: true }, () => undefined)
-    await client.flush(2000)
-    const tout = enveloppes.join('\n')
+    const tout = await envoyer(fichier, () => { sdk.startSpan({ name: `GET ${API}`, forceTransaction: true }, () => undefined) })
     expect(tout).toContain('"type":"transaction"')
     expect(tout).toContain(`GET ${API_EFFACEE}`)
     expectSansJeton(tout)
+  })
+
+  // Le SDK joint la requête à chaque événement du serveur, cookies et en-têtes en clair : session du visiteur, secret d'une
+  // tâche planifiée (relecture du 26/12/2026).
+  it.each(['sentry.server.config', 'sentry.edge.config'] as const)('%s : erreur et transaction sans cookie, session ni secret d’en-tête ; de quoi diagnostiquer gardé', async (fichier) => {
+    const tout = await envoyer(fichier, () => sdk.withIsolationScope((portee) => {
+      portee.setSDKProcessingMetadata({ normalizedRequest: {
+        method: 'POST', url: 'https://vitfix.io/api/devis',
+        headers: {
+          cookie: 'sb-projet-auth-token=secret-1', authorization: 'Bearer secret-2', 'x-cron-secret': 'secret-3', 'x-internal-secret': 'secret-4',
+          'user-agent': 'Navigateur d’essai', referer: 'https://vitfix.io/fr/pro/dashboard/',
+        },
+      } })
+      sdk.captureException(new Error('échec d’essai'))
+      sdk.startSpan({ name: 'POST /api/devis', forceTransaction: true }, () => undefined)
+    }))
+    expect(tout).toContain('échec d’essai')
+    expect(tout).toContain('"type":"transaction"')
+    expect(tout.split('Navigateur d’essai')).toHaveLength(3)        // l'erreur et la transaction
+    expect(tout).toContain('https://vitfix.io/fr/pro/dashboard/')
+    expect(tout).not.toMatch(/secret-\d/)
   })
 
   it.each(['sentry.server.config', 'sentry.edge.config'] as const)('%s : corps de la route de réponse retiré (erreur et transaction) ; témoin : celui d’une autre route gardé', async (fichier) => {
