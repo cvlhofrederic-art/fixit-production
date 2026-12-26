@@ -6,15 +6,12 @@ import {
   CATEGORIES, FR_REGIONS, DEPT_LABELS,
   getCategoryLabel, getCategoryEmoji, daysRemaining,
 } from './shared'
-import { METIER_CPV_MAP, resolveMetierKeys } from '@/lib/marches-cpv-mapping'
+import { annoncesDuMetier, categoriesAdmises } from '@/lib/marches/metiers'
+import type { TypeAnnonces } from '@/lib/marches/types'
 import { paysOuLangue } from '@/lib/btp/pays-societe'
 import type { Country } from '@/lib/config/companyTypes'
 
-// Union complète des valeurs marche_type :
-//   - 'publics' / 'prives'        → BTP Pro
-//   - 'sous_traitance' / 'client_direct' → Artisan
-//   - 'tous'                       → no-op
-export type MarcheTypeFilter = 'tous' | 'publics' | 'prives' | 'sous_traitance' | 'client_direct'
+export type MarcheTypeFilter = TypeAnnonces
 
 function urgencyTag(urgency: string, isPt: boolean) {
   switch (urgency) {
@@ -104,21 +101,7 @@ export default function BrowseTabView({
 
   // ── Filtrage par corps de métier de l'artisan ──
   // Résout les entrées (clés métier, categoryIds, labels) vers les categoryIds UI autorisés.
-  const allowedCategoryIds = React.useMemo(() => {
-    if (!artisanMetiers || artisanMetiers.length === 0) return null // null = pas de filtre
-    const allowed = new Set<string>()
-    const metierKeys = resolveMetierKeys(artisanMetiers)
-    for (const key of metierKeys) {
-      const m = METIER_CPV_MAP[key]
-      if (m) m.categoryIds.forEach(c => allowed.add(c))
-    }
-    // Accepter aussi les categoryIds directement fournis
-    for (const input of artisanMetiers) {
-      const lower = input.toLowerCase().trim()
-      if (CATEGORIES.some(c => c.id === lower)) allowed.add(lower)
-    }
-    return allowed.size > 0 ? allowed : null
-  }, [artisanMetiers])
+  const allowedCategoryIds = React.useMemo(() => categoriesAdmises(artisanMetiers), [artisanMetiers])
 
   // Catégories filtrées pour le dropdown
   const visibleCategories = React.useMemo(() => {
@@ -127,10 +110,7 @@ export default function BrowseTabView({
   }, [allowedCategoryIds])
 
   // Marchés privés filtrés par corps de métier
-  const filteredMarches = React.useMemo(() => {
-    if (!allowedCategoryIds) return marches
-    return marches.filter(m => !m.category || allowedCategoryIds.has(m.category))
-  }, [marches, allowedCategoryIds])
+  const filteredMarches = React.useMemo(() => annoncesDuMetier(marches, allowedCategoryIds), [marches, allowedCategoryIds])
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
