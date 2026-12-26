@@ -229,6 +229,21 @@ describe('client', () => {
   })
 })
 
+describe('client choisi dans la base', () => {
+  it('ses coordonnées remplacent les précédentes, le lieu du client d’avant est vidé, les siens sont proposés', async () => {
+    const vue = monter({ ...BROUILLON, interventionAddress: '3 quai du Lieu', interventionBatiment: 'B', interventionEtage: '2' })
+    const lieu = { id: 'l1', label: 'Atelier', address: '8 rue de l’Atelier' }
+    await faire(vue, (e) => e.setInterventionEspacesCommuns('Hall'))
+    await faire(vue, (e) => e.setShowClientPicker(true))
+    await faire(vue, (e) => e.selectClient({ id: 'c1', name: 'SCI Mimosa', siret: '73282932000074', mainAddress: '1 rue A, 13100 Aix', interventionAddresses: [lieu] }))
+    const e = vue.result.current
+    expect([e.clientName, e.clientType, e.clientSiret, e.clientStreet, e.clientPostalCode, e.clientCity])
+      .toEqual(['SCI Mimosa', 'professionnel', '73282932000074', '1 rue A', '13100', 'Aix'])
+    expect([e.interventionAddress, e.interventionBatiment, e.interventionEtage, e.interventionEspacesCommuns, e.interventionExterieur]).toEqual(['', '', '', '', ''])
+    expect([e.selectedClientInterventionAddresses, e.showClientPicker]).toEqual([[lieu], false])
+  })
+})
+
 describe('imports', () => {
   it('devis fournisseur : remplace la ligne vide, puis s’ajoute, totaux au centime', async () => {
     vi.mocked(fetch).mockImplementation(async (url) => Response.json(String(url).includes('supplier-invoice-scan')
