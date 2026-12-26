@@ -1199,7 +1199,7 @@ function DashboardPage() {
             <HomeSection
               artisan={artisan!} orgRole={orgRole} bookings={bookings} services={services}
               pendingBookings={pendingBookings} completedBookings={completedBookings}
-              totalRevenue={totalRevenue} firstName={firstName}
+              firstName={firstName}
               navigateTo={navigateTo} setShowNewRdv={setShowNewRdv}
               setShowDevisForm={setShowDevisForm} setShowFactureForm={setShowFactureForm}
               openDevisForm={openDevisForm} openFactureForm={openFactureForm}
@@ -1232,7 +1232,7 @@ function DashboardPage() {
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na agenda' : "Erreur dans l'agenda"}>
             <CalendarSection
               artisan={artisan!} bookings={bookings} services={services}
-              pendingBookings={pendingBookings} completedBookings={completedBookings} totalRevenue={totalRevenue}
+              pendingBookings={pendingBookings} completedBookings={completedBookings}
               calendarView={calendarView} setCalendarView={setCalendarView}
               selectedDay={selectedDay} setSelectedDay={setSelectedDay}
               showNewRdv={showNewRdv} setShowNewRdv={setShowNewRdv}
