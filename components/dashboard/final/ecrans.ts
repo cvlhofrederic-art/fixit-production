@@ -1,17 +1,20 @@
 import { PRECHARGEMENT_SOCIETE, type CartePrechargement } from '@/components/dashboard/menu-pro/prechargement'
 
-const prestations = () => import('./prestations/PrestationsFinal')
-
-/** Écrans du design final déjà refaits d'après la maquette, et leur code. Les autres gardent leur écran actuel. */
-const ECRANS_FINAUX: CartePrechargement = {
+/**
+ * Écrans du design final déjà refaits d'après la maquette, et leur code. Les autres gardent leur écran actuel.
+ *
+ * Vide côté serveur : ce design ne s'active qu'une fois le compte connu, dans le navigateur, et la taille du Worker est
+ * limitée. `page.tsx` les charge avec `ssr: false` pour la même raison (tests/pro-dashboard/ecrans-finaux-hors-serveur).
+ */
+const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   home: () => import('./tableau-de-bord/TableauDeBordFinal'),
   revenus: () => import('./recettes/RecettesFinal'),
   stats: () => import('./statistiques/StatistiquesFinal'),
   garanties: () => import('./retenues/RetenuesFinal'),
   contrats: () => import('./contrats/ContratsFinal'),
-  motifs: prestations,
-  prestations,
-  bibliotheque: prestations,
+  motifs: () => import('./prestations/PrestationsFinal'),
+  prestations: () => import('./prestations/PrestationsFinal'),
+  bibliotheque: () => import('./prestations/PrestationsFinal'),
   rapports: () => import('./rapports/RapportsFinal'),
   clients: () => import('./clients/ClientsFinal'),
   chantiers: () => import('./chantiers/ChantiersFinal'),
