@@ -1,15 +1,21 @@
 // Types communs aux hooks de l'éditeur de devis et de factures BTP.
-import type { DevisFactureFormProps } from '@/lib/devis-types'
+import type { DevisFactureFormProps, ProductLine } from '@/lib/devis-types'
 import type { useLanguesDevis } from './useLanguesDevis'
 import type { useDocumentDevis } from './useDocumentDevis'
 import type { useEntrepriseDevis } from './useEntrepriseDevis'
 import type { useClientDevis } from './useClientDevis'
 import type { useRegimeTvaDevis } from './useRegimeTvaDevis'
+import type { useLignesDevis } from './useLignesDevis'
+import type { useTotauxDevis } from './useTotauxDevis'
 
 export type PropsEditeurDevis = DevisFactureFormProps
 export type ArtisanEditeur = DevisFactureFormProps['artisan']
 /** Document ouvert : enregistré, prérempli, ou absent (document neuf). */
 export type DocumentInitial = DevisFactureFormProps['initialData']
+
+export type CategorieTable = 'labor' | 'material' | 'frais'
+/** Table ajoutée par la société : corps d'état, sous-traitance, acomptes à déduire… */
+export type TableDevis = { id: string; name: string; category?: CategorieTable; lines: ProductLine[] }
 
 /**
  * Sous-type de facture (cf. lib/devis-types.ts) : 'standard' = après prestation ; 'acompte' = versement avant
@@ -30,3 +36,5 @@ export type DocumentDevis = ReturnType<typeof useDocumentDevis>
 export type EntrepriseDevis = ReturnType<typeof useEntrepriseDevis>
 export type ClientDevis = ReturnType<typeof useClientDevis>
 export type RegimeDevis = ReturnType<typeof useRegimeTvaDevis>
+export type LignesDevis = ReturnType<typeof useLignesDevis>
+export type TotauxDevis = ReturnType<typeof useTotauxDevis>

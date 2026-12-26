@@ -26,7 +26,7 @@ import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
 import {
   codeStatutJuridiqueBtp, mentionIdentificationBtp, statutAvecCapitalSocial, statutPortugais,
 } from '@/lib/statut-juridique-btp'
-import { formaterImmatriculationRcs, ligneTvaHorsClassique } from '@/lib/devis-btp-affichage'
+import { formaterImmatriculationRcs } from '@/lib/devis-btp-affichage'
 import { lignePreremplie, montantEstUnTotal, prixUniqueDuCatalogue, uniteDuCatalogue } from '@/lib/devis-prerempli'
 import { montantAnnonce, prestationAuPrixClient } from '@/lib/prix-client'
 import { descriptionAvecFourchette } from '@/lib/service-utils'
@@ -39,14 +39,13 @@ import {
   libelleRemiseGlobale, lignesALEchelle, lignesApresRemiseGlobale, lireRemise, montantNetLigne, remiseALEchelle,
   type Remise,
 } from '@/lib/remise-commerciale'
-import { buildDocumentLines } from '@/lib/devis-totals'
 import { generateDevisPdfV3, type PdfV3Photo } from '@/lib/pdf/devis-pdf-v3'
 import { modeleDocumentSociete } from '@/lib/pdf/modeles-societes'
 import { idFicheDocuments } from '@/lib/documents/identite-documents'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
-import { sumMoney, round2, parseDecimalInput, parseDecimalInput4, assertInvoiceInvariant } from '@/lib/money'
+import { parseDecimalInput, parseDecimalInput4 } from '@/lib/money'
 import { champsDocumentBtp, formatDelaiExecution } from '@/lib/devis-btp-libelles'
-import { computeTva, REGIME_ERROR_MESSAGES, tauxTvaSelecteur } from '@/lib/tva-calculator'
+import { REGIME_ERROR_MESSAGES, tauxTvaSelecteur } from '@/lib/tva-calculator'
 import * as Sentry from '@sentry/nextjs'
 import { traducteurPour } from '@/lib/i18n/context'
 import { ChantierSelect } from '@/components/dashboard/btp/ChantierSelect'
@@ -66,8 +65,10 @@ import { useLanguesDevis } from '@/hooks/dashboard/devis-btp/useLanguesDevis'
 import { useDocumentDevis } from '@/hooks/dashboard/devis-btp/useDocumentDevis'
 import { useEntrepriseDevis } from '@/hooks/dashboard/devis-btp/useEntrepriseDevis'
 import { useClientDevis } from '@/hooks/dashboard/devis-btp/useClientDevis'
+import { useLignesDevis } from '@/hooks/dashboard/devis-btp/useLignesDevis'
 import { useRegimeTvaDevis } from '@/hooks/dashboard/devis-btp/useRegimeTvaDevis'
 import { useNumeroDevis } from '@/hooks/dashboard/devis-btp/useNumeroDevis'
+import { useTotauxDevis } from '@/hooks/dashboard/devis-btp/useTotauxDevis'
 import { useSelecteurClients } from '@/hooks/dashboard/devis-btp/useSelecteurClients'
 
 /**
@@ -218,67 +219,16 @@ export default function DevisFactureFormBTP({
     return () => { cancelled = true }
   }, [])
 
-  // Lignes prestations
-  const [lines, setLines] = useState<ProductLine[]>(
-    initialData?.lines && initialData.lines.length > 0
-      ? initialData.lines
-      : [{ id: 1, description: '', qty: 1, unit: 'u', priceHT: 0, tvaRate: tauxTvaDefaut, totalHT: 0 }]
-  )
-  // Lignes matériaux (section séparée)
-  //
-  // Bug fix 2026-05-12 : avant, ces 2 useState ignoraient `initialData` et
-  // partaient toujours sur un placeholder vide. Symptôme reporté : "quand
-  // j'enregistre le devis et que je le rouvre, la table matériaux et frais
-  // annexes qui étaient remplis disparaissent". Résultat en cascade : si
-  // l'utilisateur cliquait Aperçu après réouverture, le PDF V3 ne voyait que
-  // des lignes vides → section "Frais annexes" absente du PDF, identique pour
-  // matériaux. Fix : hydrater depuis `initialData.materialLines` /
-  // `.fraisLines` au mount (même pattern que `lines` ligne 476).
-  const _initialMaterial = (initialData as { materialLines?: ProductLine[] } | undefined)?.materialLines
-  const _initialFrais = (initialData as { fraisLines?: ProductLine[] } | undefined)?.fraisLines
-  const [materialLines, setMaterialLines] = useState<ProductLine[]>(
-    Array.isArray(_initialMaterial) && _initialMaterial.length > 0
-      ? _initialMaterial
-      : [{ id: 1, description: '', qty: 1, unit: 'u', priceHT: 0, tvaRate: tauxTvaDefaut, totalHT: 0 }]
-  )
-  // Lignes frais annexes (déplacements, etc.)
-  const [fraisLines, setFraisLines] = useState<ProductLine[]>(
-    Array.isArray(_initialFrais) && _initialFrais.length > 0
-      ? _initialFrais
-      : [{ id: 1, description: '', qty: 1, unit: 'u', priceHT: 0, tvaRate: tauxTvaDefaut, totalHT: 0 }]
-  )
-
-  // Tables BTP : noms personnalisables, désactivation douce et tables custom additionnelles.
-  // L'artisan peut renommer un titre, masquer Matériaux/Frais (la 1ère reste obligatoire),
-  // ou créer ses propres sections (corps d'état, sous-traitants, etc.).
-  const _initialTables = initialData as Record<string, unknown> | undefined
-  const [linesName, setLinesName] = useState<string>((_initialTables?.linesName as string) || (langueDoc === 'pt' ? 'Mão de obra' : "Main d'œuvre"))
-  const [materialLinesName, setMaterialLinesName] = useState<string>((_initialTables?.materialLinesName as string) || (langueDoc === 'pt' ? 'Materiais' : 'Matériaux'))
-  const [fraisLinesName, setFraisLinesName] = useState<string>((_initialTables?.fraisLinesName as string) || (langueDoc === 'pt' ? 'Despesas acessórias' : 'Frais annexes'))
-  const [materialLinesEnabled, setMaterialLinesEnabled] = useState<boolean>(
-    typeof _initialTables?.materialLinesEnabled === 'boolean' ? (_initialTables.materialLinesEnabled as boolean) : true
-  )
-  const [fraisLinesEnabled, setFraisLinesEnabled] = useState<boolean>(
-    typeof _initialTables?.fraisLinesEnabled === 'boolean' ? (_initialTables.fraisLinesEnabled as boolean) : true
-  )
-  const [customTables, setCustomTables] = useState<{ id: string; name: string; category?: 'labor' | 'material' | 'frais'; lines: ProductLine[] }[]>(
-    Array.isArray(_initialTables?.customTables) ? (_initialTables.customTables as { id: string; name: string; category?: 'labor' | 'material' | 'frais'; lines: ProductLine[] }[]) : []
-  )
-  const [showAddTableMenu, setShowAddTableMenu] = useState(false)
-  // Modal "Nouvelle table custom" — remplace l'ancien window.prompt() natif
-  // (bloquant, non stylable, non automatable). Pattern SaaS pro 2026 : modal React.
-  const [newTableModal, setNewTableModal] = useState<{ open: boolean; cat: 'labor' | 'material' | 'frais'; catLabel: string; name: string }>({
-    open: false, cat: 'labor', catLabel: "Main d'œuvre", name: '',
-  })
-
-  // Dropdown prestation ouvert (lineId ou null)
-  const [openPrestaDrop, setOpenPrestaDrop] = useState<number | null>(null)
-  useEffect(() => {
-    if (!openPrestaDrop) return
-    const close = () => setOpenPrestaDrop(null)
-    document.addEventListener('click', close)
-    return () => document.removeEventListener('click', close)
-  }, [openPrestaDrop])
+  const lignes = useLignesDevis({ initialData, langueDoc, tauxTvaDefaut, tx })
+  const {
+    lines, setLines, materialLines, setMaterialLines, fraisLines, setFraisLines, customTables, setCustomTables,
+    linesName, setLinesName, materialLinesName, setMaterialLinesName, fraisLinesName, setFraisLinesName,
+    materialLinesEnabled, setMaterialLinesEnabled, fraisLinesEnabled, setFraisLinesEnabled, showAddTableMenu,
+    setShowAddTableMenu, newTableModal, setNewTableModal, openPrestaDrop, setOpenPrestaDrop, remiseDisponible,
+    remiseGlobale, setRemiseGlobale, langueRemise, addLine, removeLine, updateLine, addMaterialLine,
+    removeMaterialLine, updateMaterialLine, addFraisLine, removeFraisLine, updateFraisLine, updateCustomTableName,
+    removeCustomTable, addCustomLine, removeCustomLine, updateCustomLine,
+  } = lignes
 
   // Acomptes — load saved defaults from localStorage when no initialData.
   // Défaut activé seulement sur DEVIS : l'échéancier se définit au devis. Une
@@ -311,14 +261,6 @@ export default function DevisFactureFormBTP({
   const [penaltyRate, setPenaltyRate] = useState((initialData as { penaltyRate?: string })?.penaltyRate || (langueDoc === 'pt' ? 'Taxa de juro legal em vigor' : "3 × taux d'intérêt légal en vigueur"))
   const [recoveryFee, setRecoveryFee] = useState((initialData as { recoveryFee?: string })?.recoveryFee || (langueDoc === 'pt' ? '40 € (apenas B2B)' : '40 € (BtoB uniquement)'))
   const [escompte, setEscompte] = useState((initialData as { escompte?: string })?.escompte || ESCOMPTES[0])
-  // Remise commerciale sur le total (lib/remise-commerciale.ts), en % ou en € HT. Saisie pour une
-  // société française seulement (le Portugal relève d'un autre droit, hors de ce lot) ; une remise posée en
-  // français reste appliquée, affichée et enregistrée si le document est rouvert en portugais.
-  const remiseDisponible = langueDoc !== 'pt'
-  const [remiseGlobale, setRemiseGlobale] = useState<Remise | undefined>(
-    () => lireRemise((initialData as { remiseGlobale?: unknown } | undefined)?.remiseGlobale) ?? undefined,
-  )
-  const langueRemise = langueDoc
 
   // Notes
   const [notes, setNotes] = useState(initialData?.notes || '')
@@ -420,14 +362,6 @@ export default function DevisFactureFormBTP({
 
   /* ──────── Calculs ──────── */
 
-  // Recalcule totalHT à chaque modif d'une ligne — `mulMoney` arrondit à 2
-  // décimales et garantit l'absence de drift IEEE 754 (cf. lib/money.ts).
-  const recalcLine = useCallback((line: ProductLine): ProductLine => {
-    // Remise de la ligne déduite (lib/remise-commerciale.ts) ; sans remise : quantité × prix.
-    const totalHT = montantNetLigne(line.qty || 0, line.priceHT || 0, line.remise)
-    return { ...line, totalHT }
-  }, [])
-
   // Ligne remisée : TOTAL HT / TOTAL TTC calculés (prix × quantité − remise), non saisissables —
   // on modifie alors le prix, la quantité ou la remise.
   // Styles en ligne : ces cellules sont rendues hors de l'arbre JSX du formulaire, la feuille
@@ -445,80 +379,7 @@ export default function DevisFactureFormBTP({
 
   const { fetchDocNumber } = useNumeroDevis({ artisan, docType, factureSubType, docNumberRef, setDocNumber })
 
-  const totaux = useMemo(() => {
-    // Source unique de vérité : `buildDocumentLines` (lib/devis-totals.ts)
-    // applique le filtrage des sections masquées (materialLinesEnabled /
-    // fraisLinesEnabled === false) et l'aplatissement customTables. Tout
-    // autre site (PDF, dashboard, API sync) passe par le même helper —
-    // aucune divergence possible entre RÉSUMÉ affiché et total persisté.
-    const allLines = buildDocumentLines({
-      lines, materialLines, fraisLines, customTables,
-      materialLinesEnabled, fraisLinesEnabled, remiseGlobale,
-    }) as typeof lines
-    // Montant d'une ligne : quantité × prix arrondi par ligne (norme BOFiP
-    // BOI-TVA-DECLA-30-20-20 §50), remise de la ligne déduite.
-    const montantLigne = (l: ProductLine) => montantNetLigne(l.qty || 0, l.priceHT || 0, l.remise)
-    // Sous-total via centimes entiers (sumMoney), avant la remise commerciale globale.
-    const subTotalBrut = sumMoney(allLines.map(montantLigne))
-    // Portugal : une ligne vide (sans désignation ni montant, au taux par défaut 23 %) ne fait pas apparaître
-    // « IVA 23 % 0,00 € » à côté des vrais taux (6 % d'une rénovation, 20 % d'un document d'avant), comme le PDF
-    // téléchargé depuis la liste (lib/pdf/download-saved-devis.ts) ; un document encore vide garde sa ligne à 23 %.
-    // France : calcul inchangé.
-    const ligneVide = (l: ProductLine) => !(l.description || '').trim() && montantLigne(l) === 0
-    const lignesTva = paysTva === 'pt' && allLines.some(l => !ligneVide(l)) ? allLines.filter(l => !ligneVide(l)) : allLines
-
-    // Source unique de vérité : lib/tva-calculator.ts
-    // En franchise/autoliquidation, la TVA est forcée à 0 (override silencieux
-    // des tvaRate ligne par ligne) et le total est égal au HT. Les mentions
-    // légales et le label de total final ("TOTAL NET" vs "TOTAL TTC") sont
-    // également décidés par computeTva(). La remise globale y est répartie
-    // entre les taux avant la TVA ; les lignes de déduction d'acompte
-    // (horsRemise) restent hors de sa base.
-    const tva = computeTva({
-      regime: regimeTva,
-      lines: lignesTva.map(l => ({
-        totalHT: montantLigne(l),
-        tvaRate: l.tvaRate || 0,
-        horsRemise: l.horsRemise === true,
-      })),
-      remiseGlobale: remiseGlobale,
-    })
-    const remise = tva.remiseHT
-    const totalHT = round2(subTotalBrut - remise)
-    const tvaBreakdown = tva.breakdown
-    const tvaEntries = tvaBreakdown.map(b => [b.rate, b.amount] as [number, number])
-    const totalTva = tva.totalTVA
-    const totalTTC = tva.totalTTC
-
-    // Invariant fiscal — log Sentry si drift > 0,01 € (régime classique uniquement,
-    // les autres régimes ont totalTva=0 par définition).
-    if (regimeTva === 'classique' && !tva.invariantOk) {
-      const inv = assertInvoiceInvariant(totalHT, totalTva, totalTTC)
-      if (process.env.NODE_ENV !== 'production') {
-        console.warn('[BTP totaux] invariant cassé', { totalHT, totalTva, totalTTC, delta: inv.delta })
-      }
-      try {
-        Sentry.captureMessage('invoice-invariant-broken-btp', {
-          level: 'warning',
-          extra: { totalHT, totalTva, totalTTC, delta: inv.delta, tvaBreakdownCount: tvaBreakdown.length },
-        })
-      } catch { /* Sentry indisponible — pas bloquant */ }
-    }
-
-    // Lignes vues par le champ de la remise globale (conversions, saisie « en € TTC »), montants nets des
-    // remises de ligne : la base d'une remise active, donc les déductions d'acompte d'une facture de solde
-    // hors remise même avant qu'une remise soit posée (sinon la base changerait à la première frappe).
-    const lignesRemise = (buildDocumentLines({
-      lines, materialLines, fraisLines, customTables,
-      materialLinesEnabled, fraisLinesEnabled, remiseGlobale,
-    }, { deductionsHorsRemise: true }) as typeof lines)
-      .map(l => ({ totalHT: montantLigne(l), tvaRate: l.tvaRate || 0, horsRemise: l.horsRemise === true }))
-    // Base de la remise globale : les travaux, sans les déductions d'acompte d'une facture de solde.
-    const baseRemise = tva.baseRemiseHT
-    return { subTotalBrut, remise, totalHT, tvaEntries, tvaBreakdown, totalTva, totalTTC, totalLabel: tva.totalLabel, lignesRemise, baseRemise }
-  }, [lines, materialLines, fraisLines, materialLinesEnabled, fraisLinesEnabled, customTables, regimeTva, remiseGlobale, paysTva])
-  // Autoliquidation ou franchise : pas de taux à afficher dans le résumé (il montrait « TVA 20 % » à 0,00 €)
-  const ligneTvaResume = ligneTvaHorsClassique(regimeTva)
+  const { totaux, ligneTvaResume } = useTotauxDevis({ lignes, regimeTva, paysTva })
 
   const conformite = useMemo(() => {
     return {
@@ -538,125 +399,6 @@ export default function DevisFactureFormBTP({
       escompte: true,  // mention auto dans bloc légal
     }
   }, [companySiret, companyRCS, insuranceName, insuranceNumber, mediatorName, mediatorUrl, clientName, lines, materialLines, fraisLines, langueDoc])
-
-  /* ──────── Handlers tableau prestations ──────── */
-
-  const addLine = () => {
-    const nextId = Math.max(0, ...lines.map((l) => l.id)) + 1
-    setLines([...lines, { id: nextId, description: '', qty: 1, unit: 'u', priceHT: 0, tvaRate: tauxTvaDefaut, totalHT: 0 }])
-  }
-
-  const removeLine = (id: number) => {
-    if (lines.length === 1) {
-      toast.error(tx('Au moins une ligne est requise'))
-      return
-    }
-    // Supprimer uniquement la première occurrence par index : si des IDs dupliqués
-    // existent (imports multiples, drafts restaurés), on ne supprime qu'une ligne
-    setLines(prev => {
-      const idx = prev.findIndex((l) => l.id === id)
-      if (idx < 0) return prev
-      return prev.filter((_, i) => i !== idx)
-    })
-  }
-
-  const updateLine = (id: number, patch: Partial<ProductLine>) => {
-    setLines(lines.map((l) => (l.id === id ? recalcLine({ ...l, ...patch }) : l)))
-  }
-
-  /* ──────── Handlers matériaux ──────── */
-
-  const addMaterialLine = () => {
-    const nextId = Math.max(0, ...materialLines.map((l) => l.id)) + 1
-    setMaterialLines([...materialLines, { id: nextId, description: '', qty: 1, unit: 'u', priceHT: 0, tvaRate: tauxTvaDefaut, totalHT: 0 }])
-  }
-
-  const removeMaterialLine = (id: number) => {
-    // UX pro 2026 : si on supprime la dernière ligne d'une table optionnelle,
-    // on désactive toute la table au lieu d'afficher une erreur. L'utilisateur
-    // peut toujours réactiver via "+ Ajouter une table → Réactiver Matériaux".
-    if (materialLines.length === 1) {
-      setMaterialLinesEnabled(false)
-      toast.success(tx('Section Matériaux masquée (réactivable via + Ajouter une table)'))
-      return
-    }
-    // Suppression par index : robuste aux IDs dupliqués (cf. removeLine)
-    setMaterialLines(prev => {
-      const idx = prev.findIndex((l) => l.id === id)
-      if (idx < 0) return prev
-      return prev.filter((_, i) => i !== idx)
-    })
-  }
-
-  const updateMaterialLine = (id: number, patch: Partial<ProductLine>) => {
-    setMaterialLines(materialLines.map((l) => (l.id === id ? recalcLine({ ...l, ...patch }) : l)))
-  }
-
-  /* ──────── Handlers frais annexes ──────── */
-
-  const addFraisLine = () => {
-    const nextId = Math.max(0, ...fraisLines.map((l) => l.id)) + 1
-    setFraisLines([...fraisLines, { id: nextId, description: '', qty: 1, unit: 'u', priceHT: 0, tvaRate: tauxTvaDefaut, totalHT: 0 }])
-  }
-
-  const removeFraisLine = (id: number) => {
-    // UX pro 2026 : dernière ligne supprimée → désactive la section Frais annexes
-    // (réactivable via "+ Ajouter une table → Réactiver Frais annexes").
-    if (fraisLines.length === 1) {
-      setFraisLinesEnabled(false)
-      toast.success(tx('Section Frais annexes masquée (réactivable via + Ajouter une table)'))
-      return
-    }
-    setFraisLines(prev => {
-      const idx = prev.findIndex((l) => l.id === id)
-      if (idx < 0) return prev
-      return prev.filter((_, i) => i !== idx)
-    })
-  }
-
-  const updateFraisLine = (id: number, patch: Partial<ProductLine>) => {
-    setFraisLines(fraisLines.map((l) => (l.id === id ? recalcLine({ ...l, ...patch }) : l)))
-  }
-
-  /* ──────── Helpers tables custom (corps d'état, sous-traitance, etc.) ──────── */
-
-  const updateCustomTableName = (tableId: string, name: string) => {
-    setCustomTables(prev => prev.map(t => t.id === tableId ? { ...t, name } : t))
-  }
-
-  const removeCustomTable = (tableId: string) => {
-    setCustomTables(prev => prev.filter(t => t.id !== tableId))
-  }
-
-  const addCustomLine = (tableId: string) => {
-    setCustomTables(prev => prev.map(t => {
-      if (t.id !== tableId) return t
-      const nextId = (t.lines?.reduce((m, l) => Math.max(m, l.id), 0) || 0) + 1
-      return { ...t, lines: [...(t.lines || []), { id: nextId, description: '', qty: 1, unit: 'u', priceHT: 0, tvaRate: tauxTvaDefaut, totalHT: 0 }] }
-    }))
-  }
-
-  const removeCustomLine = (tableId: string, lineId: number) => {
-    // UX pro 2026 : dernière ligne supprimée → supprime toute la table custom
-    // (cohérent avec Matériaux/Frais qui se désactivent dans le même cas).
-    setCustomTables(prev => {
-      const target = prev.find(t => t.id === tableId)
-      if (!target) return prev
-      const remainingLines = (target.lines || []).filter(l => l.id !== lineId)
-      if (remainingLines.length === 0) {
-        toast.success(tx('Section "{nom}" supprimée', { nom: target.name }))
-        return prev.filter(t => t.id !== tableId)
-      }
-      return prev.map(t => t.id === tableId ? { ...t, lines: remainingLines } : t)
-    })
-  }
-
-  const updateCustomLine = (tableId: string, lineId: number, patch: Partial<ProductLine>) => {
-    setCustomTables(prev => prev.map(t => {
-      if (t.id !== tableId) return t
-      return { ...t, lines: (t.lines || []).map(l => l.id === lineId ? recalcLine({ ...l, ...patch }) : l) }
-    }))
-  }
 
   /* ──────── Import devis fournisseur (PDF → lignes matériaux) ──────── */
 
