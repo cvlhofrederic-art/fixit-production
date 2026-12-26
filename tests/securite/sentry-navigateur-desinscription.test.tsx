@@ -178,3 +178,25 @@ describe('Sentry du navigateur : jamais un jeton de désinscription dans un envo
     window.history.replaceState(null, '', `/${ID}/desinscription/`)
   })
 })
+
+// Pages communes du site : /pro/invite, /syndic/invite et /coproprietaire/invite reçoivent leur jeton dans la requête de
+// l'adresse (« ?token= »). Il suffit à ouvrir le compte de l'invité (autres adresses : tests/securite/secrets-adresse.test.ts).
+describe('Sentry du navigateur : jamais le jeton d’une invitation dans un envoi', () => {
+  it('page, lecture de l’invitation, provenance et navigation : aucun envoi ne le porte', async () => {
+    const jeton = 'Zq3-essai_'.repeat(4)
+    window.history.replaceState(null, '', `/fr/pro/invite?token=${jeton}`)
+    vi.spyOn(document, 'referrer', 'get').mockReturnValue(window.location.href)
+    const Sentry = await sentry()
+    Sentry.addBreadcrumb({ category: 'fetch', type: 'http', data: { method: 'GET', url: `/api/pro/invite?token=${jeton}`, status_code: 500 } })
+    Sentry.addBreadcrumb({ category: 'navigation', data: { from: `/fr/pro/invite?token=${jeton}`, to: '/fr/pro/dashboard/' } })
+    Sentry.captureException(new Error('écran d’invitation en échec'))
+    await Sentry.flush(2000)
+    const tout = enveloppes.join('\n')
+    expect(tout).toContain('écran d’invitation en échec')
+    expect(tout).toContain('/fr/pro/invite?token=[jeton]')
+    expect(tout).toContain('/api/pro/invite?token=[jeton]')
+    expect(tout).not.toContain(jeton)
+    vi.restoreAllMocks()
+    window.history.replaceState(null, '', '/')
+  })
+})

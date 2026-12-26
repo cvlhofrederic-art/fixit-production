@@ -26,11 +26,15 @@
 // les leurs. Le jeton est effacé AVANT le caviardage des numéros de téléphone (beforeSend du serveur et du navigateur),
 // qui couperait ses suites de chiffres en morceaux que la forme fixe ne reconnaîtrait plus.
 //
+// Pages communes du site : les mêmes fonctions effacent les secrets des autres adresses (invitation d'équipe ou de résident,
+// suivi, offre d'un fournisseur… : lib/securite/secrets-adresse.ts).
+//
 // Module pur, sans dépendance serveur : importé par sentry.server.config.ts, sentry.edge.config.ts (beforeSend et
 // beforeSendTransaction : effacerJetonsServeurSentryQr), instrumentation-client.ts (beforeBreadcrumb, beforeSend,
 // beforeSendTransaction : effacerJetonsNavigateurSentryQr), et par les tests.
 
-// Chemin relatif : ce module est chargé par sentry.server.config.ts et sentry.edge.config.ts, hors de l'alias « @/ ».
+// Chemins relatifs : ce module est chargé par sentry.server.config.ts et sentry.edge.config.ts, hors de l'alias « @/ ».
+import { effacerSecretsAdresse } from '../securite/secrets-adresse'
 import { ANCIEN_PREFIXE_API_QR } from './ancien-nom'
 
 /**
@@ -73,11 +77,13 @@ export function effacerJetonsConstatQr(texte: string): string {
   return texte.replace(MOTIF_JETON_CONSTAT, '$1[jeton]')
 }
 
-/** Serveur : jeton un clic et jeton du constat. */
-const effacerJetonsServeurQr = (texte: string): string => effacerJetonsConstatQr(effacerJetonsUnClicQr(texte))
+/** Serveur : jeton un clic, jeton du constat et secrets des autres adresses du site. */
+const effacerJetonsServeurQr = (texte: string): string =>
+  effacerSecretsAdresse(effacerJetonsConstatQr(effacerJetonsUnClicQr(texte)))
 
-/** Navigateur : tout jeton de lien de diffusion (fragment compris) et jeton du constat. */
-const effacerJetonsNavigateurQr = (texte: string): string => effacerJetonsConstatQr(effacerJetonsDesinscriptionQr(texte))
+/** Navigateur : tout jeton de lien de diffusion (fragment compris), jeton du constat et secrets des autres adresses. */
+const effacerJetonsNavigateurQr = (texte: string): string =>
+  effacerSecretsAdresse(effacerJetonsConstatQr(effacerJetonsDesinscriptionQr(texte)))
 
 function parcourir(valeur: unknown, effacer: (texte: string) => string, vus: WeakSet<object>, profondeur: number): unknown {
   if (typeof valeur === 'string') return effacer(valeur)
