@@ -190,8 +190,13 @@ describe('Léa en portugais : réponses de secours (IA indisponible)', () => {
       'Qual é o meu resultado líquido real depois de todas as despesas, contribuições SS e IRS? Faz o cálculo completo.',
       'Resultado líquido do mês em curso: receitas menos despesas menos contribuições?',
     ]) expect(await reponseDeSecours(pergunta)).toContain('Resultado líquido estimado 2026')
+  })
 
-    expect(await reponseDeSecours('Que IVA aplico na pintura de um gabinete?')).toContain('IVA Portugal 2026')
+  it('« lucro » et « net » laissent la place à l’IRS et à l’IVA, sujets de la question', async () => {
+    expect(await reponseDeSecours('O IRS paga-se sobre o lucro ou sobre a faturação?')).toContain('IRS — Trabalhadores Independentes (Portugal 2026)')
+    expect(await reponseDeSecours('Que taxa de IVA na fatura da net?')).toContain('IVA Portugal 2026')
+    expect(await reponseDeSecours('Qual foi o meu lucro este ano?')).toContain('Resultado líquido estimado 2026')
+    expect(await reponseDeSecours('Posso deduzir a internet do gabinete?')).toContain('Léa — Contabilista IA BTP Portugal 2026')
   })
 
   it('Groq rend une réponse vide et Workers AI échoue : message en portugais', async () => {
