@@ -38,7 +38,8 @@ describe('graphique facturé et encaissé', () => {
     return container
   }
   const axe = (container: HTMLElement) => [...container.querySelectorAll('.ax-y span')].map((g) => `${g.textContent} ${(g as HTMLElement).style.bottom}`)
-  const infobulle = () => within(screen.getByRole('group', { name: /^Graphique/ })).getByRole('status')
+  const zoneDuGraphique = () => screen.getByRole('slider', { name: /^Graphique/ })
+  const infobulle = () => zoneDuGraphique().querySelector<HTMLElement>('.ax-tip')!
 
   it('barres et courbe à la hauteur de leurs montants, sur l’axe écrit à gauche', () => {
     const container = monter()
@@ -72,7 +73,7 @@ describe('graphique facturé et encaissé', () => {
 
   it('l’infobulle suit le pointeur, à droite du mois ou à gauche s’il n’y a plus la place', () => {
     monter()
-    const zone = screen.getByRole('group', { name: /^Graphique/ })
+    const zone = zoneDuGraphique()
     fireEvent.pointerMove(zone, { clientX: 250 })
     expect(infobulle()).toHaveClass('on')
     expect(infobulle()).toHaveTextContent('Novembre 2026Facturé10 000 €Encaissé1 000 €')
@@ -87,7 +88,7 @@ describe('graphique facturé et encaissé', () => {
   it('des mois plus anciens arrivent pendant la lecture : l’infobulle s’efface, sans passer d’elle-même à un autre mois', () => {
     const series = (facture: number[]) => ({ mois: facture.map((_, i) => new Date(2026, 12 - facture.length + i, 1)), facture, encaisse: facture, actifs: [], valeur: [] })
     const { rerender } = render(<GraphiqueFacturation series={series([3000, 4000])} />)
-    const zone = screen.getByRole('group', { name: /^Graphique/ })
+    const zone = zoneDuGraphique()
     fireEvent.keyDown(zone, { key: 'ArrowLeft' })
     expect(infobulle()).toHaveTextContent('Décembre 2026Facturé4 000 €')
     rerender(<GraphiqueFacturation series={series([1000, 2000, 3000, 4000])} />)
@@ -104,7 +105,7 @@ describe('graphique facturé et encaissé', () => {
     vi.useFakeTimers()
     try {
       monter()
-      const zone = screen.getByRole('group', { name: /^Graphique/ })
+      const zone = zoneDuGraphique()
       const auDoigt = (geste: 'pointerDown' | 'pointerMove' | 'pointerLeave') => fireEvent[geste](zone, { clientX: 399, pointerType: 'touch' })
       const attendre = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
       // Un toucher bref choisit aussi le graphique : le navigateur lui donne le focus une fois le doigt levé.
@@ -138,13 +139,29 @@ describe('graphique facturé et encaissé', () => {
 
   it('les flèches parcourent les mois et s’arrêtent aux deux bouts', () => {
     monter()
-    const zone = screen.getByRole('group', { name: /^Graphique/ })
+    const zone = zoneDuGraphique()
     const apres = (key: string) => {
       fireEvent.keyDown(zone, { key })
       return infobulle().querySelector('.m')?.textContent
     }
     expect(['ArrowRight', 'ArrowLeft', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight'].map(apres))
       .toEqual(['Septembre 2026', 'Septembre 2026', 'Octobre 2026', 'Novembre 2026', 'Décembre 2026', 'Décembre 2026'])
+    expect(['Home', 'ArrowRight', 'End'].map(apres)).toEqual(['Septembre 2026', 'Octobre 2026', 'Décembre 2026'])
+  })
+
+  it('un lecteur d’écran y trouve un curseur : le mois en cours d’abord, puis celui que choisissent les flèches', () => {
+    monter()
+    const zone = zoneDuGraphique()
+    const dit = () => [zone.getAttribute('aria-valuenow'), zone.getAttribute('aria-valuetext')?.replace(/\s/g, ' ')]
+    expect([zone.getAttribute('aria-valuemin'), zone.getAttribute('aria-valuemax')]).toEqual(['1', '4'])
+    expect(dit()).toEqual(['4', 'Décembre 2026, Facturé 4 000 €, Encaissé 6 000 €'])
+    fireEvent.keyDown(zone, { key: 'ArrowRight' })
+    expect(dit()).toEqual(['1', 'Septembre 2026, Facturé 2 000 €, Encaissé 0 €'])
+    fireEvent.click(screen.getByRole('button', { name: 'Cumulé' }))
+    fireEvent.keyDown(zone, { key: 'ArrowRight' })
+    expect(dit()).toEqual(['2', 'Fin octobre 2026, Facturé 2 000 €, Encaissé 2 000 €'])
+    // L'infobulle ne se lit pas une deuxième fois.
+    expect(infobulle()).toHaveAttribute('aria-hidden', 'true')
   })
 
   it.each([

@@ -152,7 +152,8 @@ export function rappelsAVenir(s: SourcesRappels, maintenant: Date, isPt: boolean
       const titre = j === 1
         ? (isPt ? '🏁 Fim da obra amanhã' : '🏁 Fin de chantier demain')
         : (isPt ? `🏁 Fim da obra dentro de ${j} dias` : `🏁 Fin de chantier dans ${j} jours`)
-      const corps = `${surUneLigne(c.titre)}${c.client ? ` · ${surUneLigne(c.client, 60)}` : ''} · ${isPt ? 'fim prevista a' : 'fin prévue le'} ${jjmm(c.dateFin ?? '')}`
+      const client = c.client ? ` · ${surUneLigne(c.client, 60)}` : ''
+      const corps = `${surUneLigne(c.titre)}${client} · ${isPt ? 'fim prevista a' : 'fin prévue le'} ${jjmm(c.dateFin ?? '')}`
       return { cle: `fin-chantier:${c.chantierId}:${c.dateFin}:${j}:${empreinte(titre + corps)}`, a: r.a, titre, corps }
     })
   return rappels.sort((x, y) => x.a.getTime() - y.a.getTime()).slice(0, MAX_RAPPELS)

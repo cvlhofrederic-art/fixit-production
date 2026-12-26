@@ -12,6 +12,9 @@ import type { ContexteSeguros } from '@/lib/btp/seguros-regles'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
 import type { Artisan, Booking } from '@/lib/types'
 
+/** Montant d'une fiche : un nombre, le texte d'un formulaire (« 45000 »), ou rien. */
+type MontantDeFiche = number | string | null
+
 /** Obra, telle que useBTPData la rend (champs lus par le tableau de bord). */
 export interface ObraPainel {
   id: string
@@ -20,9 +23,9 @@ export interface ObraPainel {
   statut: string
   /** Texte de formulaire (« 45000 »), '' sans valeur. */
   budget: number | string
-  montant_facture?: number | string | null
-  acompte_recu?: number | string | null
-  marge_prevue_pct?: number | string | null
+  montant_facture?: MontantDeFiche
+  acompte_recu?: MontantDeFiche
+  marge_prevue_pct?: MontantDeFiche
   dateDebut: string
   dateFin: string
   adresse?: string

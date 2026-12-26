@@ -35,7 +35,7 @@ const PLACES = {
 type Place = keyof typeof PLACES
 
 /** Ici, le titre de la colonne s'écrit au-dessus de la valeur. */
-const PLACES_AVEC_TITRE: readonly Place[] = ['moitie', 'tiers', 'ligne']
+const PLACES_AVEC_TITRE: ReadonlySet<Place> = new Set(['moitie', 'tiers', 'ligne'])
 
 /** Boutons réduits à leur icône, boutons sur deux rangs, vue résumée. */
 const FORMES = { icones: 'en-i', deuxRangs: 'en-r', resume: 'en-b' } as const
@@ -308,7 +308,7 @@ export function TableauAdaptatif<L>({
         className={classes(
           classe, classeDe(colonne, ligne), PLACES[place], sansAction && PLACES.masquee, estRangee(colonne) && 'en-x',
         )}
-        data-l={typeof titre === 'string' && PLACES_AVEC_TITRE.includes(place) ? titre : undefined}
+        data-l={typeof titre === 'string' && PLACES_AVEC_TITRE.has(place) ? titre : undefined}
       >
         {contenu}{accueillies && !contient(contenu, accueillies) && accueillies}
       </td>

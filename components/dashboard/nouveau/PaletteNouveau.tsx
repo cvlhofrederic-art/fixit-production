@@ -155,7 +155,7 @@ export default function PaletteNouveau({
   const { rechercher: titre, echap, entree } = textesDeLaCoquille(isPt, designFinal)
   const resultats = elements.length > 0
   return (
-    <div className={designFinal ? 'dn-pal dn-final' : 'dn-pal'} onMouseDown={e => { if (e.target === e.currentTarget) fermer() }}>
+    <div className={designFinal ? 'dn-pal dn-final' : 'dn-pal'} role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) fermer() }}>
       <div className="dn-pal-box" role="dialog" aria-modal="true" aria-label={titre} onKeyDown={surToucheFenetre} onMouseDown={garderLeChamp}>
         <div className="dn-pal-in">
           <Search className="dn-i" aria-hidden="true" />

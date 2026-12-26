@@ -49,7 +49,7 @@ export function glisserVers(conteneur: HTMLElement, choisie: HTMLElement, etapes
   const poser = () => {
     choisie.style.transition = 'none'
     choisie.classList.remove('ax-lim')
-    void choisie.offsetWidth
+    choisie.getBoundingClientRect()
     pastille.remove()
     requestAnimationFrame(() => { choisie.style.transition = '' })
     if (!conteneur.querySelector(':scope>.ax-th')) conteneur.classList.remove('ax-tg')

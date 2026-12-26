@@ -47,7 +47,8 @@ function Ecran({ elements = DEUX_CHANTIERS }: Readonly<{ elements?: Record<strin
 
 const bouton = (nom: string) => screen.getByRole('button', { name: nom })
 const bulle = () => screen.getByRole('dialog')
-const aucuneBulle = () => { expect(screen.queryByRole('dialog')).not.toBeInTheDocument() }
+/** La bulle affichée, ou rien. */
+const bulleAffichee = () => screen.queryByRole('dialog')
 const ouvrir = (nom: string) => {
   bouton(nom).focus()
   fireEvent.click(bouton(nom))
@@ -76,7 +77,7 @@ describe('ouverture et fermeture', () => {
     render(<Ecran />)
     ouvrir('Chantier A')
     fermer()
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
     expect(bouton('Chantier A')).toHaveFocus()
     expect(bouton('Chantier A')).toHaveAttribute('aria-expanded', 'false')
   })
@@ -95,7 +96,7 @@ describe('ouverture et fermeture', () => {
     const cible = deplacerLeFocus()
     fireEvent.click(cible)
     act(() => { vi.runAllTimers() })
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
     expect(cible).toHaveFocus()
   })
 
@@ -111,7 +112,7 @@ describe('ouverture et fermeture', () => {
     bouton('Accepter').focus()
     fireEvent.click(bouton('Accepter'))
     expect(accepter).toHaveBeenCalledOnce()
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
     expect(bouton('Ouvrir')).toHaveFocus()
   })
 
@@ -122,9 +123,9 @@ describe('ouverture et fermeture', () => {
     bouton('Chantier A').addEventListener('click', () => { flushSync(() => {}) })
     ouvrir('Chantier A')
     ouvrir('Chantier A')
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
     act(() => { vi.runAllTimers() })
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
     ouvrir('Chantier A')
     act(() => { vi.runAllTimers() })
     expect(bulle()).toHaveAccessibleName('Fiche A')
@@ -147,10 +148,10 @@ describe('ouverture et fermeture', () => {
     const { rerender, unmount } = render(<Ecran />)
     ouvrir('Chantier A')
     rerender(<Ecran elements={{ 'Chantier B': DEUX_CHANTIERS['Chantier B'] }} />)
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
     ouvrir('Chantier B')
     unmount()
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
   })
 
   it('part avec la ligne qu’un filtre retire de l’écran', () => {
@@ -162,7 +163,7 @@ describe('ouverture et fermeture', () => {
     ouvrir('Ligne B')
     expect(bulle()).toHaveAccessibleName('Ligne B')
     rerender(<Liste lignes={['Ligne A']} />)
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
   })
 
   it('part avec la demande qu’elle vient d’accepter : le focus va à l’écran, pas en haut de la page', async () => {
@@ -181,7 +182,7 @@ describe('ouverture et fermeture', () => {
     bouton('Accepter').focus()
     fireEvent.click(bouton('Accepter'))
     await act(async () => {})
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Demande B' })).toBeNull()
     expect(screen.getByRole('main')).toHaveFocus()
   })
@@ -195,7 +196,7 @@ describe('ouverture et fermeture', () => {
     fireEvent.click(screen.getByText('Créneau'))
     expect(formulaire).not.toHaveBeenCalled()
     act(() => { vi.runAllTimers() })
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
     fireEvent.click(screen.getByText('Créneau'))
     expect(formulaire).toHaveBeenCalledOnce()
   })
@@ -212,7 +213,7 @@ describe('ouverture et fermeture', () => {
 
   it('une liste vide n’ouvre rien', () => {
     ouvrirAvec({ fiches: [], titre: 'En cours' })
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
   })
 
   it('Tab et Maj+Tab restent dans la bulle', () => {
@@ -240,11 +241,11 @@ describe('données qui changent pendant qu’elle est ouverte', () => {
     const { rerender } = render(<Ecran elements={liste(fiche('Demande A'), fiche('Demande B'))} />)
     ouvrir('Demandes')
     rerender(<Ecran elements={liste(fiche('Demande B'))} />)
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
     expect(bouton('Demandes')).toHaveFocus()
     expect(bouton('Demandes')).toHaveAttribute('aria-expanded', 'false')
     rerender(<Ecran elements={liste(fiche('Demande A'), fiche('Demande B'))} />)
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
   })
 })
 
@@ -417,7 +418,7 @@ describe('plusieurs fiches', () => {
       act(() => { vi.runAllTimers() })
     }
     if (attendu) expect(montree()).toEqual(attendu)
-    else aucuneBulle()
+    else expect(bulleAffichee()).not.toBeInTheDocument()
   })
 
   it('une fiche seule n’a ni compteur ni flèches', () => {
@@ -479,7 +480,7 @@ describe('place à l’écran', () => {
     // L'ancre passe sous la barre du haut.
     poser(bouton('Ouvrir'), [500, 40, 20, 20])
     fireEvent.scroll(zone)
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
     expect(bouton('Ouvrir')).toHaveFocus()
   })
 
@@ -541,7 +542,7 @@ describe('place à l’écran', () => {
     ouvrirA([500, 200, 20, 20])
     Object.defineProperty(bouton('Ouvrir'), 'checkVisibility', { value: () => false })
     fireEvent(window, new Event('resize'))
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
   })
 
   it('se ferme quand la semaine de l’agenda, qui défile de côté, cache son ancre', () => {
@@ -558,7 +559,7 @@ describe('place à l’écran', () => {
     expect(bulle()).toBeInTheDocument()
     poser(bouton('8 h'), [200, 200, 80, 20])
     fireEvent.scroll(screen.getByRole('grid'))
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
   })
 })
 
@@ -603,7 +604,7 @@ describe('mouvement', () => {
     expect(bulle()).toHaveProperty('inert', true)
 
     desBulles().at(-1)?.finir()
-    await waitFor(aucuneBulle)
+    await waitFor(() => { expect(bulleAffichee()).not.toBeInTheDocument() })
   })
 
   it('celle qui s’efface garde son contenu défilé là où il était', async () => {
@@ -633,7 +634,7 @@ describe('mouvement', () => {
     ouvrir('Chantier A')
     await act(async () => {})
     expect(jouees).toHaveLength(0)
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
   })
 
   it('l’élément cliqué s’entoure d’une onde, sauf dans une liste où il touche ses voisins', () => {
@@ -670,7 +671,7 @@ describe('mouvement', () => {
     fireEvent.keyDown(bulle(), { key: 'Escape' })
     await act(async () => {})
     expect(jouees).toHaveLength(0)
-    aucuneBulle()
+    expect(bulleAffichee()).not.toBeInTheDocument()
   })
 })
 
@@ -694,7 +695,7 @@ it('se branche sur les pastilles d’un indicateur : la pastille ouverte se voit
   expect(pastille).toHaveAttribute('aria-expanded', 'true')
 
   fireEvent.keyDown(bulle(), { key: 'Escape' })
-  aucuneBulle()
+  expect(bulleAffichee()).not.toBeInTheDocument()
   expect(pastille).toHaveFocus()
   expect(pastille).not.toHaveClass('ax-bo')
 })

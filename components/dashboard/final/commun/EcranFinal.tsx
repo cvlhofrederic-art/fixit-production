@@ -28,8 +28,8 @@ export function LienEcran({ vers, aller, children, ...attributs }: Readonly<Lien
     e.preventDefault()
     aller(vers)
   }
-  const adresse = `/${locale}/pro/dashboard/${vers === 'home' ? '' : `?p=${vers}`}`
-  return <a {...attributs} href={adresse} onClick={ouvrir}>{children}</a>
+  const page = vers === 'home' ? '' : `?p=${vers}`
+  return <a {...attributs} href={`/${locale}/pro/dashboard/${page}`} onClick={ouvrir}>{children}</a>
 }
 
 interface EnTeteEcranProps {

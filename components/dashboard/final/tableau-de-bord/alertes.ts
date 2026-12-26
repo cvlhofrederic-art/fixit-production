@@ -179,10 +179,10 @@ export const clientOuPrestation = (demande: Booking): string =>
   clientDeReservation(demande) ?? (demande.client_name || demande.services?.name || '')
 
 /** Assurances juste après les messages, comme sur l'accueil actuel : des chantiers en retard ne doivent pas les chasser. */
-const TOUJOURS_EN_TETE: readonly LigneAlerte['genre'][] = ['messages', 'assurance']
+const TOUJOURS_EN_TETE: ReadonlySet<LigneAlerte['genre']> = new Set(['messages', 'assurance'])
 
 const priorite = ({ couleur, genre }: LigneAlerte): number => {
-  if (couleur === 'red' || TOUJOURS_EN_TETE.includes(genre)) return 0
+  if (couleur === 'red' || TOUJOURS_EN_TETE.has(genre)) return 0
   return couleur === 'orange' ? 1 : 2
 }
 
@@ -213,32 +213,34 @@ export function alertesDuTableauDeBord(
       detail: enLigne(...messages.de),
     })
   }
-  lignes.push(...lignesDesAssurances(seguros, isPt))
-  lignes.push(...rappels.map((rappel) => ligneDuRappel(rappel, numeros, isPt)))
-  lignes.push(...releve.enRetard.map((obra): LigneAlerte => {
-    const jours = joursDeRetard(obra, aujourdhui, pays)
-    return {
-      cle: `retard:${obra.id}`, genre: 'retard', couleur: 'red', icone: CalendarX, vers: 'chantiers', titre: obra.titre ?? '',
-      detail: isPt
-        ? `Atrasada ${compte(jours, 'dia útil', 'dias úteis', isPt)}: validar como «Terminado» ou prolongar`
-        : `En retard de ${compte(jours, 'jour ouvré', 'jours ouvrés', isPt)}${INSECABLE}: à valider comme « Terminé » ou à prolonger`,
-    }
-  }))
-  lignes.push(...releve.terminesSansFacture.map((obra): LigneAlerte => ({
-    cle: `a-facturer:${obra.id}`, genre: 'a-facturer', couleur: 'orange', icone: ReceiptText, vers: 'factures', titre: obra.titre ?? '',
-    detail: isPt ? 'obra terminada, fatura não enviada' : 'chantier terminé, facture non envoyée',
-  })))
-  lignes.push(...releve.devisBrouillon.map((devis, rang) => ligneDuBrouillon(devis, rang, isPt)))
-  lignes.push(...releve.demandesSansDevis.map((demande): LigneAlerte => {
-    const jour = demande.booking_date?.slice(0, 10) ?? ''
-    const date = dateValide(jour) ? dateDeCle(jour) : null
-    const [service, client] = [demande.services?.name, clientOuPrestation(demande)]
-    return {
-      cle: `devis-a-faire:${demande.id}`, genre: 'devis-a-faire', couleur: 'blue', icone: FilePlus, vers: 'devis',
-      titre: isPt ? 'Orçamento a fazer' : 'Devis à faire',
-      detail: enLigne(service, client === service ? null : client, date && `${jourCourt(date, isPt)} ${jourMois(date)}`),
-    }
-  }))
-  lignes.push(...lignesDeLaConformite(releve.conformite, aujourdhui, pays, isPt))
+  lignes.push(
+    ...lignesDesAssurances(seguros, isPt),
+    ...rappels.map((rappel) => ligneDuRappel(rappel, numeros, isPt)),
+    ...releve.enRetard.map((obra): LigneAlerte => {
+      const jours = joursDeRetard(obra, aujourdhui, pays)
+      return {
+        cle: `retard:${obra.id}`, genre: 'retard', couleur: 'red', icone: CalendarX, vers: 'chantiers', titre: obra.titre ?? '',
+        detail: isPt
+          ? `Atrasada ${compte(jours, 'dia útil', 'dias úteis', isPt)}: validar como «Terminado» ou prolongar`
+          : `En retard de ${compte(jours, 'jour ouvré', 'jours ouvrés', isPt)}${INSECABLE}: à valider comme « Terminé » ou à prolonger`,
+      }
+    }),
+    ...releve.terminesSansFacture.map((obra): LigneAlerte => ({
+      cle: `a-facturer:${obra.id}`, genre: 'a-facturer', couleur: 'orange', icone: ReceiptText, vers: 'factures', titre: obra.titre ?? '',
+      detail: isPt ? 'obra terminada, fatura não enviada' : 'chantier terminé, facture non envoyée',
+    })),
+    ...releve.devisBrouillon.map((devis, rang) => ligneDuBrouillon(devis, rang, isPt)),
+    ...releve.demandesSansDevis.map((demande): LigneAlerte => {
+      const jour = demande.booking_date?.slice(0, 10) ?? ''
+      const date = dateValide(jour) ? dateDeCle(jour) : null
+      const [service, client] = [demande.services?.name, clientOuPrestation(demande)]
+      return {
+        cle: `devis-a-faire:${demande.id}`, genre: 'devis-a-faire', couleur: 'blue', icone: FilePlus, vers: 'devis',
+        titre: isPt ? 'Orçamento a fazer' : 'Devis à faire',
+        detail: enLigne(service, client === service ? null : client, date && `${jourCourt(date, isPt)} ${jourMois(date)}`),
+      }
+    }),
+    ...lignesDeLaConformite(releve.conformite, aujourdhui, pays, isPt),
+  )
   return choisir(lignes.filter(({ vers }) => ouvre(vers)))
 }

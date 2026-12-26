@@ -156,7 +156,7 @@ function Rangee({ classe, enLargeur, ouvrables, bulle, entree, pointe, rendre, n
   // Les cases sont fines : un clic à côté prend la case remplie la plus proche.
   const auClic = (e: MouseEvent<HTMLElement>) => {
     const cases = casesDe(e.currentTarget)
-    const touchee = cases.findIndex((c) => c === e.target)
+    const touchee = cases.indexOf(e.target as HTMLElement)
     if (seOuvre(touchee)) { ouvrir(touchee, cases); return }
     const remplies = cases.filter((_, i) => seOuvre(i))
     const proche = remplies[plusProche(remplies, e.clientX, e.clientY, true)]
@@ -167,7 +167,7 @@ function Rangee({ classe, enLargeur, ouvrables, bulle, entree, pointe, rendre, n
   const auClavier = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Enter' && e.key !== ' ') return
     const cases = casesDe(e.currentTarget)
-    const i = cases.findIndex((c) => c === e.target)
+    const i = cases.indexOf(e.target as HTMLElement)
     if (i < 0 || !seOuvre(i)) return
     e.preventDefault()
     ouvrir(i, cases)

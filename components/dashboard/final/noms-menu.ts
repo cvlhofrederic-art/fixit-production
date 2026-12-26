@@ -44,7 +44,7 @@ const RUBRIQUES_FR: Readonly<Record<string, { defaut: string; final: string }>> 
 
 const nomDeRubriqueFinal = (id: string, nom: string): string => {
   const rubrique = RUBRIQUES_FR[id]
-  return rubrique && rubrique.defaut === nom ? rubrique.final : nom
+  return rubrique?.defaut === nom ? rubrique.final : nom
 }
 
 /** Le menu et la liste de recherche, avec les noms du design final. */

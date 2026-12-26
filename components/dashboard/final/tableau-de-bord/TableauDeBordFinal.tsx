@@ -208,7 +208,8 @@ function BulleDesActifs({ mois, actifs, isPt }: Readonly<{ mois: Date; actifs: n
 }
 
 function margeMoyenne({ moyenne, objectif }: Exclude<DonneesTableauDeBord['marge'], Manque>, isPt: boolean) {
-  const legende = isPt ? `Objetivo: ${pourcent(objectif)}` : `Objectif${INSECABLE}: ${pourcent(objectif).replace('%', `${INSECABLE}%`)}`
+  const cible = pourcent(objectif)
+  const legende = isPt ? `Objetivo: ${cible}` : `Objectif${INSECABLE}: ${cible.replaceAll('%', INSECABLE + '%')}`
   if (moyenne === null) return { valeur: ABSENT, absent: true, legende }
   return { valeur: pourcent(moyenne), ton: moyenne < objectif ? 'warn' : 'ok', legende, graphique: ecartALObjectif(moyenne, objectif, isPt) } as const
 }

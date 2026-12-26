@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X, type LucideIcon } from 'lucide-react'
 import { garderLeFocusDans } from '@/components/dashboard/nouveau/garder-le-focus'
@@ -67,7 +67,6 @@ export function Fenetre({
   const [enCours, setEnCours] = useState(false)
   const [echec, setEchec] = useState(false)
   const [essais, setEssais] = useState(0)
-  const [aFaireDefiler, setAFaireDefiler] = useState(false)
 
   useFermetureParEchap(!enCours, fermer)
 
@@ -95,7 +94,8 @@ export function Fenetre({
     const zone = corps.current
     if (!zone || typeof ResizeObserver !== 'function') return
     const observateur = new ResizeObserver(() => {
-      setAFaireDefiler(zone.scrollHeight > zone.clientHeight && !zone.querySelector('a[href], button, input, select, textarea'))
+      if (zone.scrollHeight > zone.clientHeight && !zone.querySelector('a[href], button, input, select, textarea')) zone.tabIndex = 0
+      else zone.removeAttribute('tabindex')
     })
     observateur.observe(zone)
     return () => observateur.disconnect()
@@ -135,6 +135,12 @@ export function Fenetre({
     if (!enCours) fermer()
   }
 
+  const presser = (e: KeyboardEvent<HTMLDivElement>) => {
+    garderLeFocusDans(e)
+    // Entrée restée enfoncée, depuis le bouton d'ouverture ou dans un champ, n'envoie qu'une fois.
+    if (e.key === 'Enter' && e.repeat && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault()
+  }
+
   const messageEchec = isPt ? 'Ocorreu um erro. Tente novamente.' : 'Une erreur est survenue. Réessayez.'
   const message = erreur || (echec && messageEchec)
 
@@ -145,14 +151,12 @@ export function Fenetre({
         * voile lui parvient : il n'irait pas à un élément qui ne réagit pas lui-même (React écoute depuis `body`).
         */}
       <div
-        className={large ? 'dlg-wrap vfx-dlg wide' : 'dlg-wrap vfx-dlg'} tabIndex={-1} ref={voile}
-        onMouseDown={surVoile} onKeyDown={garderLeFocusDans}
+        className={large ? 'dlg-wrap vfx-dlg wide' : 'dlg-wrap vfx-dlg'} role="presentation" tabIndex={-1} ref={voile}
+        onMouseDown={surVoile} onKeyDown={presser}
       >
         <form
           className="dlg" role={suppression ? 'alertdialog' : 'dialog'} aria-modal="true" aria-labelledby={`${id}-titre`}
           aria-describedby={suppression ? `${id}-corps` : undefined} noValidate
-          // Entrée restée enfoncée, depuis le bouton d'ouverture ou dans un champ, n'envoie qu'une fois.
-          onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault() }}
           onSubmit={(e) => {
             e.preventDefault()
             // Dans React, l'envoi remonterait jusqu'au formulaire de l'écran qui contient la fenêtre.
@@ -170,7 +174,7 @@ export function Fenetre({
               <X className="i" aria-hidden="true" />
             </button>
           </div>
-          <div className="dlg-b" id={`${id}-corps`} tabIndex={aFaireDefiler ? 0 : undefined} ref={corps}>{children}</div>
+          <div className="dlg-b" id={`${id}-corps`} ref={corps}>{children}</div>
           {/* key : un même message après un nouvel essai est annoncé de nouveau. */}
           {message && <p className="dlg-err" role="alert" key={essais}>{message}</p>}
           {(avecAnnuler || action) && (

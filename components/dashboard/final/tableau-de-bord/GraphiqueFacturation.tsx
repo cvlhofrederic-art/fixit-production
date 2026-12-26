@@ -87,7 +87,17 @@ function entrer(carte: HTMLElement, retard: number): void {
 const DEBORD = { gauche: 50, droite: 16 }
 /** Largeur d'un mois, en pixels, sous laquelle les noms se touchent : un sur deux s'écrit alors. */
 const MOIS_ETROIT = 32
-const PAS_DES_FLECHES: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowLeft: -1 }
+
+/** Mois où mène une touche : le voisin de celui qui est montré, sinon le premier venu de ce côté, ou l'un des deux bouts. */
+function moisVise(touche: string, montre: number | null, dernier: number): number | null {
+  switch (touche) {
+    case 'ArrowRight': return montre === null ? 0 : Math.min(dernier, montre + 1)
+    case 'ArrowLeft': return montre === null ? dernier : Math.max(0, montre - 1)
+    case 'Home': return 0
+    case 'End': return dernier
+    default: return null
+  }
+}
 
 /** Facturé du mois en cours, comparé au mois d'avant ; rien si le mois d'avant est vide. */
 function Evolution({ series: { mois, facture }, isPt }: Readonly<{ series: SeriesDuPainel; isPt: boolean }>) {
@@ -165,11 +175,10 @@ export default function GraphiqueFacturation({ series }: Readonly<{ series: Seri
   })
   const auClavier = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape') cacher()
-    const pas = PAS_DES_FLECHES[e.key]
-    if (!pas || e.altKey || e.ctrlKey || e.metaKey) return
+    const vise = moisVise(e.key, visible ? rang : null, dernier)
+    if (vise === null || e.altKey || e.ctrlKey || e.metaKey) return
     e.preventDefault()
-    const premier = pas > 0 ? 0 : dernier
-    montrer(visible ? Math.min(dernier, Math.max(0, rang + pas)) : premier)
+    montrer(vise)
   }
 
   const colonne = largeur / mois.length
@@ -186,7 +195,7 @@ export default function GraphiqueFacturation({ series }: Readonly<{ series: Seri
     if (apparait) bulle.style.transition = 'opacity .14s'
     bulle.style.transform = `translate(${place.toFixed(1)}px, 8px)`
     if (!apparait) return
-    void bulle.offsetWidth
+    bulle.getBoundingClientRect()
     bulle.style.transition = ''
   }, [rang, visible, largeur, colonne, vue])
 
@@ -194,7 +203,12 @@ export default function GraphiqueFacturation({ series }: Readonly<{ series: Seri
   const points = trace.encaisse.map((valeur, i) => [(i + 0.5) * colonne, hauteur - hauteurDe(valeur)] as const)
   const montre = (i: number) => visible && rang === i
   const moisMontre = mois[rang] as Date | undefined
-  const enTitre = (m: Date) => (vue === 'mensuel' ? nomDuMois(m, isPt) : `${mots.fin} ${moisDansUnePhrase(m, isPt)}`)
+  // Pour un lecteur d'écran, le graphique est un curseur : le mois montré, sinon le mois en cours.
+  const lu = moisMontre ? rang : dernier
+  const enTitre = (m: Date) => {
+    const nom = vue === 'mensuel' ? nomDuMois(m, isPt) : `${mots.fin} ${moisDansUnePhrase(m, isPt)}`
+    return `${nom}${mots.de}${m.getFullYear()}`
+  }
   const haut = plusHaut(affichee.facture, affichee.encaisse)
   const axe = (haut > 0 ? graduations(echelle(haut)) : [0]).map((valeur) => {
     const place = (valeur / trace.maximum) * 100
@@ -216,7 +230,9 @@ export default function GraphiqueFacturation({ series }: Readonly<{ series: Seri
       <div className="ax-plot">
         <div className="ax-y" aria-hidden="true">{axe.map(({ valeur, style }) => <span key={valeur} style={style}>{graduationEnEuros(valeur, affichee.maximum)}</span>)}</div>
         <div
-          className="ax-area" tabIndex={0} role="group" aria-label={mots.lecture} ref={zone}
+          className="ax-area" tabIndex={0} role="slider" aria-label={mots.lecture} ref={zone}
+          aria-valuemin={1} aria-valuemax={mois.length} aria-valuenow={lu + 1}
+          aria-valuetext={`${enTitre(mois[lu])}, ${mots.facture} ${euros(affichee.facture[lu])}, ${mots.encaisse} ${euros(affichee.encaisse[lu])}`}
           {...gestes} onBlur={cacher} onKeyDown={auClavier}
         >
           <div className="ax-grid" aria-hidden="true">{axe.map(({ valeur, style }) => <i key={valeur} style={style} />)}</div>
@@ -235,10 +251,10 @@ export default function GraphiqueFacturation({ series }: Readonly<{ series: Seri
               style={{ left: `${points[i][0].toFixed(1)}px`, top: `${points[i][1].toFixed(1)}px` }}
             />
           ))}
-          <div className={classes('ax-tip', visible && 'on')} role="status" ref={infobulle}>
+          <div className={classes('ax-tip', visible && 'on')} aria-hidden="true" ref={infobulle}>
             {moisMontre && (
               <>
-                <b className="m">{enTitre(moisMontre)}{mots.de}{moisMontre.getFullYear()}</b>
+                <b className="m">{enTitre(moisMontre)}</b>
                 <p><i className="ax-sw" />{mots.facture}<b>{euros(affichee.facture[rang])}</b></p>
                 <p><i className="ax-sw l" />{mots.encaisse}<b>{euros(affichee.encaisse[rang])}</b></p>
               </>

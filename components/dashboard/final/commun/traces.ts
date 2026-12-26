@@ -18,7 +18,7 @@ const PAS_RONDS = [1, 2, 2.5, 5]
 
 /** Axe qui contient `maximum`. Rien à montrer (0, ou valeur illisible) : un axe de 0 à 1, sans graduation utile. */
 export function echelle(maximum: number): Echelle {
-  if (!(maximum > 0) || !Number.isFinite(maximum)) return { pas: 1, maximum: 1 }
+  if (maximum <= 0 || !Number.isFinite(maximum)) return { pas: 1, maximum: 1 }
   for (let puissance = Math.floor(Math.log10(maximum)) - 1; ; puissance++) {
     for (const rond of PAS_RONDS) {
       const pas = rond * 10 ** puissance

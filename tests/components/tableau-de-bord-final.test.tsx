@@ -265,9 +265,9 @@ describe('ce que l’écran montre', () => {
 
   it('le graphique se lit au clavier et passe en cumulé', async () => {
     await ouvrir()
-    const zone = screen.getByRole('group', { name: /Setas esquerda e direita/ })
+    const zone = screen.getByRole('slider', { name: /Setas esquerda e direita/ })
     fireEvent.keyDown(zone, { key: 'ArrowLeft' })
-    const infobulle = within(zone).getByRole('status')
+    const infobulle = zone.querySelector('.ax-tip')
     expect(infobulle).toHaveTextContent('Dezembro de 2026Faturado4 500 €Recebido12 000 €')
     fireEvent.click(screen.getByRole('button', { name: 'Acumulado' }))
     expect(infobulle).toHaveTextContent('Fim de dezembro de 2026Faturado16 500 €Recebido12 000 €')
@@ -328,11 +328,11 @@ describe('ce que l’écran montre', () => {
 
   it('Alt, Ctrl ou Cmd avec une flèche : le raccourci du navigateur passe, le graphique ne bouge pas', async () => {
     await ouvrir()
-    const zone = screen.getByRole('group', { name: /Setas esquerda e direita/ })
+    const zone = screen.getByRole('slider', { name: /Setas esquerda e direita/ })
     for (const touche of ['altKey', 'ctrlKey', 'metaKey']) {
       expect(fireEvent.keyDown(zone, { key: 'ArrowLeft', [touche]: true }), touche).toBe(true)
     }
-    expect(within(zone).getByRole('status')).not.toHaveClass('on')
+    expect(zone.querySelector('.ax-tip')).not.toHaveClass('on')
     expect(fireEvent.keyDown(zone, { key: 'ArrowLeft' })).toBe(false)
   })
 

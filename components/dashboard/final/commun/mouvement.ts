@@ -102,7 +102,7 @@ export function compter(element: Element | null | undefined, retard = 0, duree =
   const texte = noeud.data
   const temoin = document.createComment('')
   let affiche = ''
-  const montrer = (valeur: number) => { noeud.data = affiche = ecrireComme(lu, valeur) }
+  const montrer = (valeur: number) => { noeud.nodeValue = affiche = ecrireComme(lu, valeur) }
   montrer(depuis)
   element.append(temoin)
   const compteur: Compteur = {
@@ -112,7 +112,7 @@ export function compter(element: Element | null | undefined, retard = 0, duree =
     finir: () => {
       if (compteurs.get(element) !== compteur) return
       compteurs.delete(element)
-      if (compteur.intact()) noeud.data = texte
+      if (compteur.intact()) noeud.nodeValue = texte
       temoin.remove()
     },
   }
@@ -133,9 +133,9 @@ export function mesurerAvecTexteFinal<T>(element: Element, mesurer: () => T): T 
   if (!compteur?.intact()) return mesurer()
   const { noeud, texte } = compteur
   const affiche = noeud.data
-  noeud.data = texte
+  noeud.nodeValue = texte
   const mesure = mesurer()
-  noeud.data = affiche
+  noeud.nodeValue = affiche
   return mesure
 }
 

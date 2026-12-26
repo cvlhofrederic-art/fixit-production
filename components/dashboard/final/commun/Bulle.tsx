@@ -379,12 +379,12 @@ function Bulle({ ancre, contenu, page, rang, pointe, onPage, onFermer }: Readonl
 
   const fiche = fiches[rang]
   return createPortal(
-    <div className="vfx">
-      {/* Un bouton de la fiche (écrire au client, accepter, voir le chantier) ferme la bulle ; un lien la laisse ouverte. */}
-      <div
-        className="ag-pop bl" ref={boite} role="dialog" aria-labelledby={idDuTitre} tabIndex={-1} onKeyDown={presser}
-        onClick={(e) => { if (e.target instanceof Element && e.target.closest('.bl-l button,.bl-f button')) onFermer() }}
-      >
+    <div
+      className="vfx" role="presentation" onKeyDown={presser}
+      // Un bouton de la fiche (écrire au client, accepter, voir le chantier) ferme la bulle ; un lien la laisse ouverte.
+      onClick={(e) => { if (e.target instanceof Element && e.target.closest('.bl-l button,.bl-f button')) onFermer() }}
+    >
+      <div className="ag-pop bl" ref={boite} role="dialog" aria-labelledby={idDuTitre} tabIndex={-1}>
         <i className="bl-s" aria-hidden="true" />
         {fiches.length > 1 && (
           <div className="bl-pg">

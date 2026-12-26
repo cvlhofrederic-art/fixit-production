@@ -19,7 +19,11 @@ export const ABSENT = '—'
 const deuxChiffres = (n: number): string => String(n).padStart(2, '0')
 
 /** Sépare les milliers d'un nombre entier déjà écrit. */
-export const grouperMilliers = (entier: string, separateur = ESPACE_FINE): string => entier.replace(/\B(?=(?:\d{3})+$)/g, separateur)
+export function grouperMilliers(entier: string, separateur = ESPACE_FINE): string {
+  const groupes: string[] = []
+  for (let fin = entier.length; fin > 0; fin -= 3) groupes.unshift(entier.slice(Math.max(0, fin - 3), fin))
+  return groupes.join(separateur)
+}
 
 /** Nombre arrondi à `decimales` chiffres après la virgule. Une valeur illisible vaut 0, un zéro n'a jamais de signe. */
 export function nombre(valeur: number, decimales = 0): string {

@@ -91,7 +91,7 @@ function ligneDevisAFaire(demande: AlertesPainel['demandesSansDevis'][number], i
 /** Document de la Conformité expiré, ou qui expire dans moins de 60 jours. */
 function ligneConformite({ cle, jours, expire }: AlertesPainel['conformite'][number], isPt: boolean): LigneAlerteBtp {
   // En portugais, le nom du document de la Conformidade ; sinon (et en français) l'identifiant.
-  const label = (isPt ? nomDocumentPt(cle) : null) ?? cle.replace(/_/g, ' ')
+  const label = (isPt ? nomDocumentPt(cle) : null) ?? cle.replaceAll('_', ' ')
   const n = Math.abs(jours)
   const dias = `${n} ${n === 1 ? 'dia' : 'dias'}`
   const passe = isPt ? `${label}: expirou há ${dias}` : `${label} — expiré depuis ${n}j`
