@@ -33,7 +33,7 @@ export default function LotsDuJour({ jour, lots, coches, basculer, modifiable, i
     if (depliee) return enMots(nom).includes(cherche)
     return rang < PREMIERS || coches.includes(id) || gardes.includes(id)
   }
-  const montres = lots.filter(estMontre)
+  const montres = lots.filter((lot, rang) => estMontre(lot, rang))
   const nomDuGroupe = isPt ? 'Lotes disponíveis' : 'Lots disponibles'
   const replier = isPt ? 'Mostrar menos' : 'Voir moins'
   const deplier = isPt ? `Ver os ${lots.length} lotes` : `Voir les ${lots.length} lots`

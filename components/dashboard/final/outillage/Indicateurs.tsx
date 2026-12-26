@@ -70,7 +70,7 @@ export function chantiersVerifies(
       isPt ? `semana de sexta-feira ${jour}` : `semaine du vendredi ${jour}`,
       manquantsSemaine > 0 && (isPt ? `${manquantsSemaine} em falta` : compte(manquantsSemaine, 'manquant', 'manquants', isPt)),
     ]),
-    graphique: { type: 'pastilles', elements: chantiers.map(pastille) },
+    graphique: { type: 'pastilles', elements: chantiers.map((chantier, rang) => pastille(chantier, rang)) },
   }
 }
 
