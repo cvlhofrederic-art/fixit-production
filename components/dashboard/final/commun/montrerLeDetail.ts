@@ -1,3 +1,11 @@
+/** Un bloc vient d'arriver sous le bas de l'écran : il y monte, sans que son propre haut en sorte. */
+export function montrerLArrivee(bloc: Element): void {
+  const zone = bloc.closest('.v5-ct')
+  if (!zone) return
+  const [place, cadre] = [bloc.getBoundingClientRect(), zone.getBoundingClientRect()]
+  if (place.bottom > cadre.bottom) zone.scrollTop += Math.min(place.bottom - cadre.bottom, place.top - cadre.top)
+}
+
 /**
  * L'écran défile jusqu'au détail quand il ne se voit pas : sous la liste (tablette, téléphone), ou à côté d'elle mais plus haut,
  * quand la liste est longue. Sinon l'appui semblerait sans effet.

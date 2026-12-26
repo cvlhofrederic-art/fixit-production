@@ -106,6 +106,8 @@ export function EnLecture() {
 interface EcranFinalProps {
   /** Les blocs de l'écran sont affichés avec leurs vraies données : leur entrée peut jouer. */
   pret?: boolean
+  /** Ce que montre l'écran (la liste, une fiche…) : quand il change, les blocs entrent à nouveau. */
+  vue?: string
   children: ReactNode
 }
 
@@ -113,12 +115,12 @@ interface EcranFinalProps {
  * Cadre d'un écran du design final, à placer directement dans la zone qui défile (`.v5-ct`). Toute la feuille
  * vitfix-pro.css part de ces trois niveaux. L'en-tête entre à l'ouverture, les blocs dès que l'écran est prêt.
  */
-export function EcranFinal({ pret = true, children }: Readonly<EcranFinalProps>) {
+export function EcranFinal({ pret = true, vue: montree, children }: Readonly<EcranFinalProps>) {
   const vue = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (vue.current) entrerEnTete(vue.current)
   }, [])
-  useLayoutEffect(() => (pret && vue.current ? entrerBlocs(vue.current) : undefined), [pret])
+  useLayoutEffect(() => (pret && vue.current ? entrerBlocs(vue.current) : undefined), [pret, montree])
   return (
     <div className="vfx">
       <div className="vfx-main">

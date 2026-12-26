@@ -36,7 +36,7 @@ describe('useRetourFerme', () => {
 
   it('refermée par son bouton : l’entrée posée est retirée', async () => {
     const vue = monter()
-    const recul = vi.spyOn(window.history, 'back')
+    const recul = vi.spyOn(window.history, 'go')
     vue.rerender({ ouverte: true })
     vue.rerender({ ouverte: false })
     await attendre()
@@ -77,5 +77,47 @@ describe('useRetourFerme', () => {
     monter().rerender({ ouverte: true })
     act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })) })
     expect(fermer).not.toHaveBeenCalled()
+  })
+
+  describe('une vue en ouvre une autre', () => {
+    const monterDeux = () => {
+      let profondeur = 0
+      const vue = renderHook(({ ouvertes }) => useRetourFerme(ouvertes, fermer), { initialProps: { ouvertes: 0 } })
+      const passerA = (ouvertes: number) => { profondeur = ouvertes; vue.rerender({ ouvertes }) }
+      fermer.mockImplementation(() => passerA(profondeur - 1))
+      passerA(1)
+      passerA(2)
+      return passerA
+    }
+
+    it('chaque Retour en referme une, le suivant quitte l’écran', async () => {
+      monterDeux()
+      await reculer()
+      expect(fermer).toHaveBeenCalledTimes(1)
+      await reculer()
+      expect(fermer).toHaveBeenCalledTimes(2)
+      expect(window.history.state).toEqual({ ecran: 'liste' })
+      await reculer()
+      expect(fermer).toHaveBeenCalledTimes(2)
+      expect(window.history.state).toEqual({ ecran: 'accueil' })
+    })
+
+    it('la seconde refermée par son bouton : Retour referme la première', async () => {
+      const passerA = monterDeux()
+      passerA(1)
+      await attendre()
+      expect(fermer).not.toHaveBeenCalled()
+      await reculer()
+      expect(fermer).toHaveBeenCalledTimes(1)
+      expect(window.history.state).toEqual({ ecran: 'liste' })
+    })
+
+    it('les deux refermées d’un coup : leurs deux entrées partent', async () => {
+      const passerA = monterDeux()
+      passerA(0)
+      await attendre()
+      expect(fermer).not.toHaveBeenCalled()
+      expect(window.history.state).toEqual({ ecran: 'liste' })
+    })
   })
 })

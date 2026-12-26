@@ -26,7 +26,8 @@ interface Repere {
 
 /**
  * Mini graphique d'un indicateur, toujours calculé sur les données de l'écran :
- * - barres : une valeur par mois, `enCours` met une barre en avant (sans elle, toutes ont la couleur pleine) ;
+ * - barres : une valeur par mois, `enCours` met une barre en avant (sans elle, toutes ont la couleur pleine) ; `couleurs`
+ *   donne la sienne à chacune (une famille de matériaux) ;
  * - courbe : un total qui s'accumule ;
  * - graduations : un pourcentage de 0 à `maximum`, avec un repère d'objectif facultatif ;
  * - pastilles : une personne, un chantier ou un document chacune ;
@@ -34,7 +35,7 @@ interface Repere {
  * - cases : des jours ou des heures.
  */
 export type DonneesMiniGraphique = { ton?: Teinte } & (
-  | { type: 'barres'; valeurs: readonly number[]; enCours?: number; bulle: (rang: number) => ReactNode }
+  | { type: 'barres'; valeurs: readonly number[]; enCours?: number; couleurs?: readonly string[]; bulle: (rang: number) => ReactNode }
   | { type: 'courbe'; valeurs: readonly number[]; minimum?: number; bulle: (rang: number) => ReactNode }
   | { type: 'graduations'; pourcentage: number; maximum?: number; objectif?: number; couleur: keyof typeof COULEURS; bulle: ReactNode }
   | { type: 'pastilles'; elements: readonly Repere[] }
@@ -205,21 +206,21 @@ function Rangee({ classe, enLargeur, ouvrables, bulle, entree, pointe, rendre, n
 const AUCUNE_OUVRABLE: readonly undefined[] = []
 
 function Barres({ donnees, teinte }: Readonly<{ donnees: Extract<DonneesMiniGraphique, { type: 'barres' }>; teinte: Teinte }>) {
-  const { valeurs, enCours, bulle } = donnees
+  const { valeurs, enCours, couleurs, bulle } = donnees
   const plusHaute = Math.max(0, ...valeurs)
   const plusBasse = Math.min(0, ...valeurs)
   const etendue = plusHaute - plusBasse || 1
   const zero = (-plusBasse / etendue) * 100
   return (
     <Rangee
-      classe={`t-${teinte} kx-bars${enCours === undefined ? ' tudo' : ''}`} enLargeur ouvrables={AUCUNE_OUVRABLE} bulle={bulle} nombre={valeurs.length}
+      classe={`t-${teinte} kx-bars${enCours === undefined ? ' tudo' : ''}${couleurs ? ' cs' : ''}`} enLargeur ouvrables={AUCUNE_OUVRABLE} bulle={bulle} nombre={valeurs.length}
       entree={(barres, retard) => barres.forEach((barre, i) =>
         animer(barre.querySelector('i'), [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { delay: retard + i * Math.min(45, 420 / barres.length), duration: 700 }))}
       rendre={(i, _, survolee) => {
         const valeur = valeurs[i] ?? 0
         const hauteur = `${Math.max(valeur ? 8 : 4, (Math.abs(valeur) / etendue) * 100).toFixed(1)}%`
         const place: CSSProperties = valeur < 0 ? { top: `${100 - zero}%`, height: hauteur } : { bottom: `${zero}%`, height: hauteur }
-        return <span key={i} className={classes('b', i === enCours && 'on', valeur < 0 && 'neg', survolee && 'ax-h')}><i style={place} /></span>
+        return <span key={i} className={classes('b', i === enCours && 'on', valeur < 0 && 'neg', survolee && 'ax-h')}><i style={{ ...place, background: couleurs?.[i] }} /></span>
       }}
       apres={plusBasse < 0 && <em style={{ bottom: `${zero}%` }} />}
     />
