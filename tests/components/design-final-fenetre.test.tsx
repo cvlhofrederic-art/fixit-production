@@ -278,6 +278,16 @@ describe('fenêtre', () => {
     expect(voile().parentElement?.parentElement).toBe(document.body)
   })
 
+  it('un titre fait d’un long mot sans espace se coupe, au lieu de passer sous la croix ; un titre ordinaire ne change pas', () => {
+    const titre = (texte: string) => {
+      const { unmount } = render(<Fenetre icone={User} couleur="b" ecran="Clients" titre={texte} fermer={() => {}}>Texte</Fenetre>)
+      const coupe = screen.getByRole('heading', { name: texte }).style.overflowWrap
+      unmount()
+      return coupe
+    }
+    expect([titre('Messages · Requalificationdestrottoirs'), titre('Messages · Cliente B')]).toEqual(['anywhere', ''])
+  })
+
   it('n’emploie que des classes de la feuille', () => {
     const feuille = readFileSync(join(process.cwd(), 'app/(commun)/pro/dashboard/vitfix-pro.css'), 'utf8')
     const habillees = new Set(feuille.match(/\.[a-z][\w-]*/gi))
@@ -323,6 +333,21 @@ describe('fenêtre', () => {
     await act(async () => { fermer() })
     expect(fenetre()).toBeNull()
     expect(bouton('Ouvrir')).toHaveFocus()
+  })
+
+  it.each([
+    ['le voile', () => fireEvent.mouseDown(voile(), { detail: 2 })],
+    ['la croix', () => fireEvent.click(bouton('Fermer'), { detail: 2 })],
+    ['Annuler', () => fireEvent.click(bouton('Annuler'), { detail: 2 })],
+    ['le bouton principal', () => fireEvent.click(bouton('Créer'), { detail: 2 })],
+  ])('ouverte par un double clic dont le second tombe sur %s : elle reste, rien ne part', async (_, second) => {
+    const valider = vi.fn()
+    ouvrir(rendezVous({ valider }))
+    await act(async () => { second() })
+    expect(fenetre()).toBeInTheDocument()
+    expect(valider).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(bouton('Créer'), { detail: 1 }) })
+    expect(valider).toHaveBeenCalledTimes(1)
   })
 
   it('fenêtre ouverte à la suite d’une autre : le focus revient au bouton qui a ouvert la première', () => {

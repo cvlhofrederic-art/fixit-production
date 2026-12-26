@@ -18,10 +18,18 @@ const SOURCES = [
   // Liste des factures (bouton « Marquer payée », fenêtres « → Acompte » et « → Avoir », avoir rédigé, messages) :
   // rapport de Frédéric du 28/11/2026, bouton « proDash.factures.toAvoir » et textes français sur /pt.
   join('components', 'dashboard', 'FacturesSection.tsx'),
+  // Ses actions, sorties de l'écran le 26/12/2026.
+  join('hooks', 'dashboard', 'useFactures.ts'),
+  join('lib', 'documents', 'liste-factures.ts'),
 ].map(lire)
 /** Écrans dont seuls certains textes passent par tx (ici la fenêtre « Facturer » d'un devis) : dictionnaire contrôlé,
  *  mais pas la règle des messages, que la liste des devis ne suit pas encore en entier. */
-const SOURCES_PARTIELLES = [join('components', 'dashboard', 'DevisSection.tsx')].map(lire)
+const SOURCES_PARTIELLES = [
+  join('components', 'dashboard', 'DevisSection.tsx'),
+  // Ses actions et ses refus, sortis de l'écran le 26/12/2026.
+  join('hooks', 'dashboard', 'useDevis.ts'),
+  join('lib', 'documents', 'liste-devis.ts'),
+].map(lire)
 
 /** Textes français que le formulaire fait passer par tx() : littéraux, et valeurs des listes affichées par tx(variable). */
 function textesDuFormulaire(source: string): string[] {

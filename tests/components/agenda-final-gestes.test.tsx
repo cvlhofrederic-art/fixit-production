@@ -310,7 +310,7 @@ describe("réservation d'un client", () => {
   const liste = () => within(document.querySelector<HTMLElement>('.ag-pend')!)
   it('accepter et refuser passent par la même action que l’écran actuel, une seule fois', async () => {
     let repondre = () => {}
-    const updateBookingStatus = vi.fn(() => new Promise<void>((ok) => { repondre = ok }))
+    const updateBookingStatus = vi.fn(() => new Promise<boolean>((ok) => { repondre = () => ok(true) }))
     await ouvrirAgenda('fr', { updateBookingStatus, bookings: [reservation('r-1'), reservation('r-2', { booking_date: '2026-12-04' })] })
     const [premiere, seconde] = liste().getAllByRole('button', { name: /^Accepter|^Refuser/ }).filter((_, i) => i === 0 || i === 3)
     await cliquer(premiere)
@@ -321,6 +321,29 @@ describe("réservation d'un client", () => {
     await cliquer(seconde)
     expect(updateBookingStatus).toHaveBeenLastCalledWith('r-2', 'cancelled')
     await act(async () => { repondre() })
+  })
+  it.each([
+    ['fr', /^Accepter/, 'Rendez-vous confirmé'], ['fr', /^Refuser/, 'Rendez-vous annulé'],
+    ['pt', /^Aceitar/, 'Marcação confirmada'], ['pt', /^Recusar/, 'Marcação cancelada'],
+  ] as const)('en %s, %s : la réussite se dit, une fois enregistrée', async (langue, nom, message) => {
+    let repondre = () => {}
+    await ouvrirAgenda(langue, { updateBookingStatus: vi.fn(() => new Promise<boolean>((ok) => { repondre = () => ok(true) })) })
+    await cliquer(liste().getByRole('button', { name: nom }))
+    expect(toast.success).not.toHaveBeenCalled()
+    await act(async () => { repondre() })
+    expect(vi.mocked(toast.success).mock.calls).toEqual([[message]])
+  })
+  it("la base refuse : rien n'annonce une réussite, la demande et sa fenêtre restent là", async () => {
+    // La page dit elle-même pourquoi (hooks/dashboard/useBookings.ts).
+    const acceptee = reservation('r-2', { booking_date: '2026-12-04', status: 'confirmed', services: { name: 'Pose' } })
+    const { container, props } = await ouvrirAgenda('fr', { updateBookingStatus: vi.fn(async () => false), bookings: [reservation('r-1'), acceptee] })
+    await cliquer(liste().getByRole('button', { name: /^Accepter/ }))
+    expect(document.querySelectorAll('.ag-pend li')).toHaveLength(1)
+    await ouvrirDetail(container, 'Pose')
+    await cliquer(bouton('Marquer comme fait'))
+    expect(vi.mocked(props.updateBookingStatus).mock.calls).toEqual([['r-1', 'confirmed'], ['r-2', 'completed']])
+    expect(fenetre().getByRole('button', { name: 'Marquer comme fait' })).toHaveProperty('disabled', false)
+    expect(toast.success).not.toHaveBeenCalled()
   })
   it('la bulle appelle le client, lui écrit, répond ; son message se lit sans ses coordonnées', async () => {
     const { container, props } = await ouvrirAgenda()
@@ -354,6 +377,7 @@ describe("réservation d'un client", () => {
     await ouvrirDetail(autre.container, 'Devis sur place')
     await cliquer(bouton('Marquer comme fait'))
     expect(autre.props.updateBookingStatus).toHaveBeenCalledWith('r-1', 'completed')
+    expect(toast.success).toHaveBeenLastCalledWith('Rendez-vous terminé')
     await ouvrirDetail(autre.container, 'Devis sur place')
     expect(lignesDe(screen.getByRole('dialog'), '.ag-db button')).toEqual(['Messages'])
   })

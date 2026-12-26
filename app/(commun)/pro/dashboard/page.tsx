@@ -151,9 +151,15 @@ const AgendaBtpSection = dynamic(() => import('@/components/dashboard/btp/agenda
 // final ne s'active qu'une fois le compte connu, dans le navigateur ; le serveur ne rend jamais ces écrans.
 const TableauDeBordFinal = dynamic(() => import('@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'), { ssr: false, loading: SectionLoader })
 const ChantiersFinal = dynamic(() => import('@/components/dashboard/final/chantiers/ChantiersFinal'), { ssr: false, loading: SectionLoader })
+const BolsaFinal = dynamic(() => import('@/components/dashboard/final/bolsa/BolsaFinal'), { ssr: false, loading: SectionLoader })
+const RecrutarFinal = dynamic(() => import('@/components/dashboard/final/recrutar/RecrutarFinal'), { ssr: false, loading: SectionLoader })
+const DicionarioFinal = dynamic(() => import('@/components/dashboard/final/dicionario/DicionarioFinal'), { ssr: false, loading: SectionLoader })
 const ClientsFinal = dynamic(() => import('@/components/dashboard/final/clients/ClientsFinal'), { ssr: false, loading: SectionLoader })
 const ComptesFinal = dynamic(() => import('@/components/dashboard/final/comptes/ComptesFinal'), { ssr: false, loading: SectionLoader })
+const ConcursosFinal = dynamic(() => import('@/components/dashboard/final/concursos/ConcursosFinal'), { ssr: false, loading: SectionLoader })
+const SubempreitadasFinal = dynamic(() => import('@/components/dashboard/final/subempreitadas/SubempreitadasFinal'), { ssr: false, loading: SectionLoader })
 const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrats/ContratsFinal'), { ssr: false, loading: SectionLoader })
+const EstimativaFinal = dynamic(() => import('@/components/dashboard/final/estimativa/EstimativaFinal'), { ssr: false, loading: SectionLoader })
 const EquipesFinal = dynamic(() => import('@/components/dashboard/final/equipes/EquipesFinal'), { ssr: false, loading: SectionLoader })
 const PrestationsFinal = dynamic(() => import('@/components/dashboard/final/prestations/PrestationsFinal'), { ssr: false, loading: SectionLoader })
 const RapportsFinal = dynamic(() => import('@/components/dashboard/final/rapports/RapportsFinal'), { ssr: false, loading: SectionLoader })
@@ -162,11 +168,17 @@ const GanttFinal = dynamic(() => import('@/components/dashboard/final/gantt/Gant
 const HorairesFinal = dynamic(() => import('@/components/dashboard/final/horaires/HorairesFinal'), { ssr: false, loading: SectionLoader })
 const PhotosFinal = dynamic(() => import('@/components/dashboard/final/photos/PhotosFinal'), { ssr: false, loading: SectionLoader })
 const MeteoFinal = dynamic(() => import('@/components/dashboard/final/meteo/MeteoFinal'), { ssr: false, loading: SectionLoader })
+const PipelineFinal = dynamic(() => import('@/components/dashboard/final/pipeline/PipelineFinal'), { ssr: false, loading: SectionLoader })
 const OutillageFinal = dynamic(() => import('@/components/dashboard/final/outillage/OutillageFinal'), { ssr: false, loading: SectionLoader })
 const PointageFinal = dynamic(() => import('@/components/dashboard/final/pointage/PointageFinal'), { ssr: false, loading: SectionLoader })
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { ssr: false, loading: SectionLoader })
+const FacturesFinal = dynamic(() => import('@/components/dashboard/final/factures/FacturesFinal'), { ssr: false, loading: SectionLoader })
+const SituationsFinal = dynamic(() => import('@/components/dashboard/final/situations/SituationsFinal'), { ssr: false, loading: SectionLoader })
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { ssr: false, loading: SectionLoader })
 const StatistiquesFinal = dynamic(() => import('@/components/dashboard/final/statistiques/StatistiquesFinal'), { ssr: false, loading: SectionLoader })
+const DevisFinal = dynamic(() => import('@/components/dashboard/final/devis/DevisFinal'), { ssr: false, loading: SectionLoader })
+const RfqFinal = dynamic(() => import('@/components/dashboard/final/rfq/RfqFinal'), { ssr: false, loading: SectionLoader })
+const MarketplaceFinal = dynamic(() => import('@/components/dashboard/final/marketplace/MarketplaceFinal'), { ssr: false, loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
 const RappelsAgendaBtp = dynamic(() => import('@/components/dashboard/btp/agenda/RappelsAgendaBtp'), { ssr: false })
 
@@ -972,6 +984,8 @@ function DashboardPage() {
     ouvre: (ecran: string) => isProGerant || sectionOuverteAuCompte(ecran, { proCanAccess, salarieDeTerrain }),
     modifie: (module: string) => isProGerant || proCanWrite(module),
   }), [isProGerant, proCanAccess, proCanWrite, salarieDeTerrain])
+  const editeurDeDevis = activePage === 'devis' && showDevisForm
+  const editeurDeFacture = activePage === 'factures' && showFactureForm
   const idRubrique = groupeDeLaSection(menuNouveau.groupes, roleMenu, activePage)
   const ouvrirChantier = useCallback((id: string) => {
     navigateTo('chantiers')
@@ -1280,7 +1294,7 @@ function DashboardPage() {
         ref={zoneEcran} {...(designFinal && ZONE_FOCALISABLE)}>
 
           {/* Fil « Tableau de bord › rubrique » au-dessus du titre de l'écran (nouveau design) ; un écran final a le sien. */}
-          {nouveauDesign && !(designFinal && estUnEcranFinal(activePage)) && (
+          {nouveauDesign && !(designFinal && estUnEcranFinal(activePage) && !editeurDeDevis && !editeurDeFacture) && (
             <FilAriane groupes={menuNouveau.groupes} orgRole={roleMenu} activePage={activePage} isPt={isPt} navigateTo={navigateTo} />
           )}
 
@@ -1466,7 +1480,9 @@ function DashboardPage() {
           {/* ────── DEVIS ────── */}
           {activePage === 'devis' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nos orçamentos' : 'Erreur dans les devis'}>
-            <DevisSection
+            {designFinal && artisan && !editeurDeDevis ? <DevisFinal
+              artisan={artisan} {...entreeEcranFinal} modifierDocuments={setSavedDocuments} ouvrirEditeur={openDevisForm as (devis?: unknown) => void}
+            /> : <DevisSection
               artisan={artisan!} services={services} bookings={bookings}
               /* eslint-disable @typescript-eslint/no-explicit-any */
               savedDocuments={savedDocuments as any} setSavedDocuments={setSavedDocuments as any}
@@ -1475,14 +1491,17 @@ function DashboardPage() {
               openDevisForm={openDevisForm as any}
               convertDevisToFacture={handleConvertDevisToFacture as any}
               /* eslint-enable @typescript-eslint/no-explicit-any */
-            />
+            />}
             </SectionErrorBoundary>
           )}
 
           {/* ────── FACTURES ────── */}
           {activePage === 'factures' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nas faturas' : 'Erreur dans les factures'}>
-            <FacturesSection
+            {/* L'éditeur n'est pas encore refait : il s'ouvre dans l'écran d'avant, sous le fil de la page. */}
+            {designFinal && artisan && !editeurDeFacture ? <FacturesFinal
+              artisan={artisan} {...entreeEcranFinal} modifierDocuments={setSavedDocuments} ouvrirEditeur={openFactureForm}
+            /> : <FacturesSection
               artisan={artisan!} services={services} bookings={bookings}
               /* eslint-disable @typescript-eslint/no-explicit-any */
               savedDocuments={savedDocuments as any} setSavedDocuments={setSavedDocuments as any}
@@ -1490,7 +1509,7 @@ function DashboardPage() {
               convertingDevis={convertingDevis as any} setConvertingDevis={setConvertingDevis as any}
               openFactureForm={openFactureForm as any}
               /* eslint-enable @typescript-eslint/no-explicit-any */
-            />
+            />}
             </SectionErrorBoundary>
           )}
 
@@ -1590,18 +1609,20 @@ function DashboardPage() {
           {/* ────── ESTIMATION MATÉRIAUX (quantitatifs DTU) ────── */}
           {activePage === 'estimation_materiaux' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na estimativa' : 'Erreur dans l\'estimation'}>
-              <EstimationMateriauxSection
-                artisan={artisan}
-                isAdminOverride={showAdminBtn}
-                pays={paysSociete}
-              />
+              {designFinal && artisan ? <EstimativaFinal artisan={artisan} {...entreeEcranFinal} isAdminOverride={showAdminBtn} /> : (
+                <EstimationMateriauxSection
+                  artisan={artisan}
+                  isAdminOverride={showAdminBtn}
+                  pays={paysSociete}
+                />
+              )}
             </SectionErrorBoundary>
           )}
 
           {/* ────── DICTIONNAIRE MATÉRIAUX (matériaux à utiliser selon la situation) ────── */}
           {activePage === 'dictionnaire_materiaux' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro no dicionário de materiais' : 'Erreur dans le dictionnaire matériaux'}>
-              <DictionnaireMateriauxSection pays={paysSociete} />
+              {designFinal && artisan ? <DicionarioFinal artisan={artisan} {...entreeEcranFinal} /> : <DictionnaireMateriauxSection pays={paysSociete} />}
             </SectionErrorBoundary>
           )}
 
@@ -1610,21 +1631,25 @@ function DashboardPage() {
           {/* ────── BOURSE AUX MARCHÉS ────── */}
           {activePage === 'marches' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na bolsa de oportunidades' : 'Erreur dans la bourse aux marchés'}>
-              <BourseAuxMarchesSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} pays={paysSociete} />
+              {designFinal && artisan
+                ? <BolsaFinal artisan={artisan} {...entreeEcranFinal} />
+                : <BourseAuxMarchesSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} pays={paysSociete} />}
             </SectionErrorBoundary>
           )}
 
           {/* ────── MARKETPLACE PRO BTP ────── */}
           {activePage === 'marketplace_btp' && artisan && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro no Marketplace da construção' : 'Erreur dans le Marketplace BTP'}>
-              <MarketplaceProBTPSection artisan={artisan!} orgRole={orgRole} pays={paysSociete} />
+              {designFinal ? <MarketplaceFinal artisan={artisan} {...entreeEcranFinal} /> : <MarketplaceProBTPSection artisan={artisan!} orgRole={orgRole} pays={paysSociete} />}
             </SectionErrorBoundary>
           )}
 
           {/* ────── DEVIS PRO BTP ────── */}
           {activePage === 'rfq_btp' && orgRole === 'pro_societe' && artisan && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nos orçamentos de fornecedores' : 'Erreur dans les devis pro'}>
-              <RFQSection artisan={artisan!} orgRole={orgRole} pays={paysSociete} />
+              {designFinal
+                ? <RfqFinal artisan={artisan} {...entreeEcranFinal} />
+                : <RFQSection artisan={artisan!} orgRole={orgRole} pays={paysSociete} />}
             </SectionErrorBoundary>
           )}
 
@@ -1690,9 +1715,10 @@ function DashboardPage() {
           {/* ────── SITUATIONS DE TRAVAUX (Société BTP) ────── */}
           {activePage === 'situations' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nos autos de medição' : 'Erreur dans les situations de travaux'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <SituationsTravaux userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} />
-            </div>
+            {designFinal && artisan ? <SituationsFinal artisan={artisan} {...entreeEcranFinal} />
+              : <div className="p-4 lg:p-5 animate-fadeIn">
+                <SituationsTravaux userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} />
+              </div>}
             </FiletSocieteBtp>
           )}
 
@@ -1747,9 +1773,9 @@ function DashboardPage() {
           {/* ────── SOUS-TRAITANCE DC4 (Société BTP) ────── */}
           {activePage === 'sous_traitance' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na subempreitada' : 'Erreur dans la sous-traitance'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
+            {designFinal && artisan ? <SubempreitadasFinal artisan={artisan} {...entreeEcranFinal} /> : <div className="p-4 lg:p-5 animate-fadeIn">
               <SousTraitanceDC4Section userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} pays={paysSociete} />
-            </div>
+            </div>}
             </FiletSocieteBtp>
           )}
 
@@ -1791,18 +1817,20 @@ function DashboardPage() {
           {/* ────── RECRUTEMENT SOUS-TRAITANTS (Société BTP) ────── */}
           {activePage === 'sous_traitance_offres' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro no recrutamento de subempreiteiros' : 'Erreur dans le recrutement de sous-traitants'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <SousTraitanceOffresSection artisan={artisan!} orgRole={orgRole} />
-            </div>
+              {designFinal && artisan ? <RecrutarFinal artisan={artisan} {...entreeEcranFinal} /> : (
+                <div className="p-4 lg:p-5 animate-fadeIn">
+                  <SousTraitanceOffresSection artisan={artisan!} orgRole={orgRole} />
+                </div>
+              )}
             </FiletSocieteBtp>
           )}
 
           {/* ────── DPGF APPELS D'OFFRES (Société BTP) ────── */}
           {activePage === 'dpgf' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nos concursos' : 'Erreur dans les appels d’offres'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
+            {designFinal && artisan ? <ConcursosFinal artisan={artisan} {...entreeEcranFinal} /> : <div className="p-4 lg:p-5 animate-fadeIn">
               <DPGFSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} orgRole={orgRole} country={paysSociete} />
-            </div>
+            </div>}
             </FiletSocieteBtp>
           )}
 
@@ -1923,7 +1951,9 @@ function DashboardPage() {
           {/* ────── PIPELINE KANBAN ────── */}
           {activePage === 'pipeline' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro no pipeline' : 'Erreur dans le pipeline'}>
-              <PipelineSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} savedDocuments={savedDocuments as any} />
+              {designFinal && artisan
+                ? <PipelineFinal artisan={artisan} {...entreeEcranFinal} nouveauDevis={() => { navigateTo('devis'); openDevisForm() }} />
+                : <PipelineSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} savedDocuments={savedDocuments as any} />}
             </SectionErrorBoundary>
           )}
 

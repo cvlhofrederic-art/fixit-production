@@ -10,6 +10,9 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   home: () => import('./tableau-de-bord/TableauDeBordFinal'),
   revenus: () => import('./recettes/RecettesFinal'),
   stats: () => import('./statistiques/StatistiquesFinal'),
+  devis: () => import('./devis/DevisFinal'),
+  factures: () => import('./factures/FacturesFinal'),
+  situations: () => import('./situations/SituationsFinal'),
   garanties: () => import('./retenues/RetenuesFinal'),
   contrats: () => import('./contrats/ContratsFinal'),
   motifs: () => import('./prestations/PrestationsFinal'),
@@ -27,6 +30,15 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   horaires: () => import('./horaires/HorairesFinal'),
   gestion_comptes: () => import('./comptes/ComptesFinal'),
   meteo: () => import('./meteo/MeteoFinal'),
+  dpgf: () => import('./concursos/ConcursosFinal'),
+  sous_traitance: () => import('./subempreitadas/SubempreitadasFinal'),
+  rfq_btp: () => import('./rfq/RfqFinal'),
+  pipeline: () => import('./pipeline/PipelineFinal'),
+  marches: () => import('./bolsa/BolsaFinal'),
+  sous_traitance_offres: () => import('./recrutar/RecrutarFinal'),
+  marketplace_btp: () => import('./marketplace/MarketplaceFinal'),
+  estimation_materiaux: () => import('./estimativa/EstimativaFinal'),
+  dictionnaire_materiaux: () => import('./dicionario/DicionarioFinal'),
 }
 
 /** Un écran refait a son propre en-tête, avec son fil « Tableau de bord › rubrique ». */

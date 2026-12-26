@@ -45,7 +45,8 @@ export interface EntreeAgendaFinal extends EntreeEcran, Pick<EntreeFacturation, 
   setNewAbsence: (saisie: SaisieAbsence) => void
   /** Ferme la fenêtre une fois l'absence enregistrée ; sinon dit pourquoi et la laisse ouverte. */
   createAbsence: () => Promise<void>
-  updateBookingStatus: (id: string, statut: string) => Promise<void>
+  /** Vrai une fois enregistré ; un refus est déjà dit à l'écran. */
+  updateBookingStatus: (id: string, statut: string) => Promise<boolean>
   openDashMessages: (reservation: Booking) => void
   transformBookingToDevis: (reservation: Booking) => void
 }

@@ -5,7 +5,7 @@ import { Clock, FilePenLine, UserCheck, UserCog } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
 import type { ProTeamRole } from '@/lib/permissions'
 import type { TypeDeContrat } from '../commun/Etiquettes'
-import { ABSENT, compteInsecable, nombre, POINT } from '../commun/formats'
+import { ABSENT, compteInsecable, ilYA, nombre, POINT } from '../commun/formats'
 import { Indicateur, RangeeIndicateurs, type Chiffres } from '../commun/Indicateurs'
 import { estManque, indicateurAbsent, type Manque } from '../commun/manque'
 import { nomCourtDuContrat, nomDuRoleDuCompte, type LigneCompte } from './lignes'
@@ -55,11 +55,9 @@ function comptesActifs(lignes: readonly LigneCompte[], isPt: boolean): Chiffres 
   }
 }
 
-function ilYA(jours: number | undefined, isPt: boolean): string {
+function derniereVenue(jours: number | undefined, isPt: boolean): string {
   if (jours === undefined) return isPt ? 'não registado' : 'non enregistré'
-  if (jours === 0) return isPt ? 'hoje' : "aujourd'hui"
-  if (jours === 1) return isPt ? 'ontem' : 'hier'
-  return isPt ? `há ${jours} dias` : `il y a ${jours} jours`
+  return ilYA(jours, isPt)
 }
 
 function pastilleDe(jours: number | undefined): 'g' | 'y' | 'n' {
@@ -69,13 +67,13 @@ function pastilleDe(jours: number | undefined): 'g' | 'y' | 'n' {
 
 function connexions(actifs: readonly LigneCompte[], isPt: boolean): Chiffres {
   // Aucune date de connexion enregistrée pour cette société : le compte ouvert ne suffit pas à dire « 1 aujourd'hui ».
-  if (!actifs.some(({ derniereConnexion }) => derniereConnexion)) return { valeur: ABSENT, absent: true, legende: ilYA(undefined, isPt) }
+  if (!actifs.some(({ derniereConnexion }) => derniereConnexion)) return { valeur: ABSENT, absent: true, legende: derniereVenue(undefined, isPt) }
   const parAnciennete = [...actifs].sort((a, b) => (a.jours ?? Infinity) - (b.jours ?? Infinity) || 0)
   const depuis = (jours: number) => actifs.filter((ligne) => ligne.jours !== undefined && ligne.jours <= jours).length
   return {
     valeur: nombre(depuis(0)),
     legende: `${nombre(depuis(7))} ${isPt ? 'nos últimos 7 dias' : 'sur les 7 derniers jours'}`,
-    graphique: { type: 'pastilles', elements: parAnciennete.map(({ nom, jours }) => ({ couleur: pastilleDe(jours), bulle: bulle(nom, ilYA(jours, isPt)) })) },
+    graphique: { type: 'pastilles', elements: parAnciennete.map(({ nom, jours }) => ({ couleur: pastilleDe(jours), bulle: bulle(nom, derniereVenue(jours, isPt)) })) },
   }
 }
 

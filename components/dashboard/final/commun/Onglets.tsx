@@ -9,6 +9,8 @@ export interface Choix<T extends string> {
   id: T
   libelle: ReactNode
   desactive?: boolean
+  /** Au survol, ce qu'il faut faire pour l'ouvrir. */
+  titre?: string
 }
 
 interface OngletsProps<T extends string> {
@@ -19,16 +21,19 @@ interface OngletsProps<T extends string> {
   onChoisir: (id: T) => void
   /**
    * - `ecran` : onglets sous l'en-tête d'un écran ;
+   * - `partie` : onglets sous ses indicateurs ;
    * - `vue` : deux ou trois vues d'une même liste ;
    * - `affichage` : réglage d'un graphique ou d'une carte, qui ne change pas de contenu.
    */
-  genre?: 'ecran' | 'vue' | 'affichage'
+  genre?: 'ecran' | 'partie' | 'vue' | 'affichage'
+  /** `fp-tabs` : dans la fenêtre d'un paiement, avec ses marges ; `se-sub` : un choix sous les onglets d'un écran. */
+  classe?: 'fp-tabs' | 'se-sub'
 }
 
 const PAS: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
 
 /** Onglets et sélecteurs du design final : la pastille blanche glisse d'un choix à l'autre. */
-export function Onglets<T extends string>({ libelle, choix, actif, onChoisir, genre = 'vue' }: Readonly<OngletsProps<T>>) {
+export function Onglets<T extends string>({ libelle, choix, actif, onChoisir, genre = 'vue', classe }: Readonly<OngletsProps<T>>) {
   const groupe = useRef<HTMLDivElement>(null)
   const precedent = useRef(actif)
   const onglets = genre !== 'affichage'
@@ -59,15 +64,16 @@ export function Onglets<T extends string>({ libelle, choix, actif, onChoisir, ge
 
   return (
     <div
-      className={classes('tog3', genre === 'ecran' && 'se-tabs', fondu && 'ax-scr')} role={onglets ? 'tablist' : 'group'} aria-label={libelle}
+      className={classes('tog3', genre === 'ecran' && 'se-tabs', genre === 'partie' && 'bo-tabs', classe, fondu && 'ax-scr')}
+      role={onglets ? 'tablist' : 'group'} aria-label={libelle}
       ref={groupe} onKeyDown={onglets ? auClavier : undefined}
     >
-      {choix.map(({ id, libelle: nom, desactive }) => {
+      {choix.map(({ id, libelle: nom, desactive, titre }) => {
         const choisi = id === actif
         const tabIndex = choisi ? 0 : -1
         const attributs = onglets ? { role: 'tab', 'aria-selected': choisi, tabIndex } : { 'aria-pressed': choisi }
         return (
-          <button key={id} type="button" className={choisi ? 'on' : undefined} disabled={desactive} onClick={() => onChoisir(id)} {...attributs}>
+          <button key={id} type="button" className={choisi ? 'on' : undefined} disabled={desactive} title={titre} onClick={() => onChoisir(id)} {...attributs}>
             {nom}
           </button>
         )

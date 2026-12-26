@@ -26,15 +26,18 @@ const ETATS_DES_DEVIS: Readonly<Record<string, EtatDocument>> = {
   refuse: DEVIS_REFUSE, rejected: DEVIS_REFUSE, annule: DEVIS_ANNULE, cancelled: DEVIS_ANNULE,
 }
 const ETATS_DES_FACTURES: Readonly<Record<string, EtatDocument>> = {
-  payee: FACTURE_PAYEE, paid: FACTURE_PAYEE, en_retard: FACTURE_EN_RETARD, overdue: FACTURE_EN_RETARD,
+  paye: FACTURE_PAYEE, payee: FACTURE_PAYEE, paid: FACTURE_PAYEE, en_retard: FACTURE_EN_RETARD, overdue: FACTURE_EN_RETARD,
   rembourse: FACTURE_REMBOURSEE, refunded: FACTURE_REMBOURSEE, annule: FACTURE_ANNULEE, cancelled: FACTURE_ANNULEE,
 }
+
+/** Statut enregistré, sans ses accents ; vide s'il n'est pas un texte. */
+export const statutSansAccents = (statut: unknown): string => (typeof statut === 'string' ? statut.normalize('NFD').replaceAll(/\p{M}/gu, '') : '')
 
 type DocumentARanger = DocumentLisible & { docType?: string | null; type?: string | null }
 
 export function etatDuDocument(doc: DocumentARanger): EtatDocument {
   if (!estDocumentEmis(doc)) return BROUILLON
-  const statut = (doc.status ?? '').normalize('NFD').replaceAll(/\p{M}/gu, '')
+  const statut = statutSansAccents(doc.status)
   return estDuType(doc, 'devis') ? ETATS_DES_DEVIS[statut] ?? DEVIS_ENVOYE : ETATS_DES_FACTURES[statut] ?? FACTURE_EMISE
 }
 

@@ -10,7 +10,8 @@ import { Champ, Saisie, type SaisieProps } from '../commun/Champ'
 import { classes } from '../commun/classes'
 import { BoutonAction, Tuile } from '../commun/Etiquettes'
 import { Fenetre } from '../commun/Fenetre'
-import { empreinte, fauteDeLaSaisie, NON_ENREGISTRE, nomDuLot, TYPES, VUES, type Faute } from './lignes'
+import { NON_ENREGISTRE } from '../commun/stockage'
+import { empreinte, fauteDeLaSaisie, nomDuLot, TYPES, VUES, type Faute } from './lignes'
 
 interface FenetrePrestationProps extends Pick<PrestationsBtp, 'saisie' | 'lots' | 'enregistrer'> {
   /** L'élément est enregistré et la fenêtre se ferme. */

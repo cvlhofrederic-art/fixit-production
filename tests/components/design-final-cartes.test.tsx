@@ -1,11 +1,12 @@
 /** Cartes chiffrées des écrans de liste (barres, anneau), métier d'un intitulé et pastille aux initiales. */
 import { describe, expect, it } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { BrickWall, Construction, Fan, HardHat, House, ShieldCheck, Truck, Umbrella, Warehouse, Wrench, Zap } from 'lucide-react'
+import { Bath, BrickWall, Construction, Fan, HardHat, House, ShieldCheck, Truck, Umbrella, Warehouse, Wrench, Zap } from 'lucide-react'
 import { Avatar, initiales } from '@/components/dashboard/final/commun/Avatar'
 import { CarteAnneau } from '@/components/dashboard/final/commun/CarteAnneau'
 import { CarteBarres } from '@/components/dashboard/final/commun/CarteBarres'
 import { metierDe } from '@/components/dashboard/final/commun/metiers'
+import { CATEGORIES } from '@/lib/marches/categories'
 
 const BARRES = [
   { cle: 'a', icone: BrickWall, teinte: 'a', libelle: 'Muros', precision: '2 orçamentos', texte: '80 €', valeur: 80 },
@@ -95,8 +96,14 @@ describe('metierDe', () => {
     [ShieldCheck, ['Seguro de responsabilidade civil', 'Assurance décennale']], [Truck, ['Viatura de serviço', 'Location longue durée du fourgon']],
     [Warehouse, ['Arrendamento do armazém', 'Location de l’entrepôt']], [Fan, ['Ventilação', 'VMC double flux']], [Construction, ['Andaime de fachada', 'Échafaudage de façade']],
     [Wrench, ['Linha de vida na cobertura', 'Serrurerie']], [House, ['Tela asfáltica APP', 'Membrane bitumineuse APP']], [Umbrella, ['Membrana de EPDM', 'Membrane EPDM']],
+    [Bath, ['Remodelação de balneários', 'Rénovation des vestiaires']],
   ])('l’icône de ce qui a la sienne, la même dans les deux langues (%#)', (icone, intitules) => {
     expect(intitules.map((intitule) => metierDe(intitule).icone)).toEqual([icone, icone])
+  })
+
+  it('une catégorie de la bourse a la même icône et la même teinte dans les deux langues', () => {
+    const dessin = (nom: string) => { const { icone, teinte } = metierDe(nom); return [icone, teinte] }
+    expect(CATEGORIES.map(({ id, label }) => [id, ...dessin(label)])).toEqual(CATEGORIES.map(({ id, labelFr }) => [id, ...dessin(labelFr)]))
   })
 
   it('le premier métier reconnu donne l’icône ; aucun : le casque', () => {
