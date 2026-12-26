@@ -1698,10 +1698,10 @@ export default function MobileDashboard() {
                 <label className="text-xs font-semibold text-gray-600 block mb-1">Fourchette de prix{mentionTaxe(artisan, 'ht', 'fr')} (€)</label>
                 <div className="flex items-center gap-2">
                   <input type="number" value={motifForm.price_min} onChange={e => setMotifForm(p => ({ ...p, price_min: e.target.value }))}
-                    placeholder="Min" className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
+                    placeholder="Min" className="flex-1 min-w-0 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
                   <span className="text-gray-500 text-sm font-medium">à</span>
                   <input type="number" value={motifForm.price_max} onChange={e => setMotifForm(p => ({ ...p, price_max: e.target.value }))}
-                    placeholder="Max" className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
+                    placeholder="Max" className="flex-1 min-w-0 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
                   <span className="text-xs text-gray-500 flex-shrink-0">€</span>
                 </div>
                 <p className="text-[10px] text-gray-500 mt-1">Fourchette tarifaire. Le prix exact sera ajusté selon le devis.</p>

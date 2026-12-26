@@ -31,6 +31,13 @@ const niveau = (element: Element) => Number(/\bz-\[?(\d+)/.exec(element.classNam
 const passeDevant = (dessus: Element, dessous: Element) => niveau(dessus) > niveau(dessous)
   || (niveau(dessus) === niveau(dessous) && Boolean(dessous.compareDocumentPosition(dessus) & Node.DOCUMENT_POSITION_FOLLOWING))
 
+async function ouvrirFenetre(onglet: string, ouverture: string): Promise<void> {
+  const { default: MobileDashboard } = await import('@/app/(commun)/pro/mobile/page')
+  render(<MobileDashboard />)
+  fireEvent.click(await screen.findByText(onglet, {}, { timeout: 5000 }))
+  fireEvent.click(screen.getByRole('button', { name: ouverture }))
+}
+
 beforeEach(() => {
   vi.stubGlobal('innerWidth', 390) // la preuve d'intervention refuse un grand écran
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [] }) })))
@@ -45,10 +52,13 @@ it.each([
   ['preuve d’intervention', 'mob.nav.home', 'setProofBooking', 'mob.pow.next →'],
   ['document de conformité', 'mob.nav.docs', 'setShowComplianceModal', 'Enregistrer'],
 ])('fenêtre « %s » : devant la barre du bas', async (_nom, onglet, ouverture, validation) => {
-  const { default: MobileDashboard } = await import('@/app/(commun)/pro/mobile/page')
-  render(<MobileDashboard />)
-  fireEvent.click(await screen.findByText(onglet, {}, { timeout: 5000 }))
-  fireEvent.click(screen.getByRole('button', { name: ouverture }))
+  await ouvrirFenetre(onglet, ouverture)
   const fenetre = (await screen.findByRole('button', { name: validation })).closest('.fixed.inset-0')!
   expect(passeDevant(fenetre, screen.getByRole('navigation'))).toBe(true)
+})
+
+// Un champ `flex-1` ne descend pas sous sa largeur d'origine sans `min-w-0` : à deux, « Max » sortait de l'écran à droite.
+it('fenêtre « nouveau motif » : les prix « Min » et « Max » se partagent la largeur', async () => {
+  await ouvrirFenetre('mob.nav.home', 'setMotifModal')
+  for (const champ of ['Min', 'Max']) expect(screen.getByPlaceholderText(champ)).toHaveClass('flex-1', 'min-w-0')
 })
