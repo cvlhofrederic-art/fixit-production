@@ -203,6 +203,25 @@ describe('onglets Devis et Facture', () => {
     await faire(vue, (e) => e.changerDeType('devis'))
     expect([vue.result.current.docId, vue.result.current.docDate]).toEqual([BROUILLON.id, '2026-11-03'])
   })
+
+  // Un devis validé devenait une facture à son numéro : le type est figé dès qu'un numéro de série existe.
+  it.each([
+    ['brouillon sans numéro', { docNumber: '' }, false],
+    ['brouillon au numéro provisoire', { docNumber: 'BR-2026-003' }, false],
+    ['ancien brouillon qui porte déjà un numéro de série', { docNumber: 'FACT-2026-007' }, true],
+    ['document émis', { docNumber: 'FACT-2026-007', status: 'envoye' }, true],
+  ])('%s : l’autre onglet est ouvert ou grisé', (_cas, etat, fige) => {
+    const { current } = monter({ ...BROUILLON, ...etat }).result
+    expect(current.typeFige).toBe(fige)
+    expect(current.ongletFige('facture')).toEqual({})
+    expect(current.ongletFige('devis')).toEqual(fige ? { disabled: true, title: expect.stringContaining('son type ne change plus') } : {})
+  })
+
+  it('facture émise dont « Acompte » vide le numéro affiché : le type reste figé', async () => {
+    const vue = monter({ ...BROUILLON, docNumber: 'FACT-2026-007', status: 'envoye' })
+    await faire(vue, (e) => e.handleSelectSubType('acompte'))
+    expect([vue.result.current.docNumber, vue.result.current.typeFige]).toEqual(['', true])
+  })
 })
 
 describe('avoir', () => {
