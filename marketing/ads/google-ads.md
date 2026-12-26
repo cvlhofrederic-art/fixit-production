@@ -170,7 +170,7 @@ Título 3: Contabilidade IA Incluída — Vitfix.io
 Descrição 1: Gera orçamentos e faturas em segundos. 
 Contabilidade IA, agenda online e comparador de materiais.
 Descrição 2: Starter gratuito. Pro por 49€/mês. 
-14 dias de teste sem compromisso.
+30 dias de teste sem compromisso.
 URL de destino: vitfix.io/pt/pro/register/
 ```
 

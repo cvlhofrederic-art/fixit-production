@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     },
   },
   openGraph: {
-    title: 'Simulador de Orçamento Grátis : VITFIX',
+    title: 'Simulador de Orçamento Grátis: VITFIX',
     description: 'Descreva as suas obras e peça um orçamento grátis, sem compromisso.',
     url: 'https://vitfix.io/pt/simulador-orcamento/',
     siteName: 'VITFIX',
@@ -54,7 +54,7 @@ export default function SimuladorOrcamentoPage() {
     '@graph': [
       {
         '@type': 'WebPage',
-        name: 'Simulador de Orçamento : VITFIX Portugal',
+        name: 'Simulador de Orçamento: VITFIX Portugal',
         url: 'https://vitfix.io/pt/simulador-orcamento/',
         description: 'Descreva as suas obras e peça um orçamento grátis em Portugal, sem compromisso.',
         inLanguage: 'pt-PT',
