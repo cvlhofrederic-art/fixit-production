@@ -13,14 +13,13 @@ export interface DemandeServices {
   charge?: Ligne
 }
 
-interface Requete {
+interface Requete extends Promise<unknown> {
   select: () => Requete
   insert: (charge: Ligne) => Requete
   update: (charge: Ligne) => Requete
   delete: () => Requete
   eq: (colonne: string, valeur: unknown) => Requete
-  single: () => Promise<unknown>
-  then: Promise<unknown>['then']
+  single: () => Requete
 }
 
 export const tableServices = {
@@ -56,15 +55,15 @@ export const clientServices = () => ({
     from(table: string): Requete {
       if (table !== 'services') throw new Error(`table inattendue : ${table}`)
       const demande: DemandeServices = { operation: 'select', filtres: [] }
-      const requete: Requete = {
+      // Une vraie promesse : la demande part une fois la chaîne écrite, avec son opération et ses filtres.
+      const requete: Requete = Object.assign(Promise.resolve().then(() => repondre(demande)), {
         select: () => requete,
-        insert: (charge) => { demande.operation = 'insert'; demande.charge = charge; return requete },
-        update: (charge) => { demande.operation = 'update'; demande.charge = charge; return requete },
+        insert: (charge: Ligne) => { demande.operation = 'insert'; demande.charge = charge; return requete },
+        update: (charge: Ligne) => { demande.operation = 'update'; demande.charge = charge; return requete },
         delete: () => { demande.operation = 'delete'; return requete },
-        eq: (colonne, valeur) => { demande.filtres.push([colonne, valeur]); return requete },
-        single: () => repondre(demande),
-        then: (suite, echec) => repondre(demande).then(suite, echec),
-      }
+        eq: (colonne: string, valeur: unknown) => { demande.filtres.push([colonne, valeur]); return requete },
+        single: () => requete,
+      })
       return requete
     },
   },
