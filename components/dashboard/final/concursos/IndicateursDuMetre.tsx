@@ -4,10 +4,11 @@ import { CalendarClock, Euro, ListChecks, Scale } from 'lucide-react'
 import { dateDeCle } from '@/lib/agenda/dates'
 import { partChiffree, referenceDuConcurso, type ConcursoLu, type LotDuMetre } from '@/lib/btp/concursos'
 import { useLocale } from '@/lib/i18n/context'
+import { dixJours } from '../commun/dixJours'
 import { ABSENT, euros, INSECABLE, jourMois, nombre, POINT, pourcent } from '../commun/formats'
 import { Indicateur, RangeeIndicateurs, type Chiffres } from '../commun/Indicateurs'
 import { metierDe } from '../commun/metiers'
-import { dansNJours, dixJours } from './remise'
+import { dansNJours } from './remise'
 import { statutDe } from './statuts'
 
 interface IndicateursDuMetreProps {
@@ -61,7 +62,7 @@ function lesLots({ lots, total }: ConcursoLu, isPt: boolean): Chiffres {
 function remise(concurso: ConcursoLu, isPt: boolean): Chiffres {
   const { jours, dateRemise, statut } = concurso
   const aPreparer = statut === 'en_cours'
-  const graphique = dixJours(aPreparer ? [concurso] : [], ({ id }) => referenceDuConcurso(id), isPt)
+  const graphique = dixJours(aPreparer ? [{ jour: dateRemise, nom: referenceDuConcurso(concurso.id) }] : [], isPt)
   if (jours === null) return { valeur: ABSENT, absent: true, graphique }
   return {
     ton: aPreparer ? 'warn' : 'n', valeur: jourMois(dateDeCle(dateRemise)),

@@ -4,10 +4,11 @@ import { BadgeCheck, CalendarClock, Euro, FileSpreadsheet } from 'lucide-react'
 import { dateDeCle } from '@/lib/agenda/dates'
 import type { BilanConcursos, ConcursoLu } from '@/lib/btp/concursos'
 import { useLocale } from '@/lib/i18n/context'
+import { dixJours } from '../commun/dixJours'
 import { ABSENT, accorder, compteInsecable, euros, INSECABLE, jourMois, nombre, POINT } from '../commun/formats'
 import { Indicateur, RangeeIndicateurs, type Chiffres } from '../commun/Indicateurs'
 import { estManque, indicateurAbsent, type Manque } from '../commun/manque'
-import { dansNJours, dixJours } from './remise'
+import { dansNJours } from './remise'
 import { STATUTS, statutDe } from './statuts'
 
 interface Contexte {
@@ -72,7 +73,7 @@ function reussite({ bilan: { tauxDeReussite, gagnes, perdus }, isPt }: Contexte)
 }
 
 function prochaineRemise({ bilan: { prochaine, enCours }, isPt }: Contexte): Chiffres {
-  const graphique = dixJours(enCours, nomDe, isPt)
+  const graphique = dixJours(enCours.map((concurso) => ({ jour: concurso.dateRemise, nom: nomDe(concurso) })), isPt)
   if (!prochaine) return { valeur: ABSENT, absent: true, graphique }
   return { valeur: jourMois(dateDeCle(prochaine.dateRemise)), legende: dansNJours(prochaine.jours ?? 0, isPt), graphique }
 }

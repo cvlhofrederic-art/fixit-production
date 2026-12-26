@@ -32,7 +32,8 @@ interface CarteBarresProps {
 
 const enCouleur = (couleur?: string): (CSSProperties & { '--ts': string }) | undefined => (couleur ? { '--ts': couleur } : undefined)
 
-function entrer(liste: HTMLElement, retard: number): void {
+/** Entrée des barres d'une carte `.es-bh`, ligne après ligne. */
+export function entrerBarres(liste: HTMLElement, retard: number): void {
   Array.from(liste.children).forEach((ligne, i) => {
     glisser(ligne.querySelector('.bh-t'), retard + i * 60, -10)
     animer(ligne.querySelector('.bh-b i'), [{ transform: 'scaleX(0)' }, { transform: 'none' }], { delay: retard + 80 + i * 60, duration: 850 })
@@ -42,7 +43,7 @@ function entrer(liste: HTMLElement, retard: number): void {
 /** Carte d'une liste chiffrée : une barre horizontale par élément. */
 export function CarteBarres({ titre, sousTitre = '', barres, surCent = false }: Readonly<CarteBarresProps>) {
   const liste = useRef<HTMLUListElement>(null)
-  useEntree(liste, entrer)
+  useEntree(liste, entrerBarres)
   const { cible, gestes } = useMiseEnAvant()
   const maximum = surCent ? 100 : Math.max(...barres.map(({ valeur }) => valeur), 1)
   return (
