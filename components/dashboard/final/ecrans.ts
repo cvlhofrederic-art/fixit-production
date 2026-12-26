@@ -14,6 +14,7 @@ const ECRANS_FINAUX: CartePrechargement = {
   bibliotheque: prestations,
   rapports: () => import('./rapports/RapportsFinal'),
   clients: () => import('./clients/ClientsFinal'),
+  outillage: () => import('./outillage/OutillageFinal'),
 }
 
 /** Un écran refait a son propre en-tête, avec son fil « Tableau de bord › rubrique ». */

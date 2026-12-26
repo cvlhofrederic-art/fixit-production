@@ -64,8 +64,18 @@ export interface InventaireOutillage {
   brouillonDesFiltres: () => BrouillonOutil
 }
 
+/** Ce que l'écran écrit à côté d'un outil, et que la recherche doit donc trouver. */
+export interface TextesDeLInventaire {
+  /** Noms des catégories, si l'écran a les siens. */
+  nomDuGroupe?: typeof libelleGroupe
+  /** Où est l'outil, si l'écran le cherche aussi. */
+  texteDuLieu?: (outil: OutilEcran, lieux: { contexte: ContexteOutillage; parId: ElementsParId; isPt: boolean }) => string
+}
+
 /** Répertoire de la société : recherche sans accents, filtres, rangement. Partagé par l'écran actuel et par le design final. */
-export function useInventaireOutillage(contexte: ContexteOutillage, isPt: boolean): InventaireOutillage {
+export function useInventaireOutillage(
+  contexte: ContexteOutillage, isPt: boolean, { nomDuGroupe = libelleGroupe, texteDuLieu }: TextesDeLInventaire = {},
+): InventaireOutillage {
   const [recherche, setRecherche] = useState('')
   const [filtreGroupe, setFiltreGroupe] = useState<'' | GroupeOutil>('')
   const [filtreLieu, setFiltreLieu] = useState('')
@@ -76,8 +86,8 @@ export function useInventaireOutillage(contexte: ContexteOutillage, isPt: boolea
     const lieu = filtreLieu ? emplacementDuChoix(filtreLieu) : null
     return outils
       .filter(o => !lieu || estA(o, lieu, parId))
-      .filter(o => correspondRecherche(recherche, [o.nom, o.reference, o.notes, libelleGroupe(groupeDe(o), isPt)]))
-  }, [outils, filtreLieu, parId, recherche, isPt])
+      .filter(o => correspondRecherche(recherche, [o.nom, o.reference, o.notes, nomDuGroupe(groupeDe(o), isPt), texteDuLieu?.(o, { contexte, parId, isPt }) ?? null]))
+  }, [contexte, outils, filtreLieu, parId, recherche, isPt, nomDuGroupe, texteDuLieu])
   const groupesDuRepertoire = ORDRE_GROUPES.filter(g => g !== 'vehicule' && outils.some(o => groupeDe(o) === g))
   const groupeActif = filtreGroupe && groupesDuRepertoire.includes(filtreGroupe) ? filtreGroupe : ''
   const filtres = useMemo(() => trouves.filter(o => !groupeActif || groupeDe(o) === groupeActif), [trouves, groupeActif])

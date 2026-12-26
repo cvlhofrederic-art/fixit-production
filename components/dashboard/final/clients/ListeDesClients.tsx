@@ -1,11 +1,12 @@
 'use client'
 
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { CalendarPlus, FileText, Pencil, Trash2 } from 'lucide-react'
 import type { FicheClient } from '@/lib/base-clients'
 import { useLocale } from '@/lib/i18n/context'
 import { Avatar } from '../commun/Avatar'
 import { classes } from '../commun/classes'
+import { gestesDeDepliage } from '../commun/depliage'
 import { BoutonAction, Categorie } from '../commun/Etiquettes'
 import { ABSENT, euros } from '../commun/formats'
 import { phraseDuManque } from '../commun/manque'
@@ -40,15 +41,7 @@ interface ListeDesClientsProps {
 /** Tableau des clients : un clic sur une ligne, ou Entrée sur le nom, déplie sa fiche. */
 export default function ListeDesClients({ lignes, filtre, baseVide, incomplete, ouvert, basculer, ficheDe, gestes }: Readonly<ListeDesClientsProps>) {
   const isPt = useLocale() === 'pt'
-  // Un lecteur d'écran, lui, clique sur le nom : la ligne reçoit ce clic.
-  const auClavier = (id: string) => (e: KeyboardEvent) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return
-    e.preventDefault()
-    if (!e.repeat) basculer(id)
-  }
-  const auClic = (id: string) => (e: MouseEvent) => {
-    if (e.target instanceof Element && !e.target.closest('a,button')) basculer(id)
-  }
+  const { auClic, titre } = gestesDeDepliage(ouvert, basculer)
 
   const colonnes: readonly Colonne<LigneClient>[] = [
     {
@@ -56,7 +49,7 @@ export default function ListeDesClients({ lignes, filtre, baseVide, incomplete, 
       cellule: ({ id, nom, ville }, rangees) => (
         <span className="who">
           <Avatar nom={nom} className="mg-av" />
-          <span className="c2"><b role="button" tabIndex={0} aria-expanded={id === ouvert} onKeyDown={auClavier(id)}>{nom}</b><small>{ville}</small>{rangees}</span>
+          <span className="c2"><b {...titre(id)}>{nom}</b><small>{ville}</small>{rangees}</span>
         </span>
       ),
     },

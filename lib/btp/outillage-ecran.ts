@@ -40,9 +40,9 @@ export function nomObra(l: Readonly<{ titre: string; client?: string }>): string
 /** Tri des obras par nom affiché ; une obra sans titre ni client (« — ») en dernier. */
 export const triObras = (a: string, b: string) => Number(a === '—') - Number(b === '—') || a.localeCompare(b, 'pt')
 
-/** Nom d'un emplacement : « Armazém », le titre de l'obra, le nom du ponto de obra ou de la viatura. */
-export function nomEmplacement(e: Emplacement, contexte: ContexteOutillage, isPt: boolean, parId: ElementsParId): string {
-  if (e.type === 'depot') return nomDepot(isPt)
+/** Nom d'un emplacement : « Armazém » (`depot`, que le design final nomme autrement), le titre de l'obra, le nom du ponto de obra ou de la viatura. */
+export function nomEmplacement(e: Emplacement, contexte: ContexteOutillage, isPt: boolean, parId: ElementsParId, depot = nomDepot(isPt)): string {
+  if (e.type === 'depot') return depot
   if (e.type === 'chantier') {
     const obra = contexte.lieux.find(l => l.id === e.id)
     return obra ? nomObra(obra) : (isPt ? 'Obra apagada' : 'Chantier supprimé')

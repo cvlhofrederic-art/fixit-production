@@ -150,6 +150,7 @@ const ClientsFinal = dynamic(() => import('@/components/dashboard/final/clients/
 const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrats/ContratsFinal'), { loading: SectionLoader })
 const PrestationsFinal = dynamic(() => import('@/components/dashboard/final/prestations/PrestationsFinal'), { loading: SectionLoader })
 const RapportsFinal = dynamic(() => import('@/components/dashboard/final/rapports/RapportsFinal'), { loading: SectionLoader })
+const OutillageFinal = dynamic(() => import('@/components/dashboard/final/outillage/OutillageFinal'), { loading: SectionLoader })
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { loading: SectionLoader })
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { loading: SectionLoader })
 const StatistiquesFinal = dynamic(() => import('@/components/dashboard/final/statistiques/StatistiquesFinal'), { loading: SectionLoader })
@@ -1668,9 +1669,8 @@ function DashboardPage() {
           {/* ────── OUTILLAGE ET VÉHICULES (Société BTP) — répertoire et vérification du vendredi ────── */}
           {activePage === 'outillage' && orgRole === 'pro_societe' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas ferramentas e viaturas' : 'Erreur dans l’outillage'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <OutillageSection />
-            </div>
+            {designFinal && artisan ? <OutillageFinal artisan={artisan} {...entreeEcranFinal} />
+              : <div className="p-4 lg:p-5 animate-fadeIn"><OutillageSection /></div>}
             </FiletSocieteBtp>
           )}
 

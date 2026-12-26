@@ -74,15 +74,17 @@ export interface FormulaireVerification {
 }
 
 /** Formulaire d'un chantier. La saisie appartient à l'écran, qui choisit de la garder ou non quand le formulaire se ferme. */
-export function useFormulaireVerification({ outils, isPt, saisie, setSaisie }: Readonly<{
+export function useFormulaireVerification({ outils, isPt, nomDuGroupe = libelleGroupe, saisie, setSaisie }: Readonly<{
   outils: OutilEcran[]
   isPt: boolean
+  /** Noms des catégories, si l'écran a les siens. */
+  nomDuGroupe?: typeof libelleGroupe
   saisie: SaisieVerification
   setSaisie: Dispatch<SetStateAction<SaisieVerification>>
 }>): FormulaireVerification {
   const avecRecherche = outils.length > SEUIL_RECHERCHE
   const filtre = avecRecherche ? saisie.recherche : ''
-  const visibles = outils.filter(o => correspondRecherche(filtre, [o.nom, o.reference, libelleGroupe(groupeDe(o), isPt)]))
+  const visibles = outils.filter(o => correspondRecherche(filtre, [o.nom, o.reference, nomDuGroupe(groupeDe(o), isPt)]))
   const reponse = (id: string) => saisie.reponses[id] ?? REPONSE_VIDE
   const observations = saisie.observations.trim() || null
 
