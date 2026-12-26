@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { isDocDraftStatus, useDocumentCancel } from '@/components/dashboard/useDocumentCancel'
 import type { PaiementSaisi } from '@/hooks/dashboard/usePaiementFacture'
@@ -27,7 +27,7 @@ import { aNumeroDefinitif } from '@/lib/facture-depuis-devis'
 import type { OrgRole } from '@/lib/hooks/useOrgRoleContext'
 import { traducteurPour, useTranslation } from '@/lib/i18n/context'
 import { fichePortugaise } from '@/lib/numerotation-prefixes'
-import { downloadSavedDevis } from '@/lib/pdf/download-saved-devis'
+import { apercuSavedDevis, downloadSavedDevis } from '@/lib/pdf/download-saved-devis'
 import { appliquerRibCourant, chargerRibProfil } from '@/lib/rib-profil'
 import { appliquerFormeProfil } from '@/lib/statut-juridique-btp'
 import { supabase } from '@/lib/supabase'
@@ -92,28 +92,40 @@ export function useFactures({ artisan, savedDocuments, setSavedDocuments, openFa
   // Filtre les factures annulées de la liste active (statut 'cancelled' DB EN
   // ou 'annule' localStorage FR). Le record reste en DB pour audit légal
   // (art. L123-22 C. com., conservation 10 ans) mais disparaît du flux actif.
-  const factureDocs = savedDocuments.filter(d =>
+  const factureDocs = useMemo(() => savedDocuments.filter(d =>
     d.docType === 'facture' && d.status !== 'cancelled' && d.status !== 'annule'
-  )
+  ), [savedDocuments])
 
-  // Wrapper : pour les brouillons on ouvre un modal stylé (vs `confirm()` natif
-  // moche). Pour les docs émis, le hook gère déjà son propre DocumentCancelModal.
-  const handleRemoveDoc = (doc: PersistedDocument) => {
-    if (estFactureBrouillon(doc, orgRole)) {
-      setPendingDraftDelete(doc)
-      return
-    }
+  /** Ouvre la fenêtre d'annulation d'une facture émise, quel que soit le nom de son statut. */
+  const demanderAnnulation = (doc: PersistedDocument) => {
     // BTP : annulation refusée tant qu'une autre facture porte le même numéro (le serveur annule par numéro).
     if (estBtp && numeroPorteParUnAutreDocument(doc, savedDocuments)) {
       toast.error(messageAnnulationNumeroEnDouble(doc.docNumber, tx))
       return
     }
-    // Facture émise au statut local 'envoye' (BTP, artisan) — le hook la supprimerait comme un brouillon.
-    if (isDocDraftStatus(doc.status, 'facture')) {
-      setCancellingDoc(doc)
-      return
+    // Sans passer par le hook : une facture émise au statut local 'envoye' (BTP, artisan), il la supprimerait comme un
+    // brouillon.
+    setCancellingDoc(doc)
+  }
+
+  // Wrapper : pour les brouillons on ouvre un modal stylé (vs `confirm()` natif
+  // moche). Pour les docs émis, l'annulation avec son motif.
+  const handleRemoveDoc = (doc: PersistedDocument) => {
+    if (estFactureBrouillon(doc, orgRole)) setPendingDraftDelete(doc)
+    else demanderAnnulation(doc)
+  }
+
+  /**
+   * Design final : la base vient d'annuler la facture. Si ce navigateur ne peut pas l'écrire (stockage plein ou bloqué),
+   * la liste la montre quand même annulée : elle se recharge depuis la base.
+   */
+  const noterAnnulation = () => {
+    try {
+      handleCancelled()
+    } catch (err) {
+      console.warn('[annulation] copie locale non écrite', err)
+      setSavedDocuments(prev => prev.map(d => (cancellingDoc && estLeDocument(d, cancellingDoc) ? { ...d, status: 'annule' } : d)))
     }
-    _handleRemoveDocRaw(doc)
   }
 
   const confirmPendingDraftDelete = () => {
@@ -282,8 +294,8 @@ export function useFactures({ artisan, savedDocuments, setSavedDocuments, openFa
     passerEnvoyee(doc)
   }
 
-  /** Prépare le message dans la messagerie du poste (sans pièce jointe) et note l'envoi. */
-  const envoyerEmail = (doc: PersistedDocument) => {
+  /** Ouvre le message dans la messagerie du poste, sans pièce jointe ; rien n'est noté. */
+  const ouvrirEmail = (doc: PersistedDocument) => {
     // Société BTP : dans la langue de ses documents, comme la facture jointe. Artisan : inchangé.
     const langueMail = langueDocumentsBtp(artisan, locale)
     const tm: (cle: string) => string = estBtp && langueMail !== locale ? traducteurPour(langueMail) : t
@@ -292,6 +304,11 @@ export function useFactures({ artisan, savedDocuments, setSavedDocuments, openFa
     const signature = `${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`
     const body = encodeURIComponent(`${tm('proDash.factures.emailSalutation')} ${doc.clientName || ''},\n\n${corps}\n\n${tm('proDash.factures.emailFormule')},\n${signature}`)
     window.open(`mailto:${encodeURIComponent(doc.clientEmail ?? '')}?subject=${subject}&body=${body}`)
+  }
+
+  /** Prépare le message et note l'envoi. */
+  const envoyerEmail = (doc: PersistedDocument) => {
+    ouvrirEmail(doc)
     // BTP : un brouillon sans numéro reste un brouillon (il s'émet par « Valider et enregistrer »).
     if (estBtp && !aNumeroDefinitif({ docNumber: doc.docNumber })) return
     // Payée, annulée, remboursée, en retard : l'e-mail part, le statut ne recule pas.
@@ -299,9 +316,10 @@ export function useFactures({ artisan, savedDocuments, setSavedDocuments, openFa
     passerEnvoyee(doc)
   }
 
-  const telechargerFacture = async (doc: PersistedDocument) => {
+  /** Produit le PDF d'une facture ; un échec se dit. */
+  const produirePdf = async (doc: PersistedDocument, produire: typeof downloadSavedDevis) => {
     try {
-      await downloadSavedDevis(doc as Parameters<typeof downloadSavedDevis>[0], {
+      await produire(doc as Parameters<typeof downloadSavedDevis>[0], {
         locale: locale as 'fr' | 'pt' | 'en',
         t,
         artisan: artisan ? {
@@ -320,11 +338,15 @@ export function useFactures({ artisan, savedDocuments, setSavedDocuments, openFa
     }
   }
 
+  const telechargerFacture = (doc: PersistedDocument) => produirePdf(doc, downloadSavedDevis)
+  /** Société BTP : le même PDF, dans un nouvel onglet. */
+  const apercevoirFacture = (doc: PersistedDocument) => produirePdf(doc, apercuSavedDevis)
+
   return {
     factureDocs,
-    cancellingDoc, setCancellingDoc, handleCancelled, handleRemoveDoc,
+    cancellingDoc, setCancellingDoc, handleCancelled, noterAnnulation, handleRemoveDoc, demanderAnnulation,
     pendingDraftDelete, setPendingDraftDelete, confirmPendingDraftDelete,
-    enregistrerPaiements, emettreAcompte, preparerAvoir, marquerEnvoyee, envoyerEmail, telechargerFacture,
+    enregistrerPaiements, emettreAcompte, preparerAvoir, marquerEnvoyee, envoyerEmail, ouvrirEmail, telechargerFacture, apercevoirFacture,
     acomptesEmisSur, emittedOrdresFor, avoirDe,
   }
 }

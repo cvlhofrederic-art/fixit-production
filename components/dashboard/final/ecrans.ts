@@ -7,6 +7,7 @@ const ECRANS_FINAUX: CartePrechargement = {
   home: () => import('./tableau-de-bord/TableauDeBordFinal'),
   revenus: () => import('./recettes/RecettesFinal'),
   stats: () => import('./statistiques/StatistiquesFinal'),
+  factures: () => import('./factures/FacturesFinal'),
   situations: () => import('./situations/SituationsFinal'),
   garanties: () => import('./retenues/RetenuesFinal'),
   contrats: () => import('./contrats/ContratsFinal'),

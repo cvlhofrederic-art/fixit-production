@@ -24,12 +24,14 @@ interface OngletsProps<T extends string> {
    * - `affichage` : réglage d'un graphique ou d'une carte, qui ne change pas de contenu.
    */
   genre?: 'ecran' | 'partie' | 'vue' | 'affichage'
+  /** `fp-tabs` : dans la fenêtre d'un paiement, avec ses marges. */
+  classe?: 'fp-tabs'
 }
 
 const PAS: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
 
 /** Onglets et sélecteurs du design final : la pastille blanche glisse d'un choix à l'autre. */
-export function Onglets<T extends string>({ libelle, choix, actif, onChoisir, genre = 'vue' }: Readonly<OngletsProps<T>>) {
+export function Onglets<T extends string>({ libelle, choix, actif, onChoisir, genre = 'vue', classe }: Readonly<OngletsProps<T>>) {
   const groupe = useRef<HTMLDivElement>(null)
   const precedent = useRef(actif)
   const onglets = genre !== 'affichage'
@@ -60,7 +62,8 @@ export function Onglets<T extends string>({ libelle, choix, actif, onChoisir, ge
 
   return (
     <div
-      className={classes('tog3', genre === 'ecran' && 'se-tabs', genre === 'partie' && 'bo-tabs', fondu && 'ax-scr')} role={onglets ? 'tablist' : 'group'} aria-label={libelle}
+      className={classes('tog3', genre === 'ecran' && 'se-tabs', genre === 'partie' && 'bo-tabs', classe, fondu && 'ax-scr')}
+      role={onglets ? 'tablist' : 'group'} aria-label={libelle}
       ref={groupe} onKeyDown={onglets ? auClavier : undefined}
     >
       {choix.map(({ id, libelle: nom, desactive }) => {

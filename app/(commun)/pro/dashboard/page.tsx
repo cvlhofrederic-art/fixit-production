@@ -166,6 +166,7 @@ const PipelineFinal = dynamic(() => import('@/components/dashboard/final/pipelin
 const OutillageFinal = dynamic(() => import('@/components/dashboard/final/outillage/OutillageFinal'), { loading: SectionLoader })
 const PointageFinal = dynamic(() => import('@/components/dashboard/final/pointage/PointageFinal'), { loading: SectionLoader })
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { loading: SectionLoader })
+const FacturesFinal = dynamic(() => import('@/components/dashboard/final/factures/FacturesFinal'), { loading: SectionLoader })
 const SituationsFinal = dynamic(() => import('@/components/dashboard/final/situations/SituationsFinal'), { loading: SectionLoader })
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { loading: SectionLoader })
 const StatistiquesFinal = dynamic(() => import('@/components/dashboard/final/statistiques/StatistiquesFinal'), { loading: SectionLoader })
@@ -974,6 +975,7 @@ function DashboardPage() {
     ouvre: (ecran: string) => isProGerant || sectionOuverteAuCompte(ecran, { proCanAccess, salarieDeTerrain }),
     modifie: (module: string) => isProGerant || proCanWrite(module),
   }), [isProGerant, proCanAccess, proCanWrite, salarieDeTerrain])
+  const editeurDeFacture = activePage === 'factures' && showFactureForm
   const idRubrique = groupeDeLaSection(menuNouveau.groupes, roleMenu, activePage)
   const ouvrirChantier = useCallback((id: string) => {
     navigateTo('chantiers')
@@ -1282,7 +1284,7 @@ function DashboardPage() {
         ref={zoneEcran} {...(designFinal && ZONE_FOCALISABLE)}>
 
           {/* Fil « Tableau de bord › rubrique » au-dessus du titre de l'écran (nouveau design) ; un écran final a le sien. */}
-          {nouveauDesign && !(designFinal && estUnEcranFinal(activePage)) && (
+          {nouveauDesign && !(designFinal && estUnEcranFinal(activePage) && !editeurDeFacture) && (
             <FilAriane groupes={menuNouveau.groupes} orgRole={roleMenu} activePage={activePage} isPt={isPt} navigateTo={navigateTo} />
           )}
 
@@ -1484,7 +1486,10 @@ function DashboardPage() {
           {/* ────── FACTURES ────── */}
           {activePage === 'factures' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nas faturas' : 'Erreur dans les factures'}>
-            <FacturesSection
+            {/* L'éditeur n'est pas encore refait : il s'ouvre dans l'écran d'avant, sous le fil de la page. */}
+            {designFinal && artisan && !editeurDeFacture ? <FacturesFinal
+              artisan={artisan} {...entreeEcranFinal} modifierDocuments={setSavedDocuments} ouvrirEditeur={openFactureForm}
+            /> : <FacturesSection
               artisan={artisan!} services={services} bookings={bookings}
               /* eslint-disable @typescript-eslint/no-explicit-any */
               savedDocuments={savedDocuments as any} setSavedDocuments={setSavedDocuments as any}
@@ -1492,7 +1497,7 @@ function DashboardPage() {
               convertingDevis={convertingDevis as any} setConvertingDevis={setConvertingDevis as any}
               openFactureForm={openFactureForm as any}
               /* eslint-enable @typescript-eslint/no-explicit-any */
-            />
+            />}
             </SectionErrorBoundary>
           )}
 

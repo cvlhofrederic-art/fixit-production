@@ -13,7 +13,7 @@ export type Doc = Record<string, unknown>
 /** Relevé, dans l'ordre : ce qui est parti, puis ses détails. */
 export const envois: unknown[][] = []
 
-/** Réponses du serveur, par adresse ; sans réponse prévue : { success: true }. */
+/** Réponses du serveur, par adresse ; sans réponse prévue : { success: true }. `archive` : le téléchargement groupé échoue. */
 export const reponses: Record<string, { statut: number; corps: unknown }> = {}
 
 export const NUMERO_TIRE = 'NUM-TIRE-1'
@@ -68,6 +68,7 @@ export const pdfReleve = () => ({
 export const archiveRelevee = () => ({
   telechargerDocumentsGroupes: async (docs: Doc[], contexte: Parameters<typeof contexteDuPdf>[0], { nomArchive }: { nomArchive: string }) => {
     envois.push(['archive', docs.map((doc) => doc.docNumber), contexteDuPdf(contexte), nomArchive])
+    if (reponses.archive) return { telecharges: 0, echecs: docs.map((doc) => String(doc.docNumber)), raison: null, archive: null }
     return { telecharges: docs.length, echecs: [], raison: null, archive: `${nomArchive}.zip` }
   },
 })
