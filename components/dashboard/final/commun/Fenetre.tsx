@@ -143,10 +143,13 @@ export function Fenetre({
 
   // Le voile ferme dès l'appui, pas au relâchement : un texte sélectionné jusque sur le voile ne ferme rien. Sans
   // preventDefault, le navigateur retirerait aussitôt le focus rendu à l'élément de départ.
+  // Second appui du double clic qui vient d'ouvrir la fenêtre : il la refermerait aussitôt.
+  const fermerAuClic = (e: MouseEvent) => { if (e.detail <= 1) fermer() }
+
   const surVoile = (e: MouseEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return
     e.preventDefault()
-    if (!enCours) fermer()
+    if (!enCours) fermerAuClic(e)
   }
 
   const presser = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -185,7 +188,7 @@ export function Fenetre({
               <small className="dlg-k">{ecran}</small>
               <h2 id={`${id}-titre`} style={typeof titre === 'string' ? couperUnMotLong(titre) : undefined}>{titre}</h2>
             </div>
-            <button type="button" className="icon-btn sm" aria-label={isPt ? 'Fechar' : 'Fermer'} disabled={enCours} ref={croix} onClick={fermer}>
+            <button type="button" className="icon-btn sm" aria-label={isPt ? 'Fechar' : 'Fermer'} disabled={enCours} ref={croix} onClick={fermerAuClic}>
               <X className="i" aria-hidden="true" />
             </button>
           </div>
@@ -194,10 +197,14 @@ export function Fenetre({
           {message && <p className="dlg-err" role="alert" key={essais}>{message}</p>}
           {(avecAnnuler || action) && (
             <div className="dlg-f">
-              {avecAnnuler && <button type="button" className="btn" disabled={enCours} onClick={fermer}>{isPt ? 'Cancelar' : 'Annuler'}</button>}
+              {avecAnnuler && <button type="button" className="btn" disabled={enCours} onClick={fermerAuClic}>{isPt ? 'Cancelar' : 'Annuler'}</button>}
               {/* id : la feuille ne grise que #dlgOk. */}
               {action && (
-                <button type="submit" id="dlgOk" className={suppression ? 'btn btn-del' : 'btn btn-y'} disabled={enCours || !pret} ref={principal}>
+                <button
+                  type="submit" id="dlgOk" className={suppression ? 'btn btn-del' : 'btn btn-y'} disabled={enCours || !pret} ref={principal}
+                  // Second clic du double clic qui vient d'ouvrir la fenêtre, tombé sur ce bouton : il enverrait sans qu'on ait rien lu.
+                  onClick={(e) => { if (e.detail > 1) e.preventDefault() }}
+                >
                   {action}
                 </button>
               )}

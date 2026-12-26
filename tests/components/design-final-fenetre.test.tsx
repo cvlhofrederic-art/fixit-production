@@ -335,6 +335,21 @@ describe('fenêtre', () => {
     expect(bouton('Ouvrir')).toHaveFocus()
   })
 
+  it.each([
+    ['le voile', () => fireEvent.mouseDown(voile(), { detail: 2 })],
+    ['la croix', () => fireEvent.click(bouton('Fermer'), { detail: 2 })],
+    ['Annuler', () => fireEvent.click(bouton('Annuler'), { detail: 2 })],
+    ['le bouton principal', () => fireEvent.click(bouton('Créer'), { detail: 2 })],
+  ])('ouverte par un double clic dont le second tombe sur %s : elle reste, rien ne part', async (_, second) => {
+    const valider = vi.fn()
+    ouvrir(rendezVous({ valider }))
+    await act(async () => { second() })
+    expect(fenetre()).toBeInTheDocument()
+    expect(valider).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(bouton('Créer'), { detail: 1 }) })
+    expect(valider).toHaveBeenCalledTimes(1)
+  })
+
   it('fenêtre ouverte à la suite d’une autre : le focus revient au bouton qui a ouvert la première', () => {
     function Enchainement() {
       const [etape, setEtape] = useState(0)
