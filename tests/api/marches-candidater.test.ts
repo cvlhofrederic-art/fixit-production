@@ -43,7 +43,7 @@ const FONCTION_ABSENTE: Reponse = {
   error: { code: 'PGRST202', message: 'Could not find the function public.increment_counter in the schema cache' },
 }
 
-/** Un marché ouvert (1 candidature sur 3), la fiche de l'entreprise (abonnée), aucune candidature antérieure. */
+/** Un marché ouvert (1 candidature sur 3), la fiche de l'entreprise, aucune candidature antérieure. */
 const enBase = (surcharge: (appel: Appel) => Reponse | undefined = () => undefined) => (appel: Appel): Reponse => {
   const special = surcharge(appel)
   if (special) return special
@@ -59,7 +59,7 @@ const enBase = (surcharge: (appel: Appel) => Reponse | undefined = () => undefin
   if (appel.table === 'profiles_artisan') {
     return {
       data: {
-        id: FICHE, subscription_tier: 'artisan_pro', company_name: 'Bâtiment du Banc SARL',
+        id: FICHE, company_name: 'Bâtiment du Banc SARL',
         rc_pro_valid: true, decennale_valid: true, rge_valid: false, qualibat_valid: false,
       },
       error: null,
@@ -136,14 +136,63 @@ describe('POST /api/marches/[id]/candidature — candidater', () => {
     expect(JSON.stringify(vi.mocked(logger.error).mock.calls[0])).toContain('timeout')
   })
 
-  it('comportement conservé (décision en attente) : sans abonnement Artisan Pro, la candidature est refusée', async () => {
-    base().repondre = enBase(appel => (appel.table === 'profiles_artisan'
-      ? { data: { id: FICHE, subscription_tier: null, company_name: 'Bâtiment du Banc SARL' }, error: null }
+  // Décision de Frédéric du 23/12/2026 : la candidature est ouverte à tous les comptes professionnels.
+  it('sans abonnement : la candidature est acceptée, et aucun abonnement n’est lu', async () => {
+    const res = await candidater()
+    expect(res.status).toBe(201)
+    expect(base().sur('subscriptions')).toHaveLength(0)
+    expect(JSON.stringify(base().sur('profiles_artisan', 'select'))).not.toContain('subscription_tier')
+  })
+
+  it('compte sans fiche professionnelle : 403, rien n’est enregistré', async () => {
+    base().repondre = enBase(appel => (appel.table === 'profiles_artisan' ? { data: null, error: { code: 'PGRST116', message: 'aucune ligne' } } : undefined))
+    const res = await candidater()
+    expect(res.status).toBe(403)
+    expect(base().sur('marches_candidatures', 'insert')).toHaveLength(0)
+  })
+
+  // Ouverte à tous, la candidature l'était aussi à la société qui publie : elle pouvait s'accepter et s'évaluer elle-même.
+  it.each([
+    ['publiée par ce compte', { publisher_user_id: COMPTE, btp_company_id: null }],
+    ['publiée par un employé au nom de sa fiche', { publisher_user_id: 'compte-employe', btp_company_id: FICHE }],
+  ])('offre %s : 403, rien n’est enregistré', async (_cas, publieur) => {
+    base().repondre = enBase(appel => (appel.table === 'marches' && appel.operation === 'select'
+      ? { data: { id: MARCHE, status: 'open', deadline: '2099-12-31', candidatures_count: 0, max_candidatures: 3, ...publieur }, error: null }
       : undefined))
     const res = await candidater()
     expect(res.status).toBe(403)
-    expect((await res.json()).error).toBe('Abonnement Artisan Pro requis pour candidater')
+    expect((await res.json()).error).toBe('Vous ne pouvez pas candidater à votre propre offre')
+    expect(base().sur('marches', 'select')[0].colonnes).toContain('publisher_user_id, btp_company_id')
     expect(base().sur('marches_candidatures', 'insert')).toHaveLength(0)
+  })
+
+  // Un employé n'a pas de fiche : le tableau de bord publie son offre sous son propre identifiant, pas celui de la société.
+  const EMPLOYE = 'compte-employe'
+  const offreDUnEmploye = (rattachement: Reponse) => enBase(appel => {
+    if (appel.table === 'pro_team_members') return rattachement
+    return appel.table === 'marches' && appel.operation === 'select'
+      ? { data: { id: MARCHE, status: 'open', deadline: '2099-12-31', candidatures_count: 0, max_candidatures: 3, publisher_user_id: EMPLOYE, btp_company_id: EMPLOYE }, error: null }
+      : undefined
+  })
+
+  it.each<[string, Reponse, number]>([
+    ['un employé de cette société : 403', { data: [{ company_id: COMPTE }], error: null }, 403],
+    ['l’employé d’une autre société : acceptée', { data: [], error: null }, 201],
+    ['un employé dont la société est illisible : 500, sans enregistrer', { data: null, error: { message: 'délai dépassé' } }, 500],
+  ])('offre publiée par %s', async (_cas, rattachement, statut) => {
+    base().repondre = offreDUnEmploye(rattachement)
+    expect((await candidater()).status).toBe(statut)
+    expect(base().sur('pro_team_members', 'select')[0].filtres).toEqual([['eq', 'user_id', EMPLOYE], ['eq', 'company_id', COMPTE]])
+    expect(base().sur('marches_candidatures', 'insert')).toHaveLength(statut === 201 ? 1 : 0)
+  })
+
+  it('assurance exigée par l’annonce et absente de la fiche : refus inchangé', async () => {
+    base().repondre = enBase(appel => (appel.table === 'marches' && appel.operation === 'select'
+      ? { data: { id: MARCHE, status: 'open', deadline: '2099-12-31', candidatures_count: 0, max_candidatures: 3, require_rge: true }, error: null }
+      : undefined))
+    const res = await candidater()
+    expect(res.status).toBe(403)
+    expect((await res.json()).error).toBe('Certification RGE requise')
   })
 
   it('sans connexion : 401, rien n’est lu ni écrit', async () => {

@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 
-const etat = vi.hoisted(() => ({ locale: 'fr' as 'fr' | 'pt', donnees: {} as Record<string, unknown>, action: 'open_devis_form', iaEnPanne: false }))
+const etat = vi.hoisted(() => ({ locale: 'fr' as 'fr' | 'pt', donnees: {} as Record<string, unknown>, action: 'open_devis_form', iaEnPanne: false, enregistre: true }))
 vi.mock('@/lib/i18n/context', () => ({
   useTranslation: () => ({ t: (cle: string) => cle, locale: etat.locale }),
   useLocale: () => etat.locale,
@@ -45,7 +45,7 @@ async function demander(
   message: string, confirmer = '✅ Confirmer', services = CATALOGUE, rappel: 'onCreateDevis' | 'onCreateRdv' = 'onCreateDevis',
   horaires: Parameters<typeof AiChatBot>[0]['availability'] = [],
 ): Promise<Record<string, unknown>> {
-  const rappels = { onCreateDevis: vi.fn(), onCreateRdv: vi.fn() }
+  const rappels = { onCreateDevis: vi.fn(), onCreateRdv: vi.fn(async () => etat.enregistre) }
   const textes = TEXTES[etat.locale]
   render(
     <AiChatBot
@@ -68,6 +68,7 @@ beforeEach(() => {
   etat.locale = 'fr'
   etat.action = 'open_devis_form'
   etat.iaEnPanne = false
+  etat.enregistre = true
   // jsdom n'a pas scrollIntoView (défilement du fil de messages)
   Element.prototype.scrollIntoView = vi.fn()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -210,5 +211,18 @@ describe('Fixy, IA en panne : lecture locale du message', () => {
     etat.iaEnPanne = true
     const rdv = await demander('RDV mardi 15h au 12 rue des Lilas 80 € Mme Dupont', '✓ Confirmer', CATALOGUE, 'onCreateRdv')
     expect(rdv).toMatchObject({ time: '15:00', address: '12 rue des Lilas' })
+  })
+
+  // 26/12/2026 : « RDV créé avec succès » s'affichait sans attendre la base, même quand elle refusait le rendez-vous.
+  it.each([
+    [true, 'fr' as const, 'RDV mardi 15h taille de haies Mme Dupont', '✓ Confirmer', /RDV créé avec succès/, /Une erreur est survenue/],
+    [false, 'fr' as const, 'RDV mardi 15h taille de haies Mme Dupont', '✓ Confirmer', /Une erreur est survenue/, /RDV créé avec succès/],
+    [false, 'pt' as const, 'Marcação terça 15h Sra. Dupont', '✓ Confirmar', /Ocorreu um erro ao criar a marcação/, /Marcação criada com sucesso/],
+  ])('rendez-vous enregistré : %s (%s) → Fixy dit ce qui s’est passé', async (enregistre, locale, message, confirmer, dit, tait) => {
+    Object.assign(etat, { iaEnPanne: true, enregistre, locale })
+    await demander(message, confirmer, CATALOGUE, 'onCreateRdv')
+    expect(await screen.findByText(dit)).toBeInTheDocument()
+    expect(screen.queryByText(tait)).toBeNull()
+    expect(screen.queryByRole('button', { name: confirmer })).toBeNull()
   })
 })

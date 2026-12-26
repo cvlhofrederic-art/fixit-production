@@ -54,6 +54,27 @@ describe('résumés des listes', () => {
     expect(ecole.membres).toBeUndefined()
   })
 
+  // 26/12/2026 : aucun écran ne remplit ces deux colonnes, à 0 par défaut dans la base. Léa lisait « facturé 0 € » et
+  // « acompte reçu 0 € » sur chaque chantier, donc que rien n'était facturé ni encaissé.
+  it.each([
+    [0, 0], ['0.00', '0.00'], [null, null],
+  ])('montant facturé et acompte jamais remplis (%s, %s) : tus, pas donnés pour nuls', (montant_facture, acompte_recu) => {
+    const lignes = [{ ...chantiers[0], montant_facture, acompte_recu }]
+    const [villa] = resumerChantiers(lignes)
+    expect(villa.budget).toBe(48000)
+    expect(villa).not.toHaveProperty('montantFacture')
+    expect(villa).not.toHaveProperty('acompteRecu')
+    const ctx = construireContexteAgentBtp({
+      agent: 'lea', societe: {}, sousCompte: false, peutCreerChantier: false, aujourdhui: AUJOURDHUI, lectures: { chantiers: lu(lignes) },
+    })
+    expect(formaterContexte(ctx, 'fr')).not.toMatch(/facturé|acompte reçu/)
+    expect(formaterContexte(ctx, 'pt')).not.toMatch(/faturado|adiantamento recebido/)
+  })
+
+  it('montant facturé et acompte réels : transmis', () => {
+    expect(resumerChantiers([{ ...chantiers[0], montant_facture: '1200.50', acompte_recu: 300 }])[0]).toMatchObject({ montantFacture: 1200.5, acompteRecu: 300 })
+  })
+
   it('heures : 7 jours et 30 jours par chantier, présents du jour, pointages hors période ignorés', () => {
     const heures = resumerHeures([
       { date: '2026-11-28', employe: 'Paulo Silva', chantier_id: 'c1', heure_arrivee: '08:00' },
