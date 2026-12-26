@@ -37,13 +37,18 @@
 // - cinquième passe, décisions de Frédéric du 28/11/2026 : le parrainage par lequel la fiche s'est inscrite reste à son
 //   parrain sans rien de son inscription (adresses IP, dates du clic et de l'inscription, identifiants de paiement), sans
 //   journal (lignes écrites au nom du parrain comprises), et le crédit du parrain ne nomme plus la fiche, aux cas A et B ;
-//   au cas B, le message du compte dans la conversation d'une autre partie y reste, sans expéditeur (requête 5).
+//   au cas B, le message du compte dans la conversation d'une autre partie y reste, sans expéditeur (requête 5) ;
+// - documents tenus pour une société BTP, décision de Frédéric du 19/12/2026 (effacés avec son compte) : au cas B, la
+//   requête 5 efface ses documents des salariés et de l'entreprise, ses notes de frais et ses documents d'obra ; sur les
+//   migrations réelles 20261204 et 20261204c, effacer avant elle les fiches des employés (ce que donne l'inventaire) est
+//   refusé, un document désignant sa fiche sans action ; après elle, elles s'effacent, les justificatifs des notes de
+//   frais partis en cascade, et une autre société garde tout ; la requête 5 n'efface aucune fiche avant ces documents.
 // Comptes et chemins fictifs (UUID aléatoires) ; aucune donnée réelle.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
 import { randomUUID } from 'node:crypto'
-import { lireMigrationQr } from '../helpers/pglite-signalements'
+import { ECHAFAUDAGE_SUPABASE_SQL, lireMigrationQr } from '../helpers/pglite-signalements'
 import { CLES_APRES_MIGRATION_20261128B, CLE_FICHE_VERS_COMPTE, nomCle } from '../helpers/cles-suppression-compte'
 import {
   PROCEDURE, blocSql, blocsSqlDeLaSection, colonnesDuSchema, pour, schemaReduit, tablesDuSchema,
@@ -336,6 +341,8 @@ describe('procédure du support, exécutée (PGlite) : requêtes 1, 2, 3, 3 bis,
     await poser('public.pointages_btp', { owner_id: compte, chantier_id: chantierLibre })
     await poser('public.dc4_btp', { owner_id: compte })
     await poser('public.charges_fixes', { owner_id: compte })
+    // Documents tenus pour la société, effacés avec elle (décision de Frédéric du 19/12/2026).
+    for (const table of ['documents_salaries_btp', 'contas_btp', 'documents_obra_btp']) await poser(`public.${table}`, { owner_id: compte })
     await poser('public.user_storage', { user_id: compte, key: 'fixit_reglages_x', value: '{"theme":"clair"}' })
     for (const table of ['analytics_events', 'audit_logs', 'data_requests']) await poser(`public.${table}`, { user_id: compte })
     // Une offre publiée : à effacer à la main, après avoir vu ce qui en dépend ; l'inventaire la montre.
@@ -374,6 +381,7 @@ describe('procédure du support, exécutée (PGlite) : requêtes 1, 2, 3, 3 bis,
       ['booking_reviews', 'true'], ['rapports_btp', 'true'], ['conversations', `artisan_id = '${compte}' OR contact_id = '${compte}'`],
       ['conversation_messages', `sender_id = '${compte}' OR conversation_id = '${conversation}'`], ['pointages_btp', 'true'],
       ['dc4_btp', 'true'], ['charges_fixes', 'true'], ['profiles_client', `id = '${compte}'`], ['services', 'true'], ['reviews', `artisan_id = '${fiche}'`],
+      ['documents_salaries_btp', 'true'], ['contas_btp', 'true'], ['documents_obra_btp', 'true'],
       ['analytics_events', 'user_id IS NOT NULL'], ['audit_logs', 'user_id IS NOT NULL'], ['data_requests', 'user_id IS NOT NULL'],
     ] as const) {
       expect(await compter(`public.${table}`, condition), table).toBe(0)
@@ -638,5 +646,88 @@ describe('procédure du support, exécutée (PGlite) : requêtes 1, 2, 3, 3 bis,
     for (const [seau, nom] of objets) await poser('storage.objects', { bucket_id: seau, name: nom })
     const { rows } = await db.query<{ seau: string; chemin: string }>(RELEVE_UNIQUE_RACINES)
     expect(rows.map((r) => `${r.seau}/${r.chemin}`)).toEqual(['artisan-documents/kbis/1761000000000_abcd1234.pdf'])
+  })
+})
+
+// Documents tenus pour une société BTP, décision de Frédéric du 19/12/2026 (effacés avec le compte de la société ; au
+// cas B, par la requête 5) : sur les migrations réelles, le document d'une fiche d'employé retient cette fiche (membre_id
+// sans action). L'inventaire (requête 6) donne les fiches des employés (membres_btp.owner_id, en cascade) à effacer à la
+// main : avant la requête 5, la base le refuse ; après elle, elles s'effacent. De même, un document pour l'équipe
+// retient son chantier (chantier_id sans action), que la requête 5 efface après lui.
+describe('procédure du support, exécutée (PGlite, migrations réelles) : documents tenus pour une société BTP, au cas B', () => {
+  let db: PGlite
+
+  beforeAll(async () => {
+    db = await PGlite.create()
+    await db.exec(ECHAFAUDAGE_SUPABASE_SQL)
+    // Fiches des employés et chantiers réduits à leur clé vers le compte (migration 029 : en cascade), seaux de Storage.
+    await db.exec(`
+      CREATE TABLE public.membres_btp (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE);
+      CREATE TABLE public.chantiers_btp (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE);
+      CREATE SCHEMA storage;
+      CREATE TABLE storage.buckets (id text PRIMARY KEY, name text NOT NULL, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+    `)
+    await db.exec(lireMigrationQr('20261204_documents_salaries_btp.sql'))
+    await db.exec(lireMigrationQr('20261204c_btp_contas.sql'))
+    await db.exec(lireMigrationQr('20261218_documents_obra_btp.sql'))
+  }, 120_000)
+
+  afterAll(async () => {
+    await db.close()
+  })
+
+  /**
+   * Une société, la fiche d'un employé, un document de cette fiche, un document de l'entreprise, une conta et sa photo,
+   * un chantier et un document pour son équipe.
+   */
+  async function poserSociete(): Promise<string> {
+    const [societe, fiche, conta, chantier] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
+    await db.exec(`
+      INSERT INTO auth.users (id) VALUES ('${societe}');
+      INSERT INTO public.membres_btp (id, owner_id) VALUES ('${fiche}', '${societe}');
+      INSERT INTO public.documents_salaries_btp (owner_id, membre_id, categorie, titre, chemin, nom_fichier, type_mime, taille, depose_par) VALUES
+        ('${societe}', '${fiche}', 'contrat', 'Contrat', '${societe}/${fiche}/${randomUUID()}.pdf', 'contrat.pdf', 'application/pdf', 2048, '${societe}'),
+        ('${societe}', NULL, 'reglement', 'Règlement', '${societe}/${randomUUID()}.pdf', 'reglement.pdf', 'application/pdf', 2048, '${societe}');
+      INSERT INTO public.contas_btp (id, owner_id, auteur_id, membre_id, nom_employe, date_depense, categorie, valeur)
+        VALUES ('${conta}', '${societe}', '${societe}', '${fiche}', 'Employé Exemple', '2026-12-03', 'repas', 12.40);
+      INSERT INTO public.contas_btp_fichiers (conta_id, owner_id, chemin, nom_fichier, type_mime, taille)
+        VALUES ('${conta}', '${societe}', '${societe}/${conta}_${randomUUID()}.jpg', 'talao.jpg', 'image/jpeg', 2048);
+      INSERT INTO public.chantiers_btp (id, owner_id) VALUES ('${chantier}', '${societe}');
+      INSERT INTO public.documents_obra_btp (owner_id, chantier_id, categorie, titre, chemin, nom_fichier, type_mime, taille, depose_par)
+        VALUES ('${societe}', '${chantier}', 'materiais', 'Matériaux', '${societe}/${chantier}/${randomUUID()}.pdf', 'materiaux.pdf', 'application/pdf', 2048, '${societe}');
+    `)
+    return societe
+  }
+  const compter = async (table: string, societe: string) =>
+    Number((await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM public.${table} WHERE owner_id = $1`, [societe])).rows[0].n)
+
+  it('requête 5 : les documents des salariés avant les fiches des employés, ceux pour l’équipe avant les chantiers (sans action), les justificatifs des notes de frais en cascade ; une autre société garde tout', async () => {
+    const lignes = REQUETE_5.split('\n').filter((l) => /^delete from public\.(documents_salaries_btp|contas_btp|documents_obra_btp) /.test(l))
+    expect(lignes).toHaveLength(3)
+    // Dans la requête elle-même, aucune fiche d'employé n'est effacée avant les documents qui la désignent.
+    const fiches = REQUETE_5.search(/delete from public\.membres_btp\b/)
+    expect(fiches === -1 || fiches > REQUETE_5.indexOf('delete from public.documents_salaries_btp '), 'membres_btp effacé avant documents_salaries_btp').toBe(true)
+    // Et aucun chantier avant les documents pour son équipe.
+    const rangDe = (table: string) => REQUETE_5.indexOf(`delete from public.${table} `)
+    expect(rangDe('documents_obra_btp')).toBeGreaterThan(-1)
+    expect(rangDe('chantiers_btp')).toBeGreaterThan(rangDe('documents_obra_btp'))
+    const societe = await poserSociete()
+    const autre = await poserSociete()
+    const effacerLesFiches = () => db.query('DELETE FROM public.membres_btp WHERE owner_id = $1', [societe])
+    const effacerLesChantiers = () => db.query('DELETE FROM public.chantiers_btp WHERE owner_id = $1', [societe])
+    await expect(effacerLesFiches()).rejects.toMatchObject({ code: '23503' })
+    await expect(effacerLesChantiers()).rejects.toMatchObject({ code: '23503' })
+    await db.exec(pour(lignes.join('\n'), { compte: societe }))
+    for (const table of ['documents_salaries_btp', 'contas_btp', 'contas_btp_fichiers', 'documents_obra_btp']) {
+      expect(await compter(table, societe), table).toBe(0)
+    }
+    await effacerLesFiches()
+    await effacerLesChantiers()
+    for (const table of ['membres_btp', 'chantiers_btp']) expect(await compter(table, societe), table).toBe(0)
+    for (const [table, n] of [
+      ['membres_btp', 1], ['documents_salaries_btp', 2], ['contas_btp', 1], ['contas_btp_fichiers', 1], ['chantiers_btp', 1], ['documents_obra_btp', 1],
+    ] as const) {
+      expect(await compter(table, autre), table).toBe(n)
+    }
   })
 })
