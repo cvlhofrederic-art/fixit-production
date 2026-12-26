@@ -161,7 +161,7 @@ function AdressePrincipale({ formulaire, saisir, designations, fiche }: Readonly
         </Champ>
         <Champ
           libelle={isPt ? 'Rua e n.º' : 'Rue et n°'} icone={MapPin} couleur="p" autoComplete="off" value={street} onChange={(e) => saisir({ street: e.target.value })}
-          aide={enregistree && `${isPt ? 'Registada:' : `Enregistrée${INSECABLE}:`} ${enregistree}`}
+          aide={enregistree && (isPt ? `Registada: ${enregistree}` : `Enregistrée${INSECABLE}: ${enregistree}`)}
         />
         <Champ libelle={isPt ? 'Andar' : 'Étage'} icone={Pencil} couleur="a" autoComplete="off" value={floor} onChange={(e) => saisir({ floor: e.target.value })} />
         <Champ libelle={isPt ? 'Fração' : 'Lot'} icone={Pencil} couleur="a" autoComplete="off" value={apartmentNumber} onChange={(e) => saisir({ apartmentNumber: e.target.value })} />

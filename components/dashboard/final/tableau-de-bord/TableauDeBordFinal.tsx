@@ -185,8 +185,9 @@ function resteDesChantiers({ actifs, enAttente, total }: Exclude<DonneesTableauD
 
 /** Montant de tous les chantiers, part des acomptes, et montant à la fin de chaque mois. */
 function totalDesChantiers({ total, acomptes }: Exclude<DonneesTableauDeBord['valeur'], Manque>, { mois, valeur }: DonneesTableauDeBord['series'], isPt: boolean) {
+  const facture = acomptes > 0 ? euros(acomptes) : ABSENT
   return {
-    valeur: euros(total), legende: `${isPt ? 'Adiantamentos:' : `Acomptes${INSECABLE}:`} ${acomptes > 0 ? euros(acomptes) : ABSENT}`,
+    valeur: euros(total), legende: isPt ? `Adiantamentos: ${facture}` : `Acomptes${INSECABLE}: ${facture}`,
     graphique: { type: 'courbe', valeurs: valeur, bulle: (i: number) => <BulleDeFinDeMois mois={mois[i]} valeur={euros(valeur[i])} /> },
   } as const
 }

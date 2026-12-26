@@ -72,6 +72,7 @@ const ouvrir = (ecran: keyof typeof ECRANS, plus: Partial<Props> = {}) => {
 const carte = (titre: string | RegExp) => screen.getByRole('heading', { level: 2, name: titre }).closest<HTMLElement>('.card')!
 /** La bande du mois : nom et valeur de chacun de ses quatre chiffres. */
 const bande = (container: HTMLElement) => [...container.querySelectorAll('.mb-v')].map((e) => [e.querySelector('.l')?.textContent, e.querySelector('b')?.textContent?.replace(/\s/g, ' ')])
+const infobulleDe = (graphique: HTMLElement) => graphique.querySelector<HTMLElement>('.ax-tip')!
 /** Lignes d'un tableau, une cellule après l'autre. */
 const lignesDe = (zone: HTMLElement) => within(zone).getAllByRole('row').slice(1)
   .map((ligne) => within(ligne).getAllByRole('cell').map((cellule) => texteDe(cellule.querySelector('.c2') ?? cellule) || cellule.textContent))
@@ -132,16 +133,19 @@ describe('Recettes', () => {
 
   it('le graphique : douze mois, celui en cours marqué, le détail au clavier et les mêmes chiffres pour un lecteur d’écran', () => {
     const { container } = ouvrir('Recettes')
-    const zone = screen.getByRole('group', { name: 'Recebimentos por mês · 2026' })
+    const zone = screen.getByRole('slider', { name: 'Recebimentos por mês · 2026' })
     const colonnes = [...zone.querySelectorAll<HTMLElement>('.rn-col')]
     expect(colonnes).toHaveLength(12)
     expect(colonnes.map((c) => c.classList.contains('on'))).toEqual([...Array.from({ length: 11 }, () => false), true])
     expect(colonnes.slice(-3).map((c) => c.querySelector<HTMLElement>('.b')?.style.height)).toEqual(['0%', `${(4000 / 7000) * 100}%`, '100%'])
+    const lu = () => propre(zone.getAttribute('aria-valuetext'))
+    expect([zone.getAttribute('aria-valuenow'), lu()]).toEqual(['12', 'Dezembro de 2026, Recebido 7 000 €, face ao mês anterior +75,0 %'])
     fireEvent.keyDown(zone, { key: 'ArrowLeft' })
-    expect(within(zone).getByRole('status')).toHaveTextContent('Dezembro de 2026Recebido7 000 €face ao mês anterior+75,0 %')
+    expect(infobulleDe(zone)).toHaveTextContent('Dezembro de 2026Recebido7 000 €face ao mês anterior+75,0 %')
     fireEvent.keyDown(zone, { key: 'ArrowLeft' })
     // Rien le mois d'avant : aucun écart à dire.
-    expect(within(zone).getByRole('status').textContent?.replace(/\s/g, ' ')).toBe('Novembro de 2026Recebido4 000 €')
+    expect(infobulleDe(zone).textContent?.replace(/\s/g, ' ')).toBe('Novembro de 2026Recebido4 000 €')
+    expect([zone.getAttribute('aria-valuenow'), lu()]).toEqual(['11', 'Novembro de 2026, Recebido 4 000 €'])
     expect(within(container.querySelector<HTMLElement>('.cb-chart table')!).getAllByRole('row').at(-1)).toHaveTextContent('Dezembro 20267 000 €')
   })
 
@@ -155,10 +159,10 @@ describe('Recettes', () => {
   it('un mois à venir : aucun écart avec le mois d’avant', () => {
     vi.setSystemTime(new Date(2027, 0, 12, 10, 0))
     ouvrir('Recettes', { documents: [facture('FT-5', 3500, { docDate: '2027-01-04', status: 'paid', paidAt: '2027-01-08' })] as unknown as Props['documents'] })
-    const zone = screen.getByRole('group', { name: 'Recebimentos por mês · 2027' })
+    const zone = screen.getByRole('slider', { name: 'Recebimentos por mês · 2027' })
     fireEvent.keyDown(zone, { key: 'ArrowRight' })
     fireEvent.keyDown(zone, { key: 'ArrowRight' })
-    expect(propre(within(zone).getByRole('status').textContent)).toBe('Fevereiro de 2027Recebido0 €')
+    expect(propre(infobulleDe(zone).textContent)).toBe('Fevereiro de 2027Recebido0 €')
   })
 
   it('document sans numéro, liste gardée par le navigateur avec une ligne vide : un tiret, et l’écran s’ouvre', () => {
@@ -207,8 +211,11 @@ describe('Statistiques', () => {
       'Faturado 16 000 €0,0 %vsnovembro Recebido 11 000 € · por receber 5 000 €', 'Obras ativas 10,0 %vsnovembro 4 orçamentos no total',
       'Taxa de conversão 66,7%+16,7 p.p.vsnovembro', 'Valor médio 8 000 €+100,0 %vsnovembro por obra assinada',
     ])
-    expect([...carte(/^Faturação mensal/).querySelectorAll('.colm')].map((c) => c.getAttribute('aria-label')?.replace(/\s/g, ' ')))
-      .toEqual(['Julho: 0 €', 'Agosto: 0 €', 'Setembro: 0 €', 'Outubro: 4 000 €', 'Novembro: 6 000 €', 'Dezembro: 6 000 €'])
+    expect([...carte(/^Faturação mensal/).querySelectorAll('.colm')].map(texteDe))
+      .toEqual(['0 € Jul', '0 € Ago', '0 € Set', '4 000 € Out', '6 000 € Nov', '6 000 € Dez'])
+    expect(lignesDe(carte(/^Faturação mensal/)).map((ligne) => propre(ligne.join(' '))))
+      .toEqual(['Julho 2026 0 €', 'Agosto 2026 0 €', 'Setembro 2026 0 €', 'Outubro 2026 4 000 €', 'Novembro 2026 6 000 €', 'Dezembro 2026 6 000 €'])
+    expect(propre(screen.getByRole('slider', { name: 'Faturação por mês' }).getAttribute('aria-valuetext'))).toBe('Dezembro de 2026, Faturado 6 000 €, face ao mês anterior 0,0 %')
     expect([...carte('Distribuição da faturação por obra').querySelectorAll('.leg li')].map((l) => l.textContent?.replace(/\s/g, ' ')))
       .toEqual(['Fachada · Cliente C12 000 €75%', 'Telhado · Rua de Cima4 000 €25%'])
     expect([...carte('Síntese financeira').querySelectorAll('.sint > div')].map(texteDe))
@@ -224,7 +231,7 @@ describe('Statistiques', () => {
       'Facturé 16 000 €0,0 %vsnovembre Reçu 11 000 € · reste à recevoir 5 000 €', 'Chantiers actifs 10,0 %vsnovembre 4 devis au total',
       'Taux de conversion 66,7%+16,7 ptsvsnovembre', 'Valeur moyenne 8 000 €+100,0 %vsnovembre par chantier signé',
     ])
-    expect(carte(/^Facturation mensuelle/).querySelector('.colm')?.getAttribute('aria-label')?.replace(/\s/g, ' ')).toBe('Juillet : 0 €')
+    expect(propre(screen.getByRole('slider', { name: 'Facturation par mois' }).getAttribute('aria-valuetext'))).toBe('Décembre 2026, Facturé 6 000 €, vs mois précédent 0,0 %')
     expect([...carte('Synthèse financière').querySelectorAll('.sint > div')].map(texteDe))
       .toEqual(['Facturé 16 000 €', 'Encaissé 11 000 € reste 5 000 € à encaisser', 'Dépenses 3 200,50 €', 'Marge brute 12 799,50 € 80%'])
   })

@@ -300,7 +300,7 @@ export default function PrestationsBTPSection({ artisan }: PrestationsBTPSection
 
       {/* ──────── MODAL ──────── */}
       {modal && (
-        <div className="prest-modal-ov" onClick={saisie.fermer}>
+        <div className="prest-modal-ov" role="presentation" onClick={saisie.fermer}>
           <div className="prest-modal" onClick={(e) => e.stopPropagation()}>
             <h3>{editing
               ? (isPt ? `Editar ${form.type === 'mat' ? 'material' : form.type === 'frais' ? 'despesa' : 'serviço'}` : `Modifier ${form.type === 'mat' ? 'le matériau' : form.type === 'frais' ? 'le frais divers' : 'la prestation'}`)

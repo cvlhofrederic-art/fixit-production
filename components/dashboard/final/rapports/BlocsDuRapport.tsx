@@ -98,7 +98,7 @@ export function BlocIntervention(bloc: Readonly<BlocProps>) {
         <Champ libelle={isPt ? 'Hora de início' : 'Heure de début'} icone={Clock} couleur="b" type="time" {...lier('startTime')} />
         <Champ
           libelle={isPt ? 'Hora de fim' : 'Heure de fin'} icone={Clock} couleur="b" type="time" {...lier('endTime')}
-          aide={duree && `${isPt ? 'Duração:' : `Durée${INSECABLE}:`} ${duree}`}
+          aide={duree && (isPt ? `Duração: ${duree}` : `Durée${INSECABLE}: ${duree}`)}
         />
       </div>
       <Champ

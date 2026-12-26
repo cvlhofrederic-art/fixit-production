@@ -4,13 +4,15 @@ import { douzeDerniersMois, totauxParMois } from '@/lib/btp/painel'
 import { useLocale } from '@/lib/i18n/context'
 import { Carte } from '../commun/Carte'
 import { classes } from '../commun/classes'
-import { Colonnes, detailDuMois } from '../commun/Colonnes'
-import { euros, INSECABLE, moisSousColonne, nomDuMois } from '../commun/formats'
+import { Colonnes, detailDuMois, TableauDesMois } from '../commun/Colonnes'
+import { euros, moisSousColonne } from '../commun/formats'
 import { estManque, phraseDuManque } from '../commun/manque'
 import { COULEURS } from '../commun/traces'
 import type { Finances } from '../commun/useFinances'
 
 const NOMBRE_DE_MOIS = 6
+/** Rang du mois en cours : le dernier. */
+const EN_COURS = NOMBRE_DE_MOIS - 1
 
 /** Une barre par mois, en % de la hauteur : la plus haute laisse la place de son montant, un petit montant se voit encore. */
 function hauteurs(montants: readonly number[]): string[] {
@@ -30,15 +32,15 @@ export default function FacturationMensuelle({ facturation, aujourdhui }: Readon
   return (
     <Carte titre={titre} className="graf-c">
       <div className="lbl-cur">
-        <div className="chart" role="group" aria-label={isPt ? 'Faturação por mês' : 'Facturation par mois'}>
-          <Colonnes nombre={NOMBRE_DE_MOIS} detail={(i) => detailDuMois(serie, i, isPt)} haut={-6} className="plot">
+        <div className="chart">
+          <Colonnes
+            libelle={isPt ? 'Faturação por mês' : 'Facturation par mois'} nombre={NOMBRE_DE_MOIS} enCours={EN_COURS}
+            detail={(i) => detailDuMois(serie, i, isPt)} haut={-6} className="plot"
+          >
             {(classeDe) => (
               <div className="cols">
                 {serie.valeurs.map((montant, i) => (
-                  <div
-                    key={mois[i].getTime()} className={classes('colm', i === NOMBRE_DE_MOIS - 1 && 'cur', classeDe(i))}
-                    tabIndex={0} role="img" aria-label={`${nomDuMois(mois[i], isPt)}${isPt ? '' : INSECABLE}: ${euros(montant)}`}
-                  >
+                  <div key={mois[i].getTime()} className={classes('colm', i === EN_COURS && 'cur', classeDe(i))}>
                     <span className="ax-band" />
                     <div className="bar" style={{ height: hauts[i] }}><em>{euros(montant)}</em></div>
                     <span className="xl">{moisSousColonne(mois[i], isPt)}</span>
@@ -49,6 +51,7 @@ export default function FacturationMensuelle({ facturation, aujourdhui }: Readon
           </Colonnes>
         </div>
       </div>
+      <TableauDesMois titre={titre} mois={mois} valeurs={serie.valeurs} libelle={serie.libelle} />
     </Carte>
   )
 }

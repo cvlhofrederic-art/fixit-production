@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, type FocusEvent, type HTMLAttributes, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { useLocale } from '@/lib/i18n/context'
 import { classes } from './classes'
 import { ecartSigne, euros, evolution, INSECABLE, moisEtAnnee, nomDuMois } from './formats'
@@ -17,17 +17,26 @@ export interface DetailDeColonne {
   bilan?: { libelle: string; valeur: string; bon: boolean } | null
 }
 
-interface ColonnesProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
+interface ColonnesProps {
+  /** Ce que montre le graphique, dit par un lecteur d'écran. */
+  libelle: string
   nombre: number
+  /** Rang du mois en cours, lu tant qu'aucune colonne n'est montrée. */
+  enCours: number
   detail: (rang: number) => DetailDeColonne
   /** Distance de l'infobulle au haut du graphique. */
   haut?: number
+  className: string
   /** Dessine les colonnes ; `classeDe` donne à chacune ses classes, à ajouter aux siennes. */
   children: (classeDe: (rang: number) => string | undefined) => ReactNode
 }
 
 const DEBORD = { gauche: 14, droite: 6 }
 const colonnesDe = (graphique: HTMLElement): HTMLElement[] => Array.from(graphique.querySelectorAll<HTMLElement>('.ax-cc'))
+
+/** Le détail d'une colonne en une phrase : « Décembre 2026, Encaissé 7 000 €, vs mois précédent +75,0 % ». */
+const enPhrase = ({ titre, lignes, bilan }: DetailDeColonne): string =>
+  [titre, ...[...lignes, ...(bilan ? [bilan] : [])].map(({ libelle, valeur }) => `${libelle} ${valeur}`)].join(', ')
 
 /** Colonne dont le milieu est le plus près du pointeur. */
 function plusProche(colonnes: readonly HTMLElement[], x: number): number {
@@ -46,10 +55,13 @@ function entrer(graphique: HTMLElement, retard: number): void {
   animer(graphique.querySelector('.colm.cur .bar em'), [{ opacity: 0 }, { opacity: 1 }], { delay: retard + colonnes.length * pas + 420, duration: 320 })
 }
 
-/** Graphique en colonnes : celle que montrent la souris, le doigt ou le clavier se détache, avec son infobulle. */
-export function Colonnes({ nombre, detail, haut = 0, className, children, ...zone }: Readonly<ColonnesProps>) {
+/**
+ * Graphique en colonnes : celle que montrent la souris, le doigt ou le clavier se détache, avec son infobulle. Pour un
+ * lecteur d'écran, c'est un curseur qui va d'une colonne à l'autre.
+ */
+export function Colonnes({ libelle, nombre, enCours, detail, haut = 0, className, children }: Readonly<ColonnesProps>) {
   const graphique = useRef<HTMLDivElement>(null)
-  const { rang, visible, montrer, cacher, auClavier, gestes } = useSurvol(nombre, (e) => plusProche(colonnesDe(e.currentTarget), e.clientX))
+  const { rang, visible, cacher, auClavier, gestes } = useSurvol(nombre, (e) => plusProche(colonnesDe(e.currentTarget), e.clientX))
   useEntree(graphique, entrer)
   const infobulle = useInfobulleACote({
     visible, debord: DEBORD, haut,
@@ -61,18 +73,15 @@ export function Colonnes({ nombre, detail, haut = 0, className, children, ...zon
       return { gauche: left, droite: left + width, largeur: element.clientWidth }
     },
   })
-  const auFocus = (e: FocusEvent<HTMLElement>) => {
-    const choisie = colonnesDe(e.currentTarget).findIndex((colonne) => colonne === e.target)
-    if (choisie >= 0) montrer(choisie)
-  }
   const montre = rang >= 0 && rang < nombre ? detail(rang) : null
   return (
     <div
-      {...zone} {...gestes} onFocus={auFocus} onBlur={cacher} onKeyDown={auClavier}
-      className={classes(className, 'ax-cg', visible && 'hov')} ref={graphique}
+      className={classes(className, 'ax-cg', visible && 'hov')} tabIndex={0} role="slider" aria-label={libelle} ref={graphique}
+      aria-valuemin={1} aria-valuemax={nombre} aria-valuenow={(montre ? rang : enCours) + 1} aria-valuetext={enPhrase(montre ?? detail(enCours))}
+      {...gestes} onBlur={cacher} onKeyDown={auClavier}
     >
       {children((i) => classes('ax-cc', visible && rang === i && 'ax-h'))}
-      <div className={classes('ax-tip', visible && 'on')} role="status" ref={infobulle}>
+      <div className={classes('ax-tip', visible && 'on')} aria-hidden="true" ref={infobulle}>
         {montre && (
           <>
             <b className="m">{montre.titre}</b>

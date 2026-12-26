@@ -16,6 +16,6 @@ export function initiales(nom: string): string {
 
 /** Pastille aux initiales d'une personne ou d'une société, devant son nom. */
 export function Avatar({ nom, className }: Readonly<{ nom: string; className?: string }>) {
-  const [background, color] = TEINTES[Array.from(nom).reduce((somme, lettre) => somme + lettre.charCodeAt(0), 0) % TEINTES.length]
+  const [background, color] = TEINTES[Array.from(nom).reduce((somme, lettre) => somme + (lettre.codePointAt(0) ?? 0), 0) % TEINTES.length]
   return <span className={classes('av', className)} style={{ background, color }} aria-hidden="true">{initiales(nom)}</span>
 }

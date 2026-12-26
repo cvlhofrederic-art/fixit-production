@@ -137,10 +137,7 @@ function EncaissementsParMois({ facturation, aujourdhui, isPt }: Readonly<BlocPr
   return (
     <article className="card cb-chart rcb mt">
       {entete}
-      <Colonnes
-        nombre={mois.length} detail={detail}
-        className="cb-hist" tabIndex={0} role="group" aria-label={titre}
-      >
+      <Colonnes libelle={titre} nombre={mois.length} enCours={aujourdhui.getMonth()} detail={detail} className="cb-hist">
         {(classeDe) => serie.valeurs.map((valeur, i) => (
           <div key={mois[i].getTime()} className={classes('rn-col', i === aujourdhui.getMonth() && 'on', classeDe(i))}>
             <span className="ax-band" />

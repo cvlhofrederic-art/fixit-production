@@ -92,13 +92,13 @@ describe('Colonnes', () => {
     const { container, rerender } = render(<Graphique nombre={nombre} />)
     return {
       zone: container.querySelector<HTMLElement>('.ax-cg')!, avec: (n: number) => rerender(<Graphique nombre={n} />),
-      infobulle: () => screen.getByRole('status').textContent?.replace(/\s/g, ' '), montree: () => [...container.querySelectorAll<HTMLElement>('.ax-h')].map((c) => c.dataset.n),
+      infobulle: () => container.querySelector('.ax-tip')?.textContent?.replace(/\s/g, ' '), montree: () => [...container.querySelectorAll<HTMLElement>('.ax-h')].map((c) => c.dataset.n),
     }
   }
   function Graphique({ nombre }: Readonly<{ nombre: number }>) {
     return (
-      <Colonnes nombre={nombre} detail={(i) => detailDuMois(SERIE, i, etat.locale === 'pt')} className="essai" tabIndex={0} role="group" aria-label="Encaissements">
-        {(classeDe) => MOIS.slice(0, nombre).map((mois, i) => <div key={mois.getTime()} data-n={i} className={classeDe(i)} tabIndex={0} />)}
+      <Colonnes libelle="Encaissements" nombre={nombre} enCours={nombre - 1} detail={(i) => detailDuMois(SERIE, i, etat.locale === 'pt')} className="essai">
+        {(classeDe) => MOIS.slice(0, nombre).map((mois, i) => <div key={mois.getTime()} data-n={i} className={classeDe(i)} />)}
       </Colonnes>
     )
   }
@@ -116,15 +116,21 @@ describe('Colonnes', () => {
     expect([montree(), zone.className, infobulle()]).toEqual([[], 'essai ax-cg', 'Février 2027Encaissé50 €vs mois précédent−50,0 %'])
   })
 
-  it('au clavier : flèches, Échap, ou la colonne qui reçoit le focus', () => {
+  it('au clavier : flèches, Début, Fin et Échap ; un lecteur d’écran y trouve un curseur', () => {
     const { zone, infobulle, montree } = ouvrir()
+    const lu = () => [zone.getAttribute('aria-valuenow'), zone.getAttribute('aria-valuetext')?.replace(/\s/g, ' ')]
+    expect(screen.getByRole('slider', { name: 'Encaissements' })).toBe(zone)
+    expect([zone.getAttribute('aria-valuemin'), zone.getAttribute('aria-valuemax'), ...lu()]).toEqual(['1', '3', '3', 'Mars 2027, Encaissé 0 €, vs mois précédent −100,0 %'])
     fireEvent.keyDown(zone, { key: 'ArrowRight' })
+    expect(lu()).toEqual(['1', 'Janvier 2027, Encaissé 100 €'])
     fireEvent.keyDown(zone, { key: 'ArrowRight' })
     expect(montree()).toEqual(['1'])
     fireEvent.keyDown(zone, { key: 'Escape' })
     expect(montree()).toEqual([])
-    act(() => { zone.querySelectorAll<HTMLElement>('.ax-cc')[2].focus() })
+    fireEvent.keyDown(zone, { key: 'End' })
     expect([montree(), infobulle()]).toEqual([['2'], 'Mars 2027Encaissé0 €vs mois précédent−100,0 %'])
+    fireEvent.keyDown(zone, { key: 'Home' })
+    expect(montree()).toEqual(['0'])
   })
 
   it('au doigt : l’infobulle reste le temps d’être lue', () => {

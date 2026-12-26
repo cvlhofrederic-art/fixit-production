@@ -56,5 +56,5 @@ export function useSurvol(nombre: number, trouver: (e: PointerEvent<HTMLElement>
     e.preventDefault()
     montrer(vise)
   }
-  return { ...survol, montrer, cacher, auClavier, gestes: { onPointerMove: suivre, onPointerDown: suivre, onPointerLeave: quitter } }
+  return { ...survol, cacher, auClavier, gestes: { onPointerMove: suivre, onPointerDown: suivre, onPointerLeave: quitter } }
 }
