@@ -174,6 +174,7 @@ const PointageFinal = dynamic(() => import('@/components/dashboard/final/pointag
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { ssr: false, loading: SectionLoader })
 const FacturesFinal = dynamic(() => import('@/components/dashboard/final/factures/FacturesFinal'), { ssr: false, loading: SectionLoader })
 const SituationsFinal = dynamic(() => import('@/components/dashboard/final/situations/SituationsFinal'), { ssr: false, loading: SectionLoader })
+const RentabilidadeFinal = dynamic(() => import('@/components/dashboard/final/rentabilidade/RentabilidadeFinal'), { ssr: false, loading: SectionLoader })
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { ssr: false, loading: SectionLoader })
 const StatistiquesFinal = dynamic(() => import('@/components/dashboard/final/statistiques/StatistiquesFinal'), { ssr: false, loading: SectionLoader })
 const DevisFinal = dynamic(() => import('@/components/dashboard/final/devis/DevisFinal'), { ssr: false, loading: SectionLoader })
@@ -1783,9 +1784,10 @@ function DashboardPage() {
           {/* ────── RENTABILITÉ CHANTIER (Société BTP) ────── */}
           {activePage === 'rentabilite' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na rentabilidade' : 'Erreur dans la rentabilité'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <RentabiliteChantierSection artisan={artisan!} orgRole={orgRole} savedDocuments={savedDocuments} pays={paysSociete} />
-            </div>
+            {designFinal && artisan ? <RentabilidadeFinal artisan={artisan} {...entreeEcranFinal} />
+              : <div className="p-4 lg:p-5 animate-fadeIn">
+                <RentabiliteChantierSection artisan={artisan!} orgRole={orgRole} savedDocuments={savedDocuments} pays={paysSociete} />
+              </div>}
             </FiletSocieteBtp>
           )}
 

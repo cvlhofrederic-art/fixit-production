@@ -1,10 +1,13 @@
 /**
- * Moteur de rentabilité (lib/rentabilite/engine.ts) appliqué aux comptes d'un chantier : part des charges fixes de sa période,
- * charges sociales, impôt et net. Commun à l'écran Rentabilité d'avant et à celui du design final. Module pur.
+ * Impôt, charges sociales et part des charges fixes d'un chantier, avec les taux du logiciel. L'écran Rentabilité d'avant garde
+ * son moteur (lib/rentabilite/engine.ts, `resultatDuMoteur`) ; celui du design final part de son seul bénéfice
+ * (`apresImpotDuBenefice`). La part des charges fixes et le profil de la société sont les mêmes. Module pur.
  */
 
 import { formeMoteurRentabilite } from '@/lib/btp/pays-societe'
 import type { BTPSettings } from '@/lib/hooks/use-btp-data'
+import { auCentime } from '@/lib/rentabilite/benefice-chantier'
+import { calculeChargesFiscales, calculeChargesSociales, FORMES_SANS_IS, type ChargesResult } from '@/lib/rentabilite/charges'
 import { calculeRentabilite } from '@/lib/rentabilite/engine'
 import type { PeriodeFraisStructure } from '@/lib/rentabilite/periode-frais-structure'
 import { calculeQuotePartFixes } from '@/lib/rentabilite/repartition'
@@ -69,4 +72,43 @@ export function resultatDuMoteur(
     regime_tva: profil.regimeTva,
     periode: date,
   }, refTaux, partFixe)
+}
+
+/** Ce que le bénéfice doit encore : estimations, au centime. */
+export interface ApresImpot {
+  /** Cotisations d'un indépendant sur ses recettes ou son bénéfice ; null pour une société, dont les salariés sont déjà comptés. */
+  cotisations: number | null
+  /** Impôt sur les sociétés ; null pour un indépendant : son impôt sur le revenu dépend du foyer. */
+  impot: number | null
+  net: number
+}
+
+const aUnTaux = ({ taux_appliques }: ChargesResult, debut: RegExp): boolean => taux_appliques.some(({ type }) => debut.test(type))
+
+/**
+ * Impôt et cotisations sur le bénéfice d'un chantier, charges fixes comprises (design final). Le coût horaire comprend déjà
+ * les charges des salariés : aucune ne s'y ajoute.
+ *
+ * Cotisations d'un indépendant, avant ou après les charges fixes ? EI et EURL à l'IR cotisent sur leur bénéfice (ref_taux :
+ * « Cotisations SSI sur bénéfice »), et un loyer ou une assurance le diminuent : la bonne base est donc le bénéfice charges fixes
+ * comprises, celle d'ici. Le moteur de l'écran d'avant prend la marge avant charges fixes et en compte trop ; il reste tel quel.
+ * ENI et trabalhador independente cotisent sur 70 % de leurs recettes (Código dos Regimes Contributivos, art. 162.º n.º 1 a)), et
+ * une micro-entreprise sur toutes : les charges fixes n'y changent rien, les deux calculs ont la même base.
+ *
+ * `jour` : jour du calcul (AAAA-MM-JJ), sans décalage d'heure le soir ou le 1er janvier. Null si aucun taux n'est en vigueur ce
+ * jour-là pour cette forme de société : zéro charge serait faux.
+ */
+export function apresImpotDuBenefice(
+  { ca, benefice }: { ca: number; benefice: number }, { profil, refTaux, jour }: { profil: ProfilFiscal; refTaux: RefTaux[]; jour: string },
+): ApresImpot | null {
+  const societe = { allTaux: refTaux, juridiction: profil.juridiction, formeJuridique: profil.formeJuridique, date: new Date(`${jour}T12:00:00Z`) }
+  if (FORMES_SANS_IS.has(profil.formeJuridique)) {
+    // Une perte ne rembourse aucune cotisation.
+    const cotisations = calculeChargesSociales({ ...societe, ca, masseSalariale: 0, beneficeBrut: Math.max(0, benefice) })
+    if (!aUnTaux(cotisations, /^cotisations_/)) return null
+    return { cotisations: cotisations.montant, impot: null, net: auCentime(benefice - cotisations.montant) }
+  }
+  const impot = calculeChargesFiscales({ ...societe, beneficeAvantImpot: benefice })
+  if (benefice > 0 && !aUnTaux(impot, /^(is|irc)_/)) return null
+  return { cotisations: null, impot: impot.montant, net: auCentime(benefice - impot.montant) }
 }

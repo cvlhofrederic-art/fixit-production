@@ -37,6 +37,7 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   pipeline: () => import('./pipeline/PipelineFinal'),
   marches: () => import('./bolsa/BolsaFinal'),
   sous_traitance_offres: () => import('./recrutar/RecrutarFinal'),
+  rentabilite: () => import('./rentabilidade/RentabilidadeFinal'),
   marketplace_btp: () => import('./marketplace/MarketplaceFinal'),
   estimation_materiaux: () => import('./estimativa/EstimativaFinal'),
   dictionnaire_materiaux: () => import('./dicionario/DicionarioFinal'),

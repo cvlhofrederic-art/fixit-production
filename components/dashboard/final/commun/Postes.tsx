@@ -16,6 +16,8 @@ export interface Poste {
   precision?: string
   /** Suite de la précision, trop longue pour la rangée : elle se lit au survol et à la voix. */
   suite?: string
+  /** Nom trop long pour la rangée d'un petit téléphone : il passe à la ligne au lieu de pousser le montant hors de la carte. */
+  nomLong?: boolean
 }
 
 interface BarreProps {
@@ -49,12 +51,12 @@ export function montantEnMots(montant: number | Manque, partiel: boolean, isPt: 
 /** Ligne d'une liste `.fr-l` : le poste, son montant et sa part de `reference`. */
 export function LigneDePoste({ poste, reference }: Readonly<{ poste: Poste; reference: number | Manque }>) {
   const isPt = useLocale() === 'pt'
-  const { teinte, pt, fr, cout, partiel = false, precision, suite } = poste
+  const { teinte, pt, fr, cout, partiel = false, precision, suite, nomLong } = poste
   const part = !estManque(cout) && !estManque(reference) && cout > 0 && reference > 0 && !partiel ? pourcent((cout / reference) * 100) : ABSENT
   return (
     <li className={cout === 0 && !partiel ? 'z' : undefined}>
       <i className={`tom tom-${teinte}`} />
-      <span>{isPt ? pt : fr}</span>
+      <span style={nomLong ? { whiteSpace: 'normal' } : undefined}>{isPt ? pt : fr}</span>
       {precision && <small title={suite && `${precision}, ${suite}`}>{precision}{suite && <span className="ax-sr">{`, ${suite}`}</span>}</small>}
       <b>{montantEnMots(cout, partiel, isPt)}</b>
       <em>{part}</em>
