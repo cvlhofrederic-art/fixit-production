@@ -104,6 +104,8 @@ interface TableauAdaptatifProps<L> extends Omit<ComponentPropsWithoutRef<'table'
   libelleTotal?: ReactNode
   /** Message à la place des lignes quand il n'y en a aucune. */
   vide?: ReactNode
+  /** Prévenu quand le tableau passe à sa vue résumée, ou en sort. */
+  surResume?: (resume: boolean) => void
 }
 
 /** En dessous, la colonne principale ne se lit plus. */
@@ -258,7 +260,7 @@ function LigneDepliee({ colSpan, children, ...attributs }: Readonly<AttributsLig
  * (`telephone`), dix d'abord. Les autres attributs (`className`, `data-filter`) vont sur la table.
  */
 export function TableauAdaptatif<L>({
-  libelle, colonnes, lignes, cleDe, filtre, jusqua, attributsLigne, onOuvrir, ligneDepliee, libelleTotal, vide, className = '', ...attributs
+  libelle, colonnes, lignes, cleDe, filtre, jusqua, attributsLigne, onOuvrir, ligneDepliee, libelleTotal, vide, surResume, className = '', ...attributs
 }: Readonly<TableauAdaptatifProps<L>>) {
   const isPt = useLocale() === 'pt'
   const perdue = colonnes.find(({ etroit }) => etroit?.sous && !colonnes.some(({ id, etroit: accueil }) => id === etroit.sous && (!accueil || accueil.forme)))
@@ -281,6 +283,8 @@ export function TableauAdaptatif<L>({
 
   // Seules les colonnes dont le tour est venu gardent leur consigne.
   const actuelles = colonnes.map((colonne) => (colonne.etroit && colonne.etroit.etape > etape ? { ...colonne, etroit: undefined } : colonne))
+  const enResume = actuelles.some(({ etroit }) => etroit?.forme === 'resume')
+  useLayoutEffect(() => { surResume?.(enResume) }, [surResume, enResume])
   const estRangee = ({ etroit }: Colonne<L>) => etroit !== undefined && !etroit.forme
   const visibles = actuelles.filter((colonne) => !estRangee(colonne))
   const rangees = actuelles.filter(estRangee).sort((a, b) => (a.etroit?.etape ?? 0) - (b.etroit?.etape ?? 0))

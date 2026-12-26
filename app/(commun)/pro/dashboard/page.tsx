@@ -185,6 +185,7 @@ const PortalClienteFinal = dynamic(() => import('@/components/dashboard/final/po
 const RfqFinal = dynamic(() => import('@/components/dashboard/final/rfq/RfqFinal'), { ssr: false, loading: SectionLoader })
 const MensagensFinal = dynamic(() => import('@/components/dashboard/final/mensagens/MensagensFinal'), { ssr: false, loading: SectionLoader })
 const MessagesRendezVous = dynamic(() => import('@/components/dashboard/final/mensagens/MessagesRendezVous'), { ssr: false })
+const ContabilidadeIaFinal = dynamic(() => import('@/components/dashboard/final/contabilidade-ia/ContabilidadeIaFinal'), { ssr: false, loading: SectionLoader })
 const MarketplaceFinal = dynamic(() => import('@/components/dashboard/final/marketplace/MarketplaceFinal'), { ssr: false, loading: SectionLoader })
 const ModulosFinal = dynamic(() => import('@/components/dashboard/final/modulos/ModulosFinal'), { ssr: false, loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
@@ -1847,9 +1848,11 @@ function DashboardPage() {
           {/* ────── COMPTA INTELLIGENTE BTP ────── */}
           {activePage === 'compta_btp' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na contabilidade IA' : 'Erreur dans la comptabilité IA'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <ComptaBTPSection artisan={artisan!} orgRole={orgRole} />
-            </div>
+            {designFinal && artisan ? <ContabilidadeIaFinal artisan={artisan} {...entreeEcranFinal} /> : (
+              <div className="p-4 lg:p-5 animate-fadeIn">
+                <ComptaBTPSection artisan={artisan!} orgRole={orgRole} />
+              </div>
+            )}
             </FiletSocieteBtp>
           )}
 

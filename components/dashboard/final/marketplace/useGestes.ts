@@ -3,7 +3,7 @@ import type { useMarketplace } from '@/hooks/dashboard/useMarketplace'
 import { useLocale } from '@/lib/i18n/context'
 import type { AnnonceLue, DemandeLue } from '@/lib/marketplace/annonces'
 import type { MarketplaceDemande } from '@/lib/marketplace-btp-types'
-import { rendreLeFocus } from '../commun/focus'
+import { reprendreLeFocus } from '../commun/focus'
 import { useEnvois } from '../commun/useEnvois'
 import type { ReponseDuVendeur } from './DemandesRecues'
 import { annonceAEnvoyer, type AnnonceEnSaisie } from './saisie'
@@ -22,11 +22,6 @@ async function refusDe(envoi: () => Promise<Response | null>, isPt: boolean): Pr
     console.warn('[marketplace-btp] envoi raté :', raison)
     return refusEnMots(0, isPt)
   }
-}
-
-/** Grisé pendant l'envoi, le bouton a perdu le focus ; `null` s'il est parti avec le changement. */
-const reprendreLeFocus = (bouton: HTMLButtonElement | null): void => {
-  requestAnimationFrame(() => { if (document.activeElement === document.body) rendreLeFocus(bouton) })
 }
 
 /** Ce que l'écran enregistre. Il ne change qu'après la réponse du serveur, et un seul envoi à la fois part par annonce ou par demande. */

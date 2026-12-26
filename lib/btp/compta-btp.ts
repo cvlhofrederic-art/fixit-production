@@ -7,7 +7,7 @@
  */
 
 import type { FraiFixe, BTPSettings } from '@/lib/hooks/use-btp-data'
-import { calculateBossCost } from '@/lib/payroll/engine'
+import { calculateBossCost, type BossPayrollResult } from '@/lib/payroll/engine'
 import { calculateChantierProfitability, calculateGlobalProfitability } from '@/lib/services/profitability'
 import type { ChantierProfitability, WorkerDetail } from '@/lib/services/pipeline-types'
 import { simulateTax } from '@/lib/services/tax-simulation'
@@ -52,18 +52,26 @@ export const totalMensuelDesCharges = (charges: readonly Pick<ChargeFixe, 'monta
 export const totalMensuelDesAnciensFrais = (frais: readonly FraiFixe[] | null | undefined): number =>
   (frais || []).reduce((total, { frequence, montant }) => total + (frequence === 'annuel' ? montant / 12 : montant), 0)
 
-/** Ce que le gérant coûte à la société chaque mois, cotisations comprises ; 0 sans salaire réglé. */
-export function coutMensuelDuGerant(reglages: BTPSettings): number {
-  const base = reglages.salaire_patron_mensuel || 0
-  if (base <= 0) return 0
+/** L'ancien écran lit un zéro comme un champ vide : il reprend le taux de la forme, et ne chiffre pas un salaire de 0. */
+interface LectureDesZeros { zeroEstUnReglage?: boolean }
+
+/** Salaire brut, cotisations et coût du gérant pour un mois ; null sans salaire réglé. */
+export function coutDuGerant(reglages: BTPSettings, { zeroEstUnReglage = false }: LectureDesZeros = {}): BossPayrollResult | null {
+  const estRegle = (valeur: number | null | undefined): valeur is number =>
+    valeur !== null && valeur !== undefined && (valeur > 0 || (zeroEstUnReglage && Number(valeur) === 0))
+  const { salaire_patron_mensuel: base, taux_cotisations_patron: taux } = reglages
+  if (!estRegle(base)) return null
   return calculateBossCost({
     country: reglages.country || 'FR',
     company_type: reglages.company_type || reglages.statut_juridique || 'sarl',
     salary: base,
     salary_type: reglages.salaire_patron_type || 'net',
-    override_charge_rate: reglages.taux_cotisations_patron ? reglages.taux_cotisations_patron / 100 : undefined,
-  }).total_cost
+    override_charge_rate: estRegle(taux) ? taux / 100 : undefined,
+  })
 }
+
+/** Ce que le gérant coûte à la société chaque mois, cotisations comprises ; 0 sans salaire réglé. */
+export const coutMensuelDuGerant = (reglages: BTPSettings, zeros?: LectureDesZeros): number => coutDuGerant(reglages, zeros)?.total_cost ?? 0
 
 export interface PostesDuChantier { materiaux: number; carburant: number | null; peages: number | null; autres: number }
 

@@ -41,6 +41,7 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   sous_traitance_offres: () => import('./recrutar/RecrutarFinal'),
   rentabilite: () => import('./rentabilidade/RentabilidadeFinal'),
   marketplace_btp: () => import('./marketplace/MarketplaceFinal'),
+  compta_btp: () => import('./contabilidade-ia/ContabilidadeIaFinal'),
   estimation_materiaux: () => import('./estimativa/EstimativaFinal'),
   dictionnaire_materiaux: () => import('./dicionario/DicionarioFinal'),
   modules: () => import('./modulos/ModulosFinal'),

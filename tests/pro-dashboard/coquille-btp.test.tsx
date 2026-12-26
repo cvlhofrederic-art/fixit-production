@@ -1095,10 +1095,11 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['estimation_materiaux', 'EstimativaFinal', 'EstimationMateriauxSection'],
     ['dictionnaire_materiaux', 'DicionarioFinal', 'DictionnaireMateriauxSection'],
     ['modules', 'ModulosFinal', 'ModulesSection'],
+    ['compta_btp', 'ContabilidadeIaFinal', 'ComptaBTPSection'],
   ] as const
 
   it.each(ECRANS_REFAITS)('écran %s : %s et son propre fil dans le design final ; sinon %s, sous le fil de la page', async (ecran, final, actuel) => {
-    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'devis', 'factures', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline', 'marches', 'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'marketplace_btp', 'estimation_materiaux', 'dictionnaire_materiaux', 'portail_client', 'rentabilite', 'modules', 'messages']), name: 'Pilotage' }]
+    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'devis', 'factures', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline', 'marches', 'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'marketplace_btp', 'estimation_materiaux', 'dictionnaire_materiaux', 'portail_client', 'rentabilite', 'modules', 'messages', 'compta_btp']), name: 'Pilotage' }]
     mocks.useModuleCategories.mockReturnValue({ categories: menu, setCategories: () => {} })
     const options = ecran === 'home' ? {} : { adresse: `p=${ecran}` }
     choisirDesign('final')

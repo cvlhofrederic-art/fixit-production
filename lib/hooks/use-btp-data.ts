@@ -1139,6 +1139,8 @@ export function useBTPSettings(fiche?: unknown) {
   // Pas encore de ligne en base : le premier enregistrement la crée, et la base remplirait les colonnes non envoyées de
   // ses défauts français (sarl, 25/45/45). Il envoie donc toutes les valeurs calculées pour la société.
   const ligneEnBase = useRef<boolean>(hasFresh ? _settingsCache!.ligne : true)
+  /** La société a déjà enregistré des réglages ; sinon `settings` ne porte que les valeurs de l'application. */
+  const [enregistres, setEnregistres] = useState(hasFresh && _settingsCache!.ligne)
   const settings = useMemo(
     () => (paysFiche ? reglagesDuPays(brut, paysFiche, formeFiche) : brut),
     [brut, paysFiche, formeFiche],
@@ -1154,6 +1156,7 @@ export function useBTPSettings(fiche?: unknown) {
   const reprendre = useCallback(() => {
     if (_settingsCache?.pays !== paysReglages) return
     ligneEnBase.current = _settingsCache.ligne
+    setEnregistres(_settingsCache.ligne)
     poser(_settingsCache.data)
   }, [paysReglages, poser])
 
@@ -1167,10 +1170,12 @@ export function useBTPSettings(fiche?: unknown) {
         // settings_btp n'a ni pays ni type de société : ils viennent des valeurs par défaut du pays des réglages.
         const merged = { ...getDefaultSettings(paysReglages), ...json.settings }
         ligneEnBase.current = true
+        setEnregistres(true)
         poser(merged)
         _settingsCache = { data: merged, at: Date.now(), pays: paysReglages, ligne: true }
       } else {
         ligneEnBase.current = false
+        setEnregistres(false)
         // No saved settings yet — try to initialize from user_metadata.legal_structure
         try {
           // user_metadata est dans la session locale : pas d'aller-retour réseau ni de getUser() ici.
@@ -1221,19 +1226,23 @@ export function useBTPSettings(fiche?: unknown) {
     refresh()
   }, [refresh, reprendre, paysReglages])
 
-  const save = useCallback(async (changes: Partial<BTPSettings>) => {
+  /**
+   * Vrai une fois enregistré ; un refus affiche sa raison et rend les réglages d'avant. `aLaCreation` : colonnes ajoutées au
+   * tout premier enregistrement seulement, quand il crée la ligne, à la place des valeurs que la base y mettrait.
+   */
+  const save = useCallback(async (changes: Partial<BTPSettings>, aLaCreation?: Partial<BTPSettings>): Promise<boolean> => {
     const prev = dernierBrut.current
     const calcules = paysFiche ? reglagesDuPays(prev, paysFiche, formeFiche) : prev
     // Valeurs calculées pour la société (type, régime, taux jamais saisis : lib/btp/pays-societe.ts) enregistrées avec la
     // modification, sinon la saisie d'un seul taux ferait revenir les autres aux défauts français de la base.
     const ligneAvant = ligneEnBase.current
-    const complet = { ...valeursCalculeesAEnregistrer(ligneAvant ? prev : {}, calcules), ...changes } as Partial<BTPSettings>
+    const complet = { ...valeursCalculeesAEnregistrer(ligneAvant ? prev : {}, calcules), ...(ligneAvant ? {} : aLaCreation), ...changes } as Partial<BTPSettings>
     const updated = { ...prev, ...complet }
     poser(updated)
     garderReglages({ data: updated, at: Date.now(), pays: paysReglages, ligne: true }, reprendre)
     // Pays et type de société n'ont pas de colonne : envoyés, ils faisaient refuser toute la modification (400).
     const colonnes = Object.fromEntries(Object.entries(complet).filter(([champ]) => !CHAMPS_HORS_BASE.has(champ)))
-    if (Object.keys(colonnes).length === 0) return
+    if (Object.keys(colonnes).length === 0) return true
     try {
       const res = await fetch('/api/btp', {
         method: 'POST',
@@ -1246,15 +1255,18 @@ export function useBTPSettings(fiche?: unknown) {
         throw new EcritureRefusee(`Settings save failed: ${res.status}`)
       }
       ligneEnBase.current = true
+      setEnregistres(true)
+      return true
     } catch (err) {
       console.error('[btp] settings save failed, rolling back:', err)
       if (!(err instanceof EcritureRefusee)) toast.error(dansLaLangue(MESSAGE_REGLAGES_NON_ENREGISTRES), { id: 'btp-reglages' })
       poser(prev)
       garderReglages({ data: prev, at: Date.now(), pays: paysReglages, ligne: ligneAvant }, reprendre)
+      return false
     }
   }, [paysFiche, formeFiche, paysReglages, poser, reprendre])
 
-  return { settings, loading, error, save, refresh }
+  return { settings, enregistres, loading, error, save, refresh }
 }
 
 // ── Charges fixes hook ────────────────────────────────────────────────────────

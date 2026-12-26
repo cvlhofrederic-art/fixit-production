@@ -40,6 +40,7 @@ describe('caParChantier — une facture n\'est imputée qu\'à un seul chantier,
     expect(r.parChantier.get('ch-a')).toBeUndefined()
     expect(r.parChantier.get('ch-b')).toBeUndefined()
     expect([...r.clientsAmbigus]).toEqual(['sci les tilleuls'])
+    expect(r.facturesAmbigues).toBe(1)
   })
 
   it('rattachée explicitement : imputée à ce chantier, même si le client en a deux', () => {

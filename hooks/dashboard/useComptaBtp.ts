@@ -133,7 +133,7 @@ export function useComptaBtp(settings: BTPSettings) {
           const j = await depensesRes.json()
           setDepenses(j.depenses || [])
           // Liste vide et restreinte : le compte ne voit pas les dépenses (droit), ce n'est pas « aucune dépense ».
-          setDepensesLues(!(j.restreint === true && !(j.depenses?.length > 0)))
+          setDepensesLues(j.restreint !== true || (j.depenses?.length ?? 0) > 0)
           signalerPlafondsAtteints(j) // au-delà de 500 dépenses, gasolina et portagens des vieilles obras manquent : on le dit
         }
         // Une liste non chargée s'afficherait vide comme si elle l'était : on le dit.
