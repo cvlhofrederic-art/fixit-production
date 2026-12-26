@@ -5,6 +5,7 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { useThemeVars } from './useThemeVars'
 import ModaleAbsence, { type AbsenceForm } from './agenda/ModaleAbsence'
 import { cleDate, dateDeCle } from '@/lib/agenda/dates'
+import { noteArtisan } from '@/lib/note-artisan'
 import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
 import { mentionTaxe, prestationAuPrixClient } from '@/lib/prix-client'
 import type { Artisan, Service, Booking } from '@/lib/types'
@@ -109,6 +110,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
     'Autre': t('proDash.calendar.autre'),
   }
 
+  const note = noteArtisan(artisan)
   const todayBookings = getBookingsForDate(new Date())
   const fillRate = bookings.length > 0
     ? Math.round((bookings.filter(b => b.status === 'confirmed' || b.status === 'completed').length / bookings.length) * 100)
@@ -168,7 +170,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
           </div>
           <div className={isV5 ? 'v5-kpi' : 'v22-stat'}>
             <div className={isV5 ? 'v5-kpi-l' : 'v22-stat-label'}>{t('proDash.calendar.noteMoyenne')}</div>
-            <div className={isV5 ? 'v5-kpi-v' : 'v22-stat-val'}>{artisan?.rating_avg || '5.0'}/5</div>
+            <div className={isV5 ? 'v5-kpi-v' : 'v22-stat-val'}>{note === null ? '—' : `${note}/5`}</div>
             <div className={isV5 ? 'v5-kpi-s' : 'v22-stat-delta'} style={{ color: isV5 ? 'var(--tv-primary, #F57F17)' : tv.primary }}>
               {artisan?.rating_count || 0} {t('proDash.home.avis')}
             </div>

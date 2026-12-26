@@ -4,6 +4,7 @@ import React from 'react'
 import type { Artisan } from '@/lib/types'
 import LienSuppressionCompte from '@/components/common/LienSuppressionCompte'
 import { langueSuppression } from '@/lib/suppression-compte'
+import { noteArtisan } from '@/lib/note-artisan'
 
 interface SettingsForm {
   company_name: string
@@ -67,6 +68,7 @@ export default function MobileSettingsSection({
   DAY_NAMES,
   MobilePasswordChange,
 }: MobileSettingsSectionProps) {
+  const note = noteArtisan(artisan)
   return (
         <div>
           <div className="bg-white px-4 pt-12 pb-6 safe-area-pt border-b border-gray-100">
@@ -78,9 +80,11 @@ export default function MobileSettingsSection({
                 <div className="text-lg font-bold text-gray-900">{artisan?.company_name}</div>
                 <div className="text-xs text-gray-500">{artisan?.category || 'Artisan'}</div>
                 <div className="flex items-center gap-1 mt-1">
-                  <span className="text-amber-400 text-sm">⭐</span>
-                  <span className="text-xs font-semibold text-gray-600">{artisan?.rating_avg || '5.0'}/5</span>
-                  <span className="text-xs text-gray-500">({artisan?.rating_count || 0} avis)</span>
+                  {note === null ? <span className="text-xs text-gray-500">{t('mob.noReviews')}</span> : (<>
+                    <span className="text-amber-400 text-sm">⭐</span>
+                    <span className="text-xs font-semibold text-gray-600">{note}/5</span>
+                    <span className="text-xs text-gray-500">({artisan?.rating_count || 0} avis)</span>
+                  </>)}
                 </div>
               </div>
             </div>

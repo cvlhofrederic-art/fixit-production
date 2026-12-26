@@ -13,6 +13,7 @@ import {
   alertesChantiers, chantierEnRetard, chiffresChantiers, clientsAvecDevis, jourLocal, libelleDevisBrouillon, type DocumentAccueil,
 } from '@/lib/btp/accueil'
 import { nomDocumentPt } from '@/lib/wallet-conformite-pt'
+import { noteArtisan } from '@/lib/note-artisan'
 import { alertesAccueilSeguros } from '@/lib/btp/seguros-textes'
 import { useSegurosAccueil } from './btp/seguros/useSegurosAccueil'
 import { docRevenueHT } from '@/lib/stats-doc-total'
@@ -117,6 +118,11 @@ export default function HomeSection({
   // Conversion rate
   const totalReceived = pendingBookings.length + completedBookings.length
   const conversionRate = totalReceived > 0 ? Math.round((completedBookings.length / totalReceived) * 100) : 0
+
+  // Note moyenne ; un tiret tant que personne n'a donné d'avis
+  const note = noteArtisan(artisan)
+  const noteEtoile = note === null ? '—' : `${note} ★`
+  const noteSurCinq = note === null ? '—' : `${note} / 5`
 
   // Devis from localStorage
   const [recentDevis, setRecentDevis] = useState<SavedDocument[]>([])
@@ -478,7 +484,7 @@ export default function HomeSection({
             </div>
             <div className="v5-kpi" style={{ cursor: 'pointer' }} onClick={() => navigateTo('stats')}>
               <div className="v5-kpi-l">{locale === 'pt' ? 'Nota média' : 'Note moyenne'}</div>
-              <div className="v5-kpi-v">{artisan?.rating_avg || '5.0'} ★</div>
+              <div className="v5-kpi-v">{noteEtoile}</div>
               <div className="v5-kpi-s">{locale === 'pt' ? 'em' : 'sur'} {artisan?.rating_count || 0} {locale === 'pt' ? 'avaliações' : 'avis'}</div>
             </div>
             <div className="v5-kpi" style={{ cursor: 'pointer' }} onClick={() => navigateTo('stats')}>
@@ -680,7 +686,7 @@ export default function HomeSection({
           </>) : (<>
             <div className="v5-card" style={{ textAlign: 'center', padding: '.85rem' }}>
               <div className="v5-st">{locale === 'pt' ? 'Últimas avaliações' : 'Derniers avis'}</div>
-              <div style={{ fontSize: 13, fontWeight: 600, margin: '.4rem 0' }}>{artisan?.rating_avg || '5.0'} / 5</div>
+              <div style={{ fontSize: 13, fontWeight: 600, margin: '.4rem 0' }}>{noteSurCinq}</div>
               <div style={{ fontSize: 11, color: '#888' }}>{artisan?.rating_count || 0} {locale === 'pt' ? 'avaliações' : 'avis'}</div>
             </div>
             <div className="v5-card" style={{ textAlign: 'center', padding: '.85rem', cursor: 'pointer' }} onClick={() => navigateTo('messages')}>
@@ -750,7 +756,7 @@ export default function HomeSection({
         </div>
         <div className="v22-stat" style={{ cursor: 'pointer' }} onClick={() => navigateTo('stats')}>
           <div className="v22-stat-label">{locale === 'pt' ? 'Nota média' : 'Note moyenne'}</div>
-          <div className="v22-stat-val">{artisan?.rating_avg || '5.0'} ★</div>
+          <div className="v22-stat-val">{noteEtoile}</div>
           <div className="v22-stat-delta" style={{ color: tv.textMuted }}>{locale === 'pt' ? 'em' : 'sur'} {artisan?.rating_count || 0} {locale === 'pt' ? 'avaliações' : 'avis'}</div>
         </div>
         <div className="v22-stat" style={{ cursor: 'pointer' }} onClick={() => navigateTo('stats')}>
@@ -891,7 +897,7 @@ export default function HomeSection({
         <div className="v22-card">
           <div className="v22-card-head">
             <div className="v22-card-title">{locale === 'pt' ? 'Últimas avaliações' : 'Derniers avis'}</div>
-            <div className="v22-card-meta">{artisan?.rating_avg || '5.0'} / 5</div>
+            <div className="v22-card-meta">{noteSurCinq}</div>
           </div>
           <div className="v22-card-body" style={{ padding: 0 }}>
             {/* Placeholder: no avis data in props */}

@@ -4154,6 +4154,7 @@
     "confirmedPlural": "Confirmadas",
     "averageRating": "Avaliação média",
     "reviews": "avaliações",
+    "noReviews": "Ainda sem avaliações",
     "punctualityScore": "Pontuação de pontualidade",
     "interventionsDone": "intervenções realizadas",
     "excellent": "Excelente — Emblema visível pelos seus clientes",
@@ -4903,7 +4904,8 @@
     },
     "artisan": {
       "defaultCategory": "Profissional qualificado",
-      "reviews": "avaliações"
+      "reviews": "avaliações",
+      "noReviews": "Ainda sem avaliações"
     },
     "details": {
       "date": "Data",

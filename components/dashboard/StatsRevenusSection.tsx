@@ -6,6 +6,7 @@ import { formatPrice } from '@/lib/utils'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { useThemeVars } from './useThemeVars'
 import ResumeActivite from '@/components/stats/ResumeActivite'
+import { noteArtisan } from '@/lib/note-artisan'
 import { docRevenueHT } from '@/lib/stats-doc-total'
 import { recetteHorsTaxe } from '@/lib/prix-client'
 import {
@@ -77,6 +78,7 @@ export default function StatsRevenusSection({
      V22 layout — artisan and other roles
      ═══════════════════════════════════════════ */
   if (activePage === 'stats') {
+    const note = noteArtisan(artisan)
     return (
       <div>
         <div className="v22-page-header">
@@ -100,7 +102,7 @@ export default function StatsRevenusSection({
             </div>
             <div className="v22-stat">
               <div className="v22-stat-label">{t('proDash.stats.noteMoyenne')}</div>
-              <div className="v22-stat-val">{artisan?.rating_avg || '5.0'}/5</div>
+              <div className="v22-stat-val">{note === null ? '—' : `${note}/5`}</div>
               <div className="v22-stat-delta v22-up">{'⭐'} {artisan?.rating_count || 0} {t('proDash.home.avis')}</div>
             </div>
             <div className="v22-stat">
