@@ -61,7 +61,8 @@ export function demarrerLeServeur(): void {
 
 export const attendre = (duree = 0) => act(async () => { await vi.advanceTimersByTimeAsync(duree) })
 
-export async function ouvrir(langue: 'fr' | 'pt' = 'fr', plus: Partial<Props> = {}, societe: Ligne = { language: 'pt', legal_form: 'lda' }) {
+const SOCIETE_PORTUGAISE: Ligne = { language: 'pt', legal_form: 'lda' }
+export async function ouvrir(langue: 'fr' | 'pt' = 'fr', plus: Partial<Props> = {}, societe: Ligne = SOCIETE_PORTUGAISE) {
   const props: Props = {
     artisan: { id: `fiche-${essais}-${langue}`, user_id: `compte-${essais}-${langue}`, company_name: 'Société Exemple', ...societe } as unknown as Props['artisan'],
     droits: toutOuvrir, documents: [], rubrique: 'Rubrique', aller: vi.fn(), ...plus,
