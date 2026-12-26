@@ -105,8 +105,8 @@ async function lireChargesFixes(): Promise<number> {
       return 0
     }
     return chargesFixesDuMois(corps.charges_fixes)
-  } catch (erreur) {
-    console.warn('[rentabilite] lecture des charges fixes impossible : quote-part comptée à 0', erreur)
+  } catch (error_) {
+    console.warn('[rentabilite] lecture des charges fixes impossible : quote-part comptée à 0', error_)
     return 0
   }
 }
@@ -150,6 +150,9 @@ function travauxDe({ travaux, lignes }: Record<string, unknown>) {
   }))
 }
 
+/** Corps d'une réponse ; null si la route refuse. */
+const corpsDe = async (reponse: Response) => (reponse.ok ? reponse.json() : null)
+
 /** Les cinq listes du serveur ; une liste vide ou refusée laisse la place à celle, ancienne, de ce navigateur. */
 function useListesDesChantiers(artisan: Artisan) {
   const [chantiers, setChantiers] = useState<Chantier[]>([])
@@ -175,17 +178,17 @@ function useListesDesChantiers(artisan: Artisan) {
           fetch('/api/btp?table=pointages', { headers: authH }),
           fetch('/api/btp?table=situations', { headers: authH }),
         ])
-        const ch = chRes.ok ? await chRes.json() : null
-        const mb = mbRes.ok ? await mbRes.json() : null
-        const dp = dpRes.ok ? await dpRes.json() : null
-        const pt = ptRes.ok ? await ptRes.json() : null
-        const sit = sitRes.ok ? await sitRes.json() : null
+        const ch = await corpsDe(chRes)
+        const mb = await corpsDe(mbRes)
+        const dp = await corpsDe(dpRes)
+        const pt = await corpsDe(ptRes)
+        const sit = await corpsDe(sitRes)
         // Liste coupée par la route (au-delà de 500 pointages, 200 chantiers…) : la rentabilité est incomplète, on le dit.
         for (const reponse of [ch, mb, dp, pt, sit]) signalerPlafondsAtteints(reponse)
         if (ch?.chantiers?.length) setChantiers(ch.chantiers.map((c: Record<string, unknown>) => ({
           id: c.id, titre: c.titre || c.title || '', client: c.client || '',
           adresse: c.adresse || c.address || '', dateDebut: c.date_debut || c.dateDebut || '',
-          dateFin: c.date_fin || c.dateFin || '', budget: String(c.budget || '0'),
+          dateFin: c.date_fin || c.dateFin || '', budget: String((c.budget as string | number | null) || '0'),
           statut: c.statut || c.status || 'En cours', description: c.description || '',
           equipe: c.equipe || '', createdAt: c.created_at || '',
           codePostal: c.code_postal || c.codePostal || '', joursTravail: c.jours_travail ?? c.joursTravail,
@@ -226,7 +229,7 @@ function useListesDesChantiers(artisan: Artisan) {
       }
       // (Les devis et factures sont calculés hors de cet effet : voir `documents` plus bas.)
     }
-    fetchData()
+    void fetchData()
   }, [artisan?.id])
 
   return { chantiers, pointages, membres, expenses, situations }

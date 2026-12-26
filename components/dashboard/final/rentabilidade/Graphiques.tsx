@@ -108,8 +108,8 @@ function margesEnCours(lignes: readonly LigneRentabilite[], isPt: boolean): Barr
   const connues = lignes.flatMap(({ chantier, margePrevue, resultat }) => {
     const marge = estManque(resultat) ? null : resultat.marge
     return chantier.statut === 'En cours' && marge !== null ? [{ chantier, margePrevue, marge }] : []
-  })
-  return connues.sort((a, b) => b.marge - a.marge).slice(0, BARRES).map(({ chantier: { id, numero, titre }, margePrevue, marge }) => {
+  }).sort((a, b) => b.marge - a.marge)
+  return connues.slice(0, BARRES).map(({ chantier: { id, numero, titre }, margePrevue, marge }) => {
     const { icone, teinte } = metierDe(titre)
     return {
       cle: id, icone, teinte, couleur: couleurDeLaMarge(marge, margePrevue), libelle: nomCourt(titre),

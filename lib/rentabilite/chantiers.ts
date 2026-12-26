@@ -62,9 +62,9 @@ export const DEFAULT_COUT_HORAIRE = 25
 export const HEURES_PAR_JOUR = 8
 const MOIS_JOURS_OUVRES = 22
 
-const EXPENSE_CATEGORIES_MATERIAUX = ['materiel', 'materiaux']
+const EXPENSE_CATEGORIES_MATERIAUX: ReadonlySet<string> = new Set(['materiel', 'materiaux'])
 // Carburant et péages ont leurs propres lignes (CATEGORIE_CARBURANT, CATEGORIE_PEAGE) : ils ne sont plus dans « autres ».
-const EXPENSE_CATEGORIES_AUTRES = ['transport', 'outillage', 'assurance', 'formation', 'logiciel', 'telephone', 'comptable', 'publicite', 'bureau', 'autre', 'location']
+const EXPENSE_CATEGORIES_AUTRES: ReadonlySet<string> = new Set(['transport', 'outillage', 'assurance', 'formation', 'logiciel', 'telephone', 'comptable', 'publicite', 'bureau', 'autre', 'location'])
 
 /** Jours de travail d'un mois de l'obra : 22 du lundi au vendredi, à proportion de sa semaine (26 avec le samedi). */
 export function joursParMois(ch: Pick<Chantier, 'joursTravail'>): number {
@@ -211,10 +211,10 @@ function depensesDuChantier(ch: Chantier, titre: string, expenses: readonly Expe
     .filter(e => garder(e.category))
     .reduce((sum, e) => sum + (typeof e.amount === 'string' ? Number.parseFloat(e.amount) || 0 : e.amount), 0)
   return {
-    coutMateriaux: montantDes(c => EXPENSE_CATEGORIES_MATERIAUX.includes(c)),
+    coutMateriaux: montantDes(c => EXPENSE_CATEGORIES_MATERIAUX.has(c)),
     coutCarburant: montantDes(c => c === CATEGORIE_CARBURANT),
     coutPeages: montantDes(c => c === CATEGORIE_PEAGE),
-    coutAutres: montantDes(c => EXPENSE_CATEGORIES_AUTRES.includes(c) || c === 'mainoeuvre'),
+    coutAutres: montantDes(c => EXPENSE_CATEGORIES_AUTRES.has(c) || c === 'mainoeuvre'),
   }
 }
 
