@@ -228,7 +228,9 @@ export function MentionsLegalesBtp({ ed, artisan }: Props) {
       <Identification ed={ed} />
       <Taxe ed={ed} />
       <Assurance ed={ed} />
-      {devis ? <ValiditeDuDevis ed={ed} /> : <ReglementDeLaFacture ed={ed} />}
+      {devis && <ValiditeDuDevis ed={ed} />}
+      {/* Un ancien avoir, de type « avoir », n'est ni un devis ni une facture à régler : aucune condition de paiement. */}
+      {docType === 'facture' && <ReglementDeLaFacture ed={ed} />}
       {devis && <Acceptation langueDoc={langueDoc} />}
       {devisFrancais && consommateur && <Retractation />}
       {rappelDesGaranties({ ed, artisan })}<br /><br />
