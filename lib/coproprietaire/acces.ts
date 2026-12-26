@@ -48,6 +48,9 @@ export interface FicheCoproprio {
   solde: number | string | null
   acces_portail: boolean | null
   acces_portail_locataire?: boolean | null
+  /** Fin de validité de l'invitation en attente, null sans invitation (migration 20261223, facultative : lib/coproprietaire/invitation.ts). */
+  invitation_portail_expire_le?: string | null
+  invitation_portail_locataire_expire_le?: string | null
 }
 
 export type CodeAcces = 'non_authentifie' | 'role_interdit' | 'email_non_confirme' | 'fiche_introuvable' | 'acces_non_active' | 'erreur'

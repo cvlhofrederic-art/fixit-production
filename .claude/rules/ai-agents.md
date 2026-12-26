@@ -51,9 +51,9 @@
 
 ## Agents actifs
 - Artisan / BTP (Groq, relais Workers AI) : Fixy AI artisan, Fixy Chat, Matériaux AI, Analyse Devis client,
-  Comptable AI, Analyse DCE, résumés des marchés, rapport d'intervention, Email Agent (classement réservé au syndic,
-  OCR syndic et artisan) ; Simulateur travaux sur Groq seul (appels d'outils, secours Cerebras de lib/groq) ; lecture
-  des documents (voir plus haut).
+  Comptable AI (sur /pt : sans le petit modèle de repli, 55 s au lieu de 28), Analyse DCE, résumés des marchés,
+  rapport d'intervention, Email Agent (classement réservé au syndic, OCR syndic et artisan) ; Simulateur travaux
+  sur Groq seul (appels d'outils, secours Cerebras de lib/groq) ; lecture des documents (voir plus haut).
 - Artisan / BTP, Estimation matériaux : `openai/gpt-oss-120b` sans Cerebras, relais par Claude si Groq échoue ou
   rend une réponse inutilisable ; échecs durables de Groq (4xx hors 429, clé absente, réponse inutilisable) dans
   Sentry (`lib/estimation-materiaux/ai/groq-extractor.ts`).

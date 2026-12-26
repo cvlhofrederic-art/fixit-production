@@ -31,63 +31,19 @@ export const metadata: Metadata = {
 }
 
 const steps = [
-  {
-    number: '01',
-    icon: '🔍',
-    title: 'Pesquise o serviço que precisa',
-    description: 'Indique o tipo de trabalho (canalização, eletricidade, pintura…) e a sua localização. O VITFIX mostra-lhe os profissionais disponíveis perto de si em segundos.',
-  },
-  {
-    number: '02',
-    icon: '📋',
-    title: 'Compare os profissionais',
-    description: 'Consulte os perfis verificados e os preços. Todos os nossos profissionais têm seguro de responsabilidade civil e identidade verificada.',
-  },
-  {
-    number: '03',
-    icon: '📅',
-    title: 'Reserve online : gratuito',
-    description: 'Escolha a data e hora que lhe convém. O orçamento é gratuito e sem compromisso. Confirme a reserva em 2 cliques.',
-  },
-  {
-    number: '04',
-    icon: '✅',
-    title: 'O profissional desloca-se',
-    description: 'O profissional confirmado aparece no local combinado. Pode acompanhar a intervenção e deixar uma avaliação no final.',
-  },
+  { number: '01', icon: '🔍', title: 'Pesquise o serviço de que precisa', description: 'Indique o tipo de trabalho (canalização, eletricidade, pintura…) e a sua localização. O VITFIX mostra-lhe os profissionais disponíveis perto de si em segundos.' },
+  { number: '02', icon: '📋', title: 'Compare os profissionais', description: 'Consulte os perfis verificados e os preços. Todos os nossos profissionais têm seguro de responsabilidade civil e identidade verificada.' },
+  { number: '03', icon: '📅', title: 'Reserve online: é gratuito', description: 'Escolha a data e hora que lhe convém. O orçamento é gratuito e sem compromisso. Confirme a reserva em 2 cliques.' },
+  { number: '04', icon: '✅', title: 'O profissional desloca-se', description: 'O profissional confirmado aparece no local combinado. Pode acompanhar a intervenção e deixar uma avaliação no final.' },
 ]
 
 const guarantees = [
-  {
-    icon: '🔒',
-    title: 'Profissionais verificados',
-    description: 'Todos os profissionais passam por uma verificação de identidade, seguro RC Pro e qualificações antes de serem aceites na plataforma.',
-  },
-  {
-    icon: '💶',
-    title: 'Orçamento gratuito',
-    description: 'Receba orçamentos detalhados antes de qualquer compromisso. Sem surpresas na fatura.',
-  },
-  {
-    icon: '⭐',
-    title: 'Avaliações reais',
-    description: 'Cada avaliação é deixada por um cliente que realizou efetivamente uma reserva. Sem avaliações falsas.',
-  },
-  {
-    icon: '📞',
-    title: 'Suporte 7/7',
-    description: 'A nossa equipa está disponível todos os dias por WhatsApp ou telefone para qualquer questão.',
-  },
-  {
-    icon: '⚡',
-    title: 'Urgências 24h',
-    description: 'Precisa de um profissional rapidamente? Temos profissionais disponíveis para urgências em menos de 2 horas.',
-  },
-  {
-    icon: '🏠',
-    title: 'Cobertura regional',
-    description: `Atuamos em ${concelhosDaGrelha()}.`,
-  },
+  { icon: '🔒', title: 'Profissionais verificados', description: 'Todos os profissionais passam por uma verificação de identidade, seguro RC Pro e qualificações antes de serem aceites na plataforma.' },
+  { icon: '💶', title: 'Orçamento gratuito', description: 'Receba orçamentos detalhados antes de qualquer compromisso. Sem surpresas na fatura.' },
+  { icon: '⭐', title: 'Avaliações reais', description: 'Cada avaliação é deixada por um cliente que realizou efetivamente uma reserva. Sem avaliações falsas.' },
+  { icon: '📞', title: 'Suporte 7 dias por semana', description: 'A nossa equipa está disponível todos os dias por WhatsApp ou telefone para qualquer questão.' },
+  { icon: '⚡', title: 'Urgências 24h', description: 'Precisa de um profissional rapidamente? Temos profissionais disponíveis para urgências em menos de 2 horas.' },
+  { icon: '🏠', title: 'Cobertura regional', description: `Atuamos em ${concelhosDaGrelha()}.` },
 ]
 
 const faqs = [
@@ -172,7 +128,7 @@ export default function ComoFuncionaPage() {
               href="/pt/pesquisar/"
               className="inline-flex items-center gap-2 bg-yellow text-dark font-display font-bold rounded-full px-7 py-3 text-[0.95rem] hover:bg-yellow-light hover:-translate-y-0.5 transition-all shadow-[0_6px_20px_rgba(255,214,0,0.3)]"
             >
-              Começar agora, gratuito
+              Começar agora: é gratuito
               <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
             </Link>
             <a

@@ -67,7 +67,7 @@ export default async function AvisPage() {
 
           <p className="text-text-muted max-w-xl mx-auto text-lg leading-relaxed">
             {isPt
-              ? 'Plataforma jovem em fase de lançamento : as primeiras avaliações verificadas dos nossos clientes irão aparecer aqui após cada intervenção. Em breve, integração Trustpilot oficial.'
+              ? 'Plataforma jovem em fase de lançamento: as primeiras avaliações verificadas dos nossos clientes irão aparecer aqui após cada intervenção. Em breve, integração Trustpilot oficial.'
               : 'Plateforme jeune en phase de lancement : les premiers avis vérifiés de nos clients apparaîtront ici après chaque intervention. Intégration Trustpilot officielle bientôt.'}
           </p>
         </div>
@@ -81,7 +81,7 @@ export default async function AvisPage() {
               { icon: '✅', text: 'Profissionais verificados' },
               { icon: '🔒', text: 'Perfis autenticados' },
               { icon: '📋', text: 'Avaliação após cada intervenção' },
-              { icon: '🚫', text: 'Política rigorosa anti-avaliações falsas' },
+              { icon: '🚫', text: 'Política rigorosa contra avaliações falsas' },
             ] : [
               { icon: '✅', text: 'Artisans vérifiés' },
               { icon: '🔒', text: 'Profils authentifiés' },

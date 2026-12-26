@@ -552,6 +552,52 @@ export function templateTeamInvite(params: {
   return { subject, html: baseLayout(content, locale) }
 }
 
+// ── 4a. Invitation d'un résident à ouvrir son espace (propriétaire ou locataire) ──
+// Nom, cabinet et immeuble viennent de la fiche tenue par le syndic et peuvent être vides : la phrase tient sans eux.
+export function templateInvitationResident(params: {
+  residentName: string
+  cabinetName: string
+  buildingName: string
+  inviteUrl: string
+  locale?: string
+}): { subject: string; html: string } {
+  const { residentName, cabinetName, buildingName, inviteUrl, locale = 'fr' } = params
+  const isPt = locale === 'pt'
+
+  const subject = isPt
+    ? `${o(cabinetName) || 'O administrador do seu condomínio'} dá-lhe acesso ao seu espaço online`
+    : `${o(cabinetName) || 'Votre syndic'} vous donne accès à votre espace en ligne`
+
+  const cabinet = cabinetName ? `, <strong>${e(cabinetName)}</strong>,` : ''
+  const immeublePt = buildingName ? `, para o edifício <strong>${e(buildingName)}</strong>` : ''
+  const immeubleFr = buildingName ? `, pour l'immeuble <strong>${e(buildingName)}</strong>` : ''
+
+  const content = `
+    <h2 style="color:#0D1B2E;margin:0 0 16px;font-size:20px;">
+      ${isPt ? 'O seu espaço online' : 'Votre espace en ligne'}
+    </h2>
+    <p style="color:#4A5E78;font-size:15px;line-height:1.6;margin:0 0 16px;">
+      ${isPt ? 'Olá' : 'Bonjour'}${residentName ? ` <strong>${e(residentName)}</strong>` : ''},
+    </p>
+    <p style="color:#4A5E78;font-size:15px;line-height:1.6;margin:0 0 16px;">
+      ${isPt
+        ? `O administrador do seu condomínio${cabinet} dá-lhe acesso ao seu espaço online na VITFIX${immeublePt}. Poderá acompanhar os seus pedidos e ler os avisos do edifício.`
+        : `Votre syndic${cabinet} vous donne accès à votre espace en ligne sur VITFIX${immeubleFr}. Vous pourrez y suivre vos demandes et lire les annonces de l'immeuble.`}
+    </p>
+    <div style="text-align:center;margin:28px 0;">
+      <a href="${e(inviteUrl)}" style="display:inline-block;background:#0D1B2E;color:#FFFFFF;padding:16px 40px;border-radius:10px;text-decoration:none;font-weight:600;font-size:16px;">
+        ${isPt ? 'Abrir o meu espaço' : 'Ouvrir mon espace'}
+      </a>
+    </div>
+    <p style="color:#8A9BB0;font-size:12px;text-align:center;margin:0;">
+      ${isPt
+        ? 'Este link é pessoal e válido por 7 dias. Se não conhece este administrador, ignore este e-mail.'
+        : 'Ce lien est personnel et valable 7 jours. Si vous ne connaissez pas ce syndic, ignorez cet e-mail.'}
+    </p>`
+
+  return { subject, html: baseLayout(content, locale) }
+}
+
 // ── 4b. Invitation membre équipe PRO (société BTP) ──────────────────────────
 export function templateProTeamInvite(params: {
   memberName: string
