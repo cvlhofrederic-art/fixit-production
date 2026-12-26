@@ -20,15 +20,13 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import NextImage from 'next/image'
 import { toast } from 'sonner'
-import type { ProductLine, DevisFactureFormProps } from '@/lib/devis-types'
+import type { DevisFactureFormProps } from '@/lib/devis-types'
 import { isStableDocId } from '@/lib/devis-utils'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
 import {
   codeStatutJuridiqueBtp, mentionIdentificationBtp, statutAvecCapitalSocial, statutPortugais,
 } from '@/lib/statut-juridique-btp'
 import { formaterImmatriculationRcs } from '@/lib/devis-btp-affichage'
-import { lignePreremplie, montantEstUnTotal, uniteDuCatalogue } from '@/lib/devis-prerempli'
-import { montantAnnonce, prestationAuPrixClient } from '@/lib/prix-client'
 import { fmtQty, fmtN, fmtN4 } from '@/lib/devis-format'
 import { svgToImageDataUrl } from '@/lib/signature-canvas'
 import { messageEmissionArretee, placePourEmettre, StockageNavigateurPleinError } from '@/lib/emission-hors-serveur'
@@ -68,7 +66,9 @@ import { useDechetsDevis } from '@/hooks/dashboard/devis-btp/useDechetsDevis'
 import { useCatalogueDevis } from '@/hooks/dashboard/devis-btp/useCatalogueDevis'
 import { useNumeroDevis } from '@/hooks/dashboard/devis-btp/useNumeroDevis'
 import { useTotauxDevis } from '@/hooks/dashboard/devis-btp/useTotauxDevis'
+import { useImportFournisseur } from '@/hooks/dashboard/devis-btp/useImportFournisseur'
 import { useSelecteurClients } from '@/hooks/dashboard/devis-btp/useSelecteurClients'
+import { useImportIntervention } from '@/hooks/dashboard/devis-btp/useImportIntervention'
 import { useConversionAcompte } from '@/hooks/dashboard/devis-btp/useConversionAcompte'
 
 /**
@@ -187,12 +187,6 @@ export default function DevisFactureFormBTP({
   const [selectedPhotoIds, setSelectedPhotoIds] = useState<Set<string>>(new Set())
   const [photosLoading, setPhotosLoading] = useState(false)
 
-  // Import intervention sélectionnée
-  const [selectedBookingId, setSelectedBookingId] = useState('')
-
-  // Import devis fournisseur
-  const [supplierScanning, setSupplierScanning] = useState(false)
-
   // Saving / loading flags
   const [saving, setSaving] = useState(false)
   // Autosave : timestamp du dernier enregistrement automatique du brouillon
@@ -242,150 +236,18 @@ export default function DevisFactureFormBTP({
     }
   }, [companySiret, companyRCS, insuranceName, insuranceNumber, mediatorName, mediatorUrl, clientName, lines, materialLines, fraisLines, langueDoc])
 
-  /* ──────── Import devis fournisseur (PDF → lignes matériaux) ──────── */
-
-  const supplierFileRef = useCallback((input: HTMLInputElement | null) => {
-    if (input) input.value = ''
-  }, [])
-
-  const handleSupplierImport = useCallback(async (file: File) => {
-    if (!file) return
-    setSupplierScanning(true)
-
-    try {
-      // Convert file to base64 image — for PDF we render page 1 via canvas
-      let imageBase64: string
-      let mimeType = file.type || 'image/jpeg'
-
-      if (file.type === 'application/pdf') {
-        // Use pdfjs to render first page as image
-        // pdf.js 6 : build « legacy » (la build moderne appelle Math.sumPrecise / Uint8Array.toHex sans garde) ;
-        // public/pdf.worker.min.mjs est copié depuis legacy/build, à la version exacte de package.json.
-        const arrayBuffer = await file.arrayBuffer()
-        const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs')
-        pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs'
-        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise
-        const page = await pdf.getPage(1)
-        const viewport = page.getViewport({ scale: 2.0 })
-        const canvas = document.createElement('canvas')
-        canvas.width = viewport.width
-        canvas.height = viewport.height
-        const ctx = canvas.getContext('2d')!
-        await page.render({ canvas, canvasContext: ctx, viewport }).promise
-        imageBase64 = canvas.toDataURL('image/png')
-        mimeType = 'image/png'
-      } else {
-        // Image file — read as data URL
-        imageBase64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(reader.result as string)
-          reader.onerror = reject
-          reader.readAsDataURL(file)
-        })
-      }
-
-      // Bearer requis (cf. /api/supplier-invoice-scan/route.ts getAuthUser)
-      const { data: { session } } = await supabase.auth.getSession()
-      const scanAuthHeader: Record<string, string> = session?.access_token
-        ? { 'Authorization': `Bearer ${session.access_token}` }
-        : {}
-      const res = await fetch('/api/supplier-invoice-scan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...scanAuthHeader },
-        // Pays des taux : une facture portugaise est lue aux taux d'IVA portugais (23 % par défaut)
-        body: JSON.stringify({ image_base64: imageBase64, mime_type: mimeType, pays: paysTva }),
-      })
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}))
-        throw new Error(err.error || `HTTP ${res.status}`)
-      }
-
-      const { result, error } = await res.json()
-      if (error) {
-        toast.error(tx('Analyse échouée : {erreur}', { erreur: String(error) }))
-        return
-      }
-
-      if (!result?.lines?.length) {
-        toast.error(tx('Aucune ligne de matériau détectée dans ce document'))
-        return
-      }
-
-      // Inject lines into materialLines
-      const baseId = Math.max(0, ...materialLines.map(l => l.id)) + 1
-      const newLines: ProductLine[] = result.lines.map((sl: { name: string; qty: number; unit: string; unitPriceHT: number; tvaRate: number }, i: number) => ({
-        id: baseId + i,
-        description: sl.name,
-        qty: sl.qty,
-        unit: sl.unit,
-        priceHT: sl.unitPriceHT,
-        tvaRate: sl.tvaRate,
-        // Arrondi au centime comme toute autre ligne (recalcLine) : un total non arrondi faisait
-        // diverger d'un centime le total enregistré et le total affiché.
-        totalHT: montantNetLigne(sl.qty, sl.unitPriceHT),
-      }))
-
-      // Replace empty first line or append
-      const hasOnlyEmptyLine = materialLines.length === 1 && !materialLines[0].description.trim() && materialLines[0].priceHT === 0
-      setMaterialLines(hasOnlyEmptyLine ? newLines : [...materialLines, ...newLines])
-
-      const confEmoji = result.confidence === 'haute' ? '🟢' : result.confidence === 'moyenne' ? '🟡' : '🔴'
-      toast.success(`${confEmoji} ${tx('{nombre} matériaux importés', { nombre: result.lines.length })}${result.supplier ? ` — ${result.supplier}` : ''}`)
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err)
-      console.error('[DevisBTP] supplier import failed', err)
-      toast.error(tx('Erreur import : {erreur}', { erreur: msg }))
-    } finally {
-      setSupplierScanning(false)
-    }
-  }, [materialLines, tx, paysTva])
+  const {
+    supplierScanning, supplierFileRef, handleSupplierImport,
+  } = useImportFournisseur({ tx, paysTva, materialLines, setMaterialLines })
 
   const {
     showClientPicker, setShowClientPicker, clientDb, clientDbSearch, setClientDbSearch, clientDbLoading,
     selectedClientInterventionAddresses, openClientPicker, selectClient,
   } = useSelecteurClients({ artisan, tx, langueDoc, client })
 
-  /* ──────── Import depuis intervention (booking confirmé/terminé) ──────── */
-
-  const importableBookings = useMemo(() => {
-    return (bookings || [])
-      .filter((b) => ['confirmed', 'completed', 'terminé', 'confirmé'].includes((b.status || '').toLowerCase()))
-      .slice(0, 20)
-  }, [bookings])
-
-  const importFromBooking = (bookingId: string) => {
-    const b = bookings.find((x) => x.id === bookingId)
-    if (!b) return
-    setClientName(b.client_name || clientName)
-    setInterventionAddress(b.address || interventionAddress)
-    if (b.services?.name) {
-      // Utiliser setState fonctionnel : calcule l'ID sur l'état frais, évite les
-      // collisions d'ID entre imports successifs (bug : suppression groupée à la croix)
-      setLines(prev => {
-        const filtered = prev.filter((l) => l.description.trim().length > 0)
-        const nextId = Math.max(0, ...prev.map((l) => Number(l.id) || 0)) + 1
-        // Part hors taxe du montant annoncé au client (lib/prix-client.ts) : le devis retombe dessus, au forfait si c'est un
-        // total, sinon à l'unité du catalogue. Sans montant (quantité non donnée) : son prix unique, sinon 0, à chiffrer. Comme
-        // « Faire un devis » dans l'agenda.
-        const montantTtc = montantAnnonce(b)
-        const prestation = services.find((s) => s.id === b.service_id)
-        const { priceHT, totalHT } = lignePreremplie({ id: nextId, description: b.services!.name, tauxTva: tauxTvaDefaut, montantTtc, prestation })
-        const newLine: ProductLine = {
-          id: nextId,
-          description: b.services!.name,
-          qty: 1,
-          unit: !prestation || montantEstUnTotal(b, prestationAuPrixClient(prestation, artisan)) ? 'f' : uniteDuCatalogue(prestation),
-          priceHT,
-          tvaRate: tauxTvaDefaut,
-          totalHT,
-        }
-        return [...filtered, newLine]
-      })
-    }
-    // Notes complémentaires : laisser vide par défaut, l'artisan les remplit s'il veut
-    toast.success(tx('Pré-rempli depuis l\'intervention'))
-  }
+  const {
+    selectedBookingId, setSelectedBookingId, importableBookings, importFromBooking,
+  } = useImportIntervention({ artisan, services, bookings, tx, tauxTvaDefaut, client, setLines })
 
   const buildPayload = useCallback(() => {
     return {
