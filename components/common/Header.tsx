@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { lireSessionSure } from '@/lib/auth/session-navigateur'
 import { useRouter } from 'next/navigation'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
-import { cheminEntetePied, mentionLangue } from '@/lib/i18n/liens-entete-pied'
+import { cheminEntetePied, mentionLangue, type LienEntetePied } from '@/lib/i18n/liens-entete-pied'
 import LocaleLink from '@/components/common/LocaleLink'
 import LanguageSwitcher from '@/components/common/LanguageSwitcher'
 import type { User } from '@supabase/supabase-js'
@@ -16,6 +16,16 @@ const SIMULATEUR_LABEL: Record<string, string> = {
   en: '🧮 Quote calculator',
   nl: '🧮 Offertecalculator',
   es: '🧮 Calculadora de presupuestos',
+}
+
+/** « Mon espace » selon le rôle du compte ; tout autre rôle : l'espace client, d'où le middleware renvoie un syndic au sien. */
+const ESPACES: Partial<Record<string, LienEntetePied>> = {
+  artisan: 'espaceArtisan',
+  pro_societe: 'espacePro',
+  pro_conciergerie: 'espacePro',
+  pro_gestionnaire: 'espacePro',
+  coproprio: 'espaceCopropriete',
+  locataire: 'espaceCopropriete',
 }
 
 export default function Header() {
@@ -52,14 +62,9 @@ export default function Header() {
     router.push(`/${locale}/`)
   }
 
-  const userRole = user?.app_metadata?.role
   const userName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || ''
   const userInitials = userName ? userName.split(' ').map((n: string) => n[0]).join('').toUpperCase().substring(0, 2) : '?'
-  const espace = userRole === 'artisan'
-    ? 'espaceArtisan'
-    : ['pro_societe', 'pro_conciergerie', 'pro_gestionnaire'].includes(userRole || '')
-      ? 'espacePro'
-      : 'espaceClient'
+  const espace = ESPACES[user?.app_metadata?.role] ?? 'espaceClient'
   // Tableaux de bord réécrits sous /fr/ et /pt/ seulement : chemin /pt/ en EN, NL et ES (lib/i18n/liens-entete-pied.ts).
   const dashboardUrl = cheminEntetePied(espace, locale)
   // Barre d'ordinateur : sous 1024 px, « (PT) » ferait passer les boutons sur deux lignes (EN à 768 px, ES à 834 px) ;
