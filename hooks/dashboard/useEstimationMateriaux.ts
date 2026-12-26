@@ -14,7 +14,7 @@ import { supabase } from '@/lib/supabase'
 export type ProfilChantier = Pick<ChantierProfile, 'difficulty' | 'size' | 'workforceLevel'>
 
 export interface EntreeEstimation {
-  artisan?: MetiersDuCompte | null
+  artisan?: ({ id?: string } & MetiersDuCompte) | null
   /** Super admin : tout le catalogue, quels que soient les métiers de la société. */
   isAdminOverride?: boolean
   /** Corps d'état imposés par l'appelant, avant ceux de la fiche. */
@@ -32,9 +32,9 @@ interface Extraction {
 export interface OptionsAnalyse {
   /** Corps d'état envoyés à la place de ceux de l'écran. */
   metiers?: Trade[]
-  /** Ne remplace pas une liste d'ouvrages changée pendant l'analyse. */
-  gardeListeChangee?: boolean
-  /** Reprend dans les réglages ceux que l'analyse a lus dans la description et utilisés pour le calcul. */
+  /** Garde ce qui est affiché tant que l'analyse n'a pas répondu, si elle échoue, si elle ne trouve rien ou si la liste a changé pendant ce temps. */
+  prudente?: boolean
+  /** Reprend dans les réglages ceux que l'analyse a lus dans la description et utilisés pour le calcul, sauf s'ils ont été changés pendant ce temps. */
   reprendReglages?: boolean
 }
 
@@ -97,7 +97,13 @@ export function useEstimationMateriaux({ artisan, isAdminOverride = false, allow
   const [editingItem, setEditingItem] = useState<ProjectItem | null>(null)
 
   const [profil, setProfil] = useState(PROFIL_STANDARD)
-  const changerProfil = useCallback((changes: Partial<ProfilChantier>) => setProfil((avant) => ({ ...avant, ...changes })), [])
+  // Les derniers réglages connus, pour la même raison.
+  const derniersReglages = useRef(profil)
+  const reglerProfil = useCallback((suivant: ProfilChantier) => {
+    derniersReglages.current = suivant
+    setProfil(suivant)
+  }, [])
+  const changerProfil = useCallback((changes: Partial<ProfilChantier>) => reglerProfil({ ...derniersReglages.current, ...changes }), [reglerProfil])
 
   const [computing, setComputing] = useState(false)
   const [calcul, setCalcul] = useState<{ result: EstimationResult; items: ProjectItem[]; profil: ProfilChantier } | null>(null)
@@ -215,9 +221,11 @@ export function useEstimationMateriaux({ artisan, isAdminOverride = false, allow
     if (!description) return { etat: 'echec' }
     setIaAnalyzing(true)
     setEchec(null)
-    setCalcul(null)
-    setIaAssumptions([])
-    setIaQuestions([])
+    if (!options.prudente) {
+      setCalcul(null)
+      setIaAssumptions([])
+      setIaQuestions([])
+    }
     try {
       const { extraction, result } = await envoyer<{ extraction: Extraction; result: EstimationResult | null }>(
         '/api/estimation/ai-extract-and-compute', {
@@ -229,14 +237,15 @@ export function useEstimationMateriaux({ artisan, isAdminOverride = false, allow
           ...(pays ? { locale: isPt ? 'pt' : 'fr' } : {}),
           trades: options.metiers ?? effectiveTrades,
         }, isPt ? 'Erro da IA' : 'Erreur IA')
-      if (options.gardeListeChangee && derniers.current !== items) return { etat: 'liste-changee' }
+      if (options.prudente && derniers.current !== items) return { etat: 'liste-changee' }
       const trouves = ouvragesTrouves(extraction.items)
-      const { difficulty, size, workforceLevel } = result?.chantierProfile ?? profilComplet(profil)
-      const calcule = options.reprendReglages ? { difficulty, size, workforceLevel } : profil
-      if (options.reprendReglages) setProfil(calcule)
-      changerItems(trouves)
       setIaAssumptions(extraction.assumptions || [])
       setIaQuestions(extraction.questions || [])
+      if (options.prudente && trouves.length === 0) return { etat: 'faite', trouves: 0 }
+      const { difficulty, size, workforceLevel } = result?.chantierProfile ?? profilComplet(profil)
+      const calcule = options.reprendReglages ? { difficulty, size, workforceLevel } : profil
+      if (options.reprendReglages && derniersReglages.current === profil) reglerProfil(calcule)
+      changerItems(trouves)
       setCalcul(result && { result, items: trouves, profil: calcule })
       return { etat: 'faite', trouves: trouves.length }
     } catch (e) {

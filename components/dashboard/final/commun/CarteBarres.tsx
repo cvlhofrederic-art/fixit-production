@@ -25,6 +25,8 @@ export interface BarreDeCarte {
 interface CarteBarresProps {
   titre: string
   sousTitre?: string
+  /** Ce que comptent les barres, à droite d'un titre simple : la carte est sœur d'autres cartes sans sous-titre. */
+  precision?: string
   barres: readonly BarreDeCarte[]
   /** Les valeurs sont des pourcentages : la barre pleine vaut 100. Sinon, elle vaut la plus grande valeur. */
   surCent?: boolean
@@ -41,19 +43,20 @@ export function entrerBarres(liste: HTMLElement, retard: number): void {
 }
 
 /** Carte d'une liste chiffrée : une barre horizontale par élément. */
-export function CarteBarres({ titre, sousTitre = '', barres, surCent = false }: Readonly<CarteBarresProps>) {
+export function CarteBarres({ titre, sousTitre = '', precision, barres, surCent = false }: Readonly<CarteBarresProps>) {
   const liste = useRef<HTMLUListElement>(null)
   useEntree(liste, entrerBarres)
   const { cible, gestes } = useMiseEnAvant()
   const maximum = surCent ? 100 : Math.max(...barres.map(({ valeur }) => valeur), 1)
+  const enTete = precision === undefined ? { fort: true, sousTitre } : { droite: <span className="cap">{precision}</span> }
   return (
-    <Carte titre={titre} fort sousTitre={sousTitre} className={classes('es-bh', surCent && 'cem', cible !== null && 'hov')}>
+    <Carte titre={titre} {...enTete} className={classes('es-bh', surCent && 'cem', cible !== null && 'hov')}>
       <ul className="bh" ref={liste}>
-        {barres.map(({ cle, icone, teinte, couleur, libelle, precision, texte, valeur }) => (
+        {barres.map(({ cle, icone, teinte, couleur, libelle, precision: detail, texte, valeur }) => (
           <li key={cle} className={classes(`tom-${teinte}`, cible === cle && 'ax-h')} style={enCouleur(couleur)} {...gestes(cle)}>
             <div className="bh-t">
               <Tuile icone={icone} teinte={teinte} />
-              <span><b style={couperUnMotLong(libelle)}>{libelle}</b><small>{precision}</small></span>
+              <span><b style={couperUnMotLong(libelle)}>{libelle}</b><small>{detail}</small></span>
               <strong>{texte}</strong>
             </div>
             <div className="bh-b"><i style={{ width: `${Math.max(1.5, (valeur / maximum) * 100).toFixed(1)}%` }} /></div>

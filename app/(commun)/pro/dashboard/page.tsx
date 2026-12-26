@@ -158,6 +158,7 @@ const ComptesFinal = dynamic(() => import('@/components/dashboard/final/comptes/
 const ConcursosFinal = dynamic(() => import('@/components/dashboard/final/concursos/ConcursosFinal'), { ssr: false, loading: SectionLoader })
 const SubempreitadasFinal = dynamic(() => import('@/components/dashboard/final/subempreitadas/SubempreitadasFinal'), { ssr: false, loading: SectionLoader })
 const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrats/ContratsFinal'), { ssr: false, loading: SectionLoader })
+const EstimativaFinal = dynamic(() => import('@/components/dashboard/final/estimativa/EstimativaFinal'), { ssr: false, loading: SectionLoader })
 const EquipesFinal = dynamic(() => import('@/components/dashboard/final/equipes/EquipesFinal'), { ssr: false, loading: SectionLoader })
 const PrestationsFinal = dynamic(() => import('@/components/dashboard/final/prestations/PrestationsFinal'), { ssr: false, loading: SectionLoader })
 const RapportsFinal = dynamic(() => import('@/components/dashboard/final/rapports/RapportsFinal'), { ssr: false, loading: SectionLoader })
@@ -1607,11 +1608,13 @@ function DashboardPage() {
           {/* ────── ESTIMATION MATÉRIAUX (quantitatifs DTU) ────── */}
           {activePage === 'estimation_materiaux' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na estimativa' : 'Erreur dans l\'estimation'}>
-              <EstimationMateriauxSection
-                artisan={artisan}
-                isAdminOverride={showAdminBtn}
-                pays={paysSociete}
-              />
+              {designFinal && artisan ? <EstimativaFinal artisan={artisan} {...entreeEcranFinal} isAdminOverride={showAdminBtn} /> : (
+                <EstimationMateriauxSection
+                  artisan={artisan}
+                  isAdminOverride={showAdminBtn}
+                  pays={paysSociete}
+                />
+              )}
             </SectionErrorBoundary>
           )}
 
