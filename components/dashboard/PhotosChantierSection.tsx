@@ -1,249 +1,80 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef } from 'react'
 import Image from 'next/image'
-import { supabase } from '@/lib/supabase'
+import { usePhotosChantier, type IssueGeste } from '@/hooks/dashboard/usePhotosChantier'
+import { useRapportsDesPhotos } from '@/hooks/dashboard/useRapportsDesPhotos'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
+import { rapportDeLaPhoto, type PhotoChantier, type RapportDesPhotos } from '@/lib/photos-chantier'
 import { useThemeVars } from './useThemeVars'
 import { toast } from 'sonner'
-import { idFicheDocuments } from '@/lib/documents/identite-documents'
 
 /* ========== PHOTOS CHANTIER ========== */
 
-interface PhotoItem {
-  id: string; url?: string; storage_path?: string; booking_id?: string | null; created_at?: string
-  label?: string; lat?: number; lng?: number; source?: string; taken_at?: string
-}
-interface RapportItem { id: string; titre?: string; rapportNumber?: string; clientName?: string; interventionDate?: string; linkedPhotoIds?: string[] }
-
-// Rapport présent en base : son identifiant est celui de la base (les identifiants locaux ne sont pas des UUID).
-const FORMAT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MESSAGE_PHOTOS_NON_ENREGISTREES = 'Modification gardée sur cet appareil : la copie en ligne du rapport n\'a pas pu être mise à jour.'
 
-/** BTP pro : photos liées d'un rapport en base, enregistrées par /api/btp (le serveur vérifie le propriétaire). */
-async function enregistrerPhotosDuRapport(id: string, photos: string[]): Promise<boolean> {
-  try {
-    const { data: { session } } = await supabase.auth.getSession()
-    const res = await fetch('/api/btp', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) },
-      body: JSON.stringify({ table: 'rapports_btp', action: 'update', id, data: { photos } }),
-    })
-    if (res.ok) return true
-    console.error(`[btp] photos du rapport refusées (${res.status})`)
-  } catch (err) {
-    console.error('[btp] photos du rapport : écriture en ligne impossible :', err)
-  }
-  return false
-}
-
-/**
- * BTP pro : chaque rapport en base dont la liste de photos change (le rapport choisi, et celui que la photo quitte) est
- * enregistré, et un échec est annoncé (constat donnees-btp-13, relecture adverse du 16/11/2026). Avant, seul le rapport
- * choisi était écrit, directement et sans lire la réponse : cet écran, qui relit la base, pouvait montrer la photo encore
- * liée à l'ancien rapport. Un rapport encore seulement sur l'appareil (identifiant local) n'est pas envoyé.
- */
-async function enregistrerPhotosLiees(avant: RapportItem[], apres: RapportItem[]): Promise<void> {
-  const photosAvant = new Map(avant.map(r => [r.id, JSON.stringify(r.linkedPhotoIds || [])]))
-  const modifies = apres.filter(r => FORMAT_UUID.test(r.id) && photosAvant.get(r.id) !== JSON.stringify(r.linkedPhotoIds || []))
-  const resultats = await Promise.all(modifies.map(r => enregistrerPhotosDuRapport(r.id, r.linkedPhotoIds || [])))
-  if (resultats.includes(false)) toast.error(MESSAGE_PHOTOS_NON_ENREGISTREES, { id: 'btp-ecriture-rapports' })
-}
-
 export default function PhotosChantierSection({ artisan, bookings, orgRole }: { artisan: import('@/lib/types').Artisan; bookings: import('@/lib/types').Booking[]; orgRole?: string }) {
-  // BTP pro : la liaison d'une photo à un rapport s'enregistre par /api/btp (enregistrerPhotosLiees). L'artisan garde
-  // l'écriture d'avant.
-  const enregistrementBTP = orgRole === 'pro_societe'
+  // Règle n° 1 : la société a sa façon d'enregistrer et ses messages de refus ; l'artisan garde l'écran d'avant.
+  const societe = orgRole === 'pro_societe'
   const tv = useThemeVars(true)
   const { t } = useTranslation()
   const locale = useLocale()
   const dateLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
 
-  const [photos, setPhotos] = useState<PhotoItem[]>([])
-  const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'all' | 'unassigned' | string>('all')
   const [assigning, setAssigning] = useState<string | null>(null) // photo_id
   const [assigningRapport, setAssigningRapport] = useState<string | null>(null) // photo_id for rapport
   const [fullscreen, setFullscreen] = useState<string | null>(null)
-  const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // Load rapports: localStorage immediately, then merge with Supabase (Supabase wins)
-  const [rapports, setRapports] = useState<RapportItem[]>([])
-  useEffect(() => {
-    if (typeof window === 'undefined' || !artisan?.id) return
-    const lsKey = `fixit_rapports_${artisan.id}`
-    // Seed from localStorage immediately
-    try {
-      const r = JSON.parse(localStorage.getItem(lsKey) || '[]')
-      setRapports(r)
-    } catch { setRapports([]) }
-    // Fetch from Supabase and merge
-    ;(async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession()
-        if (!session?.access_token) return
-        const res = await fetch('/api/btp?table=rapports', {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        })
-        if (!res.ok) return
-        const json = await res.json()
-        const fromSupabase: RapportItem[] = (json.rapports || []).map((r: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
-          const contenu = typeof r.contenu === 'object' && r.contenu !== null ? r.contenu : {}
-          return {
-            id: r.id,
-            titre: r.titre || contenu.titre || '',
-            rapportNumber: r.titre || contenu.rapportNumber || '',
-            clientName: contenu.clientName || '',
-            interventionDate: r.date || contenu.interventionDate || '',
-            linkedPhotoIds: Array.isArray(r.photos) ? r.photos : [],
-          } as RapportItem
-        })
-        if (fromSupabase.length > 0) {
-          setRapports(prev => {
-            const sbIds = new Set(fromSupabase.map(r => r.id))
-            const localOnly = prev.filter(r => !sbIds.has(r.id))
-            return [...fromSupabase, ...localOnly]
-          })
-        }
-      } catch { /* network error — localStorage data already shown */ }
-    })()
-  }, [artisan?.id])
+  const { photos, chargement: loading, envoi, recharger, rattacher, supprimer, envoyer } = usePhotosChantier({
+    artisan, societe, filtre: filter, surEchecDeLecture: () => { toast.error(t('proDash.photos.erreurChargementPhotos')) },
+  })
+  const { rapports, ranger } = useRapportsDesPhotos({ artisan, societe })
+  const uploading = envoi !== null
 
-  // Link photo to rapport — localStorage + fire-and-forget Supabase
   const linkPhotoToRapport = (photoId: string, rapportId: string | null) => {
-    if (!artisan?.id) return
-    try {
-      const storageKey = `fixit_rapports_${artisan.id}`
-      const allRapports = JSON.parse(localStorage.getItem(storageKey) || '[]')
-      const updated = allRapports.map((r: RapportItem) => {
-        const linkedPhotos = r.linkedPhotoIds || []
-        if (rapportId === r.id) {
-          if (!linkedPhotos.includes(photoId)) {
-            return { ...r, linkedPhotoIds: [...linkedPhotos, photoId] }
-          }
-        } else {
-          return { ...r, linkedPhotoIds: linkedPhotos.filter((id: string) => id !== photoId) }
-        }
-        return r
-      })
-      localStorage.setItem(storageKey, JSON.stringify(updated))
-      setRapports(updated)
-      setAssigningRapport(null)
-      if (enregistrementBTP) {
-        void enregistrerPhotosLiees(allRapports, updated)
-        return
-      }
-      // Fire-and-forget Supabase update for the affected rapport (artisan)
-      if (rapportId && !rapportId.startsWith('rap_')) {
-        const target = updated.find((r: RapportItem) => r.id === rapportId)
-        if (target) {
-          supabase.from('rapports_btp')
-            .update({ photos: target.linkedPhotoIds || [] })
-            .eq('id', rapportId)
-            .then(() => {})
-        }
-      }
-    } catch (e) {
-      console.error('Error linking photo to rapport:', e)
-    }
+    const enLigne = ranger(photoId, rapportId)
+    if (!enLigne) return
+    setAssigningRapport(null)
+    void enLigne.then((reussi) => { if (!reussi) toast.error(MESSAGE_PHOTOS_NON_ENREGISTREES, { id: 'btp-ecriture-rapports' }) })
   }
 
-  // Get which rapport a photo is linked to
-  const getPhotoRapport = (photoId: string) => {
-    return rapports.find((r: RapportItem) => (r.linkedPhotoIds || []).includes(photoId))
-  }
-
-  const loadPhotos = async () => {
-    if (!artisan) return
-    setLoading(true)
-    try {
-      const session = await supabase.auth.getSession()
-      const token = session.data.session?.access_token
-      // Compte invité dans une société : les photos sont rangées sous la fiche de la société, pas sous son compte.
-      let url = `/api/artisan-photos?artisan_id=${idFicheDocuments(artisan)}`
-      if (filter === 'unassigned') url += '&unassigned=true'
-      else if (filter !== 'all') url += `&booking_id=${filter}`
-      const res = await fetch(url, { headers: { 'Authorization': `Bearer ${token}` } })
-      // BTP : une lecture refusée (compte en lecture seule, fiche de la société illisible) n'est pas « aucune photo ».
-      // Règle n° 1 : l'artisan garde l'écran d'avant.
-      if (!res.ok && enregistrementBTP) { toast.error(t('proDash.photos.erreurChargementPhotos')); return }
-      const json = await res.json()
-      if (json.data) setPhotos(json.data)
-    } catch (e) { console.error('Error loading photos:', e); toast.error(t('proDash.photos.erreurChargementPhotos')) }
-    finally { setLoading(false) }
-  }
-
-  useEffect(() => { loadPhotos() }, [artisan, filter])
+  /** Un refus du serveur ne se dit qu'à la société ; une coupure du réseau se dit à tous. */
+  const aSignaler = (issue: IssueGeste) => issue === 'sans réponse' || (issue !== 'fait' && societe)
 
   const assignPhoto = async (photoId: string, bookingId: string | null) => {
-    try {
-      const session = await supabase.auth.getSession()
-      const token = session.data.session?.access_token
-      const res = await fetch('/api/artisan-photos', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ photo_id: photoId, booking_id: bookingId }),
-      })
-      // BTP : un refus (compte en lecture seule, fiche de la société illisible) n'est pas une réussite : la liste relue
-      // ne changeait pas, sans aucun message. L'artisan garde l'écran d'avant (règle n° 1).
-      if (!res.ok && enregistrementBTP) toast.error(t('proDash.photos.erreurAttributionPhoto'))
-      setAssigning(null)
-      loadPhotos()
-    } catch (e) { console.error('Error assigning photo:', e); toast.error(t('proDash.photos.erreurAttributionPhoto')) }
+    const issue = await rattacher(photoId, bookingId)
+    if (aSignaler(issue)) toast.error(t('proDash.photos.erreurAttributionPhoto'))
+    if (issue === 'sans réponse') return
+    setAssigning(null)
+    void recharger()
   }
 
   const deletePhoto = async (photoId: string) => {
     if (!confirm(t('proDash.photos.supprimerPhoto'))) return
-    try {
-      const session = await supabase.auth.getSession()
-      const token = session.data.session?.access_token
-      const res = await fetch(`/api/artisan-photos?id=${photoId}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` },
-      })
-      if (!res.ok && enregistrementBTP) toast.error(t('proDash.photos.erreurSuppression'))
-      loadPhotos()
-    } catch (e) { console.error('Error deleting photo:', e); toast.error(t('proDash.photos.erreurSuppression')) }
+    const issue = await supprimer(photoId)
+    if (aSignaler(issue)) toast.error(t('proDash.photos.erreurSuppression'))
+    if (issue !== 'sans réponse') void recharger()
   }
 
   const handleUploadPhotos = async (files: FileList | null) => {
     if (!files || files.length === 0 || !artisan) return
-    setUploading(true)
-    try {
-      const session = await supabase.auth.getSession()
-      const token = session.data.session?.access_token
-      if (!token) { toast.error(t('proDash.photos.sessionExpiree')); setUploading(false); return }
-      let successCount = 0
-      for (const file of Array.from(files)) {
-        // Validation MIME côté client
-        if (!file.type.startsWith('image/')) { toast.error(`${file.name} : ${t('proDash.photos.typeNonSupporte')}`); continue }
-        const formData = new FormData()
-        formData.append('file', file)
-        formData.append('artisan_id', idFicheDocuments(artisan) ?? artisan.id)
-        formData.append('source', 'desktop')
-        formData.append('taken_at', new Date().toISOString())
-        const res = await fetch('/api/artisan-photos', {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}` },
-          body: formData,
-        })
-        if (res.ok) successCount++
-      }
+    const total = files.length
+    const { issues, arret } = await envoyer(Array.from(files), (fichier, issue) => {
+      if (issue === 'type') toast.error(`${fichier.name} : ${t('proDash.photos.typeNonSupporte')}`)
+    })
+    const successCount = issues.filter(({ issue }) => issue === 'ajoutée').length
+    if (arret) {
+      toast.error(t(arret === 'session' ? 'proDash.photos.sessionExpiree' : 'proDash.photos.erreurUpload'))
+    } else {
       if (successCount > 0) {
         toast.success(`${successCount} ${t('proDash.photos.photosAjoutees')}`)
-        loadPhotos()
+        void recharger()
       }
-      if (successCount < files.length) {
-        toast.error(`${files.length - successCount} ${t('proDash.photos.photosEnErreur')}`)
-      }
-    } catch (e) {
-      console.error('Upload error:', e)
-      toast.error(t('proDash.photos.erreurUpload'))
-    } finally {
-      setUploading(false)
-      if (fileInputRef.current) fileInputRef.current.value = ''
+      if (successCount < total) toast.error(`${total - successCount} ${t('proDash.photos.photosEnErreur')}`)
     }
+    if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   const activeBookings = bookings.filter(b => b.status === 'confirmed' || b.status === 'pending' || b.status === 'completed')
@@ -346,7 +177,7 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
             gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
             gap: 12
           }}>
-            {photos.map((photo: PhotoItem) => {
+            {photos.map((photo: PhotoChantier) => {
               const booking = bookings.find(b => b.id === photo.booking_id)
               return (
                 <div key={photo.id} className="v5-card" style={{ overflow: 'hidden', padding: 0 }}>
@@ -396,7 +227,7 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
 
                     {/* Rapport association tag */}
                     {(() => {
-                      const linkedRapport = getPhotoRapport(photo.id)
+                      const linkedRapport = rapportDeLaPhoto(rapports, photo.id)
                       return linkedRapport ? (
                         <div className={"v5-badge v5-badge-green pastille-bloc"} style={{ display: 'block', marginBottom: 8, fontSize: 10 }}>
                           <span className="emoji-retro emoji-titre">{'📋'} </span>{linkedRapport.rapportNumber} — {linkedRapport.clientName || t('proDash.photos.rapport')}
@@ -442,7 +273,7 @@ export default function PhotosChantierSection({ artisan, bookings, orgRole }: { 
                             onChange={e => linkPhotoToRapport(photo.id, e.target.value || null)}
                           >
                             <option value="">{t('proDash.photos.aucunDissocier')}</option>
-                            {rapports.map((r: RapportItem) => (
+                            {rapports.map((r: RapportDesPhotos) => (
                               <option key={r.id} value={r.id}>
                                 {locale === 'pt'
                                   ? `${r.rapportNumber} · ${r.clientName || 'Cliente'} · ${r.interventionDate || 's/ data'}`

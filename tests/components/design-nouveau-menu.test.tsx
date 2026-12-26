@@ -28,6 +28,7 @@ import {
   actionsRapides, entreeActive, groupeDeLaSection, menuDuNouveauDesign, type GroupeMenuNouveau, type MenuNouveau,
 } from '@/components/dashboard/nouveau/menu-nouveau'
 import { executerActionRapide, libelleDuRole, sectionDuModuleSelonLeRole } from '@/components/dashboard/nouveau/useMenuNouveau'
+import { actionsDuDesignFinal, nomDeLaPersonne, nomsDuDesignFinal, personneEtRole } from '@/components/dashboard/final/noms-menu'
 import { rechercherModules } from '@/lib/btp/recherche-modules'
 
 const t = (cle: string, repli?: string) => repli ?? cle
@@ -419,5 +420,79 @@ describe('rôle affiché et écran d’un module', () => {
     expect(sectionDuModuleSelonLeRole('pro_societe', 'motifs')).toBe('prestations')
     expect(sectionDuModuleSelonLeRole('artisan', 'motifs')).toBe('motifs')
     expect(sectionDuModuleSelonLeRole('pro_societe', 'devis')).toBe('devis')
+  })
+})
+
+describe('menu du design final — société BTP (23/12/2026)', () => {
+  const menuDeLaSociete = (isPt: boolean, renommee?: string) => {
+    const definitions = modules(isPt)
+    const categories = buildDefaultCategories(definitions)
+      .map((rubrique) => (renommee && rubrique.id === 'cat-pilotage' ? { ...rubrique, name: renommee } : rubrique))
+    return menuDuNouveauDesign({
+      orgRole: 'pro_societe', isPt, isModuleEnabled: () => true, enAttente: 1, nonLus: 2, isProGerant: false,
+      proCanAccess: () => true, categories, salarieDeTerrain: false, espaceSalarie: true, nouveauxDocuments: 0,
+      definitionsModules: definitions,
+    })
+  }
+
+  it('en français, les noms de la maquette, dans l’ordre du menu ; mêmes entrées, mêmes écrans, mêmes pastilles', () => {
+    const actuel = menuDeLaSociete(false)
+    const final = nomsDuDesignFinal(actuel, false)
+    expect(final.groupes.map((groupe) => [groupe.nom, ...groupe.entrees.map((e) => e.libelle)])).toEqual([
+      ['Agents IA', 'Fixy', 'Max Expert', 'Léa', 'Alfredo', 'Tempo'],
+      ['Gestion', 'Tableau de bord', 'Comptes utilisateurs', 'Statistiques', 'Recettes', 'Prestations'],
+      ['Chantiers', 'Chantiers', 'Planning Gantt', 'Équipes', 'Pointage des heures', 'Outils et véhicules', 'Estimation des matériaux', 'Agenda', 'Météo', 'Photos de chantier', 'Rapports de chantier'],
+      ['Commercial', 'Pipeline', 'Devis', "Appels d'offres / Métrés", "Bourse d'opportunités"],
+      ['Facturation', 'Factures', 'Situations de travaux', 'Retenues de garantie'],
+      ['Sous-traitance & Achats', 'Sous-traitance', 'Recruter des sous-traitants', 'Devis fournisseurs', 'Marketplace du BTP'],
+      ['Finances', 'Comptabilité IA', 'Rentabilité', 'Comptabilité', 'Notes de frais'],
+      ['Communication', 'Messages', 'Clients', 'Portail client'],
+      ['Administration', 'Conformité', 'Assurances', 'Contrats', 'Horaires de chantier'],
+      ['Vitrine', 'Références de chantier', 'Programme de parrainage'],
+      ['Compte', 'Mon espace', 'Mon profil', 'Modules', 'Aide'],
+    ])
+    const sansNoms = (menu: MenuNouveau) => menu.groupes.map((groupe) => ({ ...groupe, nom: '', entrees: groupe.entrees.map((e) => ({ ...e, libelle: '' })) }))
+    expect(sansNoms(final)).toEqual(sansNoms(actuel))
+  })
+
+  it('en portugais, le menu actuel est déjà celui de la maquette : rien ne change', () => {
+    const actuel = menuDeLaSociete(true)
+    expect(nomsDuDesignFinal(actuel, true)).toBe(actuel)
+  })
+
+  it('une rubrique renommée par l’utilisateur garde son nom', () => {
+    expect(nomsDuDesignFinal(menuDeLaSociete(false, 'Ma gestion'), false).groupes[1].nom).toBe('Ma gestion')
+  })
+
+  it('recherche rapide : le nouveau nom d’abord, l’ancien retrouve toujours son module', () => {
+    const { cherchables } = nomsDuDesignFinal(menuDeLaSociete(false), false)
+    expect(cherchables.find((c) => c.id === 'revenus')).toMatchObject({ libelle: 'Recettes', rubrique: 'Gestion' })
+    expect(rechercherModules('recettes', cherchables).meilleur).toBe('revenus')
+    expect(rechercherModules('revenus', cherchables).ids).toContain('revenus')
+    expect(rechercherModules('messagerie', cherchables).ids).toContain('messages')
+    expect(rechercherModules('dpgf', cherchables).ids).toContain('dpgf')
+    // L'ancien nom d'une rubrique retrouve encore ses modules, comme dans le menu actuel.
+    expect(rechercherModules('pilotage', cherchables).ids).toEqual(rechercherModules('pilotage', menuDeLaSociete(false).cherchables).ids)
+    // Un module qui ne change pas de nom garde sa description telle quelle.
+    const devis = (menu: MenuNouveau) => menu.cherchables.find((c) => c.id === 'devis')
+    expect(devis({ groupes: [], cherchables: [...cherchables] })).toEqual(devis(menuDeLaSociete(false)))
+  })
+
+  it('actions rapides : « Pointer des heures », que « saisir » retrouve encore ; les autres ne changent pas', () => {
+    const toutes = (isPt: boolean) => actionsRapides('pro_societe', isPt, menuDeLaSociete(isPt).groupes, () => true)
+    const finales = actionsDuDesignFinal(toutes(false), false)
+    expect(finales.map((a) => a.libelle)).toEqual(['Nouveau devis', 'Nouveau chantier', 'Nouvelle facture', 'Nouvelle équipe', 'Pointer des heures', 'Nouveau rendez-vous'])
+    expect(finales.map((a) => [a.id, a.module])).toEqual(toutes(false).map((a) => [a.id, a.module]))
+    expect(finales.find((a) => a.id === 'saisir_heures')?.motsCles).toBe('Saisir des heures')
+    const actuelles = toutes(true)
+    expect(actionsDuDesignFinal(actuelles, true)).toBe(actuelles)
+  })
+
+  it('fenêtre du compte : la personne puis son rôle ; le rôle seul si son nom manque ou est celui de la société', () => {
+    const lire = (texte: string) => texte.replaceAll('\u00a0', ' ')
+    expect(lire(personneEtRole(nomDeLaPersonne({ full_name: ' Ana Dias ' }), 'Société Exemple', 'Gérant'))).toBe('Ana Dias · Gérant')
+    expect(personneEtRole(nomDeLaPersonne({ full_name: 'Société Exemple' }), 'Société Exemple ', 'Gérant')).toBe('Gérant')
+    expect(personneEtRole(nomDeLaPersonne({ full_name: 12 }), undefined, 'Gerente')).toBe('Gerente')
+    expect(personneEtRole(nomDeLaPersonne(undefined), undefined, 'Gerente')).toBe('Gerente')
   })
 })

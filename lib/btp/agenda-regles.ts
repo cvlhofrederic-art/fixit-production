@@ -425,7 +425,7 @@ export function chronogrammeFins(
   return chantiers
     .filter((c): c is JalonChantier & { dateFin: string } => !!c.dateFin && !STATUTS_CHANTIER_CLOS.has(c.statut ?? ''))
     .map(c => {
-      // Calendrier de l'obra (pays de son code postal, sinon de la langue de l'écran ; semaine de travail) : 30/11/2026.
+      // Calendrier de l'obra (pays de son code postal, sinon de la société ; semaine de travail) : 30/11/2026.
       const ouvre = calendrierDeLaFiche(c, paysParDefaut)
       const joursRestants = joursEntre(aujourdhui, c.dateFin)
       const enRetard = obraEnRetard(c.dateFin, aujourdhui, ouvre)

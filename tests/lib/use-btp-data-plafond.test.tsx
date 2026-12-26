@@ -46,6 +46,8 @@ describe('useBTPData — liste incomplète', () => {
     await waitFor(() => expect(avertissements()).toHaveLength(1))
     expect(avertissements()[0]).toMatch(/seuls les 500 pointages les plus récents sont affichés/)
     expect(avertissements()[0]).toMatch(/totaux/)
+    // L'écran le sait aussi : il n'affiche pas un total faux.
+    expect(a.result.current.coupee).toBe(true)
 
     const b = renderHook(() => useBTPData({ table: 'pointages', artisanId: 'a1', userId, autoImport: false }))
     await waitFor(() => expect(b.result.current.items).toHaveLength(1))
@@ -71,6 +73,7 @@ describe('useBTPData — liste incomplète', () => {
     const { result } = renderHook(() => useBTPData({ table: 'chantiers', artisanId: 'a1', userId, autoImport: false }))
     await waitFor(() => expect(result.current.loading).toBe(false))
     expect(result.current.items).toHaveLength(1)
+    expect(result.current.coupee).toBe(false)
     expect(avertissements()).toHaveLength(0)
   })
 })

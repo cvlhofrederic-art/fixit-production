@@ -4,7 +4,7 @@
 Plateforme de mise en relation artisans/clients (B2C + B2B) et logiciels métier : Syndic v54, Administrateur
 judiciaire, portail copropriétaire. Production : https://vitfix.io, servie par un Worker Cloudflare (OpenNext).
 Stack : Next.js 16.4 (App Router) · React 19.2 · TS 5 · Tailwind 4 · Zod 4 · Supabase (SSR + Realtime + Storage) ·
-`@opennextjs/cloudflare` 1.20 · wrangler 4.149. IA : Claude Sonnet 5.5 (Syndic, Administrateur judiciaire,
+`@opennextjs/cloudflare` 1.20 · wrangler 4.160. IA : Claude Sonnet 5.5 (Syndic, Administrateur judiciaire,
 Copropriétaire) et Groq (artisan / BTP) — voir `.claude/rules/ai-agents.md`.
 Mobile : Capacitor 8.5, appli Vitfix Pro (`io.vitfix.pro`) qui affiche l'espace mobile du site (`server.url`, voir
 `MOBILE_GUIDE.md`). Observabilité : Sentry 10 · Langfuse 3.
@@ -32,7 +32,7 @@ Lire le fichier concerné AVANT toute modification de son domaine. Non optionnel
 - Dev : `npm run dev` — sans `.env.local`, exporter `CI=1` (`lib/env.ts` tolère alors l'absence des variables serveur ;
   les variables publiques sont dans `wrangler.toml` `[vars]`).
 - Build local : `npm run build` · Build prod (pipeline réel) : `npm run build:cloudflare` (OpenNext).
-- Lint : `npm run lint` (`--max-warnings` = compte exact d'avertissements, 1099 le 26/12/2026 : 0 erreur, aucun
+- Lint : `npm run lint` (`--max-warnings` = compte exact d'avertissements, 1065 le 26/12/2026 : 0 erreur, aucun
   nouvel avertissement). Le plafond se baisse quand on en corrige, et ne se relève que si une montée d'outillage
   révèle de l'existant.
 - Type check : `npx tsc --noEmit` (`NODE_OPTIONS=--max-old-space-size=8192` sur une machine à 8 Go ; le contrôle de

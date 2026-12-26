@@ -13,6 +13,8 @@ import type {
 } from '@/lib/estimation-materiaux'
 import { getRecipesByCountry, searchRecipes } from '@/lib/estimation-materiaux'
 import { getDefaultCategoriesFromNaf } from '@/lib/naf-to-categories'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
+import type { Country } from '@/lib/config/companyTypes'
 import './estimation-materiaux.css'
 
 type Trade = Recipe['trade']
@@ -94,6 +96,14 @@ interface Props {
    * Si renseigné : l'IA est cantonnée à ces trades (anti-abus).
    */
   allowedTrades?: Trade[]
+  /** Pays de la fiche d'une société BTP : recettes et normes. Absent pour l'artisan, qui suit la langue. */
+  pays?: Country
+}
+
+// Exemples à taper : les recettes d'un pays sont écrites dans sa langue, quelle que soit celle de l'écran.
+const EXEMPLES_RECHERCHE: Record<Country, string> = {
+  FR: 'dalle béton, cloison, carrelage…',
+  PT: 'laje, parede, azulejo…',
 }
 
 const TRADE_ICON: Record<Trade, string> = {
@@ -233,8 +243,9 @@ function buildDimsLabel(recipe: Recipe, geo: Geometry, isPt = false): string {
   }
 }
 
-function firstDTU(refs: string[], isPt = false): string {
-  if (isPt) {
+/** Référence montrée en premier : la norme portugaise pour une société au Portugal, le DTU en France. */
+function firstDTU(refs: string[], pays: Country): string {
+  if (pays === 'PT') {
     return refs.find(r => r.startsWith('NP')) || refs.find(r => r.startsWith('LNEC')) || refs.find(r => r.startsWith('DTU')) || refs.find(r => r.startsWith('NF')) || refs[0] || '—'
   }
   return refs.find(r => r.startsWith('DTU')) || refs.find(r => r.startsWith('NF')) || refs[0] || '—'
@@ -542,9 +553,9 @@ function ParamPanel({ recipe, editing, isPt, onCancel, onSave }: ParamPanelProps
 /* ═══════════════════════════════════════════════════════════
    Ligne de matériau (résultat, avec détail dépliable)
    ═══════════════════════════════════════════════════════════ */
-function MatLine({ need, isPt }: { need: MaterialNeed; isPt: boolean }) {
+function MatLine({ need, isPt, pays }: { need: MaterialNeed; isPt: boolean; pays: Country }) {
   const [open, setOpen] = useState(false)
-  const dtu = firstDTU(need.references, isPt)
+  const dtu = firstDTU(need.references, pays)
   const packagingLabel = need.packagingRecommendation
     ? `${need.packagingRecommendation.unitsToOrder} ${need.packagingRecommendation.packagingLabel}`
     : null
@@ -694,13 +705,14 @@ function deriveCoherenceAlerts(result: EstimationResult, isPt: boolean): string[
 interface ResultsPanelProps {
   result: EstimationResult
   isPt: boolean
+  pays: Country
   copied: boolean
   onCopy: () => void
   onSoon: () => void
   onOrder: () => void
 }
 
-function ResultsPanel({ result, isPt, copied, onCopy, onSoon, onOrder }: ResultsPanelProps) {
+function ResultsPanel({ result, isPt, pays, copied, onCopy, onSoon, onOrder }: ResultsPanelProps) {
   const coherenceAlerts = useMemo(() => deriveCoherenceAlerts(result, isPt), [result, isPt])
   const itemWarnings = useMemo(
     () => result.items.flatMap(it => it.warnings.map(w => `${it.label || it.recipeName}${isPt ? ': ' : ' — '}${w}`)),
@@ -741,6 +753,7 @@ function ResultsPanel({ result, isPt, copied, onCopy, onSoon, onOrder }: Results
               key={`${m.id}-${m.unit}-${m.phase}-${m.optional ? 'opt' : 'req'}`}
               need={m}
               isPt={isPt}
+              pays={pays}
             />
           ))}
         </div>
@@ -833,10 +846,11 @@ export default function EstimationMateriauxSection({
   artisan,
   isAdminOverride = false,
   allowedTrades,
+  pays,
 }: Props) {
   const locale = useLocale()
   const isPt = locale === 'pt'
-  const country: 'FR' | 'PT' = isPt ? 'PT' : 'FR'
+  const country = paysOuLangue(pays, isPt)
 
   // Isolation stricte : l'UI n'expose QUE les recettes du pays de l'utilisateur.
   // Aucune recette FR ne peut remonter pour un artisan PT et inversement.
@@ -1020,6 +1034,8 @@ export default function EstimationMateriauxSection({
           projectName: projectName.trim() || undefined,
           profileFallback: { difficulty, size, workforceLevel: workforce, complexShapes: false, isPistoletPainting: false },
           country,
+          // Société BTP : hypothèses, questions et messages dans la langue de l'écran, quel que soit le pays des recettes.
+          ...(pays ? { locale: isPt ? 'pt' : 'fr' } : {}),
           trades: effectiveTrades,
         }),
       })
@@ -1124,7 +1140,7 @@ export default function EstimationMateriauxSection({
         {/* Titre */}
         <div className="v5-pg-t">
           <h1>{isPt ? 'Estimativa de materiais' : 'Estimation matériaux'}</h1>
-          <p>{isPt ? 'Quantitativos detalhados com referências NP/LNEC' : 'Quantitatifs détaillés avec références DTU'}</p>
+          <p>{`${isPt ? 'Quantitativos detalhados com referências' : 'Quantitatifs détaillés avec références'} ${country === 'PT' ? 'NP/LNEC' : 'DTU'}`}</p>
         </div>
 
         {/* Barre projet */}
@@ -1165,9 +1181,7 @@ export default function EstimationMateriauxSection({
                 <input
                   ref={searchInputRef}
                   type="text"
-                  placeholder={isPt
-                    ? 'Pesquisar um trabalho (laje, parede, azulejo…)'
-                    : 'Rechercher un ouvrage (dalle béton, cloison, carrelage…)'}
+                  placeholder={`${isPt ? 'Pesquisar um trabalho' : 'Rechercher un ouvrage'} (${EXEMPLES_RECHERCHE[country]})`}
                   value={query}
                   onChange={e => setQuery(e.target.value)}
                 />
@@ -1351,6 +1365,7 @@ export default function EstimationMateriauxSection({
           <ResultsPanel
             result={result}
             isPt={isPt}
+            pays={country}
             copied={copied}
             onCopy={copyList}
             onSoon={soonAlert}

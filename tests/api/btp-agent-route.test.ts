@@ -78,6 +78,9 @@ vi.mock('@/lib/ai/relais', () => ({
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { POST } from '@/app/api/btp/agent/route'
+import { AGENTS_BTP } from '@/lib/btp/agents/agents'
+import { GROQ_MODEL_PRIMARY } from '@/lib/constants'
+import { LEMBRETE_OBRAS_COM_TAXA_PT } from '@/lib/droit-travaux-pt'
 
 const titulaire: PerimetreBtp = { societeId: 'societe-1', titulaire: true, roleEquipe: null, permissions: {}, email: 'gerant@example.com' }
 
@@ -208,9 +211,35 @@ describe('POST /api/btp/agent — réponse', () => {
 
   it('Max : prompt portugais pour locale pt, appel nommé pour les journaux', async () => {
     await appeler({ agent: 'max', message: 'Garantia da obra?', locale: 'pt' })
-    expect(h.configs[0]).toEqual({ contexte: 'btp-agent-max' })
+    expect(h.configs[0]).toMatchObject({ contexte: 'btp-agent-max' })
     expect(h.appels[0].messages[0].content).toContain('És o **Max Expert**')
     expect(h.appels[0].messages[0].content).toContain('português europeu')
+  })
+
+  it('en portugais : rappel des règles des travaux avant la question à Max et à Léa ; ni eux ni Fixy sur le petit modèle de repli', async () => {
+    for (const agent of AGENTS_BTP) await appeler({ agent, message: 'Que IVA ponho na fatura?', locale: 'pt' })
+    const comRappel = `${LEMBRETE_OBRAS_COM_TAXA_PT}\n\nQue IVA ponho na fatura?`
+    const sansPetitModele = { fallbackModel: GROQ_MODEL_PRIMARY }
+    expect(AGENTS_BTP.map((agent, i) => [agent, h.appels[i].messages.at(-1)!.content, h.configs[i]])).toEqual([
+      ['fixy', 'Que IVA ponho na fatura?', { contexte: 'btp-agent-fixy', ...sansPetitModele }],
+      ['max', comRappel, { contexte: 'btp-agent-max', ...sansPetitModele }],
+      ['lea', comRappel, { contexte: 'btp-agent-lea', ...sansPetitModele }],
+      ['alfredo', 'Que IVA ponho na fatura?', { contexte: 'btp-agent-alfredo' }],
+      ['tempo', 'Que IVA ponho na fatura?', { contexte: 'btp-agent-tempo' }],
+    ])
+  })
+
+  it('question en portugais : adresse e-mail masquée, même derrière le rappel', async () => {
+    await appeler({ agent: 'lea', message: 'Que IVA ponho na fatura de cliente@example.com?', locale: 'pt' })
+    const [rappel, question] = h.appels[0].messages.at(-1)!.content.split('\n\n')
+    expect(rappel).toBe(LEMBRETE_OBRAS_COM_TAXA_PT)
+    expect(question).toMatch(/^Que IVA ponho na fatura de <email:[a-f0-9]{8}>\?$/)
+  })
+
+  it('en français : la question telle quelle, réglages par défaut', async () => {
+    for (const agent of AGENTS_BTP) await appeler({ agent, message: 'Quelle TVA ?', locale: 'fr' })
+    expect(h.appels.map((a) => a.messages.at(-1)!.content)).toEqual(AGENTS_BTP.map(() => 'Quelle TVA ?'))
+    expect(h.configs).toEqual(AGENTS_BTP.map((agent) => ({ contexte: `btp-agent-${agent}` })))
   })
 
   it('action seule, sans texte : message par défaut', async () => {

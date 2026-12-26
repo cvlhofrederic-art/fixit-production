@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
-import { ID_MODULE_DICTIONNAIRE, MODULES_SELON_LE_PAYS, dictionnaireDisponible } from '@/lib/dictionnaire-materiaux/disponibilite'
+import { ID_MODULE_DICTIONNAIRE, MODULES_SELON_LE_PAYS, paysDuDictionnaire } from '@/lib/dictionnaire-materiaux/disponibilite'
+import type { Pays } from '@/lib/dictionnaire-materiaux/types'
 
 export type ModuleConfig = { id: string; enabled: boolean; order: number }
 export type ModuleDef = { id: string; icon: string; label: string; description: string; category: string; locked?: boolean }
@@ -18,10 +19,9 @@ const CATEGORIES_DEFAULT: CategoryDef[] = [
   { id: 'vitrine', label: 'Vitrine', icon: '🖼️', order: 8 },
 ]
 
-/** Dictionnaire matériaux : son contenu dépend du pays, il n'existe que dans les langues dont le pays a un dictionnaire. */
-function modulesDictionnaire(isPt: boolean): ModuleDef[] {
-  const pays = isPt ? 'PT' : 'FR'
-  if (!dictionnaireDisponible(pays)) return []
+/** Dictionnaire matériaux : absent si le pays (société BTP) ou la langue n'en a pas (lib/dictionnaire-materiaux/disponibilite). */
+function modulesDictionnaire(isPt: boolean, paysSociete: Pays | undefined): ModuleDef[] {
+  if (!paysDuDictionnaire(isPt ? 'pt' : 'fr', paysSociete)) return []
   return [{
     id: ID_MODULE_DICTIONNAIRE,
     icon: '📖',
@@ -31,7 +31,14 @@ function modulesDictionnaire(isPt: boolean): ModuleDef[] {
   }]
 }
 
-export function useModulesConfig(artisanId: string | undefined, t: (key: string, fallback?: string) => string, isPt = false) {
+/** Le DTU et le DC4 sont français : une société portugaise qui lit l'écran en français ne les a pas dans son menu. */
+const TEXTES_FR_DU_PAYS: Readonly<Record<Pays, { quantites: string; sousTraitance: string; contrats: string }>> = {
+  FR: { quantites: 'Quantitatifs DTU et pertes calculées', sousTraitance: 'Sous-traitance DC4', contrats: 'Formulaires DC4 réglementaires' },
+  PT: { quantites: 'Quantités de matériaux et pertes calculées', sousTraitance: 'Sous-traitance', contrats: 'Contrats de sous-traitance' },
+}
+
+/** `paysSociete` : pays de la fiche d'une société BTP ; absent pour les autres métiers, qui suivent la langue. */
+export function useModulesConfig(artisanId: string | undefined, t: (key: string, fallback?: string) => string, isPt = false, paysSociete?: Pays) {
   // ── ALL_MODULES — matches V5 BTP Pro sidebar order exactly ──
   const ALL_MODULES: ModuleDef[] = useMemo(() => [
     // ── Pilotage ──
@@ -45,8 +52,8 @@ export function useModulesConfig(artisanId: string | undefined, t: (key: string,
     { id: 'equipes', icon: '👷', label: isPt ? 'Equipas' : 'Équipes', description: isPt ? 'Gestão das equipas no terreno' : 'Gestion des équipes terrain', category: 'chantiers' },
     { id: 'pointage', icon: '⏱️', label: isPt ? 'Registo de horas' : 'Pointage équipes', description: isPt ? 'Registo de ponto por GPS em tempo real' : 'Pointage GPS temps réel', category: 'chantiers' },
     { id: 'outillage', icon: '🧰', label: isPt ? 'Ferramentas e viaturas' : 'Outillage et véhicules', description: isPt ? 'Inventário da empresa, verificado à sexta-feira em cada obra' : 'Inventaire de la société, vérifié le vendredi sur chaque chantier', category: 'chantiers' },
-    { id: 'estimation_materiaux', icon: '📐', label: isPt ? 'Estimativa de materiais' : 'Estimation matériaux', description: isPt ? 'Quantidades de materiais e perdas calculadas' : 'Quantitatifs DTU et pertes calculées', category: 'chantiers' },
-    ...modulesDictionnaire(isPt),
+    { id: 'estimation_materiaux', icon: '📐', label: isPt ? 'Estimativa de materiais' : 'Estimation matériaux', description: isPt ? 'Quantidades de materiais e perdas calculadas' : TEXTES_FR_DU_PAYS[paysSociete ?? 'FR'].quantites, category: 'chantiers' },
+    ...modulesDictionnaire(isPt, paysSociete),
     { id: 'calendar', icon: '📅', label: isPt ? 'Agenda' : 'Agenda / Planning', description: isPt ? 'Marcações e planeamento' : 'Rendez-vous et planning', category: 'chantiers' },
     { id: 'meteo', icon: '🌤️', label: isPt ? 'Meteorologia' : 'Météo chantiers', description: isPt ? 'Previsão meteorológica por obra' : 'Prévisions météo par chantier', category: 'chantiers' },
     { id: 'photos_chantier', icon: '📸', label: isPt ? 'Fotos de obra' : 'Photos Chantier', description: isPt ? 'Acompanhamento fotográfico das obras' : 'Suivi photo des chantiers', category: 'chantiers' },
@@ -61,7 +68,7 @@ export function useModulesConfig(artisanId: string | undefined, t: (key: string,
     { id: 'situations', icon: '📈', label: isPt ? 'Autos de medição' : 'Situations de travaux', description: isPt ? 'Avanço e faturação progressiva' : 'Avancement et facturation progressive', category: 'facturation' },
     { id: 'garanties', icon: '🔒', label: isPt ? 'Retenções para garantia' : 'Retenues de garantie', description: isPt ? 'Acompanhamento das retenções de 5% (caução)' : 'Suivi des retenues 5%', category: 'facturation' },
     // ── Sous-traitance & Achats ──
-    { id: 'sous_traitance', icon: '🤝', label: isPt ? 'Subempreitadas' : 'Sous-traitance DC4', description: isPt ? 'Contratos de subempreitada' : 'Formulaires DC4 réglementaires', category: 'sous_traitance' },
+    { id: 'sous_traitance', icon: '🤝', label: isPt ? 'Subempreitadas' : TEXTES_FR_DU_PAYS[paysSociete ?? 'FR'].sousTraitance, description: isPt ? 'Contratos de subempreitada' : TEXTES_FR_DU_PAYS[paysSociete ?? 'FR'].contrats, category: 'sous_traitance' },
     { id: 'sous_traitance_offres', icon: '🔍', label: isPt ? 'Recrutar subempreiteiros' : 'Recruter sous-traitants', description: isPt ? 'Pesquisa de subempreiteiros' : 'Recherche de sous-traitants', category: 'sous_traitance' },
     { id: 'rfq_btp', icon: '📋', label: isPt ? 'Orçamentos de fornecedores' : 'Devis Fournisseurs', description: isPt ? 'Pedidos de cotação a fornecedores' : 'Demandes de prix fournisseurs', category: 'sous_traitance' },
     { id: 'materiaux', icon: '🧱', label: isPt ? 'Materiais & Aprovisionamento' : 'Matériaux & Appro', description: isPt ? 'Aprovisionamento e preços' : 'Approvisionnement et prix', category: 'sous_traitance' },
@@ -87,15 +94,15 @@ export function useModulesConfig(artisanId: string | undefined, t: (key: string,
     { id: 'parrainage', icon: '🎁', label: isPt ? 'Programa de recomendação' : 'Parrainage', description: isPt ? 'Recomende profissionais e ganhe meses grátis' : 'Parrainez des artisans, gagnez des mois gratuits', category: 'vitrine' },
     // ── Compte (locked) ──
     { id: 'settings', icon: '⚙️', label: isPt ? 'O meu perfil' : 'Mon profil', description: isPt ? 'Definições da conta' : 'Paramètres du compte', category: 'compte', locked: true },
-  ], [isPt])
+  ], [isPt, paysSociete])
 
   const MODULES_STORAGE_KEY = useMemo(() => `fixit_modules_config_${artisanId || 'default'}`, [artisanId])
   const CATEGORIES_STORAGE_KEY = useMemo(() => `fixit_categories_order_${artisanId || 'default'}`, [artisanId])
 
   const [modulesConfig, setModulesConfig] = useState<ModuleConfig[]>([])
   const [categoriesOrder, setCategoriesOrder] = useState<CategoryDef[]>(CATEGORIES_DEFAULT)
-  // Réglages enregistrés d'un module qui n'existe pas dans cette langue (le dictionnaire hors portugais) : gardés
-  // tels quels à chaque enregistrement, pour le retrouver éteint ou à sa place dans la langue où il existe.
+  // Réglages enregistrés d'un module qui n'existe pas dans cette langue ou pour ce pays (le dictionnaire hors portugais) :
+  // gardés tels quels à chaque enregistrement, pour le retrouver éteint ou à sa place dans la langue où il existe.
   const reglagesHorsLangue = useRef<ModuleConfig[]>([])
 
   useEffect(() => {
