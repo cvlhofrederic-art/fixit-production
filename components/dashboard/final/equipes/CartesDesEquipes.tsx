@@ -7,9 +7,8 @@ import { Role, Statut, Tuile } from '../commun/Etiquettes'
 import { EtatVide } from '../commun/EtatVide'
 import { ABSENT } from '../commun/formats'
 import { estManque, phraseDuManque, type Manque } from '../commun/manque'
-import { metierDe } from '../commun/metiers'
 import { ouverture } from '../commun/TableauAdaptatif'
-import { auCentime, nomDeLEquipe, type CarteEquipe } from './lignes'
+import { auCentime, metierDeLEquipe, nomDeLEquipe, type CarteEquipe } from './lignes'
 
 interface CartesDesEquipesProps {
   equipes: readonly CarteEquipe[] | Manque
@@ -42,12 +41,6 @@ export default function CartesDesEquipes({ equipes, membresInconnus, modifiable,
       )}
     </>
   )
-}
-
-/** Le métier se lit d'abord dans la fin du nom (« Équipe A · Façades »), sinon dans la spécialité. */
-function metierDeLEquipe(nom: string, specialite: string) {
-  const duNom = metierDe(nom.split(' · ').pop() ?? '')
-  return duNom.famille === 'autres' ? metierDe(specialite) : duNom
 }
 
 function Carte({ carte, membresInconnus, ouvrir }: Readonly<{ carte: CarteEquipe; membresInconnus?: Manque; ouvrir: () => void }>) {

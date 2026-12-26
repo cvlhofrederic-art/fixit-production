@@ -13,6 +13,7 @@ import { useLocale } from '@/lib/i18n/context'
 import { EcranFinal, EnLecture, EnTeteEcran, type EntreeEcran } from '../commun/EcranFinal'
 import { donneeOuManque, estManque } from '../commun/manque'
 import { Onglets } from '../commun/Onglets'
+import { Suppression } from '../commun/Suppression'
 import { usePatienceEpuisee } from '../commun/useFacturation'
 import CartesDesEquipes from './CartesDesEquipes'
 import FenetreDocuments from './FenetreDocuments'
@@ -21,7 +22,6 @@ import FenetreMembre from './FenetreMembre'
 import IndicateursDesEquipes from './IndicateursDesEquipes'
 import { cartesDesEquipes, equipesSures, lignesDesMembres, nomDeLEquipe, type LigneMembre } from './lignes'
 import ListeDesMembres from './ListeDesMembres'
-import Suppression from './Suppression'
 import { useDocumentsAConsulter } from './useDocumentsAConsulter'
 
 interface EntreeEquipesFinal extends EntreeEcran {
@@ -235,7 +235,7 @@ function SuppressionDe({ de, nom, supprimer, fermer }: Readonly<SuppressionDePro
   const membre = de === 'membre'
   const titre = isPt ? { membre: 'Eliminar membro', equipe: 'Eliminar equipa' } : { membre: 'Supprimer le membre', equipe: "Supprimer l'équipe" }
   return (
-    <Suppression titre={titre[de]} action={isPt ? 'Eliminar' : 'Supprimer'} supprimer={valider} fermer={fermer}>
+    <Suppression ecran={isPt ? 'Equipas' : 'Équipes'} titre={titre[de]} action={isPt ? 'Eliminar' : 'Supprimer'} supprimer={valider} fermer={fermer}>
       {isPt
         ? <>{membre && 'A ficha de '}<b>{nom}</b> vai ser eliminada. {membre ? 'As horas já registadas passam para o custo predefinido.' : 'Os seus membros mantêm a sua ficha.'} Esta ação não pode ser anulada.</>
         : <>{membre && 'La fiche de '}<b>{nom}</b> va être supprimée. {membre ? 'Les heures déjà pointées passent au coût par défaut.' : 'Ses membres gardent leur fiche.'} Cette action est irréversible.</>}

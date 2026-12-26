@@ -4,6 +4,7 @@ import {
 } from '@/lib/btp/equipes'
 import type { Country } from '@/lib/config/companyTypes'
 import { INSECABLE, nombre } from '../commun/formats'
+import { metierDe, type Metier } from '../commun/metiers'
 
 /** Types de compte d'une fiche, dans l'ordre proposé. */
 export const TYPES_DE_COMPTE: readonly TypeCompte[] = ['ouvrier', 'chef_chantier', 'conducteur_travaux', 'secretaire', 'gerant']
@@ -84,6 +85,12 @@ export const coutDeLEquipe = (lignes: readonly LigneMembre[]): number => Math.ro
  */
 export const specialiteDe = (metier: string, isPt: boolean): string =>
   (isPt ? libelleMetier(metier, isPt) : metiersDEquipe(false)[metiersDEquipe(true).indexOf(metier)] ?? metier)
+
+/** Le métier se lit d'abord dans la fin du nom (« Équipe A · Façades »), sinon dans la spécialité. */
+export function metierDeLEquipe(nom: string, specialite: string): Metier {
+  const duNom = metierDe(nom.split(' · ').pop() ?? '')
+  return duNom.famille === 'autres' ? metierDe(specialite) : duNom
+}
 
 /** Métiers proposés. Celui qui est enregistré garde sa valeur, même dans l'autre langue ou hors de la liste. */
 export function metiersProposes(enregistre: string, isPt: boolean): readonly string[] {

@@ -18,6 +18,9 @@ export const ABSENT = '—'
 /** Vrai signe moins, celui d'un écart ou d'un montant rendu. */
 const MOINS = '\u2212'
 
+/** Le design final écrit l'apostrophe droite ; les textes partagés avec l'écran actuel ont la courbe. */
+export const apostropheDroite = (texte: string): string => texte.replaceAll('’', "'")
+
 const deuxChiffres = (n: number): string => String(n).padStart(2, '0')
 
 /** Sépare les milliers d'un nombre entier déjà écrit. */
@@ -101,6 +104,3 @@ export const jourCourt = (date: Date, isPt: boolean): string => NOMS_JOURS_COURT
 
 /** Nom d'un chantier dans une liste : « Travaux · lieu » se réduit aux travaux, le lieu étant écrit à côté. */
 export const nomCourt = (nom: string): string => nom.split(' · ', 1)[0]
-
-/** Le design final écrit l'apostrophe droite ; les textes partagés avec les écrans actuels ont la courbe. */
-export const apostropheDroite = (texte: string): string => texte.replaceAll('’', "'")

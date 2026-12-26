@@ -3,9 +3,11 @@
 import { useState, type ReactNode } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
-import { Fenetre } from '../commun/Fenetre'
+import { Fenetre } from './Fenetre'
 
 interface SuppressionProps {
+  /** Nom de l'écran, au-dessus du titre. */
+  ecran: string
   titre: string
   /** Bouton rouge. */
   action: string
@@ -15,8 +17,8 @@ interface SuppressionProps {
   children: ReactNode
 }
 
-/** Suppression à confirmer, d'une personne, d'une équipe ou d'un document. Un refus laisse la fenêtre ouverte. */
-export default function Suppression({ titre, action, supprimer, fermer, children }: Readonly<SuppressionProps>) {
+/** Suppression à confirmer. Un refus laisse la fenêtre ouverte. */
+export function Suppression({ ecran, titre, action, supprimer, fermer, children }: Readonly<SuppressionProps>) {
   const isPt = useLocale() === 'pt'
   const [refusee, setRefusee] = useState(false)
   const valider = async () => {
@@ -26,7 +28,7 @@ export default function Suppression({ titre, action, supprimer, fermer, children
   // Sans inviter à réessayer : le plus souvent autre chose y est rattaché, et le serveur le dit.
   const refus = isPt ? 'Nada foi eliminado.' : "Rien n'a été supprimé."
   return (
-    <Fenetre suppression icone={Trash2} couleur="r" ecran={isPt ? 'Equipas' : 'Équipes'} titre={titre} action={action} erreur={refusee ? refus : undefined} fermer={fermer} valider={valider}>
+    <Fenetre suppression icone={Trash2} couleur="r" ecran={ecran} titre={titre} action={action} erreur={refusee ? refus : undefined} fermer={fermer} valider={valider}>
       <p className="dlg-p">{children}</p>
     </Fenetre>
   )

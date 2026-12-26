@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, type ReactNode } from 'react'
+import { useRef, type CSSProperties, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Carte } from './Carte'
 import { classes } from './classes'
@@ -13,6 +13,8 @@ export interface BarreDeCarte {
   cle: string
   icone: LucideIcon
   teinte: TeinteTuile
+  /** Couleur de la barre quand elle vient des données : celle d'un chantier. */
+  couleur?: string
   libelle: string
   precision: ReactNode
   /** À droite du nom : montant, date ou pourcentage. */
@@ -27,6 +29,8 @@ interface CarteBarresProps {
   /** Les valeurs sont des pourcentages : la barre pleine vaut 100. Sinon, elle vaut la plus grande valeur. */
   surCent?: boolean
 }
+
+const enCouleur = (couleur?: string): (CSSProperties & { '--ts': string }) | undefined => (couleur ? { '--ts': couleur } : undefined)
 
 function entrer(liste: HTMLElement, retard: number): void {
   Array.from(liste.children).forEach((ligne, i) => {
@@ -44,8 +48,8 @@ export function CarteBarres({ titre, sousTitre = '', barres, surCent = false }: 
   return (
     <Carte titre={titre} fort sousTitre={sousTitre} className={classes('es-bh', surCent && 'cem', cible !== null && 'hov')}>
       <ul className="bh" ref={liste}>
-        {barres.map(({ cle, icone, teinte, libelle, precision, texte, valeur }) => (
-          <li key={cle} className={classes(`tom-${teinte}`, cible === cle && 'ax-h')} {...gestes(cle)}>
+        {barres.map(({ cle, icone, teinte, couleur, libelle, precision, texte, valeur }) => (
+          <li key={cle} className={classes(`tom-${teinte}`, cible === cle && 'ax-h')} style={enCouleur(couleur)} {...gestes(cle)}>
             <div className="bh-t">
               <Tuile icone={icone} teinte={teinte} />
               <span><b>{libelle}</b><small>{precision}</small></span>

@@ -10,11 +10,11 @@ import { placeDans } from './pastille'
 import { useSurvol } from './survol'
 import { useEntree } from './useEntree'
 
-/** Ce que dit l'infobulle d'une colonne : ses montants, puis une dernière ligne, verte ou rouge. */
+/** Ce que dit l'infobulle d'une colonne : ses montants, puis une dernière ligne : un écart, vert ou rouge, ou un total (`bon` absent). */
 export interface DetailDeColonne {
   titre: string
   lignes: readonly { couleur: string; libelle: string; valeur: string }[]
-  bilan?: { libelle: string; valeur: string; bon: boolean } | null
+  bilan?: { libelle: string; valeur: string; bon?: boolean } | null
 }
 
 interface ColonnesProps {
@@ -31,6 +31,7 @@ interface ColonnesProps {
   children: (classeDe: (rang: number) => string | undefined) => ReactNode
 }
 
+const TONS_DU_BILAN = new Map<boolean | undefined, string>([[true, 'up'], [false, 'dn']])
 const DEBORD = { gauche: 14, droite: 6 }
 const colonnesDe = (graphique: HTMLElement): HTMLElement[] => Array.from(graphique.querySelectorAll<HTMLElement>('.ax-cc'))
 
@@ -88,7 +89,7 @@ export function Colonnes({ libelle, nombre, enCours, detail, haut = 0, className
             {montre.lignes.map(({ couleur, libelle, valeur }) => (
               <p key={libelle}><i className="ax-sw" style={{ background: couleur }} /><span>{libelle}</span><b>{valeur}</b></p>
             ))}
-            {montre.bilan && <p className={montre.bilan.bon ? 'd up' : 'd dn'}><span>{montre.bilan.libelle}</span><b>{montre.bilan.valeur}</b></p>}
+            {montre.bilan && <p className={classes('d', TONS_DU_BILAN.get(montre.bilan.bon))}><span>{montre.bilan.libelle}</span><b>{montre.bilan.valeur}</b></p>}
           </>
         )}
       </div>

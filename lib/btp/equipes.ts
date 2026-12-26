@@ -158,7 +158,7 @@ export const membresCites = <M extends Pick<Membre, 'id'>>(equipe: EquipeBTP, me
  * La personne est-elle dans l'équipe, citée par elle ou rattachée par sa fiche ? Les deux comptent, comme au pointage
  * (equipesDuMembre, lib/btp/pointage-regles.ts). Pour le design final.
  */
-export const estDansLEquipe = (membre: Pick<Membre, 'id' | 'equipeId'>, equipe: EquipeBTP): boolean =>
+export const estDansLEquipe = (membre: Pick<Membre, 'id' | 'equipeId'>, equipe: Pick<EquipeBTP, 'id' | 'membreIds'>): boolean =>
   Boolean(equipe.membreIds?.includes(membre.id)) || (Boolean(membre.equipeId) && membre.equipeId === equipe.id)
 
 /** Premier chef de chantier de ces personnes, sinon la première (écran actuel). */

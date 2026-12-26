@@ -14,13 +14,15 @@ interface StatutProps {
   ton: TonStatut
   /** Prend la place du point de couleur. */
   icone?: LucideIcon
+  /** Explication montrée au survol. */
+  titre?: string
   children: ReactNode
 }
 
 /** État d'un document, d'un chantier ou d'un compte : un mot, sur la couleur de son sens. */
-export function Statut({ ton, icone: Icone, children }: Readonly<StatutProps>) {
+export function Statut({ ton, icone: Icone, titre, children }: Readonly<StatutProps>) {
   return (
-    <span className={Icone ? `st st-ic ${ton}` : `st ${ton}`}>
+    <span className={Icone ? `st st-ic ${ton}` : `st ${ton}`} title={titre}>
       {Icone && <Icone className="i" aria-hidden="true" />}
       {children}
     </span>

@@ -16,9 +16,9 @@ import { Avatar } from '../commun/Avatar'
 import { Champ } from '../commun/Champ'
 import { BoutonAction, Statut, Tuile, type TeinteTuile } from '../commun/Etiquettes'
 import { Fenetre } from '../commun/Fenetre'
+import { Suppression } from '../commun/Suppression'
 import type { LigneMembre } from './lignes'
 import { Note } from './Note'
-import Suppression from './Suppression'
 
 interface FenetreDocumentsProps {
   /** Absente : les documents de l'entreprise, lus par tous les salariés. */
@@ -49,7 +49,7 @@ export default function FenetreDocuments({ personne, reprise, fermer, noter }: R
   if (aRetirer) {
     return (
       <Suppression
-        titre={isPt ? 'Remover documento' : 'Retirer le document'} action={isPt ? 'Remover' : 'Retirer'}
+        ecran={isPt ? 'Equipas' : 'Équipes'} titre={isPt ? 'Remover documento' : 'Retirer le document'} action={isPt ? 'Remover' : 'Retirer'}
         supprimer={() => lecture.retirer(aRetirer)} fermer={() => setARetirer(undefined)}
       >
         {isPt ? 'Remover' : 'Retirer'} <b>{aRetirer.titre}</b>{isPt ? '? ' : ' ? '}{quiNeLeVerraPlus(personne !== undefined, isPt)}
