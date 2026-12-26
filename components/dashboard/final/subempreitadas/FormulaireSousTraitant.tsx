@@ -11,7 +11,7 @@ import { Champ } from '../commun/Champ'
 import { ChampChantier } from '../commun/ChampChantier'
 import { INSECABLE, nombre } from '../commun/formats'
 import type { ObrasLues } from '../commun/useObras'
-import { useSaisie, type ChangerSaisie, type Faute } from './useSaisie'
+import { useSaisie, type ChangerSaisie, type Faute } from '../commun/useSaisie'
 
 /** Ce qui se tape, tel quel. */
 export interface SaisieDuFormulaire {

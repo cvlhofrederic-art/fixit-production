@@ -9,8 +9,8 @@ import {
 } from '@/lib/btp/analyse-dce'
 import { useLocale } from '@/lib/i18n/context'
 import { Champ } from '../commun/Champ'
+import { useSaisie } from '../commun/useSaisie'
 import { nomDuPays } from './statuts'
-import { useSaisie } from './useSaisie'
 
 interface FormulaireAnalyseProps extends Pick<AnalysesDce, 'saisie' | 'setSaisie' | 'enCours' | 'lancer'> {
   /** L'analyse est enregistrée, la réponse se fait attendre. */
