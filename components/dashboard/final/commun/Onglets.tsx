@@ -9,6 +9,8 @@ export interface Choix<T extends string> {
   id: T
   libelle: ReactNode
   desactive?: boolean
+  /** Au survol, ce qu'il faut faire pour l'ouvrir. */
+  titre?: string
 }
 
 interface OngletsProps<T extends string> {
@@ -66,12 +68,12 @@ export function Onglets<T extends string>({ libelle, choix, actif, onChoisir, ge
       role={onglets ? 'tablist' : 'group'} aria-label={libelle}
       ref={groupe} onKeyDown={onglets ? auClavier : undefined}
     >
-      {choix.map(({ id, libelle: nom, desactive }) => {
+      {choix.map(({ id, libelle: nom, desactive, titre }) => {
         const choisi = id === actif
         const tabIndex = choisi ? 0 : -1
         const attributs = onglets ? { role: 'tab', 'aria-selected': choisi, tabIndex } : { 'aria-pressed': choisi }
         return (
-          <button key={id} type="button" className={choisi ? 'on' : undefined} disabled={desactive} onClick={() => onChoisir(id)} {...attributs}>
+          <button key={id} type="button" className={choisi ? 'on' : undefined} disabled={desactive} title={titre} onClick={() => onChoisir(id)} {...attributs}>
             {nom}
           </button>
         )
