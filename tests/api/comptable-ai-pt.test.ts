@@ -10,8 +10,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
+import { GROQ_MODEL_FALLBACK, GROQ_MODEL_PRIMARY, WORKERS_AI_MODELES } from '@/lib/constants'
 import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, LEMBRETE_OBRAS_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
-import { installerFetchIA, poserCles, reponseOpenAI, retirerWorkersAI, versGroq } from '../helpers/faux-fournisseurs-ia'
+import {
+  erreurFournisseur,
+  installerFetchIA,
+  installerWorkersAI,
+  poserCles,
+  reponseOpenAI,
+  retirerWorkersAI,
+  sortieWorkersAI,
+  versGroq,
+} from '../helpers/faux-fournisseurs-ia'
 import { regrasFalsasEm } from '../helpers/regras-falsas-obras-pt'
 
 vi.mock('@/lib/env', async () => (await import('../helpers/faux-fournisseurs-ia')).envAvecWorkersAI())
@@ -328,6 +338,48 @@ describe('Léa en portugais : IVA des travaux et autoliquidação', () => {
     expect(reponse).toContain('**13%** taxa intermédia (restauração)')
     expect(reponse).toContain(`**Autoliquidação IVA (art.º 2.º n.º 1 al. j) CIVA):** ${AUTOLIQUIDACAO_IVA_PT}.`)
     expect(regrasFalsasEm(reponse)).toEqual([])
+  })
+})
+
+// Essais du 26/12/2026 : les réponses fausses sur la TVA des travaux venaient de Groq, une fois la minute du modèle principal
+// entamée ; aucune de Gemma 4.
+describe('Léa : IA de secours quand le quota du modèle principal est atteint', () => {
+  /** Modèles essayés, dans l'ordre, chez Groq puis chez Workers AI, et texte rendu à l'écran. */
+  async function modelesEssayes(locale: string) {
+    const relais = installerWorkersAI(() => sortieWorkersAI('Réponse du relais.'))
+    const appels = installerFetchIA(() => erreurFournisseur(429, 'rate_limit_exceeded'))
+    const reponse = await comptableAi(requete({ message: 'IVA?', locale, financialContext: INDEPENDENTE_PT }))
+    const { response } = (await reponse.json()) as { response: string }
+    return { groq: versGroq(appels).map(a => a.corps.model), relais: relais.map(a => a.modele), response }
+  }
+
+  it('écran /pt : Workers AI répond aussitôt, jamais le petit modèle de Groq', async () => {
+    const { groq, relais, response } = await modelesEssayes('pt')
+
+    expect(groq).toEqual([GROQ_MODEL_PRIMARY])
+    expect(relais).toEqual([WORKERS_AI_MODELES[0]])
+    expect(response).toContain('Réponse du relais.')
+  })
+
+  it('écran /pt : une réponse longue de Workers AI (50 s) arrive, pas le texte de secours', async () => {
+    vi.useFakeTimers()
+    installerFetchIA(() => erreurFournisseur(429, 'rate_limit_exceeded'))
+    const relais = installerWorkersAI(() => new Promise(rendre => setTimeout(() => rendre(sortieWorkersAI('Resposta longa.')), 50_000)))
+
+    const attente = comptableAi(requete({ message: 'IRS?', locale: 'pt', financialContext: INDEPENDENTE_PT }))
+    await vi.waitFor(() => expect(relais).toHaveLength(1))
+    await vi.advanceTimersByTimeAsync(50_000)
+    const corps = (await (await attente).json()) as { response: string; fallback?: boolean }
+
+    expect(corps.fallback).toBeUndefined()
+    expect(corps.response).toContain('Resposta longa.')
+  })
+
+  it('en français : le petit modèle de Groq reste essayé avant Workers AI', async () => {
+    const { groq, relais } = await modelesEssayes('fr')
+
+    expect(groq).toEqual([GROQ_MODEL_PRIMARY, GROQ_MODEL_FALLBACK])
+    expect(relais).toEqual([WORKERS_AI_MODELES[0]])
   })
 })
 
