@@ -27,6 +27,7 @@ import { lienPanneauAdmin } from '@/lib/auth/panneau-admin'
 import { executerActionRapide, libelleDuRole, sectionDuModuleSelonLeRole, useMenuNouveau } from '@/components/dashboard/nouveau/useMenuNouveau'
 import { groupeDeLaSection, type CreationDemandee, type IdActionRapide } from '@/components/dashboard/nouveau/menu-nouveau'
 import { estUnEcranFinal } from '@/components/dashboard/final/ecrans'
+import type { BookingBasic, DevisFactureData, ServiceBasic } from '@/lib/devis-types'
 import { nomDeLaPersonne, personneEtRole } from '@/components/dashboard/final/noms-menu'
 // Chargée avec la page, pas au premier clic : après un déploiement, un onglet ancien ne trouverait plus son code et
 // rechargerait la page au lieu de demander confirmation.
@@ -178,6 +179,7 @@ const RentabilidadeFinal = dynamic(() => import('@/components/dashboard/final/re
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { ssr: false, loading: SectionLoader })
 const StatistiquesFinal = dynamic(() => import('@/components/dashboard/final/statistiques/StatistiquesFinal'), { ssr: false, loading: SectionLoader })
 const DevisFinal = dynamic(() => import('@/components/dashboard/final/devis/DevisFinal'), { ssr: false, loading: SectionLoader })
+const EditeurFinal = dynamic(() => import('@/components/dashboard/final/editeur/EditeurFinal'), { ssr: false, loading: SectionLoader })
 const PortalClienteFinal = dynamic(() => import('@/components/dashboard/final/portal-cliente/PortalClienteFinal'), { ssr: false, loading: SectionLoader })
 const RfqFinal = dynamic(() => import('@/components/dashboard/final/rfq/RfqFinal'), { ssr: false, loading: SectionLoader })
 const MarketplaceFinal = dynamic(() => import('@/components/dashboard/final/marketplace/MarketplaceFinal'), { ssr: false, loading: SectionLoader })
@@ -988,6 +990,11 @@ function DashboardPage() {
   }), [isProGerant, proCanAccess, proCanWrite, salarieDeTerrain])
   const editeurDeDevis = activePage === 'devis' && showDevisForm
   const editeurDeFacture = activePage === 'factures' && showFactureForm
+  // Le document de l'autre écran ne s'ouvre pas ici : un devis ne se charge jamais dans l'éditeur de factures.
+  const typeDuDocument = (convertingDevis as { docType?: string } | null)?.docType
+  const documentDeLEditeur = (editeurDeDevis || typeDuDocument === 'facture' || typeDuDocument === 'avoir' ? convertingDevis : null) as Partial<DevisFactureData> | null
+  const cleDeLEditeur = `${editeurDeDevis ? 'devis' : 'facture'}-${documentDeLEditeur?.id || documentDeLEditeur?.docNumber || 'neuf'}`
+  const fermerLEditeur = () => { setShowDevisForm(false); setShowFactureForm(false); setConvertingDevis(null) }
   const idRubrique = groupeDeLaSection(menuNouveau.groupes, roleMenu, activePage)
   const ouvrirChantier = useCallback((id: string) => {
     navigateTo('chantiers')
@@ -1296,7 +1303,7 @@ function DashboardPage() {
         ref={zoneEcran} {...(designFinal && ZONE_FOCALISABLE)}>
 
           {/* Fil « Tableau de bord › rubrique » au-dessus du titre de l'écran (nouveau design) ; un écran final a le sien. */}
-          {nouveauDesign && !(designFinal && estUnEcranFinal(activePage) && !editeurDeDevis && !editeurDeFacture) && (
+          {nouveauDesign && !(designFinal && estUnEcranFinal(activePage)) && (
             <FilAriane groupes={menuNouveau.groupes} orgRole={roleMenu} activePage={activePage} isPt={isPt} navigateTo={navigateTo} />
           )}
 
@@ -1479,10 +1486,21 @@ function DashboardPage() {
           )}
 
 
+          {/* ────── DEVIS ET FACTURES : l'éditeur du design final ────── */}
+          {designFinal && artisan && (editeurDeDevis || editeurDeFacture) && (
+            <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro no editor' : "Erreur dans l'éditeur"}>
+              <EditeurFinal
+                key={cleDeLEditeur} artisan={artisan} {...entreeEcranFinal} services={services as unknown as ServiceBasic[]} bookings={bookings as unknown as BookingBasic[]}
+                genre={editeurDeDevis ? 'devis' : 'facture'} ouvert={documentDeLEditeur} garder={(doc) => setConvertingDevis(doc as typeof convertingDevis)}
+                modifierDocuments={setSavedDocuments} fermer={fermerLEditeur}
+              />
+            </SectionErrorBoundary>
+          )}
+
           {/* ────── DEVIS ────── */}
-          {activePage === 'devis' && (
+          {activePage === 'devis' && !(designFinal && artisan && editeurDeDevis) && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nos orçamentos' : 'Erreur dans les devis'}>
-            {designFinal && artisan && !editeurDeDevis ? <DevisFinal
+            {designFinal && artisan ? <DevisFinal
               artisan={artisan} {...entreeEcranFinal} modifierDocuments={setSavedDocuments} ouvrirEditeur={openDevisForm as (devis?: unknown) => void}
             /> : <DevisSection
               artisan={artisan!} services={services} bookings={bookings}
@@ -1498,10 +1516,9 @@ function DashboardPage() {
           )}
 
           {/* ────── FACTURES ────── */}
-          {activePage === 'factures' && (
+          {activePage === 'factures' && !(designFinal && artisan && editeurDeFacture) && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nas faturas' : 'Erreur dans les factures'}>
-            {/* L'éditeur n'est pas encore refait : il s'ouvre dans l'écran d'avant, sous le fil de la page. */}
-            {designFinal && artisan && !editeurDeFacture ? <FacturesFinal
+            {designFinal && artisan ? <FacturesFinal
               artisan={artisan} {...entreeEcranFinal} modifierDocuments={setSavedDocuments} ouvrirEditeur={openFactureForm}
             /> : <FacturesSection
               artisan={artisan!} services={services} bookings={bookings}
