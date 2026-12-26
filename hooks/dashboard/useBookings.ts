@@ -9,6 +9,7 @@ import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { devisLinkFields } from '@/lib/devis-utils'
 import { formaterDateCourte } from '@/lib/dates/date-courte'
 import { cleDate } from '@/lib/agenda/dates'
+import { enregistrerStatutReservation, signalerReservationNonCreee } from '@/lib/agenda/statut-reservation'
 import type { Booking, Service } from '@/lib/types'
 
 /**
@@ -108,7 +109,7 @@ export function useBookings(
     if (newRdv.client_name) notesStr += `Client: ${newRdv.client_name}`
     if (newRdv.phone) notesStr += ` | Tél: ${newRdv.phone}`
     if (newRdv.notes) notesStr += notesStr ? ` | ${newRdv.notes}` : newRdv.notes
-    const { data, error } = await supabase.from('bookings').insert({
+    const { data, error, status: statutHttp } = await supabase.from('bookings').insert({
       artisan_id: artisan.id,
       service_id: newRdv.service_id,
       status,
@@ -125,15 +126,14 @@ export function useBookings(
       setBookings(prev => [data, ...prev])
       setShowNewRdv(false)
       setNewRdv({ client_name: '', service_id: '', date: '', time: '', address: '', notes: '', phone: '', duration: '' })
+    } else {
+      signalerReservationNonCreee({ status: statutHttp, error }, isPt)
     }
-  }, [artisan, newRdv, services])
+  }, [artisan, newRdv, services, isPt])
 
   const updateBookingStatus = useCallback(async (bookingId: string, newStatus: string) => {
-    const updates: any = { status: newStatus }
-    if (newStatus === 'confirmed') updates.confirmed_at = new Date().toISOString()
-    if (newStatus === 'cancelled') updates.cancelled_at = new Date().toISOString()
-    if (newStatus === 'completed') updates.completed_at = new Date().toISOString()
-    await supabase.from('bookings').update(updates).eq('id', bookingId)
+    const updates = await enregistrerStatutReservation(bookingId, newStatus, isPt)
+    if (!updates) return
     setBookings(prev => {
       const updated = prev.map(b => b.id === bookingId ? { ...b, ...updates } : b)
       if (newStatus === 'confirmed') {
@@ -144,7 +144,7 @@ export function useBookings(
     })
     setShowBookingDetail(false)
     setSelectedBooking(null)
-  }, [autoAddClientFromBooking])
+  }, [autoAddClientFromBooking, isPt])
 
   const handleEmptyCellClick = useCallback((date: Date, hour: string) => {
     const dateStr = cleDate(date)

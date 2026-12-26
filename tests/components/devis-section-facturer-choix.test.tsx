@@ -191,6 +191,8 @@ describe('DevisSection — « Facturer » propose Totale ou Acompte (BTP)', () =
     fireEvent.click(screen.getByRole('button', { name: /Acompte 1.*50/ }))
     await waitFor(() => expect(setSavedDocuments).toHaveBeenCalledTimes(2))
     expect(emis(setSavedDocuments, 1)).toMatchObject({ factureSubType: 'acompte', iban: 'FR76 NOUVEAU', bic: 'NOUVEAUBIC' })
+    // Une facture et un acompte suivent la case « Afficher sur les factures », jamais celle des devis.
+    expect(vi.mocked(chargerRibProfil).mock.calls).toEqual([['facture'], ['facture']])
   })
 
   it('forme juridique : la facture et l\'acompte portent celle du profil, pas celle recopiée du devis', async () => {

@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: 'Blog: dicas e guias para a sua casa',
   description: 'Artigos práticos sobre eletricidade, canalização, pintura e reparações domésticas. Dicas de profissionais para os problemas mais comuns da sua casa.',
   openGraph: {
-    title: 'Blog VITFIX : Dicas e Guias',
+    title: 'Blog VITFIX: Dicas e Guias',
     description: 'Artigos práticos sobre eletricidade, canalização, pintura e reparações domésticas.',
     siteName: 'VITFIX',
     locale: 'pt_PT',
@@ -25,7 +25,7 @@ const ptJsonLd = {
   '@graph': [
     {
       '@type': 'CollectionPage',
-      name: 'Blog VITFIX : Dicas e Guias para a Sua Casa',
+      name: 'Blog VITFIX: Dicas e Guias para a Sua Casa',
       description: 'Artigos práticos sobre eletricidade, canalização, pintura e reparações domésticas.',
       url: 'https://vitfix.io/pt/blog/',
       inLanguage: 'pt-PT',

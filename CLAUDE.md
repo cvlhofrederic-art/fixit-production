@@ -32,7 +32,7 @@ Lire le fichier concerné AVANT toute modification de son domaine. Non optionnel
 - Dev : `npm run dev` — sans `.env.local`, exporter `CI=1` (`lib/env.ts` tolère alors l'absence des variables serveur ;
   les variables publiques sont dans `wrangler.toml` `[vars]`).
 - Build local : `npm run build` · Build prod (pipeline réel) : `npm run build:cloudflare` (OpenNext).
-- Lint : `npm run lint` (`--max-warnings` = compte exact d'avertissements, 1112 le 30/11/2026 : 0 erreur, aucun
+- Lint : `npm run lint` (`--max-warnings` = compte exact d'avertissements, 1099 le 26/12/2026 : 0 erreur, aucun
   nouvel avertissement). Le plafond se baisse quand on en corrige, et ne se relève que si une montée d'outillage
   révèle de l'existant.
 - Type check : `npx tsc --noEmit` (`NODE_OPTIONS=--max-old-space-size=8192` sur une machine à 8 Go ; le contrôle de
@@ -113,6 +113,9 @@ Lire le fichier concerné AVANT toute modification de son domaine. Non optionnel
   résidents (écran Extranet, `?cabinet=` obligatoire). Envoi réel par `POST /api/coproprietaire/signalement`, qui n’accepte
   qu’un immeuble géré par ce cabinet (sinon 404 `immeuble_inconnu`) : jamais de recherche par le seul nom, un homonyme
   enverrait la demande à un autre syndic.
+- `app/(commun)/coproprietaire/invite` + `lib/coproprietaire/invitation.ts` → un résident invité par son syndic (écran
+  Extranet) ouvre son espace (23/12/2026) : lien signé de 7 jours, mot de passe choisi, session posée. Le rôle et l’accès
+  (`acces_portail`, `acces_portail_locataire`) ne s’ouvrent que là : ni à l’envoi, ni par `/api/syndic/coproprios`.
 - `app/(commun)/syndic/register` → « Demander un accès » (23/12/2026) : e-mail à l’équipe par `/api/contact`, aucun compte créé
   (les comptes syndic s’ouvrent sur invitation) ; le reste de `app/(commun)/syndic/` (hors v54) → code conservé, ne pas y toucher
 - `components/dashboard/` → composants `*Section.tsx`
