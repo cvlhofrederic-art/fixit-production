@@ -155,6 +155,7 @@ const TableauDeBordFinal = dynamic(() => import('@/components/dashboard/final/ta
 const ChantiersFinal = dynamic(() => import('@/components/dashboard/final/chantiers/ChantiersFinal'), { ssr: false, loading: SectionLoader })
 const BolsaFinal = dynamic(() => import('@/components/dashboard/final/bolsa/BolsaFinal'), { ssr: false, loading: SectionLoader })
 const RecrutarFinal = dynamic(() => import('@/components/dashboard/final/recrutar/RecrutarFinal'), { ssr: false, loading: SectionLoader })
+const AjudaFinal = dynamic(() => import('@/components/dashboard/final/ajuda/AjudaFinal'), { ssr: false, loading: SectionLoader })
 const DicionarioFinal = dynamic(() => import('@/components/dashboard/final/dicionario/DicionarioFinal'), { ssr: false, loading: SectionLoader })
 const ClientsFinal = dynamic(() => import('@/components/dashboard/final/clients/ClientsFinal'), { ssr: false, loading: SectionLoader })
 const ComptesFinal = dynamic(() => import('@/components/dashboard/final/comptes/ComptesFinal'), { ssr: false, loading: SectionLoader })
@@ -2073,7 +2074,8 @@ function DashboardPage() {
           {/* ────── AIDE ────── */}
           {activePage === 'help' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na ajuda' : 'Erreur dans l’aide'} locale={isPt ? 'pt' : 'fr'}>
-            <AideSection navigateTo={navigateTo} orgRole={orgRole} pays={paysSociete} />
+            {designFinal && artisan ? <AjudaFinal artisan={artisan} {...entreeEcranFinal} />
+              : <AideSection navigateTo={navigateTo} orgRole={orgRole} pays={paysSociete} />}
             </FiletSocieteBtp>
           )}
 
