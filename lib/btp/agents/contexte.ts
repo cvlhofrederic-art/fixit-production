@@ -6,6 +6,7 @@
  * l'agent reçoit « non accessible » ou « indisponible », pour ne pas répondre « aucun chantier » à tort.
  * Ni salaire, ni coût horaire, ni téléphone, ni adresse e-mail des employés ne sont transmis.
  */
+import type { Country } from '@/lib/config/companyTypes'
 import type { AgentBtp } from './agents'
 
 export type Ligne = Record<string, unknown>
@@ -83,7 +84,8 @@ export interface RetenueResume {
 export interface ChargeFixeResume { libelle: string; montant: number; frequence: string; categorie: string }
 
 export interface ContexteAgentBtp {
-  societe: { nom?: string; formeJuridique?: string }
+  /** `pays` : celui de la fiche, lu en base ; absent si elle est illisible (l'agent suit alors la langue). */
+  societe: { nom?: string; formeJuridique?: string; pays?: Country }
   utilisateur?: string
   /** Vrai pour un sous-compte (rôle d'équipe) : l'agent ne voit que ce que ses droits lui ouvrent. */
   sousCompte: boolean
