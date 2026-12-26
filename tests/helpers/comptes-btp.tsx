@@ -40,9 +40,12 @@ export const serveur = {
   /** Les écritures attendent cette promesse. */
   attente: undefined as Promise<void> | undefined,
 }
-/** Compte connecté, tel que la session le donne. */
-export const session = { jeton: 'jeton-essai' as string | null, email: 'titular@exemplo.example' }
-export const lireLaSession = async () => ({ data: { session: session.jeton ? { access_token: session.jeton, user: { email: session.email } } : null } })
+/** Compte connecté, tel que la session le donne ; `societe` : celle d'un autre compte, où il a été invité. */
+export const session = { jeton: 'jeton-essai' as string | null, email: 'titular@exemplo.example', societe: undefined as string | undefined }
+export const lireLaSession = async () => {
+  const user = { id: 'compte-connecte', email: session.email, app_metadata: { company_id: session.societe } }
+  return { data: { session: session.jeton ? { access_token: session.jeton, user } : null } }
+}
 
 function appliquer({ methode, membre, corps = {} }: Envoi): Response {
   const comptes = serveur.comptes as Ligne[]
@@ -84,7 +87,7 @@ export function demarrerLeServeur(): void {
   vi.useFakeTimers({ now: new Date(2026, 11, 23, 15) })
   delete (window as { __team_members_cache?: unknown }).__team_members_cache
   Object.assign(serveur, { comptes: [], fiches: [], panne: undefined, fichesEnPanne: false, refus: undefined, emailPerdu: false, coupe: false, lectures: 0, envois: [], attente: undefined })
-  Object.assign(session, { jeton: 'jeton-essai', email: 'titular@exemplo.example' })
+  Object.assign(session, { jeton: 'jeton-essai', email: 'titular@exemplo.example', societe: undefined })
   vi.stubGlobal('fetch', vi.fn(repondre))
 }
 

@@ -1,9 +1,10 @@
-/** Noms des métiers d'une fiche d'employé (`type_compte`) dans le design final : [portugais, français]. */
+/** Noms des métiers d'une fiche d'employé (`type_compte`) et des rôles d'un compte, dans le design final : [portugais, français]. */
 const NOMS: Readonly<Record<string, readonly [pt: string, fr: string]>> = {
   gerant: ['Gerente', 'Gérant'],
   conducteur_travaux: ['Diretor de obra', 'Conducteur de travaux'],
   chef_chantier: ['Encarregado', "Chef d'équipe"],
   secretaire: ['Administrativo(a)', 'Assistant(e) administratif(ve)'],
+  comptable: ['Contabilista', 'Comptable'],
   ouvrier: ['Operário', 'Ouvrier'],
 }
 

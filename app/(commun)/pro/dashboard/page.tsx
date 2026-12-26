@@ -149,6 +149,7 @@ const AgendaBtpSection = dynamic(() => import('@/components/dashboard/btp/agenda
 const TableauDeBordFinal = dynamic(() => import('@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'), { loading: SectionLoader })
 const ChantiersFinal = dynamic(() => import('@/components/dashboard/final/chantiers/ChantiersFinal'), { loading: SectionLoader })
 const ClientsFinal = dynamic(() => import('@/components/dashboard/final/clients/ClientsFinal'), { loading: SectionLoader })
+const ComptesFinal = dynamic(() => import('@/components/dashboard/final/comptes/ComptesFinal'), { loading: SectionLoader })
 const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrats/ContratsFinal'), { loading: SectionLoader })
 const EquipesFinal = dynamic(() => import('@/components/dashboard/final/equipes/EquipesFinal'), { loading: SectionLoader })
 const PrestationsFinal = dynamic(() => import('@/components/dashboard/final/prestations/PrestationsFinal'), { loading: SectionLoader })
@@ -1926,7 +1927,9 @@ function DashboardPage() {
           {/* ────── GESTION COMPTES (Société BTP — gérant ou permission accordée) ────── */}
           {activePage === 'gestion_comptes' && orgRole === 'pro_societe' && (isProGerant || proCanAccess('gestion_comptes')) && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na gestão de contas' : 'Erreur dans la gestion des comptes'}>
-              <CompteUtilisateursSection artisan={artisan!} isGerant={isProGerant} />
+              {designFinal && artisan
+                ? <ComptesFinal artisan={artisan} {...entreeEcranFinal} gerant={isProGerant} titulaire={isProGerant && !estSousCompteSociete(artisan)} modules={ALL_MODULES} />
+                : <CompteUtilisateursSection artisan={artisan!} isGerant={isProGerant} />}
             </SectionErrorBoundary>
           )}
 

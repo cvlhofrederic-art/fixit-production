@@ -18,6 +18,7 @@ const NOMS_FR: Readonly<Record<string, string>> = {
   pointage: 'Pointage des heures',
   outillage: 'Outils et véhicules',
   estimation_materiaux: 'Estimation des matériaux',
+  dictionnaire_materiaux: 'Dictionnaire des matériaux',
   calendar: 'Agenda',
   meteo: 'Météo',
   photos_chantier: 'Photos de chantier',
@@ -42,7 +43,11 @@ const RUBRIQUES_FR: Readonly<Record<string, { defaut: string; final: string }>> 
   'cat-pilotage': { defaut: 'Pilotage', final: 'Gestion' },
 }
 
-const nomDeRubriqueFinal = (id: string, nom: string): string => {
+/** Nom d'un module dans le design final, à partir de celui que lui donne useModulesConfig dans la langue de l'écran. */
+export const nomDeModuleFinal = (id: string, nom: string, isPt: boolean): string => (isPt ? nom : NOMS_FR[id] ?? nom)
+
+/** Nom d'une rubrique du menu dans le design final, à partir du nom affiché dans la langue de l'écran. */
+export const nomDeRubriqueFinal = (id: string, nom: string): string => {
   const rubrique = RUBRIQUES_FR[id]
   return rubrique?.defaut === nom ? rubrique.final : nom
 }
@@ -53,12 +58,12 @@ export function nomsDuDesignFinal(menu: MenuNouveau, isPt: boolean): MenuNouveau
   const groupes = menu.groupes.map(groupe => ({
     ...groupe,
     nom: nomDeRubriqueFinal(groupe.id, groupe.nom),
-    entrees: groupe.entrees.map(entree => ({ ...entree, libelle: NOMS_FR[entree.id] ?? entree.libelle })),
+    entrees: groupe.entrees.map(entree => ({ ...entree, libelle: nomDeModuleFinal(entree.id, entree.libelle, isPt) })),
   }))
   // Une entrée de recherche porte le nom de sa rubrique, pas son identifiant : l'ancien nom retrouve le nouveau.
   const rubriques = new Map(menu.groupes.map((groupe, i) => [groupe.nom, groupes[i].nom]))
   const cherchables = menu.cherchables.map(entree => {
-    const libelle = NOMS_FR[entree.id] ?? entree.libelle
+    const libelle = nomDeModuleFinal(entree.id, entree.libelle, isPt)
     const rubrique = rubriques.get(entree.rubrique) ?? entree.rubrique
     const anciensNoms = [libelle === entree.libelle ? '' : entree.libelle, rubrique === entree.rubrique ? '' : entree.rubrique]
     return { ...entree, libelle, rubrique, description: [entree.description, ...anciensNoms].filter(Boolean).join(' ') }

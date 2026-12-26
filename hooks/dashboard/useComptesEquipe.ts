@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { MESSAGES_EQUIPE, type CompteEquipe, type Invitation, type ModificationsDuCompte, type ReponseEquipe } from '@/lib/btp/comptes-equipe'
 import { supabase } from '@/lib/supabase'
@@ -71,6 +71,10 @@ export interface ComptesEquipe {
   enLecture: boolean
   /** La dernière lecture a réussi. Sinon la liste est inconnue ou ancienne, et non vide. */
   lue: boolean
+  /** Relit la liste, sans la mémoire. */
+  relire: () => void
+  /** La liste telle qu'elle est maintenant, pour écrire dessus ; null, sans rien annoncer, si elle n'a pas pu être lue. */
+  lireAJour: () => Promise<CompteEquipe[] | null>
   /**
    * Écritures : chacune rend la réponse du serveur, que l'écran annonce, et relit la liste quand elle a réussi.
    */
@@ -86,6 +90,7 @@ export function useComptesEquipe({ isPt }: { isPt: boolean }): ComptesEquipe {
   const [comptes, setComptes] = useState<CompteEquipe[]>(depart ?? [])
   const [enLecture, setEnLecture] = useState(!depart)
   const [lue, setLue] = useState(!!depart)
+  const derniereLecture = useRef(0)
 
   const recevoir = useCallback((lecture: Lecture) => {
     setEnLecture(false)
@@ -102,33 +107,44 @@ export function useComptesEquipe({ isPt }: { isPt: boolean }): ComptesEquipe {
     garder(lecture.liste)
   }, [isPt])
 
-  useEffect(() => {
-    if (!listeEnMemoire()) void lireLaListe().then(recevoir)
+  const lire = useCallback(async (echecAnnonce = true): Promise<CompteEquipe[] | null> => {
+    derniereLecture.current += 1
+    const rang = derniereLecture.current
+    const lecture = await lireLaListe()
+    const liste = lecture && 'liste' in lecture ? lecture.liste : null
+    // Une demande plus récente est partie : cette réponse-ci montrerait la liste d'avant un changement.
+    if (rang === derniereLecture.current && (liste || echecAnnonce)) recevoir(lecture)
+    return liste
   }, [recevoir])
 
-  const relire = () => { void lireLaListe().then(recevoir) }
-  /** Une écriture réussie relit la liste, sans la mémoire. */
-  const puisRelire = async (demande: Promise<ReponseEquipe>) => {
+  useEffect(() => {
+    if (!listeEnMemoire()) void lire()
+  }, [lire])
+
+  const relire = () => { void lire() }
+  /**
+   * La liste suit aussitôt ce qui vient d'être enregistré, même si la relecture qui suit tombe en panne : rouvrir la
+   * fenêtre sur les dérogations d'avant, puis enregistrer, aurait défait ce changement sans le dire.
+   */
+  const puisRelire = async (demande: Promise<ReponseEquipe>, suivre?: (liste: CompteEquipe[]) => CompteEquipe[]) => {
     const reponse = await demande
-    if (reponse.reussi) relire()
+    if (!reponse.reussi) return reponse
+    if (suivre) setComptes(suivre)
+    oublier()
+    relire()
     return reponse
   }
+  const avec = ({ id }: CompteEquipe, champs: Partial<CompteEquipe>) => (liste: CompteEquipe[]) => liste.map(c => (c.id === id ? { ...c, ...champs } : c))
 
   return {
-    comptes, enLecture, lue,
+    comptes, enLecture, lue, relire,
+    lireAJour: () => lire(false),
     inviter: invitation => puisRelire(envoyer('POST', invitation)),
-    activer: (compte, actif) => puisRelire(envoyer('PATCH', { member_id: compte.id, is_active: actif })),
-    supprimer: compte => puisRelire(envoyer('DELETE', undefined, `?member_id=${compte.id}`)),
-    modifier: async (compte, modifications) => {
-      const reponse = await envoyer('PATCH', { member_id: compte.id, ...modifications })
-      if (!reponse.reussi) return reponse
-      // La liste suit ce qui vient d'être enregistré, même si la relecture qui suit tombe en panne : rouvrir la fenêtre
-      // sur les dérogations d'avant, puis enregistrer, aurait défait ce changement sans le dire.
-      const { permissions } = modifications
-      if (permissions) setComptes(liste => liste.map(c => (c.id === compte.id ? { ...c, permission_overrides: permissions } : c)))
-      oublier()
-      relire()
-      return reponse
-    },
+    activer: (compte, actif) => puisRelire(envoyer('PATCH', { member_id: compte.id, is_active: actif }), avec(compte, { is_active: actif })),
+    supprimer: compte => puisRelire(envoyer('DELETE', undefined, `?member_id=${compte.id}`), liste => liste.filter(({ id }) => id !== compte.id)),
+    modifier: (compte, { permissions, ...champs }) => puisRelire(
+      envoyer('PATCH', { member_id: compte.id, ...(permissions ? { permissions } : {}), ...champs }),
+      avec(compte, { ...champs, ...(permissions ? { permission_overrides: permissions } : {}) }),
+    ),
   }
 }

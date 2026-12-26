@@ -78,6 +78,7 @@ describe('métiers', () => {
   it('nommés dans la langue de l’écran ; un métier inconnu est un ouvrier', () => {
     expect([nomDuRole('chef_chantier', true), nomDuRole('chef_chantier', false)]).toEqual(['Encarregado', "Chef d'équipe"])
     expect([nomDuRole('', true), nomDuRole('stagiaire', false)]).toEqual(['Operário', 'Ouvrier'])
+    expect([nomDuRole('comptable', true), nomDuRole('comptable', false)]).toEqual(['Contabilista', 'Comptable'])
   })
 })
 
