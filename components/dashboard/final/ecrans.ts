@@ -44,6 +44,7 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   compta_btp: () => import('./contabilidade-ia/ContabilidadeIaFinal'),
   estimation_materiaux: () => import('./estimativa/EstimativaFinal'),
   dictionnaire_materiaux: () => import('./dicionario/DicionarioFinal'),
+  parrainage: () => import('./parrainage/ParrainageFinal'),
   help: () => import('./ajuda/AjudaFinal'),
   modules: () => import('./modulos/ModulosFinal'),
 }

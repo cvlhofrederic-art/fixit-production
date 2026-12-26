@@ -171,6 +171,7 @@ const GanttFinal = dynamic(() => import('@/components/dashboard/final/gantt/Gant
 const HorairesFinal = dynamic(() => import('@/components/dashboard/final/horaires/HorairesFinal'), { ssr: false, loading: SectionLoader })
 const PhotosFinal = dynamic(() => import('@/components/dashboard/final/photos/PhotosFinal'), { ssr: false, loading: SectionLoader })
 const MeteoFinal = dynamic(() => import('@/components/dashboard/final/meteo/MeteoFinal'), { ssr: false, loading: SectionLoader })
+const ParrainageFinal = dynamic(() => import('@/components/dashboard/final/parrainage/ParrainageFinal'), { ssr: false, loading: SectionLoader })
 const PipelineFinal = dynamic(() => import('@/components/dashboard/final/pipeline/PipelineFinal'), { ssr: false, loading: SectionLoader })
 const OutillageFinal = dynamic(() => import('@/components/dashboard/final/outillage/OutillageFinal'), { ssr: false, loading: SectionLoader })
 const PointageFinal = dynamic(() => import('@/components/dashboard/final/pointage/PointageFinal'), { ssr: false, loading: SectionLoader })
@@ -2028,7 +2029,7 @@ function DashboardPage() {
           {/* ────── PARRAINAGE ────── */}
           {activePage === 'parrainage' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro no programa de recomendação' : 'Erreur dans le module parrainage'}>
-              <ParrainageSection artisan={artisan!} orgRole={orgRole} />
+              {designFinal && artisan ? <ParrainageFinal artisan={artisan} {...entreeEcranFinal} /> : <ParrainageSection artisan={artisan!} orgRole={orgRole} />}
             </SectionErrorBoundary>
           )}
 
