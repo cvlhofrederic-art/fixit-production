@@ -39,11 +39,11 @@ export function FicheDeMateriau({ materiau, retour }: Readonly<{ materiau: Mater
       apparence={apparence} rangement={famille?.nom} titre={nom} retour={retour}
       resume={<span>{sousFamille?.nom}{situations.length > 0 && <>{sousFamille && POINT}{combien(situations.length, 'situation', isPt)}</>}</span>}
     >
-      <dl className="dm-fa">
+      <div className="dm-fa">
         {faits.filter(({ texte }) => texte).map(({ icone, nom: fait, texte }) => (
-          <div key={fait}><Tuile icone={icone} teinte={apparence.teinte} /><div><dt>{fait}</dt><dd style={COUPER}>{texte}</dd></div></div>
+          <div key={fait}><Tuile icone={icone} teinte={apparence.teinte} /><dl><dt>{fait}</dt><dd style={COUPER}>{texte}</dd></dl></div>
         ))}
-      </dl>
+      </div>
       <div className="es-g">
         {situations.length > 0 && (
           <section className="dm-sc">

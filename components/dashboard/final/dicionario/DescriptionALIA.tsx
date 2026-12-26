@@ -135,7 +135,7 @@ function Redaction({ conversation, zone }: Readonly<RedactionProps>) {
       )}
       <div className="dm-act">
         <JoindreDesPhotos conversation={conversation} />
-        <span className="cap">{enPreparation > 0 ? libelles.photosEnPreparation : `${photos.length}/${PHOTOS_MAX} fotos`}</span>
+        <span className="cap">{enPreparation > 0 ? libelles.photosEnPreparation : `${photos.length}/${PHOTOS_MAX} ${isPt ? 'fotos' : 'photos'}`}</span>
         <button type="button" className="btn btn-y" disabled={enCours || enPreparation > 0 || rienAEnvoyer} onClick={() => void envoyer()}>
           <Sparkles className="i" aria-hidden="true" />{enCours ? libelles.analyseEnCours : libelles.analyser}
         </button>

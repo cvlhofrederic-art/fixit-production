@@ -41,12 +41,15 @@ export function useFichesOuvertes({ pile, ouvrir, retour, fermer }: Pile, ecran:
     ouvrir(fiche)
   }, [ouvrir])
 
-  const oublierLesCoches = (quittee: Fiche | undefined) => {
-    if (quittee?.type === 'situation') setVerifies(({ [quittee.id]: _, ...autres }) => autres)
+  /** Une situation quittée perd ses coches, sauf si la même est encore ouverte plus bas dans la pile. */
+  const oublierLesCoches = () => {
+    const quittee = pile[pile.length - 1]
+    const encoreOuverte = pile.slice(0, -1).some(({ type, id }) => type === quittee?.type && id === quittee.id)
+    if (quittee?.type === 'situation' && !encoreOuverte) setVerifies(({ [quittee.id]: _, ...autres }) => autres)
   }
   const revenir = () => {
     aRetrouver.current = departs.current.pop()
-    oublierLesCoches(pile[pile.length - 1])
+    oublierLesCoches()
     retour()
   }
   const toutFermer = () => {

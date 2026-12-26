@@ -11,6 +11,8 @@ import { voirTout } from './textes'
 
 const PREMIERES_SITUATIONS = 3
 const PREMIERS_MATERIAUX = 5
+/** Un nom long passe sur deux lignes : sa pastille grandit avec lui. Sur une ligne, elle garde sa hauteur. */
+const PASTILLE = { height: 'auto', minHeight: 34, paddingBlock: 6, textAlign: 'left' } as const
 
 /** Tout le dictionnaire, rangé : les situations par type d'ouvrage, les matériaux par famille. */
 export function Parcours({ bilan }: Readonly<{ bilan: BilanDuDictionnaire }>) {
@@ -55,7 +57,10 @@ function MateriauxDeLaFamille({ famille: { id, materiaux }, sousFamilles }: Read
   const depliee = estDepliee(liste)
   const { teinte } = apparenceDeLaFamille(id)
   const pastilles = (montres: typeof materiaux) => montres.map((materiau) => (
-    <button key={materiau.id} type="button" className={`chip tom tom-${teinte}`} data-fiche={`materiau:${materiau.id}`} onClick={(e) => ouvrir({ type: 'materiau', id: materiau.id }, e.currentTarget)}>
+    <button
+      key={materiau.id} type="button" className={`chip tom tom-${teinte}`} style={PASTILLE}
+      data-fiche={`materiau:${materiau.id}`} onClick={(e) => ouvrir({ type: 'materiau', id: materiau.id }, e.currentTarget)}
+    >
       {materiau.nom}
     </button>
   ))
