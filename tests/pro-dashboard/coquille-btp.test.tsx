@@ -1111,6 +1111,44 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     expect(vueActuelle.querySelectorAll('.dn-crumb')).toHaveLength(ecran === 'home' ? 0 : 1)
   })
 
+  it.each([['devis', 'DevisFinal', 'devis'], ['factures', 'FacturesFinal', 'facture']] as const)('design final, %s : l’éditeur final à la place de la liste, sur le document demandé, et jamais celui de l’autre écran', async (ecran, liste, genre) => {
+    const { useBookings } = await import('@/hooks/dashboard') as unknown as { useBookings: () => Record<string, unknown> }
+    const reservations = useBookings()
+    mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'devis', 'factures']), name: 'Pilotage' }], setCategories: () => {} })
+    choisirDesign('final')
+    const ouverture = genre === 'devis' ? 'showDevisForm' : 'showFactureForm'
+    const avec = async (document: unknown) => {
+      cleanup()
+      Object.assign(reservations, { [ouverture]: true, convertingDevis: document })
+      return (await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: `p=${ecran}` })).container
+    }
+    try {
+      const vue = await avec({ id: 'doc-1', docType: genre })
+      expect(sectionsAffichees(vue)).toEqual([expect.stringContaining('EditeurFinal')])
+      const editeur = proprietesRecues(mocks.etat, 'EditeurFinal') as Record<string, (...valeurs: unknown[]) => void>
+      expect(editeur).toMatchObject({ genre, cle: `${genre}-doc-1`, ouvert: { id: 'doc-1' }, artisan: expect.objectContaining({ id: 'fiche-1' }) })
+
+      // Passer à un autre document, puis rendre la liste.
+      act(() => { editeur.ouvrirEditeur({ id: 'doc-2', docType: genre }) })
+      expect(reservations.setConvertingDevis).toHaveBeenLastCalledWith({ id: 'doc-2', docType: genre })
+      act(() => { editeur.fermer() })
+      expect(reservations[genre === 'devis' ? 'setShowDevisForm' : 'setShowFactureForm']).toHaveBeenLastCalledWith(false)
+      expect(reservations.setConvertingDevis).toHaveBeenLastCalledWith(null)
+
+      // Un devis resté choisi n'entre pas dans l'éditeur de factures.
+      if (genre === 'facture') {
+        await avec({ id: 'devis-1', docType: 'devis' })
+        expect(proprietesRecues(mocks.etat, 'EditeurFinal')).toMatchObject({ cle: 'facture-neuf', ouvert: null })
+      }
+    } finally {
+      delete reservations[ouverture]
+      reservations.convertingDevis = null
+    }
+    cleanup()
+    const rendue = (await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: `p=${ecran}` })).container
+    expect(sectionsAffichees(rendue)).toEqual([expect.stringContaining(liste)])
+  })
+
   it('design final : un écran pas encore refait garde celui d’avant et le fil de la page', async () => {
     mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'contas']), name: 'Pilotage' }], setCategories: () => {} })
     choisirDesign('final')

@@ -14,7 +14,12 @@ import type { useDechetsDevis } from './useDechetsDevis'
 import type { useJointsDevis } from './useJointsDevis'
 import type { useContenuDevis } from './useContenuDevis'
 
-export type PropsEditeurDevis = DevisFactureFormProps
+export type PropsEditeurDevis = DevisFactureFormProps & {
+  /** Design final : le document se lit seulement, rien ne s'enregistre ni ne se valide. */
+  lecture?: boolean
+  /** Design final : une saisie dont le brouillon automatique n'est pas encore parti s'enregistre quand l'éditeur se ferme. */
+  garderEnQuittant?: boolean
+}
 export type ArtisanEditeur = DevisFactureFormProps['artisan']
 /** Document ouvert : enregistré, prérempli, ou absent (document neuf). */
 export type DocumentInitial = DevisFactureFormProps['initialData']

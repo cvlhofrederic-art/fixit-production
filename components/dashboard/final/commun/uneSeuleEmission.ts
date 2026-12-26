@@ -5,6 +5,7 @@ import { NON_ENREGISTRE } from './stockage'
 /** Ce qu'un document dit de lui, et de celui dont il vient. */
 interface DocumentEmis {
   id?: string
+  status?: string
   docType?: string
   docNumber?: string
   parentInvoiceNumber?: string
@@ -90,7 +91,8 @@ function emisAilleurs<D extends object>({ compte, parent, connus, ajouter, langu
   return true
 }
 
-function documentsDuNavigateur(compte: string): DocumentEmis[] {
+/** Documents émis que garde ce navigateur, ceux d'un autre onglet compris. */
+export function documentsDuNavigateur(compte: string): DocumentEmis[] {
   const enregistres = localStorage.getItem(`fixit_documents_${compte}`)
   try {
     const lus: unknown = JSON.parse(enregistres ?? '[]')

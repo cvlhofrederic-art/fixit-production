@@ -46,7 +46,8 @@ export function etatsDesSections(ed: EditeurDevisBtp): Record<CleDeSection, Etat
     client: rempli(ed.clientName, ed.clientAddress) && (ed.clientType === 'particulier' || numeroDuClient(ed)),
     document: rempli(ed.docDate) && (!devis || (ed.docValidity > 0 && ed.executionDelayDays > 0)),
     lignes: toutesChiffrees(ed),
-    phases: ed.acomptesEnabled ? Math.round(ed.totalAcomptePct * 100) === 10_000 : null,
+    // Un échéancier actif sans aucune phase n'imprime rien : le devis est complet sans lui.
+    phases: ed.acomptesEnabled && ed.acomptes.length > 0 ? Math.round(ed.totalAcomptePct * 100) === 10_000 : null,
     paiement: rempli(ed.paymentMode, ed.paymentDelay),
     garanties: true,
     notes: facultatif(rempli(ed.notes)),
@@ -94,4 +95,15 @@ export function pointsDeConformite(ed: EditeurDevisBtp, isPt: boolean): PointDeC
     ed.factureSubType === 'situation' && !devis && { section: 'type', ok: enSituation(ed), libelle: isPt ? 'N.º de situação e avanço' : 'N° de situation et avancement' },
   ]
   return points.filter((point) => point !== false)
+}
+
+/** Ce qui manque à un document qu'on vient de valider sans que cela l'empêche : objet, numéro fiscal, phases qui ne font pas le total. */
+export function avertissements(ed: EditeurDevisBtp, isPt: boolean): string[] {
+  const numero = ed.langueDoc === 'pt' ? 'NIF' : 'SIRET'
+  const oublis: (string | false)[] = [
+    !rempli(ed.docTitle) && (isPt ? 'o objeto está vazio' : "l'objet est vide"),
+    ed.clientType === 'professionnel' && !numeroDuClient(ed) && (isPt ? 'o NIF do cliente falta ou está incompleto' : `le ${numero} du client manque ou est incomplet`),
+    ed.docType === 'devis' && etatsDesSections(ed).phases === false && (isPt ? 'as fases não somam 100 %' : 'les phases ne font pas 100 %'),
+  ]
+  return oublis.filter((oubli) => oubli !== false)
 }

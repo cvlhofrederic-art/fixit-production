@@ -2,13 +2,12 @@
 
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { toast } from 'sonner'
 import { useRechercheDocuments, useSelectionDocuments } from '@/components/dashboard/documents/OutilsListeDocuments'
-import { useDevis, type Devis } from '@/hooks/dashboard/useDevis'
+import type { Devis } from '@/hooks/dashboard/useDevis'
 import { dateDeCle } from '@/lib/agenda/dates'
 import { jourLocal } from '@/lib/btp/accueil'
-import { estGagne, suivreDevis, texteDe, type DevisSuivi } from '@/lib/btp/devis'
-import { documentsLisibles, modifierDocuments, type Facture } from '@/lib/btp/factures'
+import { estGagne, suivreDevis, type DevisSuivi } from '@/lib/btp/devis'
+import { documentsLisibles, type Facture } from '@/lib/btp/factures'
 import { chiffresDesDevis } from '@/lib/btp/statistiques'
 import type { DevisDocument, FiltreStatutDevis } from '@/lib/documents/liste-devis'
 import type { ChampRecherche } from '@/lib/documents/recherche-documents'
@@ -20,9 +19,7 @@ import { cleDuDocument } from '../commun/cleDuDocument'
 import { EcranFinal, EnLecture, EnTeteEcran, type EntreeEcran } from '../commun/EcranFinal'
 import { FenetreAnnulation, FenetreBrouillon } from '../commun/FenetresDeRetrait'
 import { donneeOuManque, estManque, phraseDuManque } from '../commun/manque'
-import { ecrireOuRien, NON_ENREGISTRE } from '../commun/stockage'
 import { Telechargements, useUnParUn } from '../commun/Telechargements'
-import { uneSeuleEmission } from '../commun/uneSeuleEmission'
 import { useFacturation, usePatienceEpuisee, type EntreeFacturation } from '../commun/useFacturation'
 import { useObras } from '../commun/useObras'
 import { FenetreFacturer } from './FenetreFacturer'
@@ -30,6 +27,7 @@ import { FenetreRefus } from './FenetreRefus'
 import { filtrer } from './filtres'
 import { IndicateursDevis } from './IndicateursDevis'
 import { ListeDesDevis } from './ListeDesDevis'
+import { useGestesDeDevis } from './useGestesDeDevis'
 import { useMotifsDeRefus } from './useMotifsDeRefus'
 
 type DevisFinalProps = EntreeEcran & EntreeFacturation & {
@@ -59,18 +57,8 @@ export default function DevisFinal({ rubrique, aller, droits, modifierDocuments:
   const patienceEpuisee = usePatienceEpuisee()
   const lecture = useFacturation({ ...entree, documents: documents as unknown as SavedDocument[] }, patienceEpuisee)
   const { numeros: chantiers } = useObras({ artisan, droits })
-  const actions = useDevis({
-    artisan, savedDocuments: documents as unknown as DevisDocument[], ouvrirEditeur, orgRole: 'pro_societe', useBtpDesign: true, copieFacultative: true,
-    setSavedDocuments: (maj) => changerDocuments((avant) => modifierDocuments(avant, (lus) => {
-      const devis = lus as unknown as DevisDocument[]
-      return (typeof maj === 'function' ? maj(devis) : maj) as unknown as Facture[]
-    })),
-  })
+  const actions = useGestesDeDevis({ artisan, documents, changerDocuments, ouvrirEditeur })
   const { devisDocs } = actions
-  const emettre = (devis: DevisDocument, envoyer: () => Promise<boolean>) => uneSeuleEmission({
-    compte: artisan.id, parent: devis, connus: documents as unknown as DevisDocument[], langue: isPt ? 'pt' : 'fr',
-    ajouter: (emis) => changerDocuments((avant) => [...avant, ...emis as unknown as SavedDocument[]]),
-  }, envoyer)
   const suivis = useMemo(() => suivreDevis(devisDocs, aujourdhui), [devisDocs, aujourdhui])
   const bilan = useMemo(() => chiffresDesDevis(documents, [aujourdhui]).parMois[0], [documents, aujourdhui])
   const pret = patienceEpuisee || lecture.repondu
@@ -94,19 +82,10 @@ export default function DevisFinal({ rubrique, aller, droits, modifierDocuments:
   // Sur la copie de ce navigateur, une liste sans aucun devis ne prouve rien : elle peut être incomplète.
   const lisibles = donneeOuManque(droits.ouvre('devis'), lecture.surLaCopie ? devisDocs.length > 0 : lecture.lues, suivis)
   const modifier = droits.modifie('devis')
-  // L'écran actuel lève sans rien dire quand le navigateur n'enregistre pas : ici, rien n'est montré comme fait.
-  const enregistrerIci = (ecrire: () => void) => ecrireOuRien([`fixit_documents_${artisan.id}`, `fixit_drafts_${artisan.id}`], ecrire)
   const demander = (genre: Demande['genre']) => ({ doc }: DevisSuivi) => {
     // Le motif ne se demande pas pour un refus qui ne partirait pas : deux devis portent ce numéro.
     if (genre === 'refus' && actions.refuserLeChangementDeStatut(doc)) return
     setDemande({ genre, cle: cleDuDocument(doc) })
-  }
-  // Un brouillon n'a rien à envoyer : il s'émet dans l'éditeur. Sans destinataire, un message ouvert ne prouve aucun
-  // envoi : l'état et la date d'envoi ne bougent pas.
-  const ecrireAuClient = ({ doc, etat }: DevisSuivi) => {
-    if (etat === 'brouillon') ouvrirEditeur(doc)
-    else if (!texteDe(doc.clientEmail)) actions.ouvrirEmail({ ...doc, clientEmail: '' })
-    else if (!enregistrerIci(() => actions.envoyerEmail(doc))) toast.error(NON_ENREGISTRE[isPt ? 'pt' : 'fr'])
   }
   return (
     <EcranFinal pret={pret}>
@@ -139,7 +118,7 @@ export default function DevisFinal({ rubrique, aller, droits, modifierDocuments:
             droits={{ modifier, facturer: droits.modifie('factures') }}
             gestes={{
               ouvrir: ({ doc }) => ouvrirEditeur(doc),
-              email: ecrireAuClient,
+              email: actions.ecrireAuClient,
               dupliquer: ({ doc }) => actions.dupliquer(doc),
               telecharger: ({ doc }) => unParUn(doc, actions.telechargerDevis),
               retirer: ({ doc }) => actions.handleRemoveDoc(doc),
@@ -151,15 +130,11 @@ export default function DevisFinal({ rubrique, aller, droits, modifierDocuments:
         </>
       )}
       <FenetreDemandee
-        demande={demande} suivis={suivis} actions={{
-          ...actions,
-          emettreFactureTotale: (devis, ...suite) => emettre(devis, () => actions.emettreFactureTotale(devis, ...suite)),
-          emettreAcompte: (devis, acompte) => emettre(devis, () => actions.emettreAcompte(devis, acompte)),
-        }}
+        demande={demande} suivis={suivis} actions={actions}
         // Une réponse tardive ne ferme que sa propre fenêtre, pas celle ouverte depuis sur un autre devis.
         fermer={() => setDemande((ouverte) => (ouverte === demande ? null : ouverte))}
       />
-      <FenetreDeRetrait suivis={suivis} actions={actions} enregistrerIci={enregistrerIci} />
+      <FenetreDeRetrait suivis={suivis} actions={actions} enregistrerIci={actions.enregistrerIci} />
     </EcranFinal>
   )
 }

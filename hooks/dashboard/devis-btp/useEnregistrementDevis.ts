@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { isStableDocId } from '@/lib/devis-utils'
 import { messageEmissionArretee, placePourEmettre, StockageNavigateurPleinError } from '@/lib/emission-hors-serveur'
@@ -14,9 +14,9 @@ import type { LanguesDevis, DocumentDevis, LignesDevis, FactureDevis, PropsEdite
  * serveur, document émis). Les écritures vont dans le navigateur puis au serveur, dans cet ordre.
  */
 export function useEnregistrementDevis({
-  artisan, initialData, onBack, onSave, tx, locale, doc, facture, lignes, clientName, buildPayload, fetchDocNumber,
-  blockSaveOnRegimeErrors,
-}: Pick<PropsEditeurDevis, 'artisan' | 'initialData' | 'onBack' | 'onSave'> & Pick<LanguesDevis, 'tx' | 'locale'> & {
+  artisan, initialData, onBack, onSave, lecture = false, garderEnQuittant = false, tx, locale, doc, facture, lignes, clientName,
+  buildPayload, fetchDocNumber, blockSaveOnRegimeErrors,
+}: Pick<PropsEditeurDevis, 'artisan' | 'initialData' | 'onBack' | 'onSave' | 'lecture' | 'garderEnQuittant'> & Pick<LanguesDevis, 'tx' | 'locale'> & {
   doc: Pick<DocumentDevis, 'docType' | 'docNumber' | 'docNumberRef'>
   facture: Pick<FactureDevis, 'factureSubType' | 'parentInvoiceNumber' | 'avoirMotif'>
   lignes: Pick<LignesDevis, 'lines' | 'materialLines' | 'fraisLines' | 'customTables'>
@@ -35,6 +35,7 @@ export function useEnregistrementDevis({
   const [lastAutosaveAt, setLastAutosaveAt] = useState<number | null>(null)
 
   const saveDraft = (opts?: { silent?: boolean }) => {
+    if (lecture) return
     if (!artisan?.id) {
       if (!opts?.silent) toast.error(tx('Compte non identifié'))
       return
@@ -106,21 +107,45 @@ export function useEnregistrementDevis({
   const contenuBrouillon = JSON.stringify({ ...buildPayload(), docNumber: undefined })
   const saveDraftRef = useRef(saveDraft)
   saveDraftRef.current = saveDraft
+  const attente = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const annulerLAttente = () => {
+    if (attente.current) clearTimeout(attente.current)
+    attente.current = null
+  }
   useEffect(() => {
     const st = (initialData as { status?: string } | undefined)?.status
     const isEmitted = !!st && st !== 'brouillon' && st !== 'draft'
-    if (isEmitted || !artisan?.id) return
+    if (lecture || isEmitted || !artisan?.id) return
     const hasContent = clientName.trim().length > 0 ||
       [...lines, ...materialLines, ...fraisLines, ...customTables.flatMap((tbl) => tbl.lines || [])]
         .some((l) => (l.description || '').trim().length > 0)
     if (!hasContent) return
-    const t = setTimeout(() => { saveDraftRef.current({ silent: true }) }, 1500)
-    return () => clearTimeout(t)
+    attente.current = setTimeout(() => {
+      attente.current = null
+      saveDraftRef.current({ silent: true })
+    }, 1500)
+    return annulerLAttente
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contenuBrouillon])
 
+  // Éditeur fermé, écran quitté ou page rechargée pendant cette attente : le brouillon part tout de suite. Un effet de mise
+  // en page, car son nettoyage passe avant celui du dessus, qui annule l'attente.
+  useLayoutEffect(() => {
+    if (!garderEnQuittant) return
+    const enregistrerLAttente = () => {
+      if (!attente.current) return
+      annulerLAttente()
+      saveDraftRef.current({ silent: true })
+    }
+    window.addEventListener('pagehide', enregistrerLAttente)
+    return () => {
+      window.removeEventListener('pagehide', enregistrerLAttente)
+      enregistrerLAttente()
+    }
+  }, [garderEnQuittant])
+
   const saveAndSend = async () => {
-    if (!artisan?.id) return
+    if (lecture || !artisan?.id) return
     if (!clientName.trim()) { toast.error(tx('Renseignez le nom du client')); return }
     // Avoir : prix négatifs autorisés (annulation). Le check ≠ 0 reste.
     const isAvoir = factureSubType === 'avoir'
@@ -203,6 +228,8 @@ export function useEnregistrementDevis({
       const newDrafts = drafts.filter((d: { id?: string }) => d.id !== payload.id)
       localStorage.setItem(`fixit_drafts_${artisan.id}`, JSON.stringify(newDrafts))
       toast.success(docType === 'facture' ? tx('Facture validée') : tx('Devis validé'))
+      // Émis : le brouillon en attente ne doit plus reparaître.
+      annulerLAttente()
       onSave?.(payload as never)
       onBack()
     } catch (err) {

@@ -46,3 +46,9 @@ export function rangDeLAcompte({ acompteOrdre, acompteTotal }: { acompteOrdre?: 
   const sur = isPt ? 'de' : 'sur'
   return acompteTotal ? `${rang} ${sur} ${String(acompteTotal)}` : rang
 }
+
+/** Pourquoi une facture ne peut plus recevoir d'avoir ; numéro vide pour un avoir encore en brouillon. */
+export function dejaUnAvoir(numero: string, isPt: boolean): string {
+  if (numero === '') return isPt ? 'Já existe uma nota de crédito em rascunho' : 'Un avoir existe déjà en brouillon'
+  return isPt ? `Já existe a nota ${numero}` : `L'avoir ${numero} existe déjà`
+}

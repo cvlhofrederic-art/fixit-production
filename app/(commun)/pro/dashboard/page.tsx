@@ -1490,8 +1490,9 @@ function DashboardPage() {
           {designFinal && artisan && (editeurDeDevis || editeurDeFacture) && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro no editor' : "Erreur dans l'éditeur"}>
               <EditeurFinal
-                key={cleDeLEditeur} artisan={artisan} {...entreeEcranFinal} services={services as unknown as ServiceBasic[]} bookings={bookings as unknown as BookingBasic[]}
+                cle={cleDeLEditeur} artisan={artisan} {...entreeEcranFinal} services={services as unknown as ServiceBasic[]} bookings={bookings as unknown as BookingBasic[]}
                 genre={editeurDeDevis ? 'devis' : 'facture'} ouvert={documentDeLEditeur} garder={(doc) => setConvertingDevis(doc as typeof convertingDevis)}
+                ouvrirEditeur={(doc) => (editeurDeDevis ? openDevisForm : openFactureForm)(doc as typeof convertingDevis)}
                 modifierDocuments={setSavedDocuments} fermer={fermerLEditeur}
               />
             </SectionErrorBoundary>

@@ -20,7 +20,7 @@ import { acomptesDejaFacturesPourDevis, aNumeroDefinitif, buildFactureDepuisDevi
 import type { OrgRole } from '@/lib/hooks/useOrgRoleContext'
 import { traducteurPour, useLocale, useTranslation } from '@/lib/i18n/context'
 import { fichePortugaise } from '@/lib/numerotation-prefixes'
-import { downloadSavedDevis } from '@/lib/pdf/download-saved-devis'
+import { apercuSavedDevis, downloadSavedDevis } from '@/lib/pdf/download-saved-devis'
 import { appliquerRibCourant, chargerRibProfil } from '@/lib/rib-profil'
 import { appliquerFormeProfil } from '@/lib/statut-juridique-btp'
 import { supabase } from '@/lib/supabase'
@@ -397,9 +397,10 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
     marquerEnvoye(doc)
   }
 
-  const telechargerDevis = async (doc: DevisDocument) => {
+  /** Produit le PDF d'un devis ; un échec se dit. */
+  const produirePdf = async (doc: DevisDocument, produire: typeof downloadSavedDevis) => {
     try {
-      await downloadSavedDevis(doc as Parameters<typeof downloadSavedDevis>[0], {
+      await produire(doc as Parameters<typeof downloadSavedDevis>[0], {
         locale: locale as 'fr' | 'pt' | 'en',
         t,
         artisan: artisan ? {
@@ -419,13 +420,17 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
     }
   }
 
+  const telechargerDevis = (doc: DevisDocument) => produirePdf(doc, downloadSavedDevis)
+  /** Société BTP : le même PDF, dans un nouvel onglet. */
+  const apercevoirDevis = (doc: DevisDocument) => produirePdf(doc, apercuSavedDevis)
+
   return {
     devisDocs, factures, langueDocuments,
     cancellingDoc, setCancellingDoc, handleCancelled, noterAnnulation, handleRemoveDoc,
     pendingDraftDelete, setPendingDraftDelete, confirmPendingDraftDelete,
     refuserLeChangementDeStatut, updateDevisStatus,
     preparerFactureTotale, controlerAcompte, emettreFactureTotale, emettreAcompte, emittedOrdresForDevis,
-    dupliquer, marquerEnvoye, ouvrirEmail, envoyerEmail, telechargerDevis,
+    dupliquer, marquerEnvoye, ouvrirEmail, envoyerEmail, telechargerDevis, apercevoirDevis,
   }
 }
 

@@ -457,14 +457,14 @@ describe('avoir', () => {
 })
 
 describe('compte en lecture seule', () => {
-  it('au clavier non plus, rien ne s’envoie : Entrée sur une ligne montre le PDF', async () => {
+  it('au clavier non plus, rien ne s’envoie : Entrée sur une ligne ouvre l’éditeur, qui se lit', async () => {
     const { page } = ouvrir({ plus: { droits: ferme({ modules: ['factures'] }) } })
     for (const ligne of screen.getAllByRole('row').slice(1)) {
       fireEvent.keyDown(ligne, { key: 'Enter' })
       fireEvent.keyDown(within(ligne).getByRole('button'), { key: 'Enter' })
     }
     await attendre()
-    expect(new Set(envois.map(([quoi]) => quoi))).toEqual(new Set(['aperçu']))
+    expect(new Set(envois.map(([quoi]) => quoi))).toEqual(new Set(['éditeur']))
     expect(page.setSavedDocuments).not.toHaveBeenCalled()
   })
 })
