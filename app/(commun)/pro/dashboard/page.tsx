@@ -150,6 +150,7 @@ const AgendaBtpSection = dynamic(() => import('@/components/dashboard/btp/agenda
 const TableauDeBordFinal = dynamic(() => import('@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'), { loading: SectionLoader })
 const ChantiersFinal = dynamic(() => import('@/components/dashboard/final/chantiers/ChantiersFinal'), { loading: SectionLoader })
 const BolsaFinal = dynamic(() => import('@/components/dashboard/final/bolsa/BolsaFinal'), { loading: SectionLoader })
+const RecrutarFinal = dynamic(() => import('@/components/dashboard/final/recrutar/RecrutarFinal'), { loading: SectionLoader })
 const ClientsFinal = dynamic(() => import('@/components/dashboard/final/clients/ClientsFinal'), { loading: SectionLoader })
 const ComptesFinal = dynamic(() => import('@/components/dashboard/final/comptes/ComptesFinal'), { loading: SectionLoader })
 const ConcursosFinal = dynamic(() => import('@/components/dashboard/final/concursos/ConcursosFinal'), { loading: SectionLoader })
@@ -1802,9 +1803,11 @@ function DashboardPage() {
           {/* ────── RECRUTEMENT SOUS-TRAITANTS (Société BTP) ────── */}
           {activePage === 'sous_traitance_offres' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro no recrutamento de subempreiteiros' : 'Erreur dans le recrutement de sous-traitants'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <SousTraitanceOffresSection artisan={artisan!} orgRole={orgRole} />
-            </div>
+              {designFinal && artisan ? <RecrutarFinal artisan={artisan} {...entreeEcranFinal} /> : (
+                <div className="p-4 lg:p-5 animate-fadeIn">
+                  <SousTraitanceOffresSection artisan={artisan!} orgRole={orgRole} />
+                </div>
+              )}
             </FiletSocieteBtp>
           )}
 

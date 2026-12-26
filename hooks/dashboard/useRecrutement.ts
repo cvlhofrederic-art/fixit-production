@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import type { CandidatureRecue, OffrePubliee, SaisieDeLOffre } from '@/lib/marches/recrutement'
 import type { EtatLecture } from '@/lib/marches/types'
@@ -15,7 +15,10 @@ export type LectureRatee = Extract<EtatLecture, 'refus' | 'echec'>
 interface EntreeRecrutement {
   artisan: Artisan
   isPt: boolean
-  /** Les annonces ne se lisent pas. Stable d'un rendu à l'autre. Absent : l'écran le montre lui-même (`lecture`). */
+  /**
+   * Les annonces ne se lisent pas. Stable d'un rendu à l'autre. Absent (écran final) : `lecture` le dit, et une relecture
+   * ratée garde les annonces déjà lues.
+   */
   surEchec?: () => void
 }
 
@@ -31,26 +34,44 @@ export function useRecrutement({ artisan, isPt, surEchec }: EntreeRecrutement) {
   const [loading, setLoading] = useState(true)
   const [lecture, setLecture] = useState<EtatLecture>('en-cours')
 
-  const loadOffers = useCallback(async () => {
-    if (!ficheId) return
+  // Écran final : une réponse en retard n'efface pas la dernière.
+  const demande = useRef(0)
+
+  /** Relit les annonces ; faux si le serveur ne les rend pas. */
+  const loadOffers = useCallback(async (): Promise<boolean> => {
+    if (!ficheId) return false
+    demande.current += 1
+    const rang = demande.current
     setLoading(true)
     try {
       // Route réservée au compte lui-même (ses offres, tous statuts confondus) : jeton requis.
       const res = await fetchAuthentifie(`/api/marches/sous-traitance?btp_company_id=${ficheId}`)
       if (!res.ok) throw new Error(`Annonces non lues (${res.status})`)
       const data = await res.json()
-      setOffers(data.offers || [])
-      setLecture('ok')
-    } catch {
-      setOffers([])
-      setLecture('echec')
-      surEchec?.()
+      if (surEchec || rang === demande.current) {
+        setOffers(data.offers || [])
+        setLecture('ok')
+      }
+      return true
+    } catch (raison) {
+      console.warn('[recrutement] annonces non lues :', raison)
+      setLecture((avant) => (avant === 'ok' && !surEchec ? avant : 'echec'))
+      if (surEchec) {
+        setOffers([])
+        surEchec()
+      }
+      return false
     } finally {
       setLoading(false)
     }
   }, [ficheId, surEchec])
 
   useEffect(() => { void loadOffers() }, [loadOffers])
+
+  /** Un candidat est accepté : l'annonce est attribuée, même si la relecture qui suit échoue. */
+  const attribuer = useCallback((offreId: string) => {
+    setOffers((avant) => avant.map((offre) => (offre?.id === offreId ? { ...offre, status: 'awarded' } : offre)))
+  }, [])
 
   /** Candidatures d'une annonce, ou pourquoi elles ne se lisent pas. */
   const lireCandidatures = useCallback(async (offreId: string): Promise<CandidatureRecue[] | LectureRatee> => {
@@ -105,7 +126,7 @@ export function useRecrutement({ artisan, isPt, surEchec }: EntreeRecrutement) {
     }
   }
 
-  return { offers, loading, lecture, loadOffers, lireCandidatures, repondre, publier }
+  return { offers, loading, lecture, loadOffers, lireCandidatures, repondre, attribuer, publier }
 }
 
 /** Une ligne laissée vide ne part pas. */

@@ -30,6 +30,7 @@ const ECRANS_FINAUX: CartePrechargement = {
   sous_traitance: () => import('./subempreitadas/SubempreitadasFinal'),
   pipeline: () => import('./pipeline/PipelineFinal'),
   marches: () => import('./bolsa/BolsaFinal'),
+  sous_traitance_offres: () => import('./recrutar/RecrutarFinal'),
 }
 
 /** Un écran refait a son propre en-tête, avec son fil « Tableau de bord › rubrique ». */

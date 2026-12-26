@@ -54,13 +54,13 @@ const PLACES_PAR_DEFAUT = 5
 
 /** Mots que la recherche automatique écrit quand la source ne dit rien : ils ne sont pas une donnée. */
 const REMPLISSAGE = new Set(['Non précisé', 'Source publique'])
-const texteDe = (valeur: string | null | undefined): string => {
+export const texteDe = (valeur: string | null | undefined): string => {
   const texte = typeof valeur === 'string' ? valeur.trim() : ''
   return REMPLISSAGE.has(texte) ? '' : texte
 }
 
 /** Un montant nul ou illisible est un budget non donné. */
-const montantDe = (valeur: number | null | undefined): number | null => {
+export const montantDe = (valeur: number | null | undefined): number | null => {
   const montant = Number(valeur)
   return Number.isFinite(montant) && montant > 0 ? montant : null
 }
@@ -75,7 +75,7 @@ export function jourDe(valeur: string | null | undefined): string {
 }
 
 /** Seulement une vraie adresse de site : le texte vient d'une source extérieure. */
-const lienDe = (valeur: string | null | undefined): string => (typeof valeur === 'string' && /^https?:\/\//i.test(valeur.trim()) ? valeur.trim() : '')
+export const lienDe = (valeur: string | null | undefined): string => (typeof valeur === 'string' && /^https?:\/\//i.test(valeur.trim()) ? valeur.trim() : '')
 
 const IDENTIFIANTS = new Set(CATEGORIES.map(({ id }) => id))
 const METIERS = Object.entries(METIER_CPV_MAP)

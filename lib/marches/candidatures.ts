@@ -33,10 +33,10 @@ export interface CandidatureLue {
 }
 
 /** L'écran d'origine enregistre un code (« 2_weeks ») ; l'écran final, ce que l'entreprise écrit. */
-function delaiEnMots(delai: string | null | undefined, isPt: boolean): string {
+export function delaiEnMots(delai: string | null | undefined, isPt: boolean): string {
   const choix = TIMELINE_OPTIONS.find(({ value }) => value === delai)
   if (choix) return isPt ? choix.labelPt : choix.labelFr
-  return delai?.trim() ?? ''
+  return typeof delai === 'string' ? delai.trim() : ''
 }
 
 /** La réponse ne dit pas d'où vient l'annonce : lue dans la liste si elle y est encore, sinon d'après l'annonceur. */

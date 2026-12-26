@@ -5,6 +5,7 @@ const SESSION = { fr: 'Votre session a expiré. Reconnectez-vous.', pt: 'A sua s
 const INCONNUE = { fr: "Une erreur est survenue. Réessayez.", pt: 'Ocorreu um erro. Tente novamente.' }
 const SAISIE = { fr: 'Vérifiez votre saisie.', pt: 'Verifique os dados introduzidos.' }
 const COMPTE = { fr: "Réservé au compte de l'entreprise.", pt: 'Reservado à conta da empresa.' }
+const ANNONCE_DISPARUE = { fr: "Cette annonce n'existe plus.", pt: 'Este anúncio já não existe.' }
 const EVALUATION_FAITE = { fr: 'Vous avez déjà évalué cette mission.', pt: 'Já avaliou este trabalho.' }
 const DEJA_CANDIDAT = { fr: 'Vous avez déjà envoyé une offre pour cette annonce.', pt: 'Já enviou uma proposta para este anúncio.' }
 
@@ -14,11 +15,18 @@ const PHRASES: ReadonlyMap<string, { fr: string; pt: string }> = new Map([
   ['authentification ou token requis', SESSION],
   ['session expiree', SESSION],
   ['sessao expirada', SESSION],
+  ['non connecte', SESSION],
+  ['sessao nao iniciada', SESSION],
   ['donnees invalides', SAISIE],
   ['corps de requete invalide', SAISIE],
   ['profil artisan non trouve', COMPTE],
   ['cette candidature ne vous appartient pas', COMPTE],
-  ['marche non trouve', { fr: "Cette annonce n'existe plus.", pt: 'Este anúncio já não existe.' }],
+  ['non autorise', { fr: "Seul le compte qui a publié cette annonce peut le faire.", pt: 'Só a conta que publicou este anúncio o pode fazer.' }],
+  ['publication reservee aux societes btp', COMPTE],
+  ["cette fiche societe n'est pas celle de votre compte", COMPTE],
+  ['marche non trouve', ANNONCE_DISPARUE],
+  ['marche introuvable', ANNONCE_DISPARUE],
+  ['candidature introuvable', { fr: "Cette candidature n'existe plus.", pt: 'Esta candidatura já não existe.' }],
   ["ce marche n'est plus ouvert aux candidatures", { fr: "Cette annonce n'accepte plus d'offres.", pt: 'Este anúncio já não aceita propostas.' }],
   ['la date limite de candidature est depassee', { fr: 'Le délai pour répondre est dépassé.', pt: 'O prazo para responder terminou.' }],
   ['nombre maximum de candidatures atteint', { fr: 'Cette annonce a déjà reçu toutes les offres prévues.', pt: 'Este anúncio já recebeu todas as propostas previstas.' }],
