@@ -572,8 +572,8 @@ export default function HomeSection({
                     <div
                       key={i}
                       className={`v5-al ${a.level}`}
-                      style={{ cursor: 'pointer' }}
-                      onClick={() => navigateTo(a.page)}
+                      style={{ cursor: a.page ? 'pointer' : 'default' }}
+                      onClick={() => a.page && navigateTo(a.page)}
                     >
                       {a.icon} {a.text}
                     </div>
