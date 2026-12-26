@@ -40,7 +40,8 @@ export function DPGFSection({ userId, authUserId, orgRole, country }: { userId: 
   }
   const getTotal = (a: AppelOffre) => a.lots.reduce((s, l) => s + l.montantHT, 0)
   const changeStatut = async (id: string, statut: AppelOffre['statut']) => {
-    await update(id, { statut })
+    // Refusé (déjà annoncé par useBTPData) : le détail garde le statut enregistré.
+    if (!(await update(id, { statut }))) return
     if (selected?.id === id) setSelected(prev => prev ? { ...prev, statut } : null)
   }
   // Taux TVA dynamique selon le pays (France 20%, Portugal 23% standard). La page ne passe pas `country` : sans lui, le

@@ -15,6 +15,8 @@
 //   la migration, chargée telle quelle), il passe mais laisse la fiche, user_id vide, dépubliée et pleine, et la fiche de
 //   particulier : d'où la requête 3 d'abord ;
 // - requête de départ : compte, fiche et société d'un salarié, depuis l'adresse du demandeur ;
+// - requête 3 ter : les accès d'un résident refermés depuis son adresse, ou depuis la fiche de son lot quand l'adresse
+//   n'est plus connue ; celle des autres occupants n'est pas touchée ;
 // - cas A refusé : un avis laissé, un rapport de chantier (par le compte ou par un chantier du compte), un message envoyé
 //   par le compte, dans la conversation d'une société ou dans la sienne (la clé sans action est vérifiée avant la
 //   cascade des conversations), les pointages et les DC4 d'une société retiennent le compte ; la requête 3 bis les
@@ -526,6 +528,32 @@ describe('procédure du support, exécutée (PGlite) : requêtes 1, 2, 3, 3 bis,
     expect(await lire('inconnu@exemple.test')).toEqual([])
     // Ses identifiants servent tels quels aux requêtes suivantes (requête 1 du salarié : sa société).
     await expect(db.query(pour(REQUETE_1, { compte: salarie, fiche: '', societe: gerant }))).resolves.toBeDefined()
+  })
+
+  // 26/12/2026 : la fiche d'un lot est au syndic et reste ; l'accès du résident est refermé, comme dans la route.
+  it('requête 3 ter : accès refermés par l’adresse (casse et espaces ignorés), propriétaire et locataire ; accès sans compte retrouvés, puis refermés par la fiche', async () => {
+    const [parAdresse, sansCompte, parFiche] = blocsSqlDeLaSection('Requête 3 ter —', 'Requête 5 —')
+    await db.exec(`CREATE TABLE public.syndic_coproprios (id uuid PRIMARY KEY, cabinet_id uuid, immeuble text, numero_porte text,
+      email_proprietaire text, email_locataire text, acces_portail boolean NOT NULL DEFAULT false, acces_portail_locataire boolean NOT NULL DEFAULT false)`)
+    try {
+      await poser('auth.users', { email: 'present@exemple.test' })
+      const lot = (email_proprietaire: string, email_locataire: string | null) =>
+        poser('public.syndic_coproprios', { email_proprietaire, email_locataire, acces_portail: true, acces_portail_locataire: email_locataire !== null })
+      const [sien, loue, voisin] = [await lot('Parti@exemple.test ', null), await lot('present@exemple.test', 'parti@exemple.test'), await lot(' Present@exemple.test', null)]
+      const acces = async () => Object.fromEntries((await db.query<{ id: string; p: boolean; l: boolean }>(
+        'SELECT id, acces_portail AS p, acces_portail_locataire AS l FROM public.syndic_coproprios')).rows.map(({ id, p, l }) => [id, [p, l]]))
+      const lireSansCompte = async () => (await db.query<{ id: string; acces: string }>(sansCompte)).rows.map(({ id, acces: a }) => `${id} ${a}`).sort()
+
+      expect(await lireSansCompte()).toEqual([`${sien} acces_portail`, `${loue} acces_portail_locataire`].sort())
+      await db.exec(parFiche.replaceAll('<id>', loue))
+      expect(await acces()).toEqual({ [sien]: [true, false], [loue]: [true, false], [voisin]: [true, false] })
+      await db.exec(`UPDATE public.syndic_coproprios SET acces_portail_locataire = true WHERE id = '${loue}'`)
+      await db.exec(pour(parAdresse, { adresse: 'PARTI@exemple.test' }))
+      expect(await acces()).toEqual({ [sien]: [false, false], [loue]: [true, false], [voisin]: [true, false] })
+      expect(await lireSansCompte()).toEqual([])
+    } finally {
+      await db.exec('DROP TABLE public.syndic_coproprios')
+    }
   })
 
   it('chaque requête de la procédure qui nomme public.profiles_artisan s’exécute sur le schéma de la production (aucune colonne absente)', async () => {

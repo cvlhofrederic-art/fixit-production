@@ -1,7 +1,7 @@
 // @vitest-environment node
 // tests/api/marketplace-btp-detail-statut.test.ts
 //
-// GET /api/marketplace-btp/[id] — détail d'une annonce du Marketplace (nom et téléphone du vendeur compris).
+// GET /api/marketplace-btp/[id] — détail d'une annonce du Marketplace (nom du vendeur compris, son téléphone aux comptes connectés).
 // Même règle que la liste (GET /api/marketplace-btp) : le public ne voit que les annonces actives, le vendeur voit
 // aussi les siennes tant qu'elles ne sont pas supprimées. Une annonce supprimée n'est plus lisible par personne.
 // Aucune donnée réelle : annonce et comptes d'exemple.
@@ -108,6 +108,14 @@ describe('GET /api/marketplace-btp/[id] — ce qui ne change pas', () => {
     expect(res.status).toBe(200)
     expect(res.json.listing).toMatchObject({ id: ANNONCE, title: 'Mini-pelle 1,8 t', marketplace_demandes: null })
     expect(h.etat.vues).toBe(1)
+  })
+
+  // 26/12/2026 : le détail se lit sans connexion ; le téléphone attend un compte.
+  it('annonce active : le téléphone du vendeur seulement pour un compte connecté', async () => {
+    expect((await lire()).json.listing).not.toHaveProperty('vendeur_phone')
+    expect((await lire('jeton-perime')).json.listing).not.toHaveProperty('vendeur_phone')
+    expect((await lire('jeton-autre')).json.listing).toMatchObject({ vendeur_nom: 'Entreprise Exemple', vendeur_phone: '0600000000' })
+    expect((await lire('jeton-vendeur')).json.listing).toMatchObject({ vendeur_phone: '0600000000' })
   })
 
   it('annonce active : son vendeur reçoit aussi les demandes', async () => {

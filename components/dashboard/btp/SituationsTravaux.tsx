@@ -62,7 +62,8 @@ export function SituationsTravaux({ userId, authUserId, orgRole }: { userId: str
   }
   const getTotal = (s: Situation) => s.travaux.reduce((sum, tr) => sum + tr.quantite * tr.prixUnit * (tr.avancement / 100), 0)
   const changeStatut = async (id: string, statut: Situation['statut']) => {
-    await update(id, { statut })
+    // Refusé (déjà annoncé par useBTPData) : le détail garde le statut enregistré.
+    if (!(await update(id, { statut }))) return
     if (selected?.id === id) setSelected(prev => prev ? { ...prev, statut } : null)
   }
 

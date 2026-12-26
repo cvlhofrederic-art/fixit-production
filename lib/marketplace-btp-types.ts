@@ -81,6 +81,14 @@ export interface MarketplaceListing {
   demandes?: MarketplaceDemande[]
 }
 
+/**
+ * Annonce telle qu'elle part sans connexion : sans le téléphone du vendeur, que l'écran ne montre pas et que son
+ * formulaire préremplit depuis la fiche. Un compte connecté le reçoit dans le détail de l'annonce.
+ */
+export function annonceSansTelephone(annonce: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(annonce).filter(([champ]) => champ !== 'vendeur_phone'))
+}
+
 export interface MarketplaceDemande {
   id: string
   listing_id: string
