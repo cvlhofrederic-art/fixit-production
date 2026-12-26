@@ -226,7 +226,7 @@ Chaque PR declenche ces checks bloquants dans GitHub Actions :
 |----------|---------------|
 | `tests.yml` | Vitest unitaires + Playwright E2E (3 navigateurs) + Axe-core WCAG |
 | `ci.yml` | Build production Next.js |
-| `code-quality.yml` | ESLint + `tsc --noEmit` + SonarCloud |
+| `code-quality.yml` | ESLint + `tsc --noEmit` (SonarCloud : analyse automatique, hors workflow) |
 | `lighthouse.yml` | Audit perf/a11y/SEO (seuils : perf 80, a11y 90, SEO 90, BP 85) |
 | `security.yml` | CodeQL + TruffleHog + Semgrep (OWASP+JWT) + Giskard (prompts IA) |
 | `ai-eval.yml` | DeepEval regression prompts (uniquement si fichiers IA modifies) |

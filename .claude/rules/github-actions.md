@@ -14,7 +14,7 @@
 ## Workflows bloquants (PR)
 - `tests.yml` — Vitest unitaires, Playwright E2E et Axe-core WCAG. Sur les PR : Vitest, E2E chromium/firefox/webkit, Axe-core (qui commente la PR). Lancement manuel : Vitest, E2E sur les trois navigateurs. Après chaque fusion (push sur `main`) et chaque nuit (04:23 UTC) : Vitest et E2E chromium seulement, pour qu'un test cassé par une fusion apparaisse sur le commit de `main`. Le job webkit est en `continue-on-error`. La CI verte d'une PR vieillit toujours quand `main` avance : fusionner une PR dont la tête contient `main` (ou dont l'arbre de fusion est celui qui a été testé).
 - `ci.yml` — Build production Next.js, puis garde du pré-rendu des pages SEO (`scripts/seo/verifier-prerendu.mjs` : chaque page de `app/{pt,fr,en,nl,es}` au prerender-manifest sauf la liste `RENDUES_A_LA_DEMANDE`, planchers par section, pages témoins, aucun `revalidate`). Tous les builds de la CI et du déploiement passent par `scripts/ci-build-avec-reprise.sh` : reprise sur l'échec des polices Google, et `NODE_OPTIONS=--max-old-space-size=6144`, car le contrôle de types de `next build` dépasse les 4 Go par défaut de Node avec TypeScript 6 ; `code-quality.yml` pose la même limite pour ESLint et `tsc --noEmit`.
-- `code-quality.yml` — ESLint + `tsc --noEmit` + actionlint (reviewdog) + migrations SQL + SonarQube Cloud (`SonarSource/sonarqube-scan-action`, successeur de l'action SonarCloud archivée)
+- `code-quality.yml` — ESLint + `tsc --noEmit` + actionlint (reviewdog) + migrations SQL. SonarCloud n'a pas de workflow : son analyse automatique publie le contrôle « SonarCloud Code Analysis », périmètre dans `.sonarcloud.properties`
 - `lighthouse.yml` — Audit perf/a11y/SEO depuis sitemap (seuils : perf 80, a11y 90, SEO 90, BP 85)
 - `security.yml` — CodeQL + TruffleHog + Semgrep (OWASP + JWT) + Trivy + Giskard (prompts IA)
 - `gitleaks.yml` — Secrets (binaire gitleaks 8.30.1 à somme vérifiée, config `security/.gitleaks.toml`) : état du dépôt sur push main et PR, plus commits base..head de la PR. Jamais de valeur de secret dans le dépôt (lot 1 Aikido, 28/10/2026) ; en local, `.husky/pre-commit` lance le même scan si gitleaks est installé. **Bloquant seulement une fois le check « Gitleaks — Scan des secrets » ajouté aux required status checks de `main` (Settings > Branches, action Frédéric) ; d'ici là le job est informatif et une PR rouge reste fusionnable.**
@@ -47,7 +47,6 @@ Invariants gardés par `tests/mobile/chaine-publication.test.ts`, `tests/mobile/
 - **IndexNow** : `INDEXNOW_KEY` (même valeur que le secret Cloudflare `wrangler secret put INDEXNOW_KEY`, servi à `/indexnow-key.txt`) — absent : les pings IndexNow sont ignorés avec un `::warning::`
 - **Cloudflare** : `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`
 - **Sentry** : `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`, `NEXT_PUBLIC_SENTRY_DSN`
-- **SonarCloud** : `SONAR_TOKEN`
 - **IA** (optionnels) : `OPENAI_API_KEY` ou `ANTHROPIC_API_KEY`, `GISKARD_API_KEY`
 - **Langfuse** : `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`
 - **Publication iPhone** : `APPSTORE_KEY_ID`, `APPSTORE_ISSUER_ID`, `APPSTORE_PRIVATE_KEY` (contenu du `.p8`), `APPLE_TEAM_ID`

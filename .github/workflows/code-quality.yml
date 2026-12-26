@@ -1,4 +1,4 @@
-# ── Qualité de code — SonarCloud, ESLint, TypeScript ──────────────────────────
+# ── Qualité de code — ESLint, TypeScript, actionlint, migrations SQL ──────────
 # Analyse qualité, linting et vérification des types sur chaque PR
 # ET sur chaque push main : le déploiement (deploy-cloudflare.yml) part sur
 # push main et next build (Next 16) n'exécute plus ESLint — sans ce trigger,
@@ -234,49 +234,3 @@ jobs:
           if grep -RnE "'pt'|\"pt\"" components/syndic-dashboard/v54/ "app/(commun)/syndic/" --include="*.ts" --include="*.tsx" 2>/dev/null | grep -v "// "; then
             echo "::warning::Locale 'pt' seule détectée (sans -PT). Préciser 'pt-PT' explicitement."
           fi
-
-  # ── SonarCloud — Analyse qualité ──────────────────────────────────────────
-  # Requis : configurer SONAR_TOKEN dans GitHub Secrets
-  # Créer le projet sur https://sonarcloud.io et lier le repo GitHub
-  sonarcloud:
-    name: "SonarCloud — Analyse qualité"
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: read  # GITHUB_TOKEN : lecture des informations de la PR par le scanner
-
-    steps:
-      - name: Checkout du code
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          # Historique complet pour le blame SonarCloud ; aucun jeton persistant (rien ne pousse).
-          persist-credentials: false
-          fetch-depth: 0
-
-      - name: Analyse SonarCloud
-        # continue-on-error: SonarCloud est configuré en "Automatic Analysis"
-        # côté projet → il refuse le CI analysis en parallèle (exit code 3).
-        # Ne bloque pas la PR, l'analyse automatique côté SonarCloud reste active.
-        # Dans ce mode, le périmètre (exclusions) vient de .sonarcloud.properties :
-        # ni les -D ci-dessous ni sonar-project.properties ne sont lus.
-        # Si l'on repasse en analyse CI, les -D écrasent sonar-project.properties
-        # et leurs listes sonar.tests et sonar.exclusions sont plus courtes que
-        # celles du fichier : les aligner avant.
-        # Action : SonarSource/sonarqube-scan-action, successeur officiel de
-        # sonarcloud-github-action (dépôt archivé, zizmor archived-uses, lot 6 Aikido) ;
-        # mêmes entrées (args) et mêmes variables (SONAR_TOKEN ; SONAR_HOST_URL inutile
-        # pour SonarQube Cloud).
-        continue-on-error: true
-        uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304 # v8.4.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        with:
-          args: >
-            -Dsonar.projectKey=${{ github.repository_owner }}_${{ github.event.repository.name }}
-            -Dsonar.organization=${{ github.repository_owner }}
-            -Dsonar.sources=app,lib,components,hooks
-            -Dsonar.tests=tests
-            -Dsonar.typescript.lcov.reportPaths=coverage/lcov.info
-            -Dsonar.exclusions=node_modules/**,out/**,.next/**,android/**,ios/**
