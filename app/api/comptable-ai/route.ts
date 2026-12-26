@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { getAuthUser } from '@/lib/auth-helpers'
+import { getAuthUser, getUserRole } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { appelerIA, iaTexteDisponible } from '@/lib/ai/relais'
 import { logger } from '@/lib/logger'
@@ -15,6 +15,9 @@ import {
   RETENCAO_CAT_B_PT, eurPt, faixasIrsPt, iasPt, isencaoIvaPt, limiteDispensaRetencaoPt, limiteIrsJovemPt,
   limiteIsencaoSsAcumulacaoPt, minimoExistenciaPt, percentPt, tauxIrc,
 } from '@/lib/fiscalite-pt'
+import { paysDeLaLangue } from '@/lib/btp/jours-feries'
+import { lirePaysDeLaSociete } from '@/lib/btp/pays-societe-serveur'
+import { autreLangueQueLePays, avertissementAutreLangue, consigneLangueReponse, secoursAutreLangue } from '@/lib/comptable-ai-pays'
 import { formePortugaise, normaliserForme } from '@/lib/formes-juridiques-portugaises'
 
 export const maxDuration = 30
@@ -403,8 +406,9 @@ Total factures HT : ${fmt(totalFacturesHT)} (${factures.length} factures)`)
   return sections.join('\n')
 }
 
+/** `langue` : langue de la réponse quand elle n'est pas celle du pays (société BTP) ; absente, celle du pays. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Financial context from frontend with dynamic shape
-function buildSystemPrompt(ctx: Record<string, any>): string {
+function buildSystemPrompt(ctx: Record<string, any>, langue?: 'fr' | 'pt'): string {
   const currentYear = new Date().getFullYear()
   // Année de la législation : celle de l'année en cours pour le Portugal ; le prompt français ne change pas.
   const legislacaoPt = `portugaise ${currentYear}`
@@ -761,9 +765,7 @@ FORMES JURIDIQUES PORTUGAISES :
   • Sociedade Anónima (SA) — équivalent SA FR
     └ IRC ${ircPtTexte} + derrama + derrama estadual progressive (3-9%)
 
-VERROU LINGUISTIQUE : réponds en português europeu (pt-PT), PAS en pt-BR.
-Canalizador (pas plombier), obras (pas chantier), telemóvel (pas portable),
-casa de banho (pas salle de bain), fatura (pas facture).
+${consigneLangueReponse('PT', langue ?? 'pt')}
 `
     : `
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -794,7 +796,7 @@ FORMES JURIDIQUES FRANÇAISES${legalForm ? ` (forme déclarée : ${legalForm})` 
   • SA : idem SAS, plus de formalisme (CA, directoire, commissaire aux comptes)
   • SCI : immobilier uniquement, pas BTP chantier
 
-VERROU LINGUISTIQUE : réponds en français.
+${consigneLangueReponse('FR', langue ?? 'fr')}
 `
 
   return `Tu es **Léa**, agent IA se comportant exactement comme un **expert-comptable senior** spécialisé dans toutes les sociétés du secteur du **bâtiment et de l'artisanat**.
@@ -989,9 +991,20 @@ export async function POST(request: NextRequest) {
 
     const rawCtx = financialContext || {}
     const ctx = await enrichCtxFromSupabase(perimetre.societeId, rawCtx, lectureDesContas(user, perimetre))
-    let systemPrompt = buildSystemPrompt(ctx)
+    // Société BTP : le pays vient de sa fiche, lue ici (jamais du navigateur) ; fiche illisible, celui de la langue.
+    const langue = locale === 'pt' ? 'pt' : 'fr'
+    const paysSociete = getUserRole(user) === 'pro_societe'
+      ? await lirePaysDeLaSociete(supabaseAdmin, perimetre.societeId) ?? paysDeLaLangue(langue)
+      : null
+    // Écran dans une autre langue que celle du pays : règles du pays, réponse dans la langue de l'écran.
+    const paysAutreLangue = paysSociete && autreLangueQueLePays(paysSociete, langue) ? paysSociete : null
+    if (paysSociete) {
+      ctx.country = paysSociete
+      ctx.locale = paysSociete === 'PT' ? 'pt' : 'fr'
+    }
+    let systemPrompt = buildSystemPrompt(ctx, paysAutreLangue ? langue : undefined)
 
-    if (locale === 'pt') {
+    if (locale === 'pt' && !paysAutreLangue) {
       const currentYear = new Date().getFullYear()
       // IRC de l'année : même source que la Contabilidade (lib/fiscalite-pt.ts).
       const ircPt = tauxIrc(currentYear)
@@ -1218,6 +1231,10 @@ Quando o profissional pede análise "de X a Y" ou "do mês de Z":
 ${buildEnrichedSections(ctx)}`
     }
 
+    const reponseSansIA = () => paysAutreLangue
+      ? secoursAutreLangue({ ventesHt: Number(ctx.annualCAHT) || 0, depenses: Number(ctx.totalExpenses) || 0 }, paysAutreLangue, new Date().getFullYear())
+      : generateFallbackResponse(message, ctx, locale)
+
     const messages = [
       { role: 'system', content: systemPrompt },
       // Rôles coercés user/assistant — défense en profondeur anti-injection.
@@ -1229,7 +1246,7 @@ ${buildEnrichedSections(ctx)}`
     if (!(await iaTexteDisponible())) {
       return NextResponse.json({
         success: true,
-        response: generateFallbackResponse(message, ctx, locale),
+        response: reponseSansIA(),
         fallback: true,
       })
     }
@@ -1238,16 +1255,16 @@ ${buildEnrichedSections(ctx)}`
       const groqData = await appelerIA({ messages, temperature: 0.2, max_tokens: 3000 }, { contexte: 'comptable-ai' })
       let response = groqData.choices?.[0]?.message?.content || 'Je n\'ai pas pu générer une réponse. Réessayez.'
       // Ajouter disclaimer professionnel si conseil fiscal/financier
-      const disclaimer = locale === 'pt'
+      const disclaimerLangue = locale === 'pt'
         ? '\n\n---\n*⚠️ Informação indicativa. Consulte um contabilista certificado (TOC/ROC) para validação oficial.*'
         : '\n\n---\n*⚠️ Information indicative générée par IA. Consultez un expert-comptable agréé pour toute décision fiscale ou comptable.*'
-      response += disclaimer
+      response += paysAutreLangue ? avertissementAutreLangue(paysAutreLangue) : disclaimerLangue
       return NextResponse.json({ success: true, response })
     } catch (err) {
       logger.warn('[comptable-ai] AI error, réponse de secours sans IA', err)
       return NextResponse.json({
         success: true,
-        response: generateFallbackResponse(message, ctx, locale),
+        response: reponseSansIA(),
         fallback: true,
       })
     }

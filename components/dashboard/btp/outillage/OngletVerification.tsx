@@ -1,12 +1,15 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
-import type { ChantierOutillage, ContexteOutillage, LigneVerifieeSaisie, OutilEcran } from '@/lib/btp/outillage-regles'
-import { LIMITES_VERIFICATION, correspondRecherche, groupeDe, parGroupe } from '@/lib/btp/outillage-regles'
-import { surLeChantier } from '@/lib/btp/outillage-emplacements'
-import type { EnvoyerOutillage } from './useOutillage'
-import { badgeVerification, dateEtHeure, iconeGroupe, jourEtDate, libelleGroupe, messageErreurOutillage, resumeVerification } from './textes'
+import { useActionsOutillage, type EnvoyerOutillage } from '@/hooks/dashboard/useOutillage'
+import { SAISIE_VERIFICATION_VIDE, useFormulaireVerification, useVerificationOutillage } from '@/hooks/dashboard/useVerificationOutillage'
+import type { ChantierOutillage, ContexteOutillage, OutilEcran } from '@/lib/btp/outillage-regles'
+import { LIMITES_VERIFICATION } from '@/lib/btp/outillage-regles'
+import { demandeUneRemarque, presentsSaisis } from '@/lib/btp/outillage-ecran'
+import {
+  badgeVerification, dateEtHeure, iconeGroupe, jourEtDate, libelleGroupe, messageErreurOutillage, resumeVerification,
+} from '@/lib/btp/outillage-textes'
 
 // Onglet « Vérification du vendredi » : chaque chantier en cours du compte (tous pour la gestion, ses chantiers
 // affectés pour le responsable), son état pour la semaine, et la liste à cocher — présent ou manquant, combien, en
@@ -17,10 +20,6 @@ import { badgeVerification, dateEtHeure, iconeGroupe, jourEtDate, libelleGroupe,
 // suivent la viatura) ; chacune dit dans quelle viatura elle est.
 
 const GRIS = '#555'
-/** Au-delà de ce nombre d'éléments sur le chantier, le champ de recherche apparaît. */
-const SEUIL_RECHERCHE = 8
-
-interface Reponse { presents: number | null; enPanne: boolean; remarque: string }
 
 interface Props {
   contexte: ContexteOutillage
@@ -29,62 +28,37 @@ interface Props {
   recharger: () => Promise<void>
 }
 
-function Formulaire({ chantier, outils, nomViatura, isPt, envoyer, onFini }: Readonly<{
+function Formulaire({ chantier, outils, nomViatura, isPt, envoyer, recharger, onFini }: Readonly<{
   chantier: ChantierOutillage
   outils: OutilEcran[]
   /** Nom de la viatura où une ferramenta est rangée. */
   nomViatura: (id: string) => string
   isPt: boolean
   envoyer: EnvoyerOutillage
-  onFini: (rechargerSeulement: boolean) => void
+  recharger: () => Promise<void>
+  onFini: () => void
 }>) {
-  const [reponses, setReponses] = useState<Record<string, Reponse>>({})
-  const [observations, setObservations] = useState('')
-  const [envoi, setEnvoi] = useState(false)
-  const [recherche, setRecherche] = useState('')
-  // Rangée par catégorie ; la recherche ne fait que masquer (réponses gardées, validation sur toute la liste). Sans
-  // champ de recherche (liste rechargée plus courte après un « liste changée »), plus rien n'est masqué.
-  const filtre = outils.length > SEUIL_RECHERCHE ? recherche : ''
-  const visibles = outils.filter(o => correspondRecherche(filtre, [o.nom, o.reference, libelleGroupe(groupeDe(o), isPt)]))
-  const groupes = parGroupe(visibles)
-  const avecTitres = parGroupe(outils).length > 1
-  const rechercheActive = filtre.trim() !== ''
-
-  const reponse = (id: string): Reponse => reponses[id] ?? { presents: null, enPanne: false, remarque: '' }
-  const changer = (id: string, valeur: Partial<Reponse>) => setReponses(r => ({ ...r, [id]: { ...reponse(id), ...valeur } }))
-  const restants = outils.filter(o => reponse(o.id).presents === null).length
-  // Chantier sans outil : la vérification ne part qu'avec une observation (sinon elle ne dirait rien).
-  const observationManquante = outils.length === 0 && !observations.trim()
+  const [saisie, setSaisie] = useState(SAISIE_VERIFICATION_VIDE)
+  const { envoi, valider: envoyerLaVerification } = useActionsOutillage({ envoyer, recharger })
+  const {
+    reponse, changer, ecrireObservations, rechercher, avecRecherche, rechercheActive, visibles, groupes, avecTitres, restants,
+    observationManquante, toutPresent, aEnvoyer,
+  } = useFormulaireVerification({ outils, isPt, saisie, setSaisie })
   const bloque = restants > 0 || observationManquante
-
-  // Pendant une recherche, seuls les éléments affichés : jamais un élément que le responsable n'a pas sous les yeux.
-  const toutPresent = () => setReponses(r => ({
-    ...r,
-    ...Object.fromEntries(visibles.map(o => [o.id, { ...(r[o.id] ?? { enPanne: false, remarque: '' }), presents: o.quantite }])),
-  }))
   let libelleToutPresent = isPt ? 'Marcar tudo presente' : 'Tout marquer présent'
   if (rechercheActive) libelleToutPresent = isPt ? `Marcar os ${visibles.length} visíveis como presentes` : `Marquer les ${visibles.length} affichés présents`
 
   async function valider() {
-    if (bloque || envoi) return
-    setEnvoi(true)
-    const lignes: LigneVerifieeSaisie[] = outils.map(o => {
-      const r = reponse(o.id)
-      const presents = r.presents ?? 0
-      // La remarque n'est visible (et n'a de sens) que pour un élément incomplet ou en panne.
-      const aSignaler = presents < o.quantite || r.enPanne
-      return { outilId: o.id, presents, enPanne: r.enPanne, remarque: aSignaler ? r.remarque.trim() || null : null }
-    })
-    const resultat = await envoyer({ action: 'valider', chantierId: chantier.id, lignes, observations: observations.trim() || null })
-    setEnvoi(false)
-    if (resultat.ok) {
-      toast.success(isPt ? `Verificação de « ${chantier.titre} » registada.` : `Vérification de « ${chantier.titre} » enregistrée.`)
-      onFini(false)
+    if (bloque) return
+    const { lignes, observations } = aEnvoyer()
+    const resultat = await envoyerLaVerification(chantier.id, lignes, observations)
+    if (!resultat) return
+    if (!resultat.ok) {
+      toast.error(messageErreurOutillage(resultat.code, isPt))
       return
     }
-    toast.error(messageErreurOutillage(resultat.code, isPt))
-    // La liste du chantier a changé (outil ajouté, déplacé ou retiré entre-temps) : la recharger, cocher de nouveau.
-    if (resultat.code === 'liste_changee' || resultat.code === 'chantier_non_affecte') onFini(true)
+    toast.success(isPt ? `Verificação de « ${chantier.titre} » registada.` : `Vérification de « ${chantier.titre} » enregistrée.`)
+    onFini()
   }
 
   return (
@@ -104,9 +78,9 @@ function Formulaire({ chantier, outils, nomViatura, isPt, envoyer, onFini }: Rea
         </div>
       )}
 
-      {outils.length > SEUIL_RECHERCHE && (
+      {avecRecherche && (
         <input
-          type="search" className="v5-fi" style={{ width: '100%', marginBottom: 8 }} value={recherche} onChange={e => setRecherche(e.target.value)}
+          type="search" className="v5-fi" style={{ width: '100%', marginBottom: 8 }} value={saisie.recherche} onChange={e => rechercher(e.target.value)}
           placeholder={isPt ? 'Procurar nesta obra (nome, categoria, referência)' : 'Rechercher sur ce chantier (nom, catégorie, référence)'}
           aria-label={isPt ? 'Procurar nesta obra' : 'Rechercher sur ce chantier'}
         />
@@ -123,9 +97,9 @@ function Formulaire({ chantier, outils, nomViatura, isPt, envoyer, onFini }: Rea
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
             {g.outils.map(o => {
               const r = reponse(o.id)
-              const incomplet = r.presents !== null && r.presents < o.quantite
+              const signale = demandeUneRemarque(r, o.quantite)
               return (
-                <li key={o.id} className="encadre-doux" style={{ border: '1px solid var(--tv-border, #e5e5e5)', borderRadius: 8, padding: 8, background: incomplet || r.enPanne ? 'var(--tv-warn-bg, #fff7ed)' : '#fff' }}>
+                <li key={o.id} className="encadre-doux" style={{ border: '1px solid var(--tv-border, #e5e5e5)', borderRadius: 8, padding: 8, background: signale ? 'var(--tv-warn-bg, #fff7ed)' : '#fff' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     <div style={{ minWidth: 160 }}>
                       <div style={{ fontWeight: 600, fontSize: 14 }}>
@@ -155,10 +129,7 @@ function Formulaire({ chantier, outils, nomViatura, isPt, envoyer, onFini }: Rea
                           <input
                             type="number" inputMode="numeric" min={0} max={o.quantite} className="v5-fi" style={{ width: 70 }}
                             value={r.presents ?? ''}
-                            onChange={e => {
-                              const n = e.target.value === '' ? null : Math.max(0, Math.min(o.quantite, Math.floor(Number(e.target.value))))
-                              changer(o.id, { presents: n !== null && Number.isFinite(n) ? n : null })
-                            }}
+                            onChange={e => changer(o.id, { presents: presentsSaisis(e.target.value, o.quantite) })}
                           />
                           / {o.quantite}
                         </label>
@@ -169,7 +140,7 @@ function Formulaire({ chantier, outils, nomViatura, isPt, envoyer, onFini }: Rea
                       </label>
                     </div>
                   </div>
-                  {(incomplet || r.enPanne) && (
+                  {signale && (
                     <input
                       type="text" className="v5-fi" style={{ marginTop: 6, width: '100%' }} maxLength={LIMITES_VERIFICATION.remarque}
                       aria-label={isPt ? `Observação sobre ${o.nom}` : `Remarque sur ${o.nom}`}
@@ -188,7 +159,7 @@ function Formulaire({ chantier, outils, nomViatura, isPt, envoyer, onFini }: Rea
         {isPt ? 'Observações (ferramentas a mais, o que faz falta na obra…)' : 'Remarques (outils en trop, ce qui manque au chantier…)'}
         <textarea
           className="v5-fi" rows={3} style={{ width: '100%', marginTop: 4 }} maxLength={LIMITES_VERIFICATION.observations}
-          value={observations} onChange={e => setObservations(e.target.value)}
+          value={saisie.observations} onChange={e => ecrireObservations(e.target.value)}
         />
       </label>
 
@@ -196,7 +167,7 @@ function Formulaire({ chantier, outils, nomViatura, isPt, envoyer, onFini }: Rea
         <button type="button" className="v5-btn v5-btn-p" disabled={bloque || envoi} onClick={() => { void valider() }}>
           {envoi ? (isPt ? 'A enviar…' : 'Envoi…') : (isPt ? 'Validar a verificação' : 'Valider la vérification')}
         </button>
-        <button type="button" className="v5-btn" disabled={envoi} onClick={() => onFini(false)}>{isPt ? 'Cancelar' : 'Annuler'}</button>
+        <button type="button" className="v5-btn" disabled={envoi} onClick={() => { onFini(); void recharger() }}>{isPt ? 'Cancelar' : 'Annuler'}</button>
         {restants > 0 && (
           <span style={{ fontSize: 13, color: GRIS }} aria-live="polite">
             {isPt ? `Falta marcar ${restants} elemento${restants > 1 ? 's' : ''}.` : `Encore ${restants} élément${restants > 1 ? 's' : ''} à marquer.`}
@@ -214,21 +185,9 @@ function Formulaire({ chantier, outils, nomViatura, isPt, envoyer, onFini }: Rea
 
 export function OngletVerification({ contexte, isPt, envoyer, recharger }: Readonly<Props>) {
   const [ouvert, setOuvert] = useState<string | null>(null)
-  // Ce qui est sur chaque chantier (ferramentas des viaturas qui y sont comprises), dans l'ordre de l'écran (catégories,
-  // puis nom) : la liste envoyée suit celle que le responsable a sous les yeux.
-  const outilsPar = useMemo(() => new Map(contexte.chantiers.map(c => [c.id, parGroupe(surLeChantier(contexte.outils, c.id)).flatMap(g => g.outils)])),
-    [contexte.chantiers, contexte.outils])
-  const nomViatura = useMemo(() => {
-    const noms = new Map(contexte.outils.filter(o => o.type === 'vehicule').map(o => [o.id, o.nom]))
-    return (id: string) => noms.get(id) ?? '?'
-  }, [contexte.outils])
+  const { outilsDuChantier, nomViatura, faites, manquantsSemaine, ficheEnDefaut } = useVerificationOutillage(contexte)
 
-  const faites = contexte.chantiers.filter(c => c.etat === 'faite')
-  const manquantsSemaine = faites.reduce((total, c) => total + (c.derniere?.manquants ?? 0), 0)
-
-  if (!contexte.gestion && contexte.rattachement !== 'relie') {
-    return <div className="v5-al warn">{messageErreurOutillage(contexte.rattachement === 'ambigu' ? 'fiche_ambigue' : 'fiche_absente', isPt)}</div>
-  }
+  if (ficheEnDefaut) return <div className="v5-al warn">{messageErreurOutillage(ficheEnDefaut, isPt)}</div>
 
   return (
     <div style={{ display: 'grid', gap: 10 }}>
@@ -255,7 +214,7 @@ export function OngletVerification({ contexte, isPt, envoyer, recharger }: Reado
 
       {contexte.chantiers.map(c => {
         const badge = badgeVerification(c.etat, contexte.vendredi, isPt)
-        const outils = outilsPar.get(c.id) ?? []
+        const outils = outilsDuChantier(c.id)
         return (
           <div key={c.id} className="v5-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'flex-start' }}>
@@ -281,10 +240,7 @@ export function OngletVerification({ contexte, isPt, envoyer, recharger }: Reado
             {ouvert === c.id ? (
               <Formulaire
                 chantier={c} outils={outils} nomViatura={nomViatura} isPt={isPt} envoyer={envoyer}
-                onFini={(rechargerSeulement) => {
-                  if (!rechargerSeulement) setOuvert(null)
-                  void recharger()
-                }}
+                recharger={recharger} onFini={() => setOuvert(null)}
               />
             ) : (
               <div style={{ marginTop: 8 }}>

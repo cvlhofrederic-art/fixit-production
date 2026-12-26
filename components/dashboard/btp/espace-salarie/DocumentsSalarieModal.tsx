@@ -1,17 +1,15 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import { toast } from 'sonner'
+import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
+import { useDocumentsDeLaCible } from '@/hooks/dashboard/useDocumentsSalarie'
 import {
   CATEGORIES_ENTREPRISE,
   CATEGORIES_FICHE,
   DOSSIER_ENTREPRISE,
-  comparerDocuments,
   type DocumentSalarieEcran,
 } from '@/lib/btp/documents-salaries'
 import { messageDocumentsSalaries } from '@/lib/btp/espace-salarie'
-import { listerDocuments, retirerDocument } from './api-documents'
 import { BoutonToutTelecharger } from './BoutonToutTelecharger'
 import { FormulaireDepot } from './FormulaireDepot'
 import { ListeDocuments } from './ListeDocuments'
@@ -32,24 +30,8 @@ export interface MembreDocuments {
 
 export function DocumentsSalarieModal({ membre, isPt, onClose }: { membre: MembreDocuments | null; isPt: boolean; onClose: () => void }) {
   const cible = membre?.id ?? DOSSIER_ENTREPRISE
-  const [documents, setDocuments] = useState<DocumentSalarieEcran[] | null>(null)
-  const [erreur, setErreur] = useState<string | null>(null)
+  const { documents, erreur, relire, retirer, ajouter } = useDocumentsDeLaCible(cible, isPt)
   const [aRetirer, setARetirer] = useState<DocumentSalarieEcran | null>(null)
-
-  const appliquer = useCallback((resultat: Awaited<ReturnType<typeof listerDocuments>>) => {
-    if (!resultat.ok) { setErreur(resultat.code); return }
-    if (!resultat.disponible) { setErreur('migration_requise'); return }
-    setErreur(null)
-    setDocuments(resultat.documents)
-  }, [])
-  const charger = useCallback(() => listerDocuments(cible).then(appliquer), [cible, appliquer])
-
-  // Chargement à l'ouverture ; une réponse arrivée après la fermeture de la fenêtre est ignorée.
-  useEffect(() => {
-    let actif = true
-    void listerDocuments(cible).then(resultat => { if (actif) appliquer(resultat) })
-    return () => { actif = false }
-  }, [cible, appliquer])
 
   // Échap ferme d'abord la confirmation de retrait, puis la fenêtre.
   useEffect(() => {
@@ -62,14 +44,6 @@ export function DocumentsSalarieModal({ membre, isPt, onClose }: { membre: Membr
     return () => window.removeEventListener('keydown', touche)
   }, [onClose, aRetirer])
 
-  const retirer = async (document: DocumentSalarieEcran) => {
-    setARetirer(null)
-    const resultat = await retirerDocument(document.id)
-    if (!resultat.ok) { toast.error(messageDocumentsSalaries(resultat.code, isPt)); return }
-    toast.success(isPt ? 'Documento removido.' : 'Document retiré.')
-    setDocuments(liste => (liste ?? []).filter(d => d.id !== document.id))
-  }
-
   const nom = membre ? `${membre.prenom} ${membre.nom}`.trim() : ''
   const titreId = `documents-${cible}`
   const titre = membre ? `${isPt ? 'Documentos de' : 'Documents de'} ${nom}` : (isPt ? 'Documentos da empresa' : 'Documents de l’entreprise')
@@ -80,7 +54,7 @@ export function DocumentsSalarieModal({ membre, isPt, onClose }: { membre: Membr
       <div className="v5-al warn" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <span>{messageDocumentsSalaries(erreur, isPt)}</span>
         {erreur !== 'migration_requise' && (
-          <button type="button" className="v5-btn v5-btn-sm" onClick={() => { void charger() }}>{isPt ? 'Tentar novamente' : 'Réessayer'}</button>
+          <button type="button" className="v5-btn v5-btn-sm" onClick={() => { void relire() }}>{isPt ? 'Tentar novamente' : 'Réessayer'}</button>
         )}
       </div>
     )
@@ -105,7 +79,7 @@ export function DocumentsSalarieModal({ membre, isPt, onClose }: { membre: Membr
             libelleBouton={membre
               ? (isPt ? 'Enviar ao trabalhador' : 'Envoyer au salarié')
               : (isPt ? 'Enviar a todos os trabalhadores' : 'Envoyer à tous les salariés')}
-            onDepose={(document) => setDocuments(liste => [document, ...(liste ?? [])].sort(comparerDocuments))} />
+            onDepose={ajouter} />
         </div>
       </>
     )
@@ -152,7 +126,7 @@ export function DocumentsSalarieModal({ membre, isPt, onClose }: { membre: Membr
             </div>
             <div style={{ padding: '.75rem 1.25rem', borderTop: '1px solid #E8E8E8', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <button type="button" className="v5-btn" onClick={() => setARetirer(null)}>{isPt ? 'Cancelar' : 'Annuler'}</button>
-              <button type="button" className="v5-btn v5-btn-d" onClick={() => { void retirer(aRetirer) }}>{isPt ? 'Remover' : 'Retirer'}</button>
+              <button type="button" className="v5-btn v5-btn-d" onClick={() => { setARetirer(null); void retirer(aRetirer) }}>{isPt ? 'Remover' : 'Retirer'}</button>
             </div>
           </div>
         </div>

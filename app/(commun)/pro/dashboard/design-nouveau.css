@@ -120,7 +120,7 @@
   background: var(--dn-bg);
 }
 
-.v5-app.dn-app, .v5-app.dn-app *, .v5-app.dn-app *::before, .v5-app.dn-app *::after,
+.v5-app.dn-app, .v5-app.dn-app *:where(:not(.vfx, .vfx *)), .v5-app.dn-app *:where(:not(.vfx, .vfx *))::before, .v5-app.dn-app *:where(:not(.vfx, .vfx *))::after,
 .dn-pal, .dn-pal *, .dn-pal *::before, .dn-pal *::after {
   font-family: var(--dn-font) !important;
   -webkit-font-smoothing: antialiased !important;
@@ -129,7 +129,7 @@
 .dn-app .dn-i { width: 18px; height: 18px; flex: none; stroke-width: 1.9; }
 /* Anneau de focus de la maquette : à l'encre sur les fonds clairs (écrans, en-tête, fenêtres, recherche rapide), jaune
    sur le menu noir et dans les visionneuses de photos sur fond noir (classe dn-sombre), où l'encre ne se verrait pas. */
-.dn-app :focus-visible, .dn-pal :focus-visible { outline: 2px solid var(--dn-ink); outline-offset: 2px; }
+.dn-app :focus-visible:where(:not(.vfx, .vfx *)), .dn-pal :focus-visible { outline: 2px solid var(--dn-ink); outline-offset: 2px; }
 .dn-app .dn-side :focus-visible, .dn-app .dn-sombre :focus-visible { outline-color: var(--dn-yellow); }
 
 /* ═══ Menu latéral ═══ */
@@ -196,7 +196,7 @@
 .dn-app .dn-search:hover { border-color: #D6D6D0; }
 .dn-app .dn-search > .dn-i { width: 19px; height: 19px; color: var(--dn-ink-2); }
 .dn-app .dn-search span { flex: 1; min-width: 0; font-size: 14.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.dn-app kbd, .dn-pal kbd { font-size: 12px; font-weight: 800; line-height: 1; color: var(--dn-ink); background: #F2F2EF; border-radius: 9px; padding: 7px 10px; white-space: nowrap; }
+.dn-app kbd:where(:not(.vfx, .vfx *)), .dn-pal kbd { font-size: 12px; font-weight: 800; line-height: 1; color: var(--dn-ink); background: #F2F2EF; border-radius: 9px; padding: 7px 10px; white-space: nowrap; }
 .dn-app .dn-top-r { display: flex; align-items: center; gap: 12px; }
 .dn-app .dn-anchor { position: relative; }
 .dn-app .dn-icon-btn { position: relative; width: 48px; height: 48px; flex: none; display: grid; place-items: center; border: 1px solid var(--dn-line); border-radius: 50%; background: var(--dn-card); color: var(--dn-ink); cursor: pointer; transition: border-color .15s; }
@@ -578,16 +578,16 @@
 /* Tableaux : les règles génériques du Rétro (#artisan-dashboard-v5 table, th, td) passaient devant celles de .v5-dt.
    En-têtes sans bandeau gris ni trait épais, cellules à l'encre ; les listes (.v5-dt) prennent les mesures de la
    maquette. */
-#artisan-dashboard-v5.dn-app th { background: transparent; border-bottom: 1px solid var(--dn-line); font-size: 11px; letter-spacing: .08em; color: var(--dn-ink-3); }
-#artisan-dashboard-v5.dn-app td { border-bottom-color: var(--dn-line-2); color: var(--dn-ink); }
-#artisan-dashboard-v5.dn-app tbody tr:hover td { background: #FAFAF7; }
+#artisan-dashboard-v5.dn-app th:where(:not(.vfx, .vfx *)) { background: transparent; border-bottom: 1px solid var(--dn-line); font-size: 11px; letter-spacing: .08em; color: var(--dn-ink-3); }
+#artisan-dashboard-v5.dn-app td:where(:not(.vfx, .vfx *)) { border-bottom-color: var(--dn-line-2); color: var(--dn-ink); }
+#artisan-dashboard-v5.dn-app tbody tr:hover td:where(:not(.vfx, .vfx *)) { background: #FAFAF7; }
 #artisan-dashboard-v5.dn-app table.v5-dt { font-size: 13.5px; }
 #artisan-dashboard-v5.dn-app .v5-dt th { padding: 0 12px 12px; white-space: nowrap; }
 #artisan-dashboard-v5.dn-app .v5-dt td { padding: 14px 12px; }
 #artisan-dashboard-v5.dn-app .v5-dt tbody tr:last-child td { border-bottom: 0; }
 
 /* Cases à cocher et boutons radio du navigateur : à l'encre (bleu du navigateur sinon), comme la maquette. */
-.v5-app.dn-app input[type="checkbox"], .v5-app.dn-app input[type="radio"] { accent-color: var(--dn-ink); }
+.v5-app.dn-app input[type="checkbox"]:where(:not(.vfx, .vfx *)), .v5-app.dn-app input[type="radio"]:where(:not(.vfx, .vfx *)) { accent-color: var(--dn-ink); }
 
 /* Rangées de choix en style en ligne (filtres des listes de devis et de factures, partagés par l'artisan et la société ;
    onglets de la Bourse aux marchés) : puces de la maquette (.chip), la puce choisie (aria-pressed) en noir. */
@@ -763,7 +763,7 @@
 
 /* Étiquettes « badge » de la Comptabilité (journal, dépenses, échéances) et de la Messagerie (type de contact) : aucune
    règle dans le tableau de bord, texte nu dans les deux designs ; pastilles de la maquette (.st), comme .v5-badge. */
-#artisan-dashboard-v5.dn-app .badge { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border-radius: 999px; background: #F0F0EC; color: #5E5E59; font-size: 12px; font-weight: 700; white-space: nowrap; }
+#artisan-dashboard-v5.dn-app .badge:where(:not(.vfx, .vfx *)) { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border-radius: 999px; background: #F0F0EC; color: #5E5E59; font-size: 12px; font-weight: 700; white-space: nowrap; }
 #artisan-dashboard-v5.dn-app .badge-green { background: #E2F4E8; color: #17703A; }
 #artisan-dashboard-v5.dn-app .badge-blue { background: #E3EDFF; color: #1D4ED8; }
 #artisan-dashboard-v5.dn-app .badge-orange { background: #FFEBD6; color: #B45309; }
@@ -1937,8 +1937,8 @@ body:has(#artisan-dashboard-v5.dn-app) [data-sonner-toaster] [data-sonner-toast]
 /* Messagerie, étiquette du type de contact (.badge) : pastille .pill de la maquette dans la liste des conversations
    (20 px, 0 8px, 11 px), 12 px dans l'en-tête de la conversation (.chat-h small) ; couleurs de .badge-* gardées.
    !important : taille et marges intérieures sont écrites en ligne (8 et 9 px, 1px 5px et 1px 6px). */
-#artisan-dashboard-v5.dn-app .v7-msg-item .badge { min-height: 20px; padding: 0 8px !important; font-size: 11px !important; }
-#artisan-dashboard-v5.dn-app .v7-msg-header .badge { padding: 0 10px !important; font-size: 12px !important; }
+#artisan-dashboard-v5.dn-app .v7-msg-item .badge:where(:not(.vfx, .vfx *)) { min-height: 20px; padding: 0 8px !important; font-size: 11px !important; }
+#artisan-dashboard-v5.dn-app .v7-msg-header .badge:where(:not(.vfx, .vfx *)) { padding: 0 10px !important; font-size: 12px !important; }
 
 /* Messagerie, réponses rapides sous la conversation et boutons Devis / Rapport / Facture de la barre « Envoyer un
    document » (.msg-puce, boutons « btn btn-sm » sans aucune règle dans les deux designs) : pastille .tag de la

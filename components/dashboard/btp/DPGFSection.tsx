@@ -5,12 +5,14 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { FolderOpen, Download } from 'lucide-react'
 import { useThemeVars } from '../useThemeVars'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
+import type { Country } from '@/lib/config/companyTypes'
 
 interface Lot { numero: string; designation: string; montantHT: number }
 interface AppelOffre { id: string; titre: string; client: string; dateRemise: string; montantEstime: number; statut: 'en_cours' | 'soumis' | 'gagné' | 'perdu'; lots: Lot[] }
 
 // userId : fiche société (clés du navigateur) ; authUserId : compte, clé de cache commune aux écrans BTP (donnees-btp-15).
-export function DPGFSection({ userId, authUserId, orgRole, country }: { userId: string; authUserId?: string; orgRole?: string; country?: string }) {
+export function DPGFSection({ userId, authUserId, orgRole, country }: { userId: string; authUserId?: string; orgRole?: string; country?: Country }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const isV5 = orgRole === 'pro_societe' || orgRole === 'artisan'
@@ -43,9 +45,9 @@ export function DPGFSection({ userId, authUserId, orgRole, country }: { userId: 
     await update(id, { statut })
     if (selected?.id === id) setSelected(prev => prev ? { ...prev, statut } : null)
   }
-  // Taux TVA dynamique selon le pays (France 20%, Portugal 23% standard). La page ne passe pas `country` : sans lui, le
-  // pays suit la langue (portugais → Portugal), ce qui laisse le calcul français inchangé.
-  const pays = country ?? (isPt ? 'PT' : 'FR')
+  // Taux TVA dynamique selon le pays (France 20%, Portugal 23% standard) : celui de la fiche de la société, que la page
+  // passe dans `country` ; sans lui, celui de la langue.
+  const pays = paysOuLangue(country, isPt)
   const tauxTVA = pays === 'PT' ? 0.23 : 0.20
   const tvaTxt = pays === 'PT' ? 'IVA' : 'TVA'
 

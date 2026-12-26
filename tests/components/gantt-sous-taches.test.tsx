@@ -485,3 +485,86 @@ describe('Gantt — nouvelle sous-tâche', () => {
     expect(ajouter()).toBeDisabled()
   })
 })
+
+// Comportements de l'écran que rien ne vérifiait, écrits avant de sortir sa logique dans des hooks (26/12/2026).
+describe('Gantt — ce que l’écran garde, supprime et compte', () => {
+  const cleNavigateur = (userId: string) => `gantt_subtasks_${userId}`
+  const dansLeNavigateur = (userId: string) => (JSON.parse(localStorage.getItem(cleNavigateur(userId)) ?? '[]') as Array<{ id: string }>).map(st => st.id)
+  const enBase = (id: string) => ((base.chantiers.find(c => c.id === id)?.sous_taches ?? []) as Array<{ id: string }>).map(st => st.id)
+  const lignes = () => screen.queryAllByRole('row').slice(1).map(l => l.textContent ?? '')
+  const supprimer = (rang: number) => fireEvent.click(screen.getAllByTitle('Supprimer')[rang])
+  const compteurs = (container: HTMLElement) => [...container.querySelectorAll('.gantt-compteur')].map(c => c.lastElementChild?.textContent)
+
+  it('supprimer la dernière tâche d’un chantier écrit une liste vide, sans toucher à l’autre chantier', async () => {
+    const compte = nouveauCompte()
+    render(<GanttSection {...compte} orgRole="pro_societe" />)
+    await waitFor(() => expect(curseurs()).toHaveLength(2), ATTENTE_RENDU)
+    supprimer(0)
+    expect(curseurs()).toHaveLength(1)
+    expect(dansLeNavigateur(compte.userId)).toEqual(['t2'])
+    await waitFor(() => expect(envois).toEqual([{ table: 'chantiers_btp', action: 'update', id: VILLA, data: { sous_taches: [] } }]), { timeout: 3000 })
+    expect(enBase(ECOLE)).toEqual(['t2'])
+  })
+
+  it('deux chantiers modifiés dans le même délai : chacun est écrit une fois, avec sa seule liste', async () => {
+    render(<GanttSection {...nouveauCompte()} orgRole="pro_societe" />)
+    await waitFor(() => expect(curseurs()).toHaveLength(2), ATTENTE_RENDU)
+    fireEvent.change(curseurs()[0], { target: { value: '55' } })
+    fireEvent.change(curseurs()[1], { target: { value: '65' } })
+    await waitFor(() => expect(envois).toHaveLength(2), { timeout: 3000 })
+    expect(envois.map(e => [e.id, e.data?.sous_taches])).toEqual([[VILLA, [sousTache('t1', VILLA, 55)]], [ECOLE, [sousTache('t2', ECOLE, 65)]]])
+  })
+
+  it('tâches gardées dans le navigateur : celles d’un chantier connu en base cèdent, les autres restent', async () => {
+    const compte = nouveauCompte()
+    localStorage.setItem(cleNavigateur(compte.userId), JSON.stringify([sousTache('vieille', VILLA, 99), sousTache('orpheline', 'chantier-disparu', 5)]))
+    render(<GanttSection {...compte} orgRole="pro_societe" />)
+    await waitFor(() => expect(curseurs()).toHaveLength(2), ATTENTE_RENDU)
+    expect(lignes().join()).not.toContain('vieille')
+    fireEvent.change(curseurs()[0], { target: { value: '15' } })
+    expect(dansLeNavigateur(compte.userId)).toEqual(['t1', 't2', 'orpheline'])
+    await waitFor(() => expect(envois.map(e => e.id)).toEqual([VILLA]), { timeout: 3000 })
+  })
+
+  it('copie du navigateur illisible : l’écran s’ouvre avec les tâches de la base', async () => {
+    const compte = nouveauCompte()
+    localStorage.setItem(cleNavigateur(compte.userId), '[{"id":')
+    render(<GanttSection {...compte} orgRole="pro_societe" />)
+    await waitFor(() => expect(curseurs()).toHaveLength(2), ATTENTE_RENDU)
+  })
+
+  it('statuts comptés, chantiers compris ; chantier terminé ou sans dates : ni lui ni ses tâches', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 3, 12) })
+    base.chantiers = [
+      { ...base.chantiers[0], sous_taches: [sousTache('faite', VILLA, 100), sousTache('prevue', VILLA, 0), { ...sousTache('passee', VILLA, 40), fin: '2026-11-20' }] },
+      { ...base.chantiers[1], statut: 'Terminé' },
+      { ...base.chantiers[1], id: 'sans-date', date_debut: null, sous_taches: [sousTache('cachee', 'sans-date', 10)] },
+    ]
+    const { container } = render(<GanttSection {...nouveauCompte()} orgRole="pro_societe" />)
+    await waitFor(() => expect(curseurs()).toHaveLength(3), ATTENTE_RENDU)
+    // Planifié, en cours (le chantier), terminé, en retard.
+    expect(compteurs(container)).toEqual(['1', '1', '1', '1'])
+    expect(lignes().map(l => l.split('Villa')[0])).toEqual(['Tâche faite', 'Tâche prevue', 'Tâche passee'])
+    // Un mois avant le premier jour, un mois après le dernier.
+    const mois = [...container.querySelectorAll('.gantt-mois')].map(m => m.textContent)
+    expect([mois.length, mois[0], mois[mois.length - 1]]).toEqual([8, 'SEPT', 'AVR'])
+    vi.useRealTimers()
+  })
+
+  it('annuler vide le formulaire ; aucun chantier daté : l’écran dit où les créer', async () => {
+    const { unmount } = render(<GanttSection {...nouveauCompte()} orgRole="pro_societe" />)
+    await waitFor(() => expect(curseurs()).toHaveLength(2), ATTENTE_RENDU)
+    fireEvent.click(screen.getByRole('button', { name: '+ Sous-tâche' }))
+    fireEvent.change(screen.getByLabelText('Responsable'), { target: { value: 'Ana' } })
+    fireEvent.change(screen.getByLabelText('Jour de début'), { target: { value: '2026-12-01' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
+    fireEvent.click(screen.getByRole('button', { name: '+ Sous-tâche' }))
+    expect(['Responsable', 'Jour de début', 'Heure de début', 'Heure de fin'].map(l => (screen.getByLabelText(l) as HTMLInputElement).value)).toEqual(['', '', '08:00', '17:00'])
+    unmount()
+
+    base.chantiers = []
+    render(<GanttSection {...nouveauCompte()} orgRole="pro_societe" />)
+    expect(await screen.findByText('Aucun chantier avec des dates')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ Sous-tâche' })).toBeNull()
+  })
+})

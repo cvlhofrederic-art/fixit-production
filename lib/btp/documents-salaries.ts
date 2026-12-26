@@ -132,6 +132,17 @@ export function titreParDefaut(categorie: CategorieDocument, periode: string | n
 const MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
 const MOIS_PT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 
+/** Mois précédent celui de `date`, « AAAA-MM » : la fiche de paie qu'on dépose au début d'un mois est celle du mois écoulé. */
+export function moisPrecedent(date: Date = new Date()): string {
+  const d = new Date(date.getFullYear(), date.getMonth() - 1, 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+/** Morceau de nom d'archive sûr sur tous les systèmes (« Mes_documents_Ana_Costa_2026-12-04 »). */
+export function morceauDeNom(texte: string): string {
+  return texte.normalize('NFC').replace(/[\\/:*?"<>|\p{Cc}\p{Cf}]+/gu, '').trim().replace(/\s+/g, '_').slice(0, 60)
+}
+
 /** « 2026-11-01 » ou « 2026-11 » → « novembre 2026 » / « novembro de 2026 » ; la valeur telle quelle si illisible. */
 export function moisLisible(periode: string, isPt: boolean): string {
   const m = /^(\d{4})-(\d{2})/.exec(periode)

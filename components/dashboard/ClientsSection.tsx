@@ -1,91 +1,16 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import type { Artisan, Service, Booking } from '@/lib/types'
+import { useClients } from '@/hooks/dashboard/useClients'
+// Noms d'avant gardés dans l'affichage, pour qu'il reste le même au caractère près.
+import {
+  chiffreAffairesDuClient as totalCA, estEntreprise as isEntreprise, historiqueDuClient, libelleDuType, PAYS_DU_CLIENT,
+  TYPES_DE_CLIENT as CLIENT_TYPES, type FicheClient, type LieuIntervention as InterventionAddress,
+} from '@/lib/base-clients'
 import { useThemeVars } from './useThemeVars'
-import { supabase } from '@/lib/supabase'
-
-interface InterventionAddress {
-  id: string
-  label: string
-  address: string
-}
-
-interface ClientBooking {
-  id: string
-  date: string
-  status: string
-  price?: number
-  price_ttc?: number
-  service?: string
-  address?: string
-}
-
-interface ClientRecord {
-  id: string
-  name: string
-  email?: string
-  phone?: string
-  type?: string
-  siret?: string
-  mainAddress?: string
-  address?: string
-  mainAddressLabel?: string
-  interventionAddresses?: InterventionAddress[]
-  notes?: string
-  source?: string
-  bookings?: ClientBooking[]
-  // BTP — champs d'identité et d'adresse détaillés (pro_societe)
-  firstName?: string
-  lastName?: string
-  street?: string
-  floor?: string
-  apartmentNumber?: string
-  postalCode?: string
-  city?: string
-  country?: string
-  [key: string]: any // eslint-disable-line @typescript-eslint/no-explicit-any
-}
-
-// Types de client : `value` est enregistré avec le client, seuls les libellés dépendent de la langue.
-const CLIENT_TYPES = [
-  { value: 'particulier', label: 'Particulier', labelPt: 'Particular', group: 'b2c' },
-  { value: 'particulier_bailleur', label: 'Propriétaire bailleur', labelPt: 'Proprietário (senhorio)', group: 'b2c' },
-  { value: 'particulier_secondaire', label: 'Résidence secondaire', labelPt: 'Residência secundária', group: 'b2c' },
-  { value: 'professionnel', label: 'Professionnel', labelPt: 'Profissional', group: 'b2b' },
-  { value: 'societe', label: 'Société / Entreprise', labelPt: 'Sociedade / Empresa', group: 'b2b' },
-  { value: 'artisan_sous_traitant', label: 'Artisan / Sous-traitant', labelPt: 'Profissional / Subempreiteiro', group: 'b2b' },
-  { value: 'syndic', label: 'Syndic de copropriété', labelPt: 'Administração de condomínio', group: 'b2b' },
-  { value: 'conciergerie', label: 'Conciergerie / Gestion locative', labelPt: 'Gestão de alojamento / arrendamento', group: 'b2b' },
-  { value: 'agence_immobiliere', label: 'Agence immobilière', labelPt: 'Agência imobiliária', group: 'b2b' },
-  { value: 'promoteur', label: 'Promoteur immobilier', labelPt: 'Promotor imobiliário', group: 'b2b' },
-  { value: 'architecte', label: "Architecte / Maître d'œuvre", labelPt: 'Arquiteto / Projetista', group: 'b2b' },
-  { value: 'collectivite', label: 'Collectivité / Mairie', labelPt: 'Autarquia / Câmara Municipal', group: 'b2b' },
-  { value: 'association', label: 'Association', labelPt: 'Associação', group: 'b2b' },
-] as const
-
-const EMPTY_CLIENT_FORM = {
-  type: 'particulier' as string,
-  name: '',
-  email: '',
-  phone: '',
-  siret: '',
-  mainAddress: '',
-  mainAddressLabel: 'Domicile',
-  interventionAddresses: [] as { id: string; label: string; address: string }[],
-  notes: '',
-  // BTP — identité et adresse détaillées (pro_societe uniquement)
-  firstName: '',
-  lastName: '',
-  street: '',
-  floor: '',
-  apartmentNumber: '',
-  postalCode: '',
-  city: '',
-  country: 'France',
-}
 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
 
@@ -95,7 +20,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
   services: Service[]
   onNewRdv: (clientName: string) => void
   // Fiche entière : le devis reprend coordonnées, SIRET, type et adresse (lib/devis-prerempli.ts).
-  onNewDevis: (client: ClientRecord) => void
+  onNewDevis: (client: FicheClient) => void
   orgRole?: OrgRole
 }) {
   const isSociete = orgRole === 'pro_societe' || orgRole === 'artisan'
@@ -105,223 +30,28 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
   const locale = useLocale()
   const isPt = locale === 'pt'
   const dateLocale = isPt ? 'pt-PT' : 'fr-FR'
-  const manualStorageKey = `fixit_manual_clients_${artisan?.id}`
 
-  const [authClients, setAuthClients] = useState<ClientRecord[]>([])
-  // Manual clients : lus en useEffect dès que artisan?.id devient disponible
-  // (pas en lazy useState car artisan peut être null au premier render → la clé
-  // deviendrait `fixit_manual_clients_undefined` et la liste resterait vide
-  // jusqu'à un refresh manuel — cf. incident Sud travaux 2026-05-25)
-  const [manualClients, setManualClients] = useState<ClientRecord[]>([])
-  const [loading, setLoading] = useState(true)
-  const [search, setSearch] = useState('')
-  const [activeTab, setActiveTab] = useState<'tous' | 'particuliers' | 'entreprises'>('tous')
+  // Lecture, recherche et fenêtre d'une fiche : partagées avec le design final (hooks/dashboard/useClients.ts).
+  const {
+    clients: allClients, clientsFiltres: filtered, nombreDeParticuliers: particuliersCount, nombreDEntreprises: entreprisesCount,
+    chargement: loading, recherche: search, setRecherche: setSearch, famille: activeTab, setFamille: setActiveTab,
+    fenetreOuverte: showModal, idEnModification: editingId, formulaire: clientForm, setFormulaire: setClientForm,
+    formulaireComplet, designations, enregistrementEnCours: saving,
+    ouvrirNouveau: openNew, ouvrirModification: openEdit, fermerFenetre, changerType,
+    ajouterLieu: addInterventionAddress, modifierLieu: updateInterventionAddress, retirerLieu: removeInterventionAddress,
+    enregistrer: saveClient, supprimer,
+  } = useClients({ artisan, orgRole })
   const [expandedId, setExpandedId] = useState<string | null>(null)
-  const [showModal, setShowModal] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [clientForm, setClientForm] = useState({ ...EMPTY_CLIENT_FORM })
-  const [saving, setSaving] = useState(false)
 
-  // Re-read manual clients chaque fois que artisan?.id change (et au mount si dispo)
-  useEffect(() => {
-    if (!artisan?.id || typeof window === 'undefined') return
-    try {
-      const stored = JSON.parse(localStorage.getItem(`fixit_manual_clients_${artisan.id}`) || '[]')
-      setManualClients(Array.isArray(stored) ? stored : [])
-    } catch {
-      // Private browsing / corrupted JSON : on garde le state actuel plutôt que de l'écraser
-    }
-  }, [artisan?.id])
-
-  // Fetch auth clients from API
-  useEffect(() => {
-    if (!artisan?.id) return
-    setLoading(true)
-    supabase.auth.getSession().then(({ data: sess }) => {
-      const token = sess.session?.access_token
-      fetch(`/api/artisan-clients?artisan_id=${artisan.id}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      })
-        .then(r => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`)
-          return r.json()
-        })
-        .then(data => {
-          // Ne remplace le state QUE si on a reçu une vraie liste (même vide est OK,
-          // c'est une réponse 200 — l'absence de clé `clients` est anormale)
-          if (Array.isArray(data?.clients)) setAuthClients(data.clients)
-          setLoading(false)
-        })
-        .catch((e) => {
-          // Erreur transitoire (401, timeout, network) : on PRÉSERVE le state existant
-          // plutôt que de réafficher une liste vide. L'utilisateur garde sa vue.
-          console.error('Clients fetch failed (state preserved):', e)
-          setLoading(false)
-        })
-    }).catch(() => setLoading(false))
-  }, [artisan?.id])
-
-  // Save manual clients to localStorage
-  const saveManualClients = (updated: ClientRecord[]) => {
-    setManualClients(updated)
-    localStorage.setItem(manualStorageKey, JSON.stringify(updated))
-  }
-
-  // Merge auth + manual clients
-  const allClients = [
-    ...authClients,
-    ...manualClients.map(c => ({ ...c, source: 'manual' })),
-  ]
-
-  const isEntreprise = (c: ClientRecord) => {
-    const b2bTypes = CLIENT_TYPES.filter(t => t.group === 'b2b').map(t => t.value)
-    return b2bTypes.includes(c.type as any) || Boolean(c.siret && c.siret.trim()) // eslint-disable-line @typescript-eslint/no-explicit-any
-  }
-
-  const filtered = allClients.filter(c => {
-    const searchFields = [c.name, c.email, c.phone, c.mainAddress || c.address, c.siret, c.notes]
-    const matchSearch = !search || searchFields.filter(Boolean).some((v: any) => String(v).toLowerCase().includes(search.toLowerCase())) // eslint-disable-line @typescript-eslint/no-explicit-any
-    const matchTab =
-      activeTab === 'tous' ||
-      (activeTab === 'entreprises' && isEntreprise(c)) ||
-      (activeTab === 'particuliers' && !isEntreprise(c))
-    return matchSearch && matchTab
-  })
-
-  const totalCA = (c: ClientRecord) => {
-    const clientBookings = (c.bookings || []).filter((b: ClientBooking) => b.status === 'completed')
-    return clientBookings.reduce((sum: number, b: ClientBooking) => sum + (b.price || b.price_ttc || 0), 0)
-  }
-
-  const lastBookingDate = (c: ClientRecord) => {
-    const bks = c.bookings || []
-    if (bks.length === 0) return null
-    const sorted = [...bks].sort((a: ClientBooking, b: ClientBooking) => b.date.localeCompare(a.date))
-    return sorted[0].date
-  }
-
-  const particuliersCount = allClients.filter(c => !isEntreprise(c)).length
-  const entreprisesCount = allClients.filter(c => isEntreprise(c)).length
-
-  // Open modal for new client
-  const openNew = () => {
-    setEditingId(null)
-    setClientForm({ ...EMPTY_CLIENT_FORM })
-    setShowModal(true)
-  }
-
-  // Open modal for editing a manual client
-  const openEdit = (c: ClientRecord) => {
-    setEditingId(c.id)
-    setClientForm({
-      type: c.type || 'particulier',
-      name: c.name || '',
-      email: c.email || '',
-      phone: c.phone || '',
-      siret: c.siret || '',
-      mainAddress: c.mainAddress || c.address || '',
-      mainAddressLabel: c.mainAddressLabel || (c.type === 'professionnel' ? t('proDash.clients.siegeSocial') : t('proDash.clients.domicile')),
-      interventionAddresses: c.interventionAddresses || [],
-      notes: c.notes || '',
-      // BTP — pré-remplir les champs détaillés s'ils existent (sinon vides, l'utilisateur recopie depuis mainAddress)
-      firstName: c.firstName || '',
-      lastName: c.lastName || '',
-      street: c.street || '',
-      floor: c.floor || '',
-      apartmentNumber: c.apartmentNumber || '',
-      postalCode: c.postalCode || '',
-      city: c.city || '',
-      country: c.country || 'France',
-    })
-    setShowModal(true)
-  }
-
-  const addInterventionAddress = () => {
-    setClientForm(prev => ({
-      ...prev,
-      interventionAddresses: [
-        ...prev.interventionAddresses,
-        { id: Date.now().toString(), label: '', address: '' },
-      ],
-    }))
-  }
-
-  const updateInterventionAddress = (id: string, field: 'label' | 'address', value: string) => {
-    setClientForm(prev => ({
-      ...prev,
-      interventionAddresses: prev.interventionAddresses.map(a => a.id === id ? { ...a, [field]: value } : a),
-    }))
-  }
-
-  const removeInterventionAddress = (id: string) => {
-    setClientForm(prev => ({
-      ...prev,
-      interventionAddresses: prev.interventionAddresses.filter(a => a.id !== id),
-    }))
-  }
-
-  // BTP — composer name/mainAddress à partir des champs détaillés avant sauvegarde
-  // Les particuliers utilisent firstName + lastName ; les B2B gardent leur raison sociale dans `name`
-  const composeBtpForm = (form: typeof clientForm) => {
-    const ctGroup = CLIENT_TYPES.find(ct => ct.value === form.type)?.group
-    const isB2C = ctGroup === 'b2c'
-    const composedName = isB2C
-      ? `${form.firstName || ''} ${form.lastName || ''}`.trim() || form.name
-      : form.name
-    const addrParts: string[] = []
-    if (form.street?.trim()) addrParts.push(form.street.trim())
-    const floorApp = [
-      form.floor?.trim() ? `Étage ${form.floor.trim()}` : '',
-      form.apartmentNumber?.trim() ? `Apt ${form.apartmentNumber.trim()}` : '',
-    ].filter(Boolean).join(' ')
-    if (floorApp) addrParts.push(floorApp)
-    const cityLine = [form.postalCode?.trim(), form.city?.trim()].filter(Boolean).join(' ')
-    if (cityLine) addrParts.push(cityLine)
-    if (form.country?.trim() && form.country.trim() !== 'France') addrParts.push(form.country.trim())
-    // Le pays seul n'est pas une adresse : sans rue, étage, appartement, code postal ni ville, l'adresse sur une ligne
-    // de la fiche reste telle quelle (elle devenait « Portugal » à l'enregistrement, constaté le 09/12/2026). Seule
-    // exception : une fiche enregistrée avec des champs détaillés, tous vidés ici, perd l'adresse qui en avait été
-    // composée (elle restait, invisible dans cette fenêtre).
-    const adresseDetaillee = Boolean(form.street?.trim() || floorApp || cityLine)
-    const fiche = manualClients.find(c => c.id === editingId)
-    const ficheDetaillee = [fiche?.street, fiche?.floor, fiche?.apartmentNumber, fiche?.postalCode, fiche?.city].some(v => v?.trim())
-    let composedAddr = form.mainAddress
-    if (adresseDetaillee) composedAddr = addrParts.join(', ')
-    else if (ficheDetaillee) composedAddr = ''
-    return { ...form, name: composedName, mainAddress: composedAddr }
-  }
-
-  const saveClient = () => {
-    // BTP : valider sur firstName+lastName (B2C) ou name (B2B)
-    const isBtp = orgRole === 'pro_societe'
-    const ctGroup = CLIENT_TYPES.find(ct => ct.value === clientForm.type)?.group
-    const isB2C = ctGroup === 'b2c'
-    if (isBtp) {
-      if (isB2C && !clientForm.firstName.trim() && !clientForm.lastName.trim()) return
-      if (!isB2C && !clientForm.name.trim()) return
-    } else {
-      if (!clientForm.name.trim()) return
-    }
-    setSaving(true)
-    const finalForm = isBtp ? composeBtpForm(clientForm) : clientForm
-    if (editingId) {
-      const updated = manualClients.map(c => c.id === editingId ? { ...c, ...finalForm } : c)
-      saveManualClients(updated)
-    } else {
-      const newClient = { ...finalForm, id: `manual_${Date.now()}`, bookings: [] }
-      saveManualClients([newClient, ...manualClients])
-    }
-    setShowModal(false)
-    setSaving(false)
-  }
+  const lastBookingDate = (c: FicheClient) => historiqueDuClient(c)[0]?.date
 
   const deleteManualClient = (id: string) => {
     if (!confirm(t('proDash.clients.supprimerClient'))) return
-    saveManualClients(manualClients.filter(c => c.id !== id))
+    supprimer(id)
   }
 
   // Helper: badge class by client type
-  const typeBadgeClass = (c: ClientRecord) => {
+  const typeBadgeClass = (c: FicheClient) => {
     const t = (c.type || '').toLowerCase()
     if (t.includes('syndic')) return 'v5-badge v5-badge-blue'
     if (t.includes('promoteur')) return 'v5-badge v5-badge-purple'
@@ -330,11 +60,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
     return 'v5-badge v5-badge-gray'
   }
 
-  const typeLabel = (c: ClientRecord) => {
-    const ct = CLIENT_TYPES.find(ct => ct.value === c.type)
-    if (ct) return isPt ? ct.labelPt : ct.label
-    return isEntreprise(c) ? t('proDash.clients.b2bFallback') : t('proDash.clients.particulierFallback')
-  }
+  const typeLabel = (c: FicheClient) => libelleDuType(c, isPt, t)
 
   // ═══════════════════════════════════════════════════════
   // V5 RENDER — pro_societe uses the v5 design system
@@ -350,7 +76,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                 <span className="v5-modal-t">
                   {editingId ? t('proDash.clients.modifierClient') : t('proDash.clients.nouveauClient')}
                 </span>
-                <button className="v5-btn v5-btn-sm" onClick={() => setShowModal(false)}>✕</button>
+                <button className="v5-btn v5-btn-sm" onClick={fermerFenetre}>✕</button>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '16px' }}>
                 {/* Type */}
@@ -358,14 +84,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                   <label className="v5-fl">{t('proDash.clients.typeDeClient')}</label>
                   <select
                     value={clientForm.type}
-                    onChange={e => {
-                      const ct = e.target.value
-                      const isB2B = CLIENT_TYPES.find(t => t.value === ct)?.group === 'b2b'
-                      setClientForm(prev => ({
-                        ...prev, type: ct,
-                        mainAddressLabel: isB2B ? t('proDash.clients.siegeSocial') : t('proDash.clients.domicile'),
-                      }))
-                    }}
+                    onChange={e => changerType(e.target.value)}
                     className="v5-fi"
                   >
                     <optgroup label={t('proDash.clients.particuliersB2C')}>
@@ -439,9 +158,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                     <label className="v5-fl">{clientForm.mainAddressLabel} ({t('proDash.clients.adressePrincipale')})</label>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       <select value={clientForm.mainAddressLabel} onChange={e => setClientForm(prev => ({ ...prev, mainAddressLabel: e.target.value }))} className="v5-fi">
-                        {CLIENT_TYPES.find(ct => ct.value === clientForm.type)?.group === 'b2c'
-                          ? [t('proDash.clients.domicile'), t('proDash.clients.residencePrincipale'), t('proDash.clients.appartement'), t('proDash.clients.maison'), t('proDash.clients.autre')].map(l => <option key={l}>{l}</option>)
-                          : [t('proDash.clients.siegeSocial'), t('proDash.clients.bureauPrincipal'), t('proDash.clients.autre')].map(l => <option key={l}>{l}</option>)}
+                        {designations.map(l => <option key={l}>{l}</option>)}
                       </select>
                       <input type="text" value={clientForm.street} onChange={e => setClientForm(prev => ({ ...prev, street: e.target.value }))} placeholder="14 rue Colbert" className="v5-fi" />
                       <div className="v5-fr">
@@ -453,12 +170,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                         <input type="text" value={clientForm.city} onChange={e => setClientForm(prev => ({ ...prev, city: e.target.value }))} placeholder="Ville" className="v5-fi" style={{ flex: 1 }} />
                       </div>
                       <select value={clientForm.country} onChange={e => setClientForm(prev => ({ ...prev, country: e.target.value }))} className="v5-fi">
-                        <option value="France">France</option>
-                        <option value="Portugal">Portugal</option>
-                        <option value="Belgique">Belgique</option>
-                        <option value="Suisse">Suisse</option>
-                        <option value="Luxembourg">Luxembourg</option>
-                        <option value="Autre">Autre</option>
+                        {PAYS_DU_CLIENT.map(pays => <option key={pays} value={pays}>{pays}</option>)}
                       </select>
                     </div>
                   </div>
@@ -467,9 +179,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                     <label className="v5-fl">{clientForm.mainAddressLabel} ({t('proDash.clients.adressePrincipale')})</label>
                     <div style={{ display: 'flex', gap: 8 }}>
                       <select value={clientForm.mainAddressLabel} onChange={e => setClientForm(prev => ({ ...prev, mainAddressLabel: e.target.value }))} className="v5-fi" style={{ flexShrink: 0, width: 'auto' }}>
-                        {clientForm.type === 'particulier'
-                          ? [t('proDash.clients.domicile'), t('proDash.clients.residencePrincipale'), t('proDash.clients.appartement'), t('proDash.clients.maison'), t('proDash.clients.autre')].map(l => <option key={l}>{l}</option>)
-                          : [t('proDash.clients.siegeSocial'), t('proDash.clients.bureauPrincipal'), t('proDash.clients.autre')].map(l => <option key={l}>{l}</option>)}
+                        {designations.map(l => <option key={l}>{l}</option>)}
                       </select>
                       <input type="text" value={clientForm.mainAddress} onChange={e => setClientForm(prev => ({ ...prev, mainAddress: e.target.value }))} placeholder="12 rue de la Paix, 75001 Paris" className="v5-fi" style={{ flex: 1 }} />
                     </div>
@@ -511,14 +221,10 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                 </div>
               </div>
               {(() => {
-                const isBtp = orgRole === 'pro_societe'
-                const isB2C = CLIENT_TYPES.find(ct => ct.value === clientForm.type)?.group === 'b2c'
-                const formInvalid = isBtp
-                  ? (isB2C ? !(clientForm.firstName.trim() || clientForm.lastName.trim()) : !clientForm.name.trim())
-                  : !clientForm.name.trim()
+                const formInvalid = !formulaireComplet
                 return (
                   <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', padding: '12px 16px', borderTop: '1px solid #E8E8E8' }}>
-                    <button onClick={() => setShowModal(false)} className="v5-btn">{t('proDash.clients.annuler')}</button>
+                    <button onClick={fermerFenetre} className="v5-btn">{t('proDash.clients.annuler')}</button>
                     <button onClick={saveClient} disabled={formInvalid || saving} className="v5-btn v5-btn-p" style={{ opacity: (formInvalid || saving) ? 0.5 : 1 }}>
                       {saving ? t('proDash.clients.sauvegardeEncours') : editingId ? t('proDash.motifs.modifier') : t('proDash.clients.creerClient')}
                     </button>
@@ -677,7 +383,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                     <p style={{ fontSize: 12, color: 'var(--tv-text-mid, #999)', fontStyle: 'italic' }}>{t('proDash.clients.aucuneIntervention')}</p>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto' }}>
-                      {[...bks].sort((a: ClientBooking, b: ClientBooking) => b.date.localeCompare(a.date)).map((bk: ClientBooking) => (
+                      {historiqueDuClient(c).map(bk => (
                         <div key={bk.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, padding: '6px 8px', background: 'var(--tv-bg, #FAFAFA)', border: '1px solid #E8E8E8', borderRadius: 4 }}>
                           <span style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: bk.status === 'completed' ? 'var(--tv-av-g, #4CAF50)' : bk.status === 'confirmed' ? 'var(--tv-av-b, #42A5F5)' : bk.status === 'cancelled' ? 'var(--tv-red, #E53935)' : 'var(--tv-av-o, #FFA726)' }} />
                           <div style={{ flex: 1, minWidth: 0 }}>
@@ -720,7 +426,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
               <span className="v22-card-title">
                 {editingId ? t('proDash.clients.modifierClient') : t('proDash.clients.nouveauClient')}
               </span>
-              <button className="v22-btn v22-btn-sm" onClick={() => setShowModal(false)}>✕</button>
+              <button className="v22-btn v22-btn-sm" onClick={fermerFenetre}>✕</button>
             </div>
             <div className="v22-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {/* Type client dropdown */}
@@ -728,15 +434,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                 <label className="v22-form-label">{t('proDash.clients.typeDeClient')}</label>
                 <select
                   value={clientForm.type}
-                  onChange={e => {
-                    const ct = e.target.value
-                    const isB2B = CLIENT_TYPES.find(t => t.value === ct)?.group === 'b2b'
-                    setClientForm(prev => ({
-                      ...prev,
-                      type: ct,
-                      mainAddressLabel: isB2B ? t('proDash.clients.siegeSocial') : t('proDash.clients.domicile'),
-                    }))
-                  }}
+                  onChange={e => changerType(e.target.value)}
                   className="v22-form-input"
                 >
                   <optgroup label={t('proDash.clients.particuliersB2C')}>
@@ -820,9 +518,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                     className="v22-form-input"
                     style={{ flexShrink: 0, width: 'auto' }}
                   >
-                    {clientForm.type === 'particulier'
-                      ? [t('proDash.clients.domicile'), t('proDash.clients.residencePrincipale'), t('proDash.clients.appartement'), t('proDash.clients.maison'), t('proDash.clients.autre')].map(l => <option key={l}>{l}</option>)
-                      : [t('proDash.clients.siegeSocial'), t('proDash.clients.bureauPrincipal'), t('proDash.clients.autre')].map(l => <option key={l}>{l}</option>)}
+                    {designations.map(l => <option key={l}>{l}</option>)}
                   </select>
                   <input
                     type="text"
@@ -903,14 +599,14 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
             </div>
 
             <div className="v22-modal-foot">
-              <button onClick={() => setShowModal(false)} className="v22-btn" style={{ flex: 1 }}>
+              <button onClick={fermerFenetre} className="v22-btn" style={{ flex: 1 }}>
                 {t('proDash.clients.annuler')}
               </button>
               <button
                 onClick={saveClient}
-                disabled={!clientForm.name.trim() || saving}
+                disabled={!formulaireComplet || saving}
                 className="v22-btn v22-btn-primary"
-                style={{ flex: 1, opacity: (!clientForm.name.trim() || saving) ? 0.5 : 1 }}
+                style={{ flex: 1, opacity: (!formulaireComplet || saving) ? 0.5 : 1 }}
               >
                 {saving ? t('proDash.clients.sauvegardeEncours') : editingId ? t('proDash.motifs.modifier') : t('proDash.clients.creerClient')}
               </button>
@@ -1146,7 +842,7 @@ export default function ClientsSection({ artisan, bookings, services, onNewRdv, 
                   <p style={{ fontSize: 12, color: tv.textMuted, fontStyle: 'italic' }}>{t('proDash.clients.aucuneIntervention')}</p>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto' }}>
-                    {[...bks].sort((a: ClientBooking, b: ClientBooking) => b.date.localeCompare(a.date)).map((bk: ClientBooking) => (
+                    {historiqueDuClient(c).map(bk => (
                       <div key={bk.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, padding: '6px 8px', background: tv.cardBg, border: `1px solid ${tv.border}`, borderRadius: 4 }}>
                         <span style={{
                           width: 6, height: 6, borderRadius: '50%', flexShrink: 0,

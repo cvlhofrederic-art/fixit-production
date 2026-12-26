@@ -18,7 +18,8 @@
 // `estDuType` et `estAnnule` vivaient ici. Elles sont descendues dans le module partagé des documents le
 // 26/11/2026, quatre écrans posant la même question — et deux d'entre eux y répondaient faux.
 import { estAnnule, estDuType } from '@/lib/documents/liste-effective'
-import { calendrierDeLaFiche, obraEnRetard } from '@/lib/btp/calendrier-obra'
+import { calendrierDeLaFiche, joursOuvresEntre, obraEnRetard } from '@/lib/btp/calendrier-obra'
+import { jourSuivant } from '@/lib/btp/equipe-par-jour'
 import type { PaysObra } from '@/lib/btp/jours-feries'
 
 export interface ChantierAccueil {
@@ -113,6 +114,16 @@ export function jourLocal(date: Date): string {
 }
 
 /**
+ * Numéro de semaine (ISO 8601) : elle commence le lundi, et la première de l'année est celle du premier jeudi. Compter
+ * depuis le 1er janvier donnerait une semaine de trop les années qui commencent un vendredi, un samedi ou un dimanche.
+ */
+export function semaineIso(date: Date): number {
+  const jeudi = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 3 - ((date.getDay() + 6) % 7))
+  const premierJanvier = new Date(jeudi.getFullYear(), 0, 1)
+  return 1 + Math.floor(Math.round((jeudi.getTime() - premierJanvier.getTime()) / 86_400_000) / 7)
+}
+
+/**
  * Date de fin dépassée : strictement antérieure au jour local, le dernier jour d'un chantier n'étant pas dépassé.
  * Ce n'est plus la règle du retard de l'accueil (chantierEnRetard, en jours de travail depuis le 30/11/2026), qui
  * attend qu'un jour de travail soit perdu. Une date absente ou qui n'est pas au format AAAA-MM-JJ n'est jamais dépassée.
@@ -129,6 +140,12 @@ export function finDepassee(dateFin: string | null | undefined, maintenant: Date
  */
 export function chantierEnRetard(c: ChantierAccueil, maintenant: Date, paysParDefaut: PaysObra | null): boolean {
   return obraEnRetard(String(c.dateFin ?? '').slice(0, 10), jourLocal(maintenant), calendrierDeLaFiche(c, paysParDefaut))
+}
+
+/** Jours de travail perdus depuis la fin d'un chantier, aujourd'hui compris ; 0 s'il n'est pas en retard. */
+export function joursDeRetard(c: ChantierAccueil, maintenant: Date, paysParDefaut: PaysObra | null): number {
+  if (!chantierEnRetard(c, maintenant, paysParDefaut)) return 0
+  return joursOuvresEntre(jourSuivant(String(c.dateFin).slice(0, 10)), jourLocal(maintenant), calendrierDeLaFiche(c, paysParDefaut))
 }
 
 export interface AlertesChantiers {
@@ -166,6 +183,80 @@ export function alertesChantiers(
 /** Clients (forme comparable) qui ont au moins un devis enregistré, brouillon compris ; un devis annulé ne compte pas. */
 export function clientsAvecDevis(documents: DocumentsAccueil): Set<string> {
   return new Set(documentsLisibles(documents).filter(d => estDuType(d, 'devis') && !estAnnule(d)).map(clientDuDocument).filter(Boolean))
+}
+
+/** Demande d'un client (réservation), telle que la page la charge : champs lus ici seulement. */
+export interface DemandeAccueil {
+  notes?: string | null
+  client_name?: string | null
+  services?: { name?: string | null } | null
+}
+
+/** Nom du client d'une demande : celui de ses notes (« Client: … | Tél: … »), sinon son nom, sinon la prestation. */
+export function clientDeLaDemande(demande: DemandeAccueil): string {
+  const dansLesNotes = (demande.notes || '').match(/Client:\s*([^|.]+)/)
+  if (dansLesNotes) return dansLesNotes[1].trim()
+  return demande.client_name || demande.services?.name || 'Client'
+}
+
+/** Demandes dont le client, s'il est connu, n'a encore aucun devis : un devis à faire. */
+export function demandesSansDevis<T extends DemandeAccueil>(
+  demandes: readonly T[], documents: DocumentsAccueil, clientDe: (demande: T) => string = clientDeLaDemande,
+): T[] {
+  const clients = clientsAvecDevis(documents)
+  return demandes.filter(demande => {
+    const client = clientDe(demande).toLowerCase().trim()
+    return client !== '' && client !== 'client' && !clients.has(client)
+  })
+}
+
+/** Conversation gardée par la messagerie dans ce navigateur (`fixit_messagerie_convs_<fiche>`). */
+export interface ConversationGardee {
+  unread_count?: number
+  other_user_name?: string
+  client_name?: string
+  participant_name?: string
+}
+
+export interface MessagesNonLus {
+  nombre: number
+  /** Nom de la première conversation non lue, s'il est connu. */
+  de: string | null
+}
+
+/** Messages non lus des conversations gardées dans ce navigateur ; null s'il n'y en a pas. */
+export function messagesNonLus(conversations: readonly ConversationGardee[]): MessagesNonLus | null {
+  const nombre = conversations.reduce((somme, c) => somme + (c.unread_count || 0), 0)
+  if (nombre <= 0) return null
+  const premiere = conversations.find(c => (c.unread_count || 0) > 0)
+  return { nombre, de: premiere?.other_user_name || premiere?.client_name || premiere?.participant_name || null }
+}
+
+/** Document de la Conformité expiré, ou qui expire dans moins de 60 jours. */
+export interface DocumentAExpirer {
+  /** Identifiant du document dans la Conformité. */
+  cle: string
+  /** Date d'expiration enregistrée (AAAA-MM-JJ). */
+  echeance: string
+  /** Jours restants, arrondis ; négatif une fois la date passée. */
+  jours: number
+  expire: boolean
+}
+
+const JOURS_AVANT_EXPIRATION = 60
+
+/** Documents de la Conformité à renouveler (`fixit_wallet_<fiche>`), du plus urgent au moins urgent. */
+export function documentsAExpirer(
+  coffre: Readonly<Record<string, { expiryDate?: string } | null | undefined>>,
+  maintenant: Date,
+): DocumentAExpirer[] {
+  const aRenouveler: DocumentAExpirer[] = []
+  for (const [cle, doc] of Object.entries(coffre)) {
+    if (!doc?.expiryDate) continue
+    const ecart = (new Date(doc.expiryDate).getTime() - maintenant.getTime()) / 86_400_000
+    if (ecart < JOURS_AVANT_EXPIRATION) aRenouveler.push({ cle, echeance: doc.expiryDate, jours: Math.round(ecart), expire: ecart < 0 })
+  }
+  return aRenouveler.sort((a, b) => a.jours - b.jours)
 }
 
 /**

@@ -2,13 +2,15 @@
 
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { useActionsOutillage, type EnvoyerOutillage } from '@/hooks/dashboard/useOutillage'
+import { useInventaireOutillage, useParId, useSelectionOutils } from '@/hooks/dashboard/useInventaireOutillage'
 import { groupeDe, type ContexteOutillage, type OutilEcran } from '@/lib/btp/outillage-regles'
-import { contenuDe, emplacementDe, valeurChoix } from '@/lib/btp/outillage-emplacements'
-import type { EnvoyerOutillage } from './useOutillage'
-import { BarreDeplacement, nomEmplacement, ouEst, useParId } from './emplacements'
-import { FormulaireElement, brouillonNeuf } from './FormulaireElement'
+import { contenuDe, emplacementDe } from '@/lib/btp/outillage-emplacements'
+import { brouillonNeuf, chargeablesDans, nomEmplacement, responsableDe } from '@/lib/btp/outillage-ecran'
+import { contenuLaisseSurPlace, libelleGroupe, messageErreurOutillage } from '@/lib/btp/outillage-textes'
+import { BarreDeplacement, ouEst } from './emplacements'
+import { FormulaireElement } from './FormulaireElement'
 import { BadgeMention } from './OngletRepertoire'
-import { libelleGroupe, libellesMembres, messageErreurOutillage } from './textes'
 
 // Onglet « Viaturas » (gestion, 28/11/2026) : les véhicules de la société, séparés des ferramentas. Pour chacun : où il
 // est, son état, sa dernière vérification, et les ferramentas rangées dedans (elles le suivent : sur une obra, son
@@ -25,69 +27,50 @@ interface Props {
   recharger: () => Promise<void>
 }
 
+function texteDuResponsable(v: OutilEcran, contexte: ContexteOutillage, isPt: boolean): string {
+  const responsable = responsableDe(v, contexte, isPt)
+  if (responsable === null) return isPt ? 'ninguém' : 'personne'
+  if (responsable === 'inactif') return isPt ? 'colaborador já não ativo' : 'employé qui n’est plus actif'
+  return responsable.nom
+}
+
 function CarteViatura({ v, contexte, isPt, envoyer, recharger, onModifier, editionOuverte }: Readonly<Props & {
   v: OutilEcran
   onModifier: () => void
   editionOuverte: boolean
 }>) {
-  const [selection, setSelection] = useState<ReadonlySet<string>>(new Set())
   const [aCharger, setACharger] = useState('')
   const [aRetirer, setARetirer] = useState(false)
-  const [envoi, setEnvoi] = useState(false)
+  const actions = useActionsOutillage({ envoyer, recharger })
+  const { envoi } = actions
   const parId = useParId(contexte.outils)
   const contenu = useMemo(() => contenuDe(contexte.outils, v.id).sort((a, b) => a.nom.localeCompare(b.nom, 'pt')), [contexte.outils, v.id])
-  // Ce qu'on peut y charger : les ferramentas qui n'y sont pas déjà.
-  const chargeables = useMemo(() => contexte.outils.filter(o => o.type === 'outil' && o.viaturaId !== v.id)
-    .sort((a, b) => a.nom.localeCompare(b.nom, 'pt')), [contexte.outils, v.id])
-  const ou = nomEmplacement(emplacementDe(v), contexte, isPt, parId)
-  let responsable = isPt ? 'ninguém' : 'personne'
-  if (v.responsableId) responsable = libellesMembres(contexte.membres ?? [], isPt).get(v.responsableId) ?? (isPt ? 'colaborador já não ativo' : 'employé qui n’est plus actif')
-  const selectionnes = contenu.filter(o => selection.has(o.id)).map(o => o.id)
-
-  const basculer = (id: string) => setSelection(s => {
-    const suite = new Set(s)
-    if (suite.has(id)) suite.delete(id)
-    else suite.add(id)
-    return suite
-  })
+  const chargeables = useMemo(() => chargeablesDans(v.id, contexte.outils), [contexte.outils, v.id])
+  const selection = useSelectionOutils(contenu)
+  const responsable = texteDuResponsable(v, contexte, isPt)
 
   async function charger() {
     const outil = chargeables.find(o => o.id === aCharger)
-    if (!outil || envoi) return
-    setEnvoi(true)
-    const resultat = await envoyer({ action: 'deplacer', ids: [outil.id], chantierId: null, pointId: null, viaturaId: v.id })
-    setEnvoi(false)
+    const resultat = outil && await actions.deplacer([outil.id], { type: 'viatura', id: v.id })
+    if (!resultat) return
     if (!resultat.ok) {
       toast.error(messageErreurOutillage(resultat.code, isPt))
       return
     }
     toast.success(isPt ? `« ${outil.nom} » carregada em « ${v.nom} ».` : `« ${outil.nom} » chargé dans « ${v.nom} ».`)
     setACharger('')
-    await recharger()
   }
 
   async function retirer() {
-    if (envoi) return
-    setEnvoi(true)
-    const resultat = await envoyer({ action: 'retirer', id: v.id })
-    setEnvoi(false)
+    const resultat = await actions.retirer(v.id)
+    if (!resultat) return
     setARetirer(false)
-    if (!resultat.ok) {
-      toast.error(messageErreurOutillage(resultat.code, isPt))
-      return
-    }
-    toast.success(isPt ? `« ${v.nom} » retirada do inventário.` : `« ${v.nom} » retiré du répertoire.`)
-    await recharger()
+    if (resultat.ok) toast.success(isPt ? `« ${v.nom} » retirada do inventário.` : `« ${v.nom} » retiré du répertoire.`)
+    else toast.error(messageErreurOutillage(resultat.code, isPt))
   }
 
-  let avertissementRetrait = ''
-  if (contenu.length === 1) {
-    avertissementRetrait = isPt ? ` A ferramenta que está nela fica em « ${ou} ».` : ` L’outil qu’il contient reste à « ${ou} ».`
-  } else if (contenu.length > 1) {
-    avertissementRetrait = isPt
-      ? ` As ${contenu.length} ferramentas que estão nela ficam em « ${ou} ».`
-      : ` Les ${contenu.length} outils qu’il contient restent à « ${ou} ».`
-  }
+  const ceQuiReste = contenuLaisseSurPlace(contenu.length, nomEmplacement(emplacementDe(v), contexte, isPt, parId), isPt)
+  const avertissementRetrait = ceQuiReste && ` ${ceQuiReste}`
 
   return (
     <div className="v5-card">
@@ -135,8 +118,7 @@ function CarteViatura({ v, contexte, isPt, envoyer, recharger, onModifier, editi
                 <li style={{ fontSize: 12, color: GRIS }}>
                   <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                     <input
-                      type="checkbox" checked={selectionnes.length === contenu.length}
-                      onChange={() => setSelection(selectionnes.length === contenu.length ? new Set() : new Set(contenu.map(o => o.id)))}
+                      type="checkbox" checked={selection.tousCoches} onChange={selection.toutBasculer}
                     />
                     {isPt ? 'Selecionar todas (para descarregar)' : 'Tout sélectionner (pour décharger)'}
                   </label>
@@ -144,7 +126,7 @@ function CarteViatura({ v, contexte, isPt, envoyer, recharger, onModifier, editi
                 {contenu.map(o => (
                   <li key={o.id} style={{ fontSize: 13 }}>
                     <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                      <input type="checkbox" checked={selection.has(o.id)} onChange={() => basculer(o.id)} />
+                      <input type="checkbox" checked={selection.coche(o.id)} onChange={() => selection.basculer(o.id)} />
                       <span>
                         {o.nom}{o.quantite > 1 ? ` × ${o.quantite}` : ''}
                         <span style={{ color: GRIS }}>{` · ${libelleGroupe(groupeDe(o), isPt)}`}</span>
@@ -156,8 +138,8 @@ function CarteViatura({ v, contexte, isPt, envoyer, recharger, onModifier, editi
               </ul>
             )}
             <BarreDeplacement
-              ids={selectionnes} contexte={contexte} isPt={isPt} envoyer={envoyer} exclure={v.id}
-              onFait={() => { setSelection(new Set()); void recharger() }} onAnnuler={() => setSelection(new Set())}
+              ids={selection.ids} contexte={contexte} isPt={isPt} envoyer={envoyer} recharger={recharger} exclure={v.id}
+              onFait={selection.vider} onAnnuler={selection.vider}
             />
             {chargeables.length > 0 && (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
@@ -177,7 +159,7 @@ function CarteViatura({ v, contexte, isPt, envoyer, recharger, onModifier, editi
 
 export function OngletViaturas({ contexte, isPt, envoyer, recharger }: Readonly<Props>) {
   const [edition, setEdition] = useState<{ element: OutilEcran | null } | null>(null)
-  const viaturas = useMemo(() => contexte.outils.filter(o => o.type === 'vehicule').sort((a, b) => a.nom.localeCompare(b.nom, 'pt')), [contexte.outils])
+  const { viaturas } = useInventaireOutillage(contexte, isPt)
 
   return (
     <div style={{ display: 'grid', gap: 10 }}>
@@ -194,12 +176,8 @@ export function OngletViaturas({ contexte, isPt, envoyer, recharger }: Readonly<
 
       {edition && (
         <FormulaireElement
-          key={edition.element?.id ?? 'nouvelle'} type="vehicule" element={edition.element} initial={brouillonNeuf(valeurChoix({ type: 'depot' }))}
-          contexte={contexte} isPt={isPt} envoyer={envoyer}
-          onFini={(enregistre) => {
-            setEdition(null)
-            if (enregistre) void recharger()
-          }}
+          key={edition.element?.id ?? 'nouvelle'} type="vehicule" element={edition.element} initial={brouillonNeuf()}
+          contexte={contexte} isPt={isPt} envoyer={envoyer} recharger={recharger} onFini={() => setEdition(null)}
         />
       )}
 

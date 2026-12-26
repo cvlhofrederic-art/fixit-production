@@ -194,7 +194,8 @@ describe('POST /api/comptable-ai — contas d’obra dans la rentabilité (06/12
     h.base.lignes.contas_btp = [conta]
     expect((await demander({ message: 'Ma marge ?' })).status).toBe(200)
     // 123 € payés, 23 % d'IVA récupérable : 100 € de matériaux en plus, 100 € de bénéfice en moins.
-    expect(prompt()).toMatch(/Moradia Gaia .*Mat: 1\s100,00\s€ .*Bénéfice: 6\s850,00\s€/)
+    // Fiche portugaise : les libellés du contexte sont ceux du Portugal, même sans langue envoyée (24/12/2026).
+    expect(prompt()).toMatch(/Moradia Gaia .*Mat: 1\s100,00\s€ .*Lucro: 6\s850,00\s€/)
     expect(prompt()).not.toMatch(/João|Leroy/)
   })
 

@@ -68,7 +68,7 @@ export function montantPositif(valeur: unknown): number {
 /**
  * Prix d'une prestation du catalogue repris sur une ligne préremplie. Le catalogue n'enregistre pas un prix HT et un
  * prix TTC mais une fourchette : prix minimum dans price_ht, maximum dans price_ttc, et l'étiquette [unit:…|min:…|max:…]
- * de la description (hooks/dashboard/useServices.ts, components/dashboard/PrestationsBTPSection.tsx ; lecture :
+ * de la description (hooks/dashboard/useServices.ts, lib/btp/prestations.ts ; lecture :
  * lib/service-utils.ts). Prix unique (minimum égal au maximum, ou un seul des deux) : ce prix. Vraie fourchette, ou
  * « sur devis » : 0, le prix reste à fixer. Le minimum était pris avec la TVA, le maximum sans (09/12/2026).
  */
@@ -388,7 +388,7 @@ export interface AdresseDecoupee {
 /**
  * Pays du sélecteur du formulaire BTP (valeurs de ses options, components/DevisFactureFormBTP.tsx) et les noms sous
  * lesquels une adresse peut les écrire. « Autre » se lit seulement écrit (adresse d'une fiche client composée avec lui,
- * components/dashboard/ClientsSection.tsx) : un pays absent ou inconnu n'est jamais lu « Autre ».
+ * lib/base-clients.ts) : un pays absent ou inconnu n'est jamais lu « Autre ».
  */
 const PAYS_DU_FORMULAIRE_BTP: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['France', ['france', 'franca']],

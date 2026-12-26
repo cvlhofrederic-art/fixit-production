@@ -1,12 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { toast } from 'sonner'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Download, Eye, FileText, Image as IconeImage, Loader2, Trash2, Upload } from 'lucide-react'
 import {
   CATEGORIES_DOCUMENT_OBRA,
   LIBELLES_CATEGORIE_OBRA,
-  TAILLE_MAX_DOCUMENT_OBRA,
   TITRE_MAX_OBRA,
   TYPES_DOCUMENT_OBRA,
   documentsParCategorie,
@@ -16,8 +14,8 @@ import {
   type DocumentObraEcran,
 } from '@/lib/btp/documents-obra'
 import { dateCourte } from '../espace-salarie/ListeDocuments'
-import { deposerDocumentObra, listerDocumentsObra, ouvrirDocumentObra, retirerDocumentObra, telechargerDocumentObra } from './api-documents-obra'
 import { messageDocumentsObra } from './messages'
+import { useDocumentsEquipe } from './useDocumentsEquipe'
 
 // Fenêtre « Documents pour l'équipe » d'une obra (18/12/2026), ouverte depuis l'écran Obras par la gestion (comptes qui
 // modifient les obras) : matériaux à acheter, planning, fiches techniques et mode d'emploi, autres documents. L'équipe
@@ -33,31 +31,12 @@ export interface ObraDocuments {
 
 export function DocumentsObraModal({ obra, isPt, onClose }: { obra: ObraDocuments; isPt: boolean; onClose: () => void }) {
   const id = useId()
-  const [documents, setDocuments] = useState<DocumentObraEcran[] | null>(null)
-  const [erreur, setErreur] = useState<string | null>(null)
+  const {
+    documents, erreur, recharger, enCours, ouvrir, retirer, categorie, setCategorie, titre, setTitre, fichier, setFichier, envoi, envoyer,
+  } = useDocumentsEquipe({ chantierId: obra.id, isPt })
   const [aRetirer, setARetirer] = useState<DocumentObraEcran | null>(null)
-  const [enCours, setEnCours] = useState<string | null>(null)
-  const [categorie, setCategorie] = useState<CategorieDocumentObra>(CATEGORIES_DOCUMENT_OBRA[0])
-  const [titre, setTitre] = useState('')
-  const [fichier, setFichier] = useState<File | null>(null)
-  const [envoi, setEnvoi] = useState(false)
   const champFichier = useRef<HTMLInputElement>(null)
   const langue = isPt ? 'pt' : 'fr'
-
-  const appliquer = useCallback((resultat: Awaited<ReturnType<typeof listerDocumentsObra>>) => {
-    if (!resultat.ok) { setErreur(resultat.code); return }
-    if (!resultat.disponible) { setErreur('migration_requise'); return }
-    setErreur(null)
-    setDocuments(resultat.documents)
-  }, [])
-  const charger = useCallback(() => listerDocumentsObra(obra.id).then(appliquer), [obra.id, appliquer])
-
-  // Chargement à l'ouverture ; une réponse arrivée après la fermeture de la fenêtre est ignorée.
-  useEffect(() => {
-    let actif = true
-    void listerDocumentsObra(obra.id).then(resultat => { if (actif) appliquer(resultat) })
-    return () => { actif = false }
-  }, [obra.id, appliquer])
 
   // Échap ferme d'abord la confirmation de retrait, puis la fenêtre.
   useEffect(() => {
@@ -70,34 +49,15 @@ export function DocumentsObraModal({ obra, isPt, onClose }: { obra: ObraDocument
     return () => window.removeEventListener('keydown', touche)
   }, [onClose, aRetirer])
 
-  const ouvrir = async (document: DocumentObraEcran, telecharger: boolean) => {
-    setEnCours(document.id)
-    const resultat = await (telecharger ? telechargerDocumentObra(document.id) : ouvrirDocumentObra(document.id))
-    setEnCours(null)
-    if (!resultat.ok) toast.error(messageDocumentsObra(resultat.code, isPt))
-  }
-
-  const retirer = async (document: DocumentObraEcran) => {
+  const confirmerRetrait = async (document: DocumentObraEcran) => {
     setARetirer(null)
-    const resultat = await retirerDocumentObra(document.id)
-    if (!resultat.ok) { toast.error(messageDocumentsObra(resultat.code, isPt)); return }
-    toast.success(isPt ? 'Documento removido.' : 'Document retiré.')
-    setDocuments(liste => (liste ?? []).filter(d => d.id !== document.id))
+    await retirer(document)
   }
 
-  const envoyer = async (e: FormEvent) => {
+  const soumettre = async (e: FormEvent) => {
     e.preventDefault()
-    if (!fichier) { toast.error(messageDocumentsObra('fichier_manquant', isPt)); return }
-    if (fichier.size > TAILLE_MAX_DOCUMENT_OBRA) { toast.error(messageDocumentsObra('fichier_trop_lourd', isPt)); return }
-    setEnvoi(true)
-    const resultat = await deposerDocumentObra({ chantierId: obra.id, categorie, fichier, titre, isPt })
-    setEnvoi(false)
-    if (!resultat.ok) { toast.error(messageDocumentsObra(resultat.code, isPt)); return }
-    toast.success(isPt ? 'Documento enviado.' : 'Document envoyé.')
-    setTitre('')
-    setFichier(null)
-    if (champFichier.current) champFichier.current.value = ''
-    setDocuments(liste => [resultat.document, ...(liste ?? [])])
+    // Le champ de fichier ne se vide que par le navigateur.
+    if (await envoyer() && champFichier.current) champFichier.current.value = ''
   }
 
   const titreId = `${id}-titre`
@@ -108,7 +68,7 @@ export function DocumentsObraModal({ obra, isPt, onClose }: { obra: ObraDocument
       <div className="v5-al warn" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <span>{messageDocumentsObra(erreur, isPt)}</span>
         {erreur !== 'migration_requise' && (
-          <button type="button" className="v5-btn v5-btn-sm" onClick={() => { void charger() }}>{isPt ? 'Tentar novamente' : 'Réessayer'}</button>
+          <button type="button" className="v5-btn v5-btn-sm" onClick={() => { void recharger() }}>{isPt ? 'Tentar novamente' : 'Réessayer'}</button>
         )}
       </div>
     )
@@ -162,7 +122,7 @@ export function DocumentsObraModal({ obra, isPt, onClose }: { obra: ObraDocument
         ))}
         <div style={{ borderTop: '1px solid #E8E8E8', marginTop: '.75rem', paddingTop: '.75rem' }}>
           <div className="v5-st" style={{ marginBottom: '.5rem' }}>{isPt ? 'Adicionar um documento' : 'Ajouter un document'}</div>
-          <form onSubmit={(e) => { void envoyer(e) }} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <form onSubmit={(e) => { void soumettre(e) }} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
               <div>
                 <label className="v5-fl" htmlFor={`${id}-categorie`}>{isPt ? 'Tipo de documento' : 'Type de document'}</label>
@@ -226,7 +186,7 @@ export function DocumentsObraModal({ obra, isPt, onClose }: { obra: ObraDocument
             </div>
             <div style={{ padding: '.75rem 1.25rem', borderTop: '1px solid #E8E8E8', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <button type="button" className="v5-btn" onClick={() => setARetirer(null)}>{isPt ? 'Cancelar' : 'Annuler'}</button>
-              <button type="button" className="v5-btn v5-btn-d" onClick={() => { void retirer(aRetirer) }}>{isPt ? 'Remover' : 'Retirer'}</button>
+              <button type="button" className="v5-btn v5-btn-d" onClick={() => { void confirmerRetrait(aRetirer) }}>{isPt ? 'Remover' : 'Retirer'}</button>
             </div>
           </div>
         </div>

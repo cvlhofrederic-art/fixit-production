@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import type { User } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/supabase-server'
-import { getAuthUser } from '@/lib/auth-helpers'
+import { getAuthUser, getUserRole } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { PLAFONDS_LECTURE_BTP } from '@/lib/btp/plafonds-lecture'
@@ -24,6 +24,7 @@ import {
   PLAFOND_CONTAS_OBRAS, depensesDesContas, lectureDesContas, type LectureDesContas,
 } from '@/lib/btp/contas-obra-serveur'
 import { paysDeLaLangue, paysDuCodePostal, type PaysObra } from '@/lib/btp/jours-feries'
+import { lirePaysDeLaSociete } from '@/lib/btp/pays-societe-serveur'
 import { calendrierObra, formeEnregistree } from '@/lib/btp/calendrier-obra'
 import {
   FUSEAU_PAR_DEFAUT, chantiersAffectes, heureLocale, membreDuCompte,
@@ -458,6 +459,9 @@ function normaliserLigne(table: TableEcrivable, ligne: Ligne): void {
   }
 }
 
+/** Pays d'une obra dont le code postal ne dit rien, lu seulement quand il sert. */
+type LecturePays = () => Promise<PaysObra | null>
+
 /**
  * L'équipe habituelle d'un chantier change, ou sa semaine de travail (samedis travaillés, jours d'un employé) : ses
  * jours passés gardent l'équipe d'avant (figerJoursPasses). Fait ici pour tous les écrans qui écrivent membres_ids ou
@@ -465,7 +469,7 @@ function normaliserLigne(table: TableEcrivable, ligne: Ligne): void {
  * encore (migration 20261128f) ou si la fiche est introuvable ; une lecture en échec n'empêche pas l'enregistrement (le
  * passé n'est alors pas figé, et le journal le dit).
  */
-async function figerPasseDuChantier(userId: string, id: string, ligne: Ligne, paysDeLEcran: PaysObra | null): Promise<void> {
+async function figerPasseDuChantier(userId: string, id: string, ligne: Ligne, paysParDefaut: LecturePays): Promise<void> {
   let enBase: Ligne | null
   try {
     enBase = await lireFiche('chantiers_btp', id, userId)
@@ -487,8 +491,8 @@ async function figerPasseDuChantier(userId: string, id: string, ligne: Ligne, pa
   if (!('equipe_par_jour' in enBase)) return
   const actuelle = lireEquipeParJour('equipe_par_jour' in ligne ? ligne.equipe_par_jour : enBase.equipe_par_jour)
   // Mêmes jours chômés que l'écran : jours hors de la semaine de travail de l'obra (week-end par défaut) et fériés
-  // nationaux de son pays (son code postal, sinon la langue de l'écran qui envoie la modification, comme ChantiersBTPV2).
-  const pays = paysDuCodePostal(enBase.code_postal) ?? paysDeLEcran
+  // nationaux de son pays (son code postal, sinon celui de la société, comme ChantiersBTPV2).
+  const pays = paysDuCodePostal(enBase.code_postal) ?? await paysParDefaut()
   const figee = figerJoursPasses({
     debut: typeof enBase.date_debut === 'string' ? enBase.date_debut : null,
     aujourdhui: heureLocale(Date.now(), FUSEAU_PAR_DEFAUT).date,
@@ -666,7 +670,7 @@ async function refusFaceALaFiche(
 }
 
 async function modifier(
-  userId: string, table: TableEcrivable, id: string, donnees: unknown, paysDeLEcran: PaysObra | null = null,
+  userId: string, table: TableEcrivable, id: string, donnees: unknown, paysParDefaut: LecturePays,
   langue: LangueMessages = 'fr',
 ): Promise<NextResponse> {
   if (!estObjet(donnees)) return refus('Données invalides')
@@ -689,7 +693,7 @@ async function modifier(
   if (table === 'chantiers_btp') ligne.updated_at = new Date().toISOString()
   // Après les contrôles : les jours figés ne reprennent que l'équipe déjà enregistrée sur la fiche.
   if (table === 'chantiers_btp' && ('membres_ids' in ligne || 'jours_travail' in ligne)) {
-    await figerPasseDuChantier(userId, id, ligne, paysDeLEcran)
+    await figerPasseDuChantier(userId, id, ligne, paysParDefaut)
   }
 
   // Aucune colonne à écrire (seuls les membres d'une équipe changent) : PostgREST ne renvoie aucune ligne pour
@@ -875,12 +879,17 @@ export async function POST(request: NextRequest) {
       return refus('La reprise des anciennes données est réservée au compte de l\'entreprise.', 403)
     }
     const societeId = perimetre.societeId
+    // Pays d'une obra dont le code postal ne dit rien : celui de la fiche de la société ; fiche illisible ou autre métier,
+    // celui de la langue de l'écran.
+    const paysParDefaut: LecturePays = async () =>
+      (getUserRole(user) === 'pro_societe' ? await lirePaysDeLaSociete(supabaseAdmin, societeId) : null)
+      ?? paysDeLaLangue(request.cookies.get('locale')?.value)
 
     switch (action) {
       case 'import': return await reprendre(societeId, table, data)
       case 'upsert_settings': return await enregistrerReglages(societeId, data)
       case 'insert': return await creer(societeId, table, data)
-      case 'update': return id ? await modifier(societeId, table, id, data, paysDeLaLangue(request.cookies.get('locale')?.value), langue) : refus('Action invalide')
+      case 'update': return id ? await modifier(societeId, table, id, data, paysParDefaut, langue) : refus('Action invalide')
       case 'delete': return id ? await supprimer(societeId, table, id) : refus('Action invalide')
       default: return refus('Action invalide')
     }

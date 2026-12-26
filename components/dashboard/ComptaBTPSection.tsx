@@ -9,7 +9,7 @@ import { signalerChargementImpossible, signalerEcritureRefusee, signalerPlafonds
 import { formatPrice } from '@/lib/utils'
 import { calculateBossCost, calculateEmployeeCost } from '@/lib/payroll/engine'
 import { getCompanyTypesByCountry } from '@/lib/config/companyTypes'
-import { paysFicheBtp, REGIMES_TVA, tauxDuType, typeDeLaFicheBtp } from '@/lib/btp/pays-societe'
+import { paysDeLaSociete, paysFicheBtp, REGIMES_TVA, tauxDuType, typeDeLaFicheBtp } from '@/lib/btp/pays-societe'
 import { calculateChantierProfitability, calculateGlobalProfitability } from '@/lib/services/profitability'
 import { simulateTax } from '@/lib/services/tax-simulation'
 import { repartitionDepensesObra, type DepenseObra } from '@/lib/btp/rentabilite-obra'
@@ -51,6 +51,13 @@ function couleurMarge(marge: number): string {
 }
 
 // STATUT_LABELS now derived from companyTypes config (handled dynamically below)
+
+/** Exemple d'une charge fixe : l'assurance que l'écran réclame dans ce pays (alertes de l'onglet). */
+const EXEMPLES_ASSURANCE = {
+  FR: { fr: 'ex: Assurance décennale', pt: 'ex.: Seguro decenal' },
+  PT: { fr: 'ex: Assurance responsabilité civile', pt: 'ex.: Seguro de responsabilidade civil' },
+} as const
+
 // Régimes de TVA / IVA : ceux du pays de la société (lib/btp/pays-societe.ts, REGIMES_TVA).
 
 const ECHEC_FRAIS_FIXE = 'Le frais fixe n\'a pas été enregistré. Réessayez dans un instant.'
@@ -82,6 +89,10 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
   const typeDeLaFiche = orgRole === 'pro_societe' && paysFicheBtp(artisan) !== null
     ? typeDeLaFicheBtp(artisan, (settings.country || 'FR') as 'FR' | 'PT')
     : undefined
+
+  // Impôt et assurance cités dans la langue de l'écran : ceux du pays de la fiche.
+  const paysSociete = paysDeLaSociete(orgRole === 'pro_societe' ? artisan : undefined, isPt)
+  const impot = paysSociete === 'PT' ? 'IRC' : 'IS'
 
   /** Lignes de la vue de rentabilité, telles que la base les rend (sans les contas d'obra : voir `data`). */
   const [vue, setVue] = useState<RentaData[]>([])
@@ -460,7 +471,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
               </select>
             </div>
             <div className={isV5 ? "v5-fg" : "v22-form-group"}>
-              <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Taxa de IRC' : 'Taux IS'} (%)</label>
+              <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? `Taxa de ${impot}` : `Taux ${impot}`} (%)</label>
               <input type="number" className={isV5 ? "v5-fi" : "v22-input"} value={settings.taux_is ?? ''}
                 onChange={e => saveSettings({ taux_is: Number(e.target.value) })}
                 placeholder="25" />
@@ -615,7 +626,7 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
               <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Descrição' : 'Libellé'}</label>
               <input className={isV5 ? "v5-fi" : "v22-input"} value={newChargeLabel}
                 onChange={e => setNewChargeLabel(e.target.value)}
-                placeholder={isPt ? 'ex.: Seguro de responsabilidade civil' : 'ex: Assurance décennale'} />
+                placeholder={EXEMPLES_ASSURANCE[paysSociete][isPt ? 'pt' : 'fr']} />
             </div>
             <div style={{ flex: 1, minWidth: 90 }}>
               <label className={isV5 ? "v5-fl" : "v22-form-label"}>{isPt ? 'Montante' : 'Montant'} (&euro;)</label>
@@ -718,14 +729,15 @@ export function ComptaBTPSection({ artisan, orgRole }: { artisan: import('@/lib/
                 message_fr: `${delays.length} chantier(s) en retard (${totalRetard}j cumulés)`,
                 message_pt: `${delays.length} obra(s) com atraso (${totalRetard} dias acumulados)` })
             }
+            // Comparaison calculée pour une société française seulement (lib/services/tax-simulation.ts).
             if (totals.irAlternative !== undefined && totals.recommendation) {
               const rec = totals.recommendation
               if (rec === 'ir') alerts.push({ type: 'info',
                 message_fr: `L'IR serait plus avantageux (${fmt(totals.irAlternative, dl)}€ vs IS ${fmt(totals.impots, dl)}€)`,
-                message_pt: `O IRS seria mais vantajoso (${fmt(totals.irAlternative, dl)} € vs IRC ${fmt(totals.impots, dl)} €)` })
+                message_pt: `O IR francês seria mais vantajoso (${fmt(totals.irAlternative, dl)} € vs IS ${fmt(totals.impots, dl)} €)` })
               if (rec === 'is') alerts.push({ type: 'info',
                 message_fr: `L'IS est le choix optimal (${fmt(totals.impots, dl)}€ vs IR ${fmt(totals.irAlternative, dl)}€)`,
-                message_pt: `O IRC é a escolha ideal (${fmt(totals.impots, dl)} € vs IRS ${fmt(totals.irAlternative, dl)} €)` })
+                message_pt: `O IS é a escolha ideal (${fmt(totals.impots, dl)} € vs IR francês ${fmt(totals.irAlternative, dl)} €)` })
             }
             if (alerts.length === 0) return null
             return (

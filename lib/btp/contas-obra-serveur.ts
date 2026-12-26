@@ -7,9 +7,9 @@ import { getUserRole } from '@/lib/auth-helpers'
 import { logger } from '@/lib/logger'
 import { CODES_TABLE_ABSENTE, TABLE_CONTAS } from '@/lib/btp/contas'
 import { niveauSur, type PerimetreBtp } from '@/lib/btp/perimetre-compte'
-import { paysFicheBtp } from '@/lib/btp/pays-societe'
+import { lirePaysDeLaSociete } from '@/lib/btp/pays-societe-serveur'
 import {
-  COLONNES_CONTA_OBRA, depenseDeLaConta, type DepenseDeConta, type LigneContaObra, type PaysIvaConta,
+  COLONNES_CONTA_OBRA, depenseDeLaConta, type DepenseDeConta, type LigneContaObra,
 } from '@/lib/btp/contas-obra'
 
 /** Contas d'obra lues au plus (au-delà, la liste des dépenses est dite incomplète). */
@@ -28,18 +28,6 @@ export interface LectureDesContas { detail: boolean }
  */
 export function lectureDesContas(user: User, perimetre: PerimetreBtp): LectureDesContas | null {
   return getUserRole(user) === 'pro_societe' ? { detail: niveauSur(perimetre, 'contas') === 'FULL' } : null
-}
-
-/** Pays de la fiche de la société (ses règles d'IVA) ; null si la fiche est illisible, absente ou en double. */
-async function paysDeLaSociete(admin: SupabaseClient, societeId: string): Promise<PaysIvaConta> {
-  const { data, error } = await admin.from('profiles_artisan').select('language').eq('user_id', societeId).limit(2)
-  if (error) {
-    logger.warn('[btp] contas des obras : fiche de la société illisible, IVA comptée en entier', { code: error.code })
-    return null
-  }
-  const fiches = (data ?? []) as Record<string, unknown>[]
-  // user_id n'est pas unique : deux fiches, aucune n'est choisie au hasard.
-  return fiches.length === 1 ? paysFicheBtp(fiches[0]) : null
 }
 
 /**
@@ -98,7 +86,7 @@ export async function depensesDesContas(
   const brutes = await lireContasObras(admin, societeId, chantierId)
   // Aucune conta d'obra (le cas de la plupart des lectures) : ni la fiche ni les réglages de la société ne sont lus.
   if (brutes === 'absente' || brutes.length === 0) return { lignes: [], coupee: false }
-  const [pays, recupere] = await Promise.all([paysDeLaSociete(admin, societeId), recupereIva(admin, societeId)])
+  const [pays, recupere] = await Promise.all([lirePaysDeLaSociete(admin, societeId), recupereIva(admin, societeId)])
   const options = { pays, recupereIva: recupere, detail: lecture.detail }
   const lignes = brutes.slice(0, PLAFOND_CONTAS_OBRAS).flatMap(l => {
     const depense = depenseDeLaConta(l, options)
