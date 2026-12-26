@@ -50,6 +50,14 @@ function plusProche(colonnes: readonly HTMLElement[], x: number): number {
   return distances.indexOf(Math.min(...distances))
 }
 
+/** L'écran glisse juste assez pour montrer le nom, sous des barres parfois plus hautes que lui : la fiche s'y accroche. */
+function montrerLeNom(nom: HTMLElement): void {
+  const zone = nom.closest('.v5-ct')
+  if (!zone) return
+  const cache = nom.getBoundingClientRect().bottom - zone.getBoundingClientRect().bottom
+  if (cache > 0) zone.scrollTop += cache + 8
+}
+
 /** Les barres montent l'une après l'autre, puis le montant du mois en cours apparaît. */
 function entrer(graphique: HTMLElement, retard: number): void {
   const colonnes = colonnesDe(graphique)
@@ -78,7 +86,9 @@ export function Colonnes({ libelle, nombre, enCours, detail, onOuvrir, haut = 0,
   })
   const ouvrir = (choisi: number) => {
     const nom = graphique.current && colonnesDe(graphique.current)[choisi]?.querySelector<HTMLElement>('.ax-abre')
-    if (nom) onOuvrir?.(choisi, nom)
+    if (!nom || !onOuvrir) return
+    montrerLeNom(nom)
+    onOuvrir(choisi, nom)
   }
   const auClic = (e: MouseEvent<HTMLElement>) => {
     const nom = e.target instanceof Element ? e.target.closest('.ax-abre') : null

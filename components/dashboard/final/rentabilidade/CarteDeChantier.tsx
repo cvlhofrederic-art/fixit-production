@@ -95,7 +95,8 @@ function Rapport({ ligne: { ca, resultat }, isPt }: Readonly<{ ligne: LigneRenta
 /** « (10,9 % du chiffre d'affaires) » */
 function partDite({ tauxFixes }: LigneRentabilite, isPt: boolean): string | null {
   if (estManque(tauxFixes)) return null
-  return ` (${nombre(tauxFixes, 1)}${isPt ? ' % da faturação' : `${INSECABLE}% du chiffre d'affaires`})`
+  const taux = nombre(tauxFixes, 1)
+  return isPt ? ` (${taux} % da faturação)` : ` (${taux}${INSECABLE}% du chiffre d'affaires)`
 }
 
 /** Un coût, retiré du chiffre d'affaires : « −1 234 € » ; un remboursement s'y ajoute. */

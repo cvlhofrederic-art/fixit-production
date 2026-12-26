@@ -45,7 +45,8 @@ export function BarreDesPostes({ postes, reference, benefice }: Readonly<BarrePr
 /** Un montant, « au moins » si une partie manque, un tiret s'il n'est pas lu. */
 export function montantEnMots(montant: number | Manque, partiel: boolean, isPt: boolean): string {
   if (estManque(montant)) return ABSENT
-  return partiel ? `${isPt ? 'pelo menos' : 'au moins'} ${euros(montant)}` : euros(montant)
+  if (!partiel) return euros(montant)
+  return `${isPt ? 'pelo menos' : 'au moins'} ${euros(montant)}`
 }
 
 /** Ligne d'une liste `.fr-l` : le poste, son montant et sa part de `reference`. */

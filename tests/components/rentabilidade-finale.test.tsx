@@ -155,7 +155,10 @@ describe('ce que montre l’écran', () => {
     expect(propre(curseur.getAttribute('aria-valuetext'))).toBe('Telhado, Previsto 487,50 €, Realizado 1 100 €, Desvio +612,50 €')
     // Entrée montre la fiche du chantier, comme un clic sur son numéro.
     fireEvent.keyDown(curseur, { key: 'Enter' })
-    expect(screen.getByRole('dialog')).toHaveTextContent('Cliente o2')
+    const fiche = screen.getByRole('dialog')
+    expect(fiche).toHaveTextContent('Cliente o2')
+    fireEvent.click(within(fiche).getByRole('button', { name: 'Fechar' }))
+    expect(curseur).toHaveFocus()
     expect([...container.querySelectorAll('.bh li')].map((li) => propre(li.textContent))).toEqual(['PinturaCH-001 · previsto 40%77,9%', 'TelhadoCH-002 · previsto 25%-12,7%'])
     expect(container.querySelector('.bh .neg')).toHaveTextContent('-12,7%')
   })
@@ -417,7 +420,7 @@ describe('détail et simulateur', () => {
     ouvrir()
     voirLeDetail('Pintura')
     regler('Custo extra (€)', saisi)
-    expect(simulation()[2]).toBe('Impacto 0 €')
+    expect(simulation()).toEqual(['Novo lucro 7 792,87 €', 'Nova margem 77,9%', 'Impacto 0 €'])
   })
 
   it('les hypothèses d’un chantier ne passent pas à l’autre', () => {

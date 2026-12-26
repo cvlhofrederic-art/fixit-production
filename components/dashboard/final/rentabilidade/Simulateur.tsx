@@ -2,7 +2,7 @@
 
 import { useId, useState, type CSSProperties } from 'react'
 import { Gauge, RotateCcw } from 'lucide-react'
-import { simuler, type BeneficeDuChantier, type Durees } from '@/lib/rentabilite/benefice-chantier'
+import { simuler, type BeneficeDuChantier, type Durees, type ResultatSimule } from '@/lib/rentabilite/benefice-chantier'
 import type { Chantier } from '../commun/chantier'
 import { classes } from '../commun/classes'
 import { Tuile } from '../commun/Etiquettes'
@@ -56,30 +56,36 @@ export default function Simulateur({ chantier, ca, durees, resultat, margePrevue
           <input type="number" min="0" step="any" className="rn-x" value={surcout} onChange={(e) => changer({ surcout: e.target.value })} />
         </label>
       </div>
-      <div className="cia-res rn-res" aria-live="polite">
-        <div><small>{isPt ? 'Novo lucro' : 'Nouveau bénéfice'}</small><b className={classes(simule.benefice < 0 && 'bad')} title={avant(euros(resultat.benefice), isPt)}>{euros(simule.benefice)}</b></div>
-        <div>
-          <small>{isPt ? 'Nova margem' : 'Nouvelle marge'}</small>
-          <b className={classes(simule.marge !== null && simule.marge < (margePrevue ?? 0) && 'bad')} title={resultat.marge === null ? undefined : avant(pourcent(resultat.marge), isPt)}>
-            {simule.marge === null ? ABSENT : pourcent(simule.marge)}
-          </b>
-        </div>
-        <div><small>Impact{isPt && 'o'}</small><b>{simule.impact > 0 ? `-${euros(simule.impact)}` : euros(0)}</b></div>
-        <button type="button" className="btn" onClick={() => setHypotheses(RIEN)}><RotateCcw className="i" aria-hidden="true" />{isPt ? 'Reiniciar' : 'Réinitialiser'}</button>
-        {/* Au repos, ces deux chiffres sont déjà sur la fiche. */}
-        {simule.impact > 0 && (
-          <>
-            <div><small>{isPt ? 'Nova nota' : 'Nouvelle note'}</small><b title={avant(`${noteDite(resultat.score)}/10`, isPt)}>{noteDite(simule.score)}/10</b></div>
-            <div>
-              <small>{`${isPt ? 'Lucro' : 'Bénéfice'} / ${unJour(chantier, isPt)}`}</small>
-              <b className={classes(simule.benefice < 0 && 'bad')} title={resultat.parJour === null ? undefined : avant(euros(resultat.parJour), isPt)}>{simule.parJour === null ? ABSENT : euros(simule.parJour)}</b>
-            </div>
-          </>
-        )}
-      </div>
+      <Resultat chantier={chantier} resultat={resultat} simule={simule} margePrevue={margePrevue} reinitialiser={() => setHypotheses(RIEN)} isPt={isPt} />
     </div>
   )
 }
+
+type ResultatProps = Pick<SimulateurProps, 'chantier' | 'resultat' | 'margePrevue' | 'isPt'> & { simule: ResultatSimule; reinitialiser: () => void }
+
+/** Ce que deviennent le bénéfice et la marge ; au survol, leur valeur d'aujourd'hui. */
+function Resultat({ chantier, resultat, simule, margePrevue, reinitialiser, isPt }: Readonly<ResultatProps>) {
+  const { benefice, marge, impact } = simule
+  const enPerte = classes(benefice < 0 && 'bad')
+  const sousLaPrevue = marge !== null && marge < (margePrevue ?? 0)
+  return (
+    <div className="cia-res rn-res" aria-live="polite">
+      <div><small>{isPt ? 'Novo lucro' : 'Nouveau bénéfice'}</small><b className={enPerte} title={avant(euros(resultat.benefice), isPt)}>{euros(benefice)}</b></div>
+      <div><small>{isPt ? 'Nova margem' : 'Nouvelle marge'}</small><b className={classes(sousLaPrevue && 'bad')} title={avant(siConnu(resultat.marge, pourcent), isPt)}>{siConnu(marge, pourcent)}</b></div>
+      <div><small>Impact{isPt && 'o'}</small><b>{impact > 0 ? `-${euros(impact)}` : euros(0)}</b></div>
+      <button type="button" className="btn" onClick={reinitialiser}><RotateCcw className="i" aria-hidden="true" />{isPt ? 'Reiniciar' : 'Réinitialiser'}</button>
+      {/* Au repos, ces deux chiffres sont déjà sur la fiche. */}
+      {impact > 0 && (
+        <>
+          <div><small>{isPt ? 'Nova nota' : 'Nouvelle note'}</small><b title={avant(`${noteDite(resultat.score)}/10`, isPt)}>{noteDite(simule.score)}/10</b></div>
+          <div><small>{`${isPt ? 'Lucro' : 'Bénéfice'} / ${unJour(chantier, isPt)}`}</small><b className={enPerte} title={avant(siConnu(resultat.parJour, euros), isPt)}>{siConnu(simule.parJour, euros)}</b></div>
+        </>
+      )}
+    </div>
+  )
+}
+
+const siConnu = (valeur: number | null, enTexte: (valeur: number) => string): string => (valeur === null ? ABSENT : enTexte(valeur))
 
 /** Valeur d'aujourd'hui, au survol de la nouvelle. */
 const avant = (valeur: string, isPt: boolean): string => `${isPt ? 'Hoje' : "Aujourd'hui"}${deuxPoints(isPt)}${valeur}`

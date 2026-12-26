@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Clock, Euro } from 'lucide-react'
+import { Clock, Euro, Info } from 'lucide-react'
 import { toast } from 'sonner'
 import type { CoutsHoraires } from '@/lib/rentabilite/chantiers'
 import { useLocale } from '@/lib/i18n/context'
@@ -26,6 +26,8 @@ interface FenetreCoutsProps {
 }
 
 const enNombre = (texte: string): number => Number.parseFloat(texte)
+/** Un coût vide ou nul serait remplacé en silence par un coût moyen dans le calcul. */
+const estUnCout = (texte: string): boolean => enNombre(texte) > 0
 
 /** Coût d'une heure de chaque fonction : il chiffre la main-d'œuvre de tous les chantiers. */
 export default function FenetreCouts({ couts, enregistrer, lectureSeule, fermer }: Readonly<FenetreCoutsProps>) {
@@ -41,8 +43,7 @@ export default function FenetreCouts({ couts, enregistrer, lectureSeule, fermer 
   }
   const valider = () => {
     if (lectureSeule) return fermer()
-    // Un coût vide ou nul serait remplacé en silence par un coût moyen dans le calcul.
-    const aCorriger = FONCTIONS.filter(({ cle }) => !(enNombre(saisies[cle]) > 0)).map(({ cle }) => cle)
+    const aCorriger = FONCTIONS.filter(({ cle }) => !estUnCout(saisies[cle])).map(({ cle }) => cle)
     setFautives(new Set(aCorriger))
     if (aCorriger.length > 0) return setErreur(isPt ? 'Indique um custo superior a zero para cada função.' : 'Indiquez un coût supérieur à zéro pour chaque fonction.')
     if (!enregistrer(Object.fromEntries(FONCTIONS.map(({ cle }) => [cle, enNombre(saisies[cle])])))) return setErreur(NON_ENREGISTRE[isPt ? 'pt' : 'fr'])
@@ -55,10 +56,9 @@ export default function FenetreCouts({ couts, enregistrer, lectureSeule, fermer 
       icone={Clock} couleur="b" titre={titre} ecran={isPt ? 'Rentabilidade das obras' : 'Rentabilité des chantiers'} erreur={erreur}
       action={enregistrerOuFermer[lectureSeule ? 0 : 1]} avecAnnuler={!lectureSeule} fermer={fermer} valider={valider}
     >
-      <p className="cap">
-        {isPt
-          ? 'Custo por hora aplicado às horas registadas, por função, encargos incluídos.'
-          : 'Coût horaire appliqué aux heures pointées, par fonction, charges comprises.'}
+      <p className="cap jn-nt">
+        <Info className="i" aria-hidden="true" />
+        {isPt ? 'Custo por hora registada e por função, encargos incluídos.' : 'Coût par heure pointée et par fonction, charges comprises.'}
       </p>
       <div className="oc-g2">
         {FONCTIONS.map(({ cle, pt, fr }) => (

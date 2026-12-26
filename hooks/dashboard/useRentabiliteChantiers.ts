@@ -140,6 +140,16 @@ function useCoutsHorairesALaFrappe(artisanId: string | undefined) {
   return { coutsHoraires, saveCoutsHoraires }
 }
 
+/** Lignes de travaux d'une situation : `travaux`, ou `lignes` sous son ancien nom. */
+function travauxDe({ travaux, lignes }: Record<string, unknown>) {
+  if (Array.isArray(travaux)) return travaux
+  if (!lignes) return []
+  return (lignes as Record<string, unknown>[]).map((ligne) => ({
+    poste: ligne.poste || '', quantite: Number(ligne.quantite) || 0, unite: ligne.unite || '',
+    prixUnit: Number(ligne.prix_unit || ligne.prixUnit) || 0, avancement: Number(ligne.avancement) || 0,
+  }))
+}
+
 /** Les cinq listes du serveur ; une liste vide ou refusée laisse la place à celle, ancienne, de ce navigateur. */
 function useListesDesChantiers(artisan: Artisan) {
   const [chantiers, setChantiers] = useState<Chantier[]>([])
@@ -203,10 +213,7 @@ function useListesDesChantiers(artisan: Artisan) {
           id: s.id, chantier: s.chantier || '', chantier_id: s.chantier_id || '',
           client: s.client || '', numero: s.numero || 0, date: s.date || '',
           montantMarche: s.montant_marche || s.montantMarche || 0,
-          travaux: Array.isArray(s.travaux) ? s.travaux : (s.lignes ? (s.lignes as unknown[]).map((l: unknown) => {
-            const line = l as Record<string, unknown>
-            return { poste: line.poste || '', quantite: Number(line.quantite) || 0, unite: line.unite || '', prixUnit: Number(line.prix_unit || line.prixUnit) || 0, avancement: Number(line.avancement) || 0 }
-          }) : []),
+          travaux: travauxDe(s),
           statut: s.statut || '',
         })))
         else setSituations(load(`situations_${artisan.id}`))

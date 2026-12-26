@@ -59,6 +59,7 @@ export default function DetailDuChantier({ ligne, coutOuvrier, pays, carte, dema
 // ── Les quatre chiffres ──────────────────────────────────────────────────────
 
 const enEuros = (montant: number | null | undefined): string => (montant === null || montant === undefined ? ABSENT : euros(montant))
+const aucunCout = (isPt: boolean): string => (isPt ? 'Nenhum custo registado' : 'Aucun coût enregistré')
 const connu = (resultat: LigneRentabilite['resultat']): BeneficeDuChantier | undefined => (estManque(resultat) ? undefined : resultat)
 
 function Chiffres({ ligne: { chantier, durees, resultat }, isPt }: Readonly<{ ligne: LigneRentabilite; isPt: boolean }>) {
@@ -68,6 +69,7 @@ function Chiffres({ ligne: { chantier, durees, resultat }, isPt }: Readonly<{ li
   const retard = chantier.enRetard ? chantier.joursPerdus : 0
   const teinte: TeinteTuile = perte ? 'r' : 'g'
   const delai = isPt ? 'Dentro do prazo' : 'Dans les délais'
+  const enRetard = `${joursDites(retard, chantier, isPt)} ${isPt ? 'de atraso' : 'de retard'}`
   return (
     <div className="ft-rec rn-k">
       <div><Tuile icone={TrendingUp} teinte={teinte} /><span><small>{isPt ? 'Lucro líquido' : 'Bénéfice net'}</small><b className={classes(perte && 'bad')}>{enEuros(compte?.benefice)}</b></span></div>
@@ -75,7 +77,7 @@ function Chiffres({ ligne: { chantier, durees, resultat }, isPt }: Readonly<{ li
         <Tuile icone={CalendarDays} teinte={retard > 0 ? 'r' : 'b'} />
         <span>
           <small>{isPt ? 'Duração da obra' : 'Durée du chantier'}</small><b>{prevus > 0 ? `${reels} / ${joursDites(prevus, chantier, isPt)}` : ABSENT}</b>
-          {prevus > 0 && <small className={retard > 0 ? 'bad' : 'ok'}>{retard > 0 ? `${joursDites(retard, chantier, isPt)} ${isPt ? 'de atraso' : 'de retard'}` : delai}</small>}
+          {prevus > 0 && <small className={retard > 0 ? 'bad' : 'ok'}>{retard > 0 ? enRetard : delai}</small>}
         </span>
       </div>
       <div><Tuile icone={Euro} teinte={teinte} /><span><small>{`${isPt ? 'Lucro' : 'Bénéfice'} / ${unJour(chantier, isPt)}`}</small><b>{enEuros(compte?.parJour)}</b></span></div>
@@ -117,13 +119,18 @@ function OuVaLArgent({ ligne, pays, isPt }: Readonly<{ ligne: LigneRentabilite; 
   const { ca, resultat, realise } = ligne
   const compte = connu(resultat)
   const postes = postesDe(ligne, isPt)
+  const sansCout = aucunCout(isPt)
   return (
     <section className="rn-b">
       <h3 className="fc-h"><Tuile icone={Receipt} teinte="y" /><span>{isPt ? 'Para onde vai o dinheiro' : "Où va l'argent"}</span></h3>
       <div className="fr-t">
         <div><small>{isPt ? 'Volume de negócios' : "Chiffre d'affaires"}</small><b>{estManque(ca) ? ABSENT : euros(ca)}</b></div>
-        <div><small>{isPt ? 'Lucro líquido' : 'Bénéfice net'}</small><b className={compte && (compte.benefice < 0 ? 'bad' : 'ok')}>{enEuros(compte?.benefice)}</b></div>
-        {realise === 0 && <span className="st mute">{isPt ? 'Nenhum custo registado' : 'Aucun coût enregistré'}</span>}
+        <div>
+          <small>{isPt ? 'Lucro líquido' : 'Bénéfice net'}</small>
+          <b className={compte && (compte.benefice < 0 ? 'bad' : 'ok')} title={realise === 0 ? sansCout : undefined}>
+            {enEuros(compte?.benefice)}{realise === 0 && <span className="ax-sr">, {sansCout}</span>}
+          </b>
+        </div>
         {estManque(resultat) && <span className="st mute">{phraseDuManque(resultat, isPt)}</span>}
       </div>
       {compte && !estManque(ca) && <BarreDesPostes postes={postes} reference={Math.max(1, ca)} benefice={compte.benefice} />}
@@ -184,7 +191,7 @@ function EtatDuSeuil({ ligne: { resultat, durees }, seuil, isPt }: Readonly<{ li
     return <span className={`st ${ecart < 0 ? 'bad' : 'ok'}`}>{margeDeJours(ecart, isPt)}</span>
   }
   if (joursDeCalcul(durees) === 0) return <span className="st mute">{isPt ? 'Sem datas' : 'Sans dates'}</span>
-  return <span className="st mute">{isPt ? 'Nenhum custo registado' : 'Aucun coût enregistré'}</span>
+  return <span className="st mute">{aucunCout(isPt)}</span>
 }
 
 function Frise({ ligne, seuil, isPt }: Readonly<{ ligne: LigneRentabilite; seuil: number; isPt: boolean }>) {
@@ -193,7 +200,7 @@ function Frise({ ligne, seuil, isPt }: Readonly<{ ligne: LigneRentabilite; seuil
   return (
     <>
       <div className="rn-r" role="img" aria-label={`${isPt ? 'Limiar' : 'Seuil'} ${seuil}, ${aujourdhui}`}>
-        {traits.map(({ tient, aVenir }, rang) => <i key={rang} className={classes(tient ? 'dia-ok' : 'dia-ko', aVenir && 'vem')} />)}
+        {traits.map(({ jour, tient, aVenir }) => <i key={jour} className={classes(tient ? 'dia-ok' : 'dia-ko', aVenir && 'vem')} />)}
         <b style={{ left: `${repere.toFixed(1)}%` }} />
       </div>
       <div className="rn-rl"><span>{isPt ? 'dia' : 'jour'} 1</span><span className="hj">{aujourdhui}</span></div>

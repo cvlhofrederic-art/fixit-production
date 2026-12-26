@@ -51,18 +51,19 @@ export default function Indicateurs({ totaux, nombre, objectif, isPt }: Readonly
 }
 
 function beneficeTotal({ total, part, rangs }: Exclude<Totaux['benefice'], string>, isPt: boolean): Chiffres {
+  const enFrancais = (pourcentage: string) => `${pourcentage.replace('%', `${INSECABLE}%`)} du CA`
   return {
     ton: total < 0 ? 'bad' : 'ok', valeur: euros(total), graphique: barres(rangs),
-    legende: part !== null && (isPt ? `${pourcent(part)} da faturação` : `${pourcent(part).replace('%', `${INSECABLE}%`)} du CA`),
+    legende: part !== null && (isPt ? `${pourcent(part)} da faturação` : enFrancais(pourcent(part))),
   }
 }
 
 function notees({ rangs, rentables, aRisque }: Exclude<Totaux['notes'], string>, isPt: boolean): Chiffres {
   const aucun = isPt ? 'nenhuma' : 'aucun'
-  const risque = `${aRisque === 0 ? aucun : aRisque} ${isPt ? 'em risco' : 'à risque'}`
+  const nombreARisque = aRisque === 0 ? aucun : aRisque
   return {
     valeur: `${rentables}/${rangs.length}`,
-    legende: <>{isPt ? 'obras com nota 7 ou mais' : 'chantiers notés 7 ou plus'}<span className="ax-sr">{`, ${risque}`}</span></>,
+    legende: <>{isPt ? 'obras com nota 7 ou mais' : 'chantiers notés 7 ou plus'}<span className="ax-sr">{`, ${nombreARisque} ${isPt ? 'em risco' : 'à risque'}`}</span></>,
     graphique: {
       type: 'pastilles',
       elements: rangs.map(({ ligne, valeur }) => ({

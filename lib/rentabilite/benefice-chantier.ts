@@ -47,10 +47,10 @@ export function dureesDuChantier(
 ): Durees {
   const { statut, dateDebut, dateFin } = chantier
   const termine = statut === 'Terminé'
-  const commence = termine || dateDebut <= aujourdhui
+  const jusqua = termine ? dateFin : aujourdhui
   return {
     prevus: joursDeTravail(dateDebut, dateFin, ouvre),
-    reels: commence ? joursDeTravail(dateDebut, termine ? dateFin : aujourdhui, ouvre) : 0,
+    reels: termine || dateDebut <= aujourdhui ? joursDeTravail(dateDebut, jusqua, ouvre) : 0,
     parMois: joursParMois(chantier),
   }
 }
@@ -88,7 +88,7 @@ const ALLONGEMENT = 1.4
 
 export interface FriseDuSeuil {
   /** Un trait par tranche de temps : le chantier paie encore ses coûts, et ce temps est à venir. */
-  traits: { tient: boolean; aVenir: boolean }[]
+  traits: { jour: number; tient: boolean; aVenir: boolean }[]
   /** Place du jour présent, en % de la frise. */
   repere: number
 }
@@ -98,7 +98,7 @@ export function friseDuSeuil(seuil: number, { prevus, reels }: Durees): FriseDuS
   const total = Math.max(base, Math.min(seuil, Math.round(base * ALLONGEMENT)))
   const traits = Array.from({ length: TRAITS }, (_, i) => {
     const jour = ((i + 0.5) / TRAITS) * total
-    return { tient: jour <= seuil, aVenir: jour > reels }
+    return { jour, tient: jour <= seuil, aVenir: jour > reels }
   })
   return { traits, repere: Math.min(100, (reels / total) * 100) }
 }
