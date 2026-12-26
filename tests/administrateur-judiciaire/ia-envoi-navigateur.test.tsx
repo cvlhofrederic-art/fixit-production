@@ -2593,6 +2593,12 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       ['Mme Kerbrat Anne M. Le Dû Paul', 'Le Dû'],
       ['KERBRAT Yann - LE DÛ Marie', 'Le Dû'],
       ['Paul Le Dû, Anne Le Bien, Linh Le Van', 'Le Bien'],
+      ['Paul Le Dû pas à jour', 'Le Dû'],
+      ['Paul Le Dû rez-de-chaussée', 'Le Dû'],
+      ['Mme Le Dû de La Tour', 'Le Dû'],
+      // Nom d'usage double.
+      ['Paul Le Dû-Kerbrat', 'Le Dû'],
+      ['Kerbrat-Le Dû Anne', 'Le Dû'],
     ])('fiche « %s » : « %s » n’est jamais envoyé sans question', async (nom, cite) => {
       for (const ecrit of [cite, cite.replace(' ', '')]) {
         const message = `Relancer pour la pièce ${ecrit}.pdf.`
@@ -2607,6 +2613,10 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       ['Paul Kerbrat gérant de la société', 'ENTRETIEN DE LA TOITURE'],
       ['Paul Kerbrat représenté par la société', 'TRAVAUX PAR LA COPROPRIÉTÉ'],
       ['Paul Kerbrat héritier de la succession', 'ENTRETIEN DE LA TOITURE'],
+      ['Kerbrat Anne (de la 2e tranche)', 'ENTRETIEN DE LA TOITURE'],
+      ['M. Kerbrat (tout le 3e étage)', 'TOUT LE BÂTIMENT EST CONCERNÉ'],
+      ['Paul Kerbrat - plus de 3 mois de retard', 'PLUS DE DÉTAILS DEMAIN'],
+      ['Mme Kerbrat, au moins 2 lots', 'AU MOINS TROIS DEVIS'],
       ['Paul Le Dû usufruitier pour le tout', 'DEVIS POUR LE PORTAIL'],
       ['Awen Le Dû - lots 12 et 13 en plus', 'TRAVAUX EN PLUS'],
       ['Paul Kerbrat et Anne Kerbrat tous les 2', 'TOUS LES LOTS'],

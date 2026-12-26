@@ -721,18 +721,24 @@ const MENTIONS_LUES: ReadonlySet<string> = new Set('et ou epouse epoux ep nee ct
 
 /** Mots qui ouvrent une mention après le nom : « par son fils », « sous tutelle », « chez sa fille », « (il est parti) ». */
 const OUVREURS_DE_MENTION: ReadonlySet<string> = new Set(
-  'par pour sous sur dans en avec sans contre chez dit dite ne il elle ils elles est sont tous toutes'.split(' '),
+  'par pour sous sur dans en avec sans contre chez dit dite ne il elle ils elles est sont tout tous toute toutes plus moins pas mais aux rez'.split(' '),
 )
 /** Ce qui sépare deux personnes, ou une personne et sa mention : virgule, barre, parenthèse, chiffre, tiret isolé. */
 const SEPARATEURS_DE_FICHE = /[^\p{L}\p{M}\s.'’\-\u2010\u2011]+|\s[-\u2010\u2011]|[-\u2010\u2011]\s/u
+/** « de la 2e tranche » : une mention, que le chiffre couperait après « de la ». */
+const DE_LA_CHIFFREE = /(?<!\p{L})de la\s+(?=\p{N})/giu
+/** Trait d'un nom double (« Le Dû-Kerbrat »), pas de « sous-location ». */
+const TRAIT_DE_NOM_DOUBLE = /[-\u2010\u2011](?=\p{Lu})/gu
 
 /** Rangs des mots qui ne sont pas du nom dans un morceau de fiche : civilité, « et », « gérant », « de la société », « par »… */
 function lireMentions(mots: readonly MotEcrit[], poids: (mot: string) => Poids): (rang: number) => boolean {
   const lu = (rang: number) => mots[rang]?.mot ?? ''
   const listee = (rang: number) => [TITRES_LUS, MENTIONS_LUES, MENTIONS_DE_FICHE].some((liste) => liste.has(lu(rang)))
-  /** « de la société », « de son fils » : « de » et son article, derrière ou devant un mot de mention. */
+  /** Mot qui n'est ni d'un nom fait de petits mots, ni un prénom : « de la société », « de La Tour », pas « De La » seul. */
+  const horsDuNom = (rang: number) => rang < mots.length && (listee(rang) || OUVREURS_DE_MENTION.has(lu(rang)) || !['neutre', 'prénom'].includes(poids(lu(rang))))
+  /** « de la société », « de son fils » : « de » et son article, derrière une mention ou devant un tel mot. */
   const deMention = (rang: number) =>
-    lu(rang) === 'de' && (ARTICLES.has(lu(rang + 1)) || POSSESSIFS.has(lu(rang + 1))) && (MENTIONS_DE_FICHE.has(lu(rang - 1)) || listee(rang + 2))
+    lu(rang) === 'de' && (ARTICLES.has(lu(rang + 1)) || POSSESSIFS.has(lu(rang + 1))) && (MENTIONS_DE_FICHE.has(lu(rang - 1)) || horsDuNom(rang + 2))
   /** « Van Est », « Le Sur » : derrière une seule particule, le mot peut finir le nom ; pas « Le Van sous tutelle ». */
   const finitUnNom = (rang: number) =>
     PARTICULES_LUES.has(lu(rang - 1)) &&
@@ -751,7 +757,8 @@ function lireMentions(mots: readonly MotEcrit[], poids: (mot: string) => Poids):
  */
 function nomsDeFamilleFaitsDeNeutres(nom: string, poids: (mot: string) => Poids): MotEcrit[][] {
   const noms: MotEcrit[][] = []
-  for (const morceau of nom.normalize('NFKC').split(SEPARATEURS_DE_FICHE)) {
+  const ecrit = nom.normalize('NFKC').replace(DE_LA_CHIFFREE, ', ')
+  for (const morceau of new Set([ecrit, ecrit.replace(TRAIT_DE_NOM_DOUBLE, ', ')].flatMap((lecture) => lecture.split(SEPARATEURS_DE_FICHE)))) {
     const mots = motsDuNom(morceau).filter(({ mot }) => mot.length >= 2 || TITRES_LUS.has(mot))
     const mention = lireMentions(mots, poids)
     let debut = 0
