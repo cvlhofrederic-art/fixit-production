@@ -1082,7 +1082,7 @@ export default function ArtisanProfilePage() {
               </p>
             </div>
             <div className="flex items-center gap-1 flex-shrink-0">
-              {noteFiche === null ? <span className="text-xs text-text-muted">{sansAvis}</span> : (<>
+              {noteFiche === null ? <span className="text-xs text-text-muted text-right max-w-16 sm:max-w-none">{sansAvis}</span> : (<>
                 <Star className="w-4 h-4 fill-[#FFC107] text-yellow" />
                 <span className="font-semibold text-sm">{noteFiche}</span>
               </>)}
