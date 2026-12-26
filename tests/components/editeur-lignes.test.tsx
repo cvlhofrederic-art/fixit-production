@@ -71,7 +71,7 @@ describe('document neuf', () => {
     await ouvrir({ societe: locale === 'pt' ? SOCIETE_PT : undefined })
     const unites = choixDe(screen.getByLabelText(locale === 'pt' ? 'Unidade, linha 1' : 'Unité, ligne 1'))
     expect(unites).toEqual(expect.arrayContaining([...attendues]))
-    expect(unites.filter((unite) => (etrangeres as readonly string[]).includes(unite))).toEqual([])
+    expect(unites.filter((unite) => (etrangeres as readonly (string | undefined)[]).includes(unite))).toEqual([])
   })
 
   it('écran français, société portugaise : mots français, taux portugais, pas de remise', async () => {
