@@ -53,7 +53,7 @@ export default function ModDefinicoes() {
       <PageHead title={t.titre} lede={t.chapeau} />
       <Panel title={ab.titre}>
         <div style={{ padding: 18, background: 'var(--v54-cream)', borderRadius: 12, display: 'flex', alignItems: 'center', gap: 18, marginBottom: 14 }}>
-          <div style={{ flex: 1 }}><b style={{ fontSize: 15 }}>{ab.essai}</b><div style={{ fontSize: 12, color: 'var(--v54-gold-700)', marginTop: 2, fontWeight: 600 }}>{ab.restant}</div></div>
+          <div style={{ flex: 1 }}><b style={{ fontSize: 15 }}>{ab.essai}</b><div style={{ fontSize: 12, color: 'var(--v54-gold-700)', marginTop: 2, fontWeight: 600 }}>{ab.acces}</div></div>
           <Pill kind="dark" noDot>{ab.pastille}</Pill>
         </div>
         <Button variant="gold" style={{ width: '100%', padding: 14, justifyContent: 'center' }} onClick={soon(ab.titre, ab.formules)}>{ab.choisir}</Button>
