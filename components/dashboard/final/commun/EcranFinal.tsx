@@ -51,12 +51,14 @@ interface EnTeteEcranProps {
   aller: Aller
   /** Le compte voit cet écran sans pouvoir le modifier. */
   lectureSeule?: boolean
+  /** Après le titre, sur la même ligne : état d'un enregistrement. */
+  suite?: ReactNode
   /** Boutons à droite du titre, un seul jaune au plus. */
   actions?: ReactNode
 }
 
 /** En-tête d'un écran du design final : fil, titre, sous-titre et boutons. */
-export function EnTeteEcran({ titre, sousTitre, rubrique, aller, lectureSeule = false, actions }: Readonly<EnTeteEcranProps>) {
+export function EnTeteEcran({ titre, sousTitre, rubrique, aller, lectureSeule = false, suite, actions }: Readonly<EnTeteEcranProps>) {
   const isPt = useLocale() === 'pt'
   return (
     <div className={rubrique ? 'page-head mod' : 'page-head'}>
@@ -71,6 +73,7 @@ export function EnTeteEcran({ titre, sousTitre, rubrique, aller, lectureSeule = 
         <div className="h1row">
           <h1>{titre}</h1>
           {lectureSeule && <span className="tag">{isPt ? 'Só leitura' : 'Lecture seule'}</span>}
+          {suite}
         </div>
         {sousTitre && <p className="sub">{sousTitre}</p>}
       </div>

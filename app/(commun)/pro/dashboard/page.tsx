@@ -57,6 +57,7 @@ import { estRoleDeTerrain, peutModifierFicheDeMonProfil } from '@/lib/permission
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { useArriveeSurEcran, ZONE_FOCALISABLE } from '@/components/dashboard/final/commun/arrivee'
 import { useLectureDocuments } from '@/hooks/dashboard/useLectureDocuments'
+import { useLectureHoraires } from '@/hooks/dashboard/useLectureHoraires'
 import { useLectureReservations } from '@/hooks/dashboard/useLectureReservations'
 import { documentsDuNavigateur } from '@/lib/documents/relecture-documents'
 import { annulerAlertesProgrammees } from '@/lib/btp/alerte-meteo-telephone'
@@ -151,6 +152,7 @@ const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrat
 const EquipesFinal = dynamic(() => import('@/components/dashboard/final/equipes/EquipesFinal'), { loading: SectionLoader })
 const PrestationsFinal = dynamic(() => import('@/components/dashboard/final/prestations/PrestationsFinal'), { loading: SectionLoader })
 const RapportsFinal = dynamic(() => import('@/components/dashboard/final/rapports/RapportsFinal'), { loading: SectionLoader })
+const HorairesFinal = dynamic(() => import('@/components/dashboard/final/horaires/HorairesFinal'), { loading: SectionLoader })
 const OutillageFinal = dynamic(() => import('@/components/dashboard/final/outillage/OutillageFinal'), { loading: SectionLoader })
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { loading: SectionLoader })
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { loading: SectionLoader })
@@ -259,6 +261,8 @@ function DashboardPage() {
   // ── Custom hooks (state + logic extracted) ──
   const svcHook = useServices(artisan?.id, t)
   const { services, setServices, showMotifModal, setShowMotifModal, editingMotif, motifForm, setMotifForm, savingMotif, openNewMotif, openEditMotif, saveMotif, toggleMotifActive, deleteMotif } = svcHook
+  // Prestations pas lues (compte invité, panne) : l'écran Horaires final ne dira pas « aucun lot ».
+  const [servicesLus, setServicesLus] = useState(false)
 
   // Agenda et horaires d'un compte invité : ceux de la fiche de SA société (idFicheDocuments) ; le cache du navigateur
   // reste rangé sous son propre compte. Pour un artisan ou le gérant, les deux identifiants sont les mêmes.
@@ -268,7 +272,8 @@ function DashboardPage() {
   const { absences, setAbsences, showAbsenceModal, setShowAbsenceModal, newAbsence, setNewAbsence, createAbsence, deleteAbsence, isDateAbsent } = absHook
 
   const availHook = useAvailability(artisan, setArtisan)
-  const { availability, dayServices, setDayServices, autoAccept, setAutoAccept, savingAvail, toggleAutoAccept, toggleDayAvailability, updateAvailabilityTime, toggleDayService, loadCalendarData, rafraichirHoraires, getCalendarHours } = availHook
+  const { availability, dayServices, setDayServices, autoAccept, setAutoAccept, savingAvail, toggleAutoAccept, toggleDayAvailability, updateAvailabilityTime, toggleDayService, rafraichirHoraires, getCalendarHours } = availHook
+  const { lectureHoraires, lireHoraires } = useLectureHoraires(availHook)
 
   const bkHook = useBookings(artisan, services, isPt)
   const {
@@ -657,6 +662,7 @@ function DashboardPage() {
     setBookings(mergedBookings)
     noterReservations(aid, bookingsRes)
     setServices(servicesRes.data || [])
+    setServicesLus(Boolean(servicesRes.data))
 
     // Auto-add clients from bookings (deferred, non-blocking).
     // Borné aux 100 plus récents (tableau trié desc) : l'objet du mécanisme est
@@ -670,16 +676,18 @@ function DashboardPage() {
     requestAnimationFrame(() => { for (const b of confirmed) autoAddClientFromBooking(b) })
   }
 
+  const chargerAgenda = useCallback(async () => {
+    if (!ficheAgenda) return
+    // Un compte invité n'amorce pas de créneaux par défaut sur la fiche de la société (useAvailability).
+    const apiAbsences = await lireHoraires(ficheAgenda, !agendaDeLaSociete)
+    // Les saisies gardées dans le navigateur pendant la panne d'enregistrement restent affichées (fusionnerAbsences).
+    if (apiAbsences && apiAbsences.length > 0) setAbsences(prev => fusionnerAbsences(apiAbsences, prev))
+  }, [ficheAgenda, agendaDeLaSociete, lireHoraires, setAbsences])
+
   // Lazy-load calendar/horaires data when first visited
   useEffect(() => {
-    if ((activePage === 'calendar' || activePage === 'horaires') && ficheAgenda) {
-      // Un compte invité n'amorce pas de créneaux par défaut sur la fiche de la société (useAvailability).
-      void loadCalendarData(ficheAgenda, !agendaDeLaSociete).then((apiAbsences) => {
-        // Les saisies gardées dans le navigateur pendant la panne d'enregistrement restent affichées (fusionnerAbsences).
-        if (apiAbsences && apiAbsences.length > 0) setAbsences(prev => fusionnerAbsences(apiAbsences, prev))
-      })
-    }
-  }, [activePage, ficheAgenda, agendaDeLaSociete, loadCalendarData, setAbsences])
+    if (activePage === 'calendar' || activePage === 'horaires') void chargerAgenda()
+  }, [activePage, chargerAgenda])
 
   // ── Navigation — syncs state + URL (bookmarkable, back/forward works) ──
   // `remplacer` : l'adresse courante est remplacée au lieu d'ajouter une entrée d'historique.
@@ -1327,14 +1335,19 @@ function DashboardPage() {
           {/* ────── HORAIRES D'OUVERTURE ────── */}
           {activePage === 'horaires' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nos horários' : "Erreur dans les horaires"}>
-            <HorairesSection
+            {designFinal && artisan ? (
+              <HorairesFinal
+                artisan={artisan} services={servicesLus ? services : null} horaires={availHook} lecture={lectureHoraires}
+                relire={chargerAgenda} {...entreeEcranFinal}
+              />
+            ) : <HorairesSection
               artisan={artisan!} services={services} availability={availability}
               dayServices={dayServices} autoAccept={autoAccept} savingAvail={savingAvail}
               toggleAutoAccept={toggleAutoAccept} toggleDayAvailability={toggleDayAvailability}
               updateAvailabilityTime={updateAvailabilityTime} toggleDayService={toggleDayService}
               saveAllDayServices={availHook.saveAllDayServices}
               DAY_NAMES={DAY_NAMES} orgRole={orgRole}
-            />
+            />}
             </SectionErrorBoundary>
           )}
 

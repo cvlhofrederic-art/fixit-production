@@ -16,6 +16,7 @@ const ECRANS_FINAUX: CartePrechargement = {
   clients: () => import('./clients/ClientsFinal'),
   equipes: () => import('./equipes/EquipesFinal'),
   outillage: () => import('./outillage/OutillageFinal'),
+  horaires: () => import('./horaires/HorairesFinal'),
 }
 
 /** Un écran refait a son propre en-tête, avec son fil « Tableau de bord › rubrique ». */

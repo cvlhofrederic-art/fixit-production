@@ -823,6 +823,35 @@ describe('tableau de bord — fiche de l’agenda et des horaires', () => {
     expect(useAbsences).toHaveBeenLastCalledWith('fiche-1', false, 'fiche-1')
   })
 
+  it('Horaires du design final, « Réessayer » : les absences relues vont aussi à l’agenda', async () => {
+    localStorage.setItem(cleDesignPro('compte-1'), 'final')
+    const hooks = await import('@/hooks/dashboard') as unknown as { useAbsences: HookEspion }
+    const { setAbsences } = hooks.useAbsences() as { setAbsences: HookEspion }
+    const { loadCalendarData } = await hooksAgenda()
+    await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: 'p=horaires' })
+    setAbsences.mockClear()
+    const absence = { id: 'absence-1', start_date: '2030-01-07', end_date: '2030-01-08', reason: 'essai' }
+    loadCalendarData.mockResolvedValueOnce([absence])
+    await act(async () => { await (proprietesRecues(mocks.etat, 'HorairesFinal')?.relire as () => Promise<void>)() })
+    expect(loadCalendarData).toHaveBeenLastCalledWith('fiche-1', true)
+    expect(setAbsences).toHaveBeenCalledOnce()
+    expect((setAbsences.mock.calls[0][0] as (avant: unknown[]) => unknown[])([])).toEqual([expect.objectContaining({ id: 'absence-1' })])
+  })
+
+  it.each([['lues', [], []], ['en panne', null, null]])('Horaires du design final, prestations %s : une panne ne passe pas pour une liste vide', async (_cas, data, recues) => {
+    const { supabase } = await import('@/lib/supabase')
+    const from = vi.mocked(supabase.from) as unknown as Mock<(table: string) => unknown>
+    const simule = from.getMockImplementation()!
+    from.mockImplementation((table) => (table === 'services' ? { select: () => ({ eq: async () => ({ data }) }) } : simule(table)))
+    try {
+      localStorage.setItem(cleDesignPro('compte-1'), 'final')
+      await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: 'p=horaires' })
+      expect(proprietesRecues(mocks.etat, 'HorairesFinal')?.services).toEqual(recues)
+    } finally {
+      from.mockImplementation(simule)
+    }
+  })
+
   // La page les lisait à part et les posait une fois tout le reste arrivé : l'heure changée entre-temps par le pro
   // revenait à celle d'avant (23/12/2026).
   it.each([
@@ -1040,10 +1069,11 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['clients', 'ClientsFinal', 'ClientsSection'],
     ['equipes', 'EquipesFinal', 'EquipesBTPV2'],
     ['outillage', 'OutillageFinal', 'OutillageSection'],
+    ['horaires', 'HorairesFinal', 'HorairesSection'],
   ] as const
 
   it.each(ECRANS_REFAITS)('écran %s : %s et son propre fil dans le design final ; sinon %s, sous le fil de la page', async (ecran, final, actuel) => {
-    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage']), name: 'Pilotage' }]
+    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires']), name: 'Pilotage' }]
     mocks.useModuleCategories.mockReturnValue({ categories: menu, setCategories: () => {} })
     const options = ecran === 'home' ? {} : { adresse: `p=${ecran}` }
     choisirDesign('final')
