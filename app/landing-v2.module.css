@@ -823,7 +823,7 @@
     .howGrid { grid-template-columns: 1fr; max-width: 480px; margin-left: auto; margin-right: auto; }
     .reviewsGrid { grid-template-columns: 1fr; max-width: 480px; margin-left: auto; margin-right: auto; }
     .espaceProInner { grid-template-columns: 1fr; gap: 2.5rem; }
-    .pricingGrid { grid-template-columns: 1fr; max-width: 400px; margin-left: auto; margin-right: auto; }
+    .pricingGrid { grid-template-columns: minmax(0, 1fr); max-width: 400px; margin-left: auto; margin-right: auto; }
     .footerGrid { grid-template-columns: repeat(2, 1fr); }
     .statsBarInner { grid-template-columns: repeat(2, 1fr); gap: 2rem; }
 }
