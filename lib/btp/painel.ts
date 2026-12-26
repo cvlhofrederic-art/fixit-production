@@ -10,6 +10,7 @@
 
 import { cleDate, dateDeCle, dateValide } from '@/lib/agenda/dates'
 import { nombreOuNul } from '@/lib/btp/accueil'
+import { genreFacture } from '@/lib/btp/genre-facture'
 import { chiffresDesFactures, type ChiffresDesFactures } from '@/lib/documents/encaissements'
 import {
   acomptesSurFacture, estAnnule, estDocumentEmis, estDuType, estFacturePayee, numeroDe, parentDe, sousTypeDe,
@@ -303,10 +304,10 @@ export function acomptesFactures(documents: ReadonlyArray<FacturePainel | null |
   const rattacher = rattachementAuxChantiers(obras)
   const acomptes = factures.filter(d => {
     const { chantierId } = rattacher(d)
-    return sousTypeDe(d) === 'acompte' && !(chantierId !== null && annulees.has(chantierId))
+    return genreFacture(d) === 'acompte' && !(chantierId !== null && annulees.has(chantierId))
   })
   const numeros = new Set(acomptes.map(numeroDe).filter(numero => numero !== ''))
-  const avoirs = factures.filter(d => sousTypeDe(d) === 'avoir' && numeros.has(parentDe(d)))
+  const avoirs = factures.filter(d => genreFacture(d) === 'avoir' && numeros.has(parentDe(d)))
   return Math.max(0, somme([...acomptes, ...avoirs].map(d => docRevenueHT(d))))
 }
 
