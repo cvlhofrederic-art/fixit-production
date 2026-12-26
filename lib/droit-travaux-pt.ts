@@ -69,8 +69,13 @@ export const LEMBRETE_OBRAS_PT = `[Lembrete interno, a não citar:
   · particular: a fatura leva IVA, nunca autoliquidação.]`
 
 /**
- * Le même rappel, taux compris, pour les agents du logiciel BTP (lib/btp/agents), dont le prompt ne dit la règle qu'une fois : sans
- * le taux, 23 % pour l'appartement où vit un couple, trois fois sur trois (essais réels du 26/12/2026). Il se lit avec le cas du
- * particulier : placé à part, il faisait oublier l'autoliquidação à l'IA de secours.
+ * Le même rappel, taux compris, pour Max et Léa du logiciel BTP (lib/btp/agents), dont le prompt ne dit la règle qu'une fois. Réglé à
+ * l'essai le 26/12/2026, règles ajoutées à la conversation depuis la page. Sans le taux : 23 % pour l'appartement où vit un couple.
+ * Sans « particular ou condomínio » en tête des taux : 23 % pour le bureau d'une entreprise, autoliquidação oubliée. Sans calcul
+ * demandé d'abord : 6 % avec 40 % de matériaux. Mêmes réserves que REGRAS_IVA_OBRAS_PT, car l'IA suit le texte le plus proche.
+ * À placer AVANT la question : après elle, l'IA de secours répondait au rappel quand la question parlait d'autre chose.
  */
-export const LEMBRETE_OBRAS_COM_TAXA_PT = LEMBRETE_OBRAS_PT.replace(/\]$/, ' A taxa é de 6% na remodelação, reparação ou conservação de uma habitação, com preço combinado antes da obra, se os materiais não passarem de 20% do valor total; acima disso, materiais a 23% e mão de obra a 6%, separados na fatura. Nos outros casos, 23%.]')
+export const LEMBRETE_OBRAS_COM_TAXA_PT = LEMBRETE_OBRAS_PT.replace(/\]$/, ` Taxa para um particular ou um condomínio de habitação:
+    – remodelação, reparação ou conservação de uma casa usada como habitação antes e depois da obra (nem vazia, nem à venda), ou das partes comuns do condomínio, com preço combinado antes da obra: calcula primeiro a percentagem dos materiais no valor total. Até 20%, tudo a 6%; acima de 20%, mão de obra a 6% e materiais a 23%, separados na fatura;
+    – reabilitação de um prédio em área de reabilitação urbana (verba 2.23): 6%, seja qual for o peso dos materiais;
+    – restantes obras, como a de uma casa vazia ou à venda antes ou depois da obra (exceto se estava habitada e é arrendada de novo logo a seguir): 23%, salvo se outra verba da Lista I se aplicar, como a 2.42.]`)

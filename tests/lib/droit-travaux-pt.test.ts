@@ -151,9 +151,13 @@ describe('rappel court des règles', () => {
   })
 
   it('avec le taux (agents du logiciel BTP) : même rappel, le taux avec le cas du particulier', () => {
-    expect(LEMBRETE_OBRAS_COM_TAXA_PT).toBe(LEMBRETE_OBRAS_PT.slice(0, -1)
-      + ' A taxa é de 6% na remodelação, reparação ou conservação de uma habitação, com preço combinado antes da obra, se os materiais não passarem de 20% do valor total;'
-      + ' acima disso, materiais a 23% e mão de obra a 6%, separados na fatura. Nos outros casos, 23%.]')
+    expect(LEMBRETE_OBRAS_COM_TAXA_PT.split('\n')).toEqual([
+      ...linhas.slice(0, -1),
+      '  · particular: a fatura leva IVA, nunca autoliquidação. Taxa para um particular ou um condomínio de habitação:',
+      '    – remodelação, reparação ou conservação de uma casa usada como habitação antes e depois da obra (nem vazia, nem à venda), ou das partes comuns do condomínio, com preço combinado antes da obra: calcula primeiro a percentagem dos materiais no valor total. Até 20%, tudo a 6%; acima de 20%, mão de obra a 6% e materiais a 23%, separados na fatura;',
+      '    – reabilitação de um prédio em área de reabilitação urbana (verba 2.23): 6%, seja qual for o peso dos materiais;',
+      '    – restantes obras, como a de uma casa vazia ou à venda antes ou depois da obra (exceto se estava habitada e é arrendada de novo logo a seguir): 23%, salvo se outra verba da Lista I se aplicar, como a 2.42.]',
+    ])
   })
 })
 

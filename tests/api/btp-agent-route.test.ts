@@ -216,9 +216,9 @@ describe('POST /api/btp/agent — réponse', () => {
     expect(h.appels[0].messages[0].content).toContain('português europeu')
   })
 
-  it('en portugais : rappel des règles des travaux après la question pour Max et Léa ; ni eux ni Fixy sur le petit modèle de repli', async () => {
+  it('en portugais : rappel des règles des travaux avant la question à Max et à Léa ; ni eux ni Fixy sur le petit modèle de repli', async () => {
     for (const agent of AGENTS_BTP) await appeler({ agent, message: 'Que IVA ponho na fatura?', locale: 'pt' })
-    const comRappel = `Que IVA ponho na fatura?\n\n${LEMBRETE_OBRAS_COM_TAXA_PT}`
+    const comRappel = `${LEMBRETE_OBRAS_COM_TAXA_PT}\n\nQue IVA ponho na fatura?`
     const sansPetitModele = { fallbackModel: GROQ_MODEL_PRIMARY, budgetMs: 55_000 }
     expect(AGENTS_BTP.map((agent, i) => [agent, h.appels[i].messages.at(-1)!.content, h.configs[i]])).toEqual([
       ['fixy', 'Que IVA ponho na fatura?', { contexte: 'btp-agent-fixy', ...sansPetitModele }],
@@ -227,6 +227,13 @@ describe('POST /api/btp/agent — réponse', () => {
       ['alfredo', 'Que IVA ponho na fatura?', { contexte: 'btp-agent-alfredo' }],
       ['tempo', 'Que IVA ponho na fatura?', { contexte: 'btp-agent-tempo' }],
     ])
+  })
+
+  it('question en portugais : adresse e-mail masquée, même derrière le rappel', async () => {
+    await appeler({ agent: 'lea', message: 'Que IVA ponho na fatura de cliente@exemple.fr?', locale: 'pt' })
+    const [rappel, question] = h.appels[0].messages.at(-1)!.content.split('\n\n')
+    expect(rappel).toBe(LEMBRETE_OBRAS_COM_TAXA_PT)
+    expect(question).toMatch(/^Que IVA ponho na fatura de <email:[a-f0-9]{8}>\?$/)
   })
 
   it('en français : la question telle quelle, réglages par défaut', async () => {

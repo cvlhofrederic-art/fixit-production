@@ -193,7 +193,11 @@ describe('prompts', () => {
   })
 
   it('Fixy, Max et Léa en portugais : règles vérifiées des travaux ; rien en français ni pour les autres agents', () => {
-    const regles = [TITULO_EMPREITEIRO_PT, IVA_OBRAS_PT, AUTOLIQUIDACAO_IVA_PT]
+    const regles = [
+      `- Título do empreiteiro: ${TITULO_EMPREITEIRO_PT}.`,
+      `- IVA nas obras: ${IVA_OBRAS_PT}.`,
+      `- Autoliquidação (art. 2.º n.º 1 alínea j) do Código do IVA): ${AUTOLIQUIDACAO_IVA_PT}.`,
+    ]
     for (const agent of AGENTS_BTP) {
       const pt = construirePromptAgentBtp(agent, 'pt', ctx(true), AUJOURDHUI)
       const fr = construirePromptAgentBtp(agent, 'fr', ctx(true), AUJOURDHUI)
