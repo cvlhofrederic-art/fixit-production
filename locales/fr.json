@@ -4850,7 +4850,6 @@
       "noDiscount": "Pas d'escompte pour paiement anticipé, sauf accord préalable",
       "retentionOfTitle": "Le matériel fourni reste la propriété de l'entreprise jusqu'au paiement intégral de la facture.",
       "invoiceFromDevis": "Facture établie conformément au devis signé n° {ref}",
-      "invoiceFromDevisDate": " en date du {date}",
       "contestation": "En cas de contestation, celle-ci devra être formulée par écrit dans un délai de 8 jours suivant réception de la facture.",
       "consumerGuarantee": "Garantie légale de conformité : 2 ans minimum (art. L. 217-3 C. conso.)",
       "freeQuote": "Devis gratuit.",

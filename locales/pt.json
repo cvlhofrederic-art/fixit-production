@@ -4856,7 +4856,6 @@
       "noDiscount": "Sem desconto por pagamento antecipado, salvo acordo prévio",
       "retentionOfTitle": "O material fornecido permanece propriedade da empresa até ao pagamento integral da fatura.",
       "invoiceFromDevis": "Fatura emitida em conformidade com o orçamento assinado n.º {ref}",
-      "invoiceFromDevisDate": " com data de {date}",
       "contestation": "Em caso de contestação, esta deverá ser formulada por escrito no prazo de 8 dias após receção da fatura.",
       "consumerGuarantee": "Garantia legal de conformidade: 3 anos mínimo (DL n.º 84/2021)",
       "freeQuote": "Orçamento gratuito — Em conformidade com a Lei de Defesa do Consumidor (Lei n.º 24/96)",
