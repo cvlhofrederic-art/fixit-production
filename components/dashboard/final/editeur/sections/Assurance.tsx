@@ -20,7 +20,7 @@ function Obligation({ textes: [titre, texte] }: Readonly<{ textes: readonly [Tex
 /** Assurance professionnelle et médiateur de la consommation, repris du profil ou des derniers documents. */
 export function Assurance() {
   const { ed } = useCadre()
-  const { isPt, tx, exemple, enPortugal, exempleDe } = useTextes()
+  const { isPt, tx, exemple, enPortugal } = useTextes()
   const mediateur = [ed.mediatorName, ed.mediatorUrl].filter((texte) => texte.trim() !== '')
   const police = [ed.insuranceName, ed.insuranceNumber].filter((texte) => texte.trim() !== '')
   return (
@@ -29,7 +29,7 @@ export function Assurance() {
       resume={(police.length > 0 ? police : mediateur).join(POINT)} entamee={police.length + mediateur.length > 0}
     >
       <div className="oc-g2">
-        <ChampTexte libelle={isPt ? 'Seguradora' : 'Assureur'} requis icone={ShieldCheck} couleur="t" exemple={exempleDe('Ex : MAAF Assurances')} valeur={ed.insuranceName} changer={ed.setInsuranceName} />
+        <ChampTexte libelle={isPt ? 'Seguradora' : 'Assureur'} requis icone={ShieldCheck} couleur="t" exemple={exemple('assureur')} valeur={ed.insuranceName} changer={ed.setInsuranceName} />
         <ChampTexte libelle={isPt ? 'Apólice n.º' : 'Police n°'} requis icone={ShieldCheck} couleur="t" exemple={exemple('police')} valeur={ed.insuranceNumber} changer={ed.setInsuranceNumber} />
         <ChampTexte
           libelle={isPt ? 'Cobertura' : 'Couverture'} requis icone={ShieldCheck} couleur="t" exemple={enPortugal ? 'Portugal continental' : 'France métropolitaine'}
@@ -48,7 +48,7 @@ export function Assurance() {
       <Obligation textes={ASSURANCE_OBLIGATOIRE} />
       <div className="oc-g2 ft-sub">
         <ChampTexte
-          libelle={enPortugal && !isPt ? "Nom de l'entité RAL" : tx('Nom du médiateur')} icone={ShieldCheck} couleur="t" exemple={exempleDe('Ex : Médiation de la consommation — CNPM')}
+          libelle={enPortugal && !isPt ? "Nom de l'entité RAL" : tx('Nom du médiateur')} icone={ShieldCheck} couleur="t" exemple={exemple('mediateur')}
           valeur={ed.mediatorName} changer={ed.setMediatorName}
         />
         <ChampTexte

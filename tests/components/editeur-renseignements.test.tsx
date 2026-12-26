@@ -194,7 +194,7 @@ describe('objet', () => {
       { id: 'b1', status: 'confirmed', booking_date: '2026-06-20', client_name: 'Léa Essai', address: '3 rue Neuve', services: { name: 'Peinture' }, price_ttc: 120 },
       { id: 'b2', status: 'pending', booking_date: '2026-06-21', client_name: 'Autre' },
     ] })
-    expect(options('Import rapide depuis une intervention')).toEqual(['Choisir un rendez-vous…', '2026-06-20 · Léa Essai · Peinture'])
+    expect(options('Import rapide depuis une intervention')).toEqual(['Choisir un rendez-vous…', '20/06/2026 · Peinture · Léa Essai'])
     ecrire(champ('Import rapide depuis une intervention'), 'b1')
     expect(banc.ed).toMatchObject({ clientName: 'Léa Essai', interventionAddress: '3 rue Neuve' })
     expect(banc.ed.lines.map((l) => l.description)).toContain('Peinture')
@@ -541,6 +541,12 @@ describe('langue de l’écran et pays de la société', () => {
     const zones = section(locale === 'pt' ? 'INFORMAÇÕES DO CLIENTE' : 'INFORMATIONS DU CLIENT')
     expect(zones.getByLabelText('Email').getAttribute('placeholder')).toContain(courriel)
     expect(zones.getByLabelText(locale === 'pt' ? 'Telefone' : 'Téléphone').getAttribute('placeholder')?.replace(/^Ex\.\s?:\s?/, '')).toMatch(telephone)
+  })
+
+  it('écran français, société portugaise : assureur et entité de litiges donnés en exemple sont portugais, comme leur site', async () => {
+    await monter({ artisan: PORTUGAISE })
+    const exemples = ['Assureur', "Nom de l'entité RAL", "Site web de l'entité RAL"].map((nom) => champ(nom).getAttribute('placeholder')?.replace(/^Ex\.\s:\s/, ''))
+    expect(exemples).toEqual(['Fidelidade Seguros', 'CNIACC', 'https://www.cniacc.pt'])
   })
 
   it('valeurs enregistrées inchangées par la langue : pays et unité en français', async () => {

@@ -227,6 +227,11 @@ describe('indicateurs et colonne de droite', () => {
     expect(indicateurs(ouvrir({ genre: 'facture', ouvert: { ...PAYEE, docDate: '2026-04-01' } }).container)[3]).toMatch(/facture payée$/)
   })
 
+  it.each([['fr', "aujourd'hui"], ['pt', 'hoje']] as const)('facture neuve à payer à réception, écran %s : elle échoit « %s », pas « dans 0 jour »', (locale, mot) => {
+    ecran.locale = locale
+    expect(indicateurs(ouvrir({ genre: 'facture' }).container)[3]).toMatch(new RegExp(`^(Échéance|Vencimento) \\d\\d/\\d\\d ${mot}$`))
+  })
+
   it('facture émise sans délai de paiement écrit : l’échéance de la liste, pas « à réception » du formulaire', () => {
     const echue = { ...EMISE, docDate: '2026-04-01', paymentDelay: undefined, paymentDue: '2026-05-16' }
     expect(indicateurs(ouvrir({ genre: 'facture', ouvert: echue }).container)[3]).toMatch(/^Échéance 16\/05 /)

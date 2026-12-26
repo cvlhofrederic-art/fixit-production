@@ -8,6 +8,7 @@ import { COUPER } from '../../commun/classes'
 import { Statut, type TonStatut } from '../../commun/Etiquettes'
 import { compteInsecable, jourMoisAnnee, POINT } from '../../commun/formats'
 import { useCadre } from '../cadre'
+import { dateLue } from '../chiffres'
 import { Section } from '../Section'
 
 /** Fiche de rapport, telle que l'onglet Rapports l'enregistre dans le navigateur : rien n'y est garanti. */
@@ -16,9 +17,6 @@ const texte = (rapport: Rapport, champ: string): string => {
   const valeur = rapport[champ]
   return typeof valeur === 'string' || typeof valeur === 'number' ? String(valeur) : ''
 }
-
-/** « 05/06/2030 » pour « 2030-06-05 » ; une date écrite autrement reste telle quelle. */
-const dateLue = (date: string): string => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? date.split('-').reverse().join('/') : date)
 
 const ETATS_DU_RAPPORT: Readonly<Record<string, readonly [ton: TonStatut, pt: string, fr: string]>> = {
   termine: ['ok', 'Concluído', 'Terminé'],

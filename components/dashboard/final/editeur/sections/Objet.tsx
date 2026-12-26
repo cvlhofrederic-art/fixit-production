@@ -3,8 +3,10 @@
 import { Pencil, Sparkles } from 'lucide-react'
 import { Champ } from '../../commun/Champ'
 import { ChampChantier } from '../../commun/ChampChantier'
+import { POINT } from '../../commun/formats'
 import { useObras } from '../../commun/useObras'
 import { useCadre } from '../cadre'
+import { dateLue } from '../chiffres'
 import { Section } from '../Section'
 import { ChampTexte } from './ChampsDuDocument'
 import { useTextes } from './textes'
@@ -44,7 +46,7 @@ function ImportRapide() {
       <option value="">{isPt ? 'Escolher uma marcação…' : 'Choisir un rendez-vous…'}</option>
       <optgroup label="Agenda">
         {ed.importableBookings.map(({ id, booking_date: jour, client_name: client, services }) => (
-          <option key={id} value={id}>{jour || ''} · {client || tx('Client')} · {services?.name || tx('Intervention')}</option>
+          <option key={id} value={id}>{[jour && dateLue(jour), services?.name || tx('Intervention'), client || tx('Client')].filter(Boolean).join(POINT)}</option>
         ))}
       </optgroup>
     </Champ>

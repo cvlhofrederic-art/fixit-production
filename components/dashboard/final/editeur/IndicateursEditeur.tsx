@@ -82,6 +82,7 @@ function semaines(limite: Date | null, reste: number, aujourdhui: Date, nom: str
 }
 
 function legendeDeLaLimite(reste: number, isPt: boolean): string {
+  if (reste === 0) return isPt ? 'hoje' : "aujourd'hui"
   const jours = compte(Math.abs(reste), isPt ? 'dia' : 'jour', isPt ? 'dias' : 'jours', isPt)
   if (reste < 0) return isPt ? `há ${jours}` : `depuis ${jours}`
   return isPt ? `daqui a ${jours}` : `dans ${jours}`

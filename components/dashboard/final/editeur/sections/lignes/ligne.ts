@@ -50,8 +50,10 @@ export const tailleDuTotal = (texte: string): CSSProperties | undefined => (
   texte.length > 13 ? { fontSize: Math.floor((16 * 13) / texte.length) } : undefined
 )
 
-/** Unités dont l'abréviation ne se devine pas (rouleau, jour, semaine, forfait) : écrites en entier, comme dans la maquette. */
-const EN_TOUTES_LETTRES: ReadonlySet<string> = new Set(['rl', 'j', 'sem', 'f'])
+/** Unités dont l'abréviation ne se devine pas, ou n'est que le mot français (lot, sac) : écrites en entier, comme dans la maquette. */
+const EN_TOUTES_LETTRES: ReadonlySet<string> = new Set(['rl', 'j', 'sem', 'f', 'lot', 'sac'])
+/** Le dictionnaire garde l'abréviation française devant le mot portugais ; le PDF portugais écrit celles-ci. */
+const ABREGES_PORTUGAIS = new Map([['Peça', 'pç'], ['Conjunto', 'cj']])
 /** « Valor global » ne tient pas dans la colonne : « vg », l'abréviation des devis portugais. */
 const abregerDeuxMots = (mot: string): string => (mot.includes(' ') ? mot.split(' ').map((partie) => partie.slice(0, 1)).join('') : mot)
 
@@ -65,7 +67,7 @@ export interface Unite {
 export const unitesAffichees = (tx: (texte: string) => string): Unite[] => UNITES_TABLEAU.map(({ value, label }) => {
   const long = tx(label)
   const [abrege = long, mot = long] = long.split(' — ')
-  return { valeur: value, long, court: EN_TOUTES_LETTRES.has(value) ? abregerDeuxMots(mot.toLowerCase()) : abrege }
+  return { valeur: value, long, court: EN_TOUTES_LETTRES.has(value) ? abregerDeuxMots(mot.toLowerCase()) : ABREGES_PORTUGAIS.get(mot) ?? abrege }
 })
 
 /** Unité d'une ligne. Une unité hors liste (document importé) se montre telle quelle, au lieu de la première de la liste. */

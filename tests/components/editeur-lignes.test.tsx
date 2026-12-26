@@ -64,6 +64,16 @@ describe('document neuf', () => {
     expect(screen.queryByLabelText('Desconto, linha 1')).toBeNull()
   })
 
+  it.each([
+    ['pt', ['pç', 'cj', 'lote', 'saco', 'rolo', 'vg'], ['pce', 'ens', 'lot', 'sac']], ['fr', ['pce', 'ens', 'lot', 'sac', 'rouleau', 'forfait'], ['pç', 'cj']],
+  ] as const)('unités, écran %s : les abréviations de la langue, celles que le PDF écrit', async (locale, attendues, etrangeres) => {
+    langue.locale = locale
+    await ouvrir({ societe: locale === 'pt' ? SOCIETE_PT : undefined })
+    const unites = choixDe(screen.getByLabelText(locale === 'pt' ? 'Unidade, linha 1' : 'Unité, ligne 1'))
+    expect(unites).toEqual(expect.arrayContaining([...attendues]))
+    expect(unites.filter((unite) => (etrangeres as readonly string[]).includes(unite))).toEqual([])
+  })
+
   it('écran français, société portugaise : mots français, taux portugais, pas de remise', async () => {
     await ouvrir({ societe: SOCIETE_PT })
     expect(choixDe(screen.getByLabelText('Taux de TVA, ligne 1'))).toEqual(['23 %', '13 %', '6 %', '0 %'])
