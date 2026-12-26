@@ -1,3 +1,4 @@
+// décision du 18/12/2026 : ordres du module judiciaire écartés
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { getAuthUser, isSyndicRole, resolveCabinetId } from '@/lib/auth-helpers'
@@ -6,6 +7,9 @@ import { syndicCanalProMessageSchema, validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { compterNonLuMemeCompte } from '@/lib/syndic/livraison-mission'
 import { coteDuMessage, documentDuMessage, statutOrdre } from '@/lib/syndic/messagerie-pro'
+import {
+  FILTRE_MESSAGES_HORS_MODULE, MARQUE_ORDRE_JUDICIAIRE, messagesHorsModule, type MarqueDuModule,
+} from '@/lib/syndic/ordres-module-judiciaire'
 
 // ── /api/syndic/canal-pro — Canal de communication v54, onglet « Professionnels » ──
 // Conversations « pro » (tables conversations / conversation_messages) dont le cabinet est le donneur
@@ -13,8 +17,12 @@ import { coteDuMessage, documentDuMessage, statutOrdre } from '@/lib/syndic/mess
 // syndic_artisans du cabinet), avec leurs messages : ordres de mission et leur statut, réponses et
 // documents du prestataire (devis, rapport, facture). POST : réponse du syndic dans une telle conversation.
 // Accès service role → filtre cabinet explicite sur chaque requête.
+// Les ordres de service du module judiciaire passent par la même conversation (même cabinet, même prestataire) :
+// le GET ne les montre pas, ni leur fil (règle : messagesHorsModule). Le POST ne change pas.
 
 const MESSAGES_PAR_CONVERSATION = 80
+const MARQUES_MAX = 5000
+const APERCU_MAX = 120 // même longueur que l'aperçu tenu par la base
 const ERREUR_INTERNE = 'Une erreur interne est survenue'
 
 interface ConversationLigne {
@@ -141,38 +149,92 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Messages (les plus récents d'abord, puis remis dans l'ordre chronologique par conversation).
+    // Messages écrits par le module judiciaire dans ces conversations, lus sans fenêtre : ils disent quels messages
+    // du prestataire appartiennent au fil d'un ordre du module, et quel rendez-vous est celui d'un ordre du module
+    // (son chat est recopié ici sans marque). Lecture en erreur → 500, jamais d'affichage sans filtre.
+    const { data: marqueData, error: marqueErr } = await supabaseAdmin
+      .from('conversation_messages')
+      .select('id, conversation_id, type, created_at, ordre_mission')
+      .in('conversation_id', convIds)
+      .eq('metadata->>origine', MARQUE_ORDRE_JUDICIAIRE)
+      .order('created_at', { ascending: false })
+      .limit(MARQUES_MAX)
+    if (marqueErr) {
+      logger.error('[canal-pro/GET] marques du module', { message: marqueErr.message })
+      return NextResponse.json({ error: ERREUR_INTERNE }, { status: 500 })
+    }
+    const marques = (marqueData || []) as Array<{ id: string; conversation_id: string; type: string | null; created_at: string; ordre_mission: unknown }>
+    // Plafond atteint : les marques les plus anciennes ne sont pas lues. Le doute ferme (voir messagesHorsModule) :
+    // toutes les conversations sont alors traitées comme partagées.
+    const marquesCompletes = marques.length < MARQUES_MAX
+    if (!marquesCompletes) logger.warn('[canal-pro/GET] marques du module : limite atteinte, affichage restreint', { limite: MARQUES_MAX })
+    const marquesParConversation = new Map<string, MarqueDuModule[]>()
+    for (const m of marques) {
+      const o = typeof m.ordre_mission === 'object' && m.ordre_mission !== null ? (m.ordre_mission as Record<string, unknown>) : {}
+      const marque = { id: m.id, type: m.type, created_at: m.created_at, rendezVousId: texte(o.mission_id) || null }
+      const liste = marquesParConversation.get(m.conversation_id)
+      if (liste) liste.push(marque)
+      else marquesParConversation.set(m.conversation_id, [marque])
+    }
+
+    // Messages (les plus récents d'abord, puis remis dans l'ordre chronologique par conversation). Les messages du
+    // module sont écartés à la requête, avant la limite : la fenêtre ne compte que des messages sans marque.
+    const limiteGlobale = Math.min(convIds.length * MESSAGES_PAR_CONVERSATION, 2000)
     const { data: msgData, error: msgErr } = await supabaseAdmin
       .from('conversation_messages')
       .select('id, conversation_id, sender_id, type, content, metadata, ordre_mission, created_at')
       .in('conversation_id', convIds)
+      .or(FILTRE_MESSAGES_HORS_MODULE)
       .order('created_at', { ascending: false })
-      .limit(Math.min(convIds.length * MESSAGES_PAR_CONVERSATION, 2000))
+      .limit(limiteGlobale)
     if (msgErr) {
       logger.error('[canal-pro/GET] messages', { message: msgErr.message })
       return NextResponse.json({ error: ERREUR_INTERNE }, { status: 500 })
     }
+    const lus = (msgData || []) as MessageLigne[]
+    const lectureTronquee = lus.length >= limiteGlobale
     const parConversation = new Map<string, MessageLigne[]>()
-    for (const m of (msgData || []) as MessageLigne[]) {
+    const lusParConversation = new Map<string, number>()
+    for (const m of lus) {
+      lusParConversation.set(m.conversation_id, (lusParConversation.get(m.conversation_id) ?? 0) + 1)
       const liste = parConversation.get(m.conversation_id) ?? []
       if (liste.length < MESSAGES_PAR_CONVERSATION) liste.push(m)
       parConversation.set(m.conversation_id, liste)
     }
 
-    const conversations = convs.map((c) => {
-      const messages = (parConversation.get(c.id) ?? []).slice().reverse().map((m) => versMessage(m, c.artisan_id))
+    const listees = convs.flatMap((c) => {
+      const fenetre = (parConversation.get(c.id) ?? []).slice().reverse()
+      const marquesConv = marquesParConversation.get(c.id) ?? []
+      const partagee = marquesConv.length > 0 || !marquesCompletes
+      const gardes = partagee ? messagesHorsModule(fenetre, marquesConv, c.artisan_id, marquesCompletes) : fenetre
+      // Conversation qui ne porte que le module : retirée seulement si tous ses messages sans marque ont été lus.
+      const toutLu = (lusParConversation.get(c.id) ?? 0) < MESSAGES_PAR_CONVERSATION && !lectureTronquee
+      if (partagee && gardes.length === 0 && toutLu) return []
+
+      const messages = gardes.map((m) => versMessage(m, c.artisan_id))
       const dernierOrdre = [...messages].reverse().find((m) => m.ordreMission)
       const prestataire = noms.get(c.artisan_id) ?? { nom: 'Prestataire', metier: '' }
-      return {
-        id: c.id,
-        artisanUserId: c.artisan_id,
-        prestataire,
-        derniereActivite: c.last_message_at || c.created_at,
-        apercu: c.last_message_preview || '',
-        ordre: dernierOrdre?.ordreMission ? { ...dernierOrdre.ordreMission, messageId: dernierOrdre.id } : null,
-        messages,
-      }
+      // Conversation partagée : l'activité et l'aperçu tenus par la base suivent aussi les messages du module ;
+      // ils sont recalculés sur le dernier message gardé.
+      const dernier = gardes.at(-1)
+      const derniereActivite = partagee ? dernier?.created_at ?? c.created_at : c.last_message_at || c.created_at
+      return [{
+        tri: partagee ? derniereActivite : c.last_message_at,
+        conversation: {
+          id: c.id,
+          artisanUserId: c.artisan_id,
+          prestataire,
+          derniereActivite,
+          apercu: partagee ? (dernier?.content || '').substring(0, APERCU_MAX) : c.last_message_preview || '',
+          ordre: dernierOrdre?.ordreMission ? { ...dernierOrdre.ordreMission, messageId: dernierOrdre.id } : null,
+          messages,
+        },
+      }]
     })
+    // Même ordre que la lecture (activité décroissante, sans activité en dernier), sur l'activité recalculée.
+    const rang = (d: string | null) => (d ? Date.parse(d) : Number.NEGATIVE_INFINITY)
+    const comparer = (a: number, b: number) => (a === b ? 0 : a < b ? 1 : -1)
+    const conversations = listees.sort((a, b) => comparer(rang(a.tri), rang(b.tri))).map((l) => l.conversation)
     return noStore({ conversations })
   } catch (e) {
     logger.error('[canal-pro/GET] exception', undefined, e)

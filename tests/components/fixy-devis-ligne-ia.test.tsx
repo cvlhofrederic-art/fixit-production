@@ -43,13 +43,14 @@ const CATALOGUE = [
  */
 async function demander(
   message: string, confirmer = '✅ Confirmer', services = CATALOGUE, rappel: 'onCreateDevis' | 'onCreateRdv' = 'onCreateDevis',
+  horaires: Parameters<typeof AiChatBot>[0]['availability'] = [],
 ): Promise<Record<string, unknown>> {
   const rappels = { onCreateDevis: vi.fn(), onCreateRdv: vi.fn() }
   const textes = TEXTES[etat.locale]
   render(
     <AiChatBot
       artisan={{ id: 'art-fixy-ligne', company_name: 'Jardins Exemple' } as unknown as Artisan}
-      bookings={[]} services={services} availability={[]} dayServices={{}} absences={[]}
+      bookings={[]} services={services} availability={horaires} dayServices={{}} absences={[]}
       onCreateRdv={rappels.onCreateRdv} onCreateDevis={rappels.onCreateDevis} onNavigate={vi.fn()}
     />,
   )
@@ -141,6 +142,16 @@ describe('Fixy, réponse de l’IA : ligne du devis préparé', () => {
     const [, envoi] = vi.mocked(fetchAuthentifie).mock.calls.filter(([url]) => String(url).startsWith('/api/fixy-ai')).at(-1)!
     const { context } = JSON.parse(String((envoi as RequestInit).body))
     expect(context.services).toEqual(CATALOGUE.map(s => expect.objectContaining({ id: s.id, description: s.description })))
+  })
+
+  it('l’IA reçoit la plage RDV du jour, pas la plage « visite » : elle annonçait fermé un jour ouvert (22/12/2026)', async () => {
+    etat.donnees = { clientName: 'Lefevre' }
+    const plage = (slot_type: string, is_available: boolean) => (
+      { id: slot_type, day_of_week: 1, slot_type, is_available, start_time: '08:00', end_time: '17:30' }
+    )
+    await demander('devis lefevre', undefined, undefined, undefined, [plage('visite', false), plage('rdv', true)])
+    const envoi = vi.mocked(fetchAuthentifie).mock.calls.findLast(([url]) => String(url).startsWith('/api/fixy-ai'))?.[1]
+    expect(JSON.parse(String((envoi as RequestInit).body)).context.availability).toEqual([expect.objectContaining({ id: 'rdv', is_available: true })])
   })
 })
 

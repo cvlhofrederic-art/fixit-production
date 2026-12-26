@@ -81,9 +81,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     ? `${nomTitre} - ${categories || 'Profissional'} em ${city}`
     : `${nomTitre} - ${categories || 'Artisan'} à ${city}`
 
+  // Les prestations par jour, rangées à la fin de la présentation (/api/availability-services), ne se publient pas.
+  const presentation = artisan.bio?.split('<!--DS:')[0].trim().substring(0, 160)
   const description = isPT
-    ? (artisan.bio?.substring(0, 160) || `${name}, ${categories} em ${city}.${ratingText} Reserve online no VITFIX.`)
-    : (artisan.bio?.substring(0, 160) || `${name}, artisan ${categories} à ${city}.${ratingText} Réservez en ligne sur Vitfix.`)
+    ? (presentation || `${name}, ${categories} em ${city}.${ratingText} Reserve online no VITFIX.`)
+    : (presentation || `${name}, artisan ${categories} à ${city}.${ratingText} Réservez en ligne sur Vitfix.`)
 
   const canonicalPath = getCanonicalPath(artisan.slug, id, isPT)
   const photo = urlImagePublique(artisan.profile_photo_url)

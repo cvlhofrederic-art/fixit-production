@@ -536,8 +536,6 @@ export async function middleware(request: NextRequest) {
       return localeRedirect('/syndic/login')
     } else if (strippedPathname.startsWith('/admin/')) {
       return localeRedirect('/admin/login')
-    } else if (strippedPathname.startsWith('/coproprietaire/')) {
-      return localeRedirect('/coproprietaire/portail')
     } else {
       return localeRedirect('/auth/login')
     }

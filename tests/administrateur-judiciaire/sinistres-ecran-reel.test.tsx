@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
  * Le mode est lu au chargement des modules : il est posé dans le stockage, puis les modules sont rechargés (t01-t02).
  */
 
-const CLE_STOCKAGE_MODE = 'vitfix.aj.mode'
+const CLE_STOCKAGE_MODE = 'vitfix.aj.mode.v2'
 
 let SinistresModule: ComponentType
 let ToastContext: typeof import('@/components/administrateur-judiciaire/ui/toast').ToastContext

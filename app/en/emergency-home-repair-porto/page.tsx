@@ -160,7 +160,7 @@ export default function AdsLandingPage() {
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {[
-              { step: '1', title: 'Describe the Issue', desc: 'Tell us what you need help with. Send photos on WhatsApp if possible for a faster quote.' },
+              { step: '1', title: 'Describe the Issue', desc: 'Tell us what you need help with. Add photos if possible for a faster quote.' },
               { step: '2', title: 'Get a Quote', desc: 'Receive a free quote from a verified professional within 15 minutes for emergencies.' },
               { step: '3', title: 'Problem Solved', desc: 'Our professional arrives and handles the repair, at the price set out in your quote.' },
             ].map((item, i) => (

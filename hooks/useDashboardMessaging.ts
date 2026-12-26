@@ -6,6 +6,7 @@ import type { Booking, ChatMessage } from '@/lib/types'
 import { authFetch } from '@/lib/api-client'
 import { jetonAcces, lireJetonAcces } from '@/lib/auth/jeton-acces'
 import { idFicheDocuments } from '@/lib/documents/identite-documents'
+import { cleDate, dateDeCle, dateValide } from '@/lib/agenda/dates'
 
 interface UseDashboardMessagingOptions {
   artisan: { id: string; fiche_societe_id?: string } | null
@@ -160,8 +161,9 @@ export function useDashboardMessaging({ artisan, isPt, dateFmtLocale }: UseDashb
     const m: any = msg.metadata
     setDashMsgBlockingAgenda(msg.id)
     try {
-      const prDate = m.prestationDate
-      if (!prDate) {
+      // Le message est écrit côté client : sans date lisible, le décompte des jours ouvrés tournerait sans fin.
+      const prDate = String(m.prestationDate ?? '').slice(0, 10)
+      if (!dateValide(prDate)) {
         toast.error(isPt ? '⚠️ Sem data de prestação indicada neste orçamento' : '⚠️ Pas de date de prestation renseignée sur ce devis')
         setDashMsgBlockingAgenda(null)
         return
@@ -169,11 +171,11 @@ export function useDashboardMessaging({ artisan, isPt, dateFmtLocale }: UseDashb
       let endDate = prDate
       const delayDays = m.executionDelayDays || 0
       if (delayDays > 0) {
-        const start = new Date(prDate)
+        const start = dateDeCle(prDate)
         if (m.executionDelayType === 'calendaires') {
           const end = new Date(start)
           end.setDate(end.getDate() + delayDays - 1)
-          endDate = end.toISOString().split('T')[0]
+          endDate = cleDate(end)
         } else {
           let count = 0
           const current = new Date(start)
@@ -182,7 +184,7 @@ export function useDashboardMessaging({ artisan, isPt, dateFmtLocale }: UseDashb
             const dow = current.getDay()
             if (dow >= 1 && dow <= 5) count++
           }
-          endDate = current.toISOString().split('T')[0]
+          endDate = cleDate(current)
         }
       }
       const label = `${m.signer_name || (isPt ? 'Cliente' : 'Client')}${m.docTitle ? ' - ' + m.docTitle : ''}`
@@ -201,8 +203,8 @@ export function useDashboardMessaging({ artisan, isPt, dateFmtLocale }: UseDashb
       })
       if (!res.ok) throw new Error('Erreur création absence')
       toast.success(isPt
-        ? `✅ Agenda bloqueado de ${new Date(prDate).toLocaleDateString(dateFmtLocale)} a ${new Date(endDate).toLocaleDateString(dateFmtLocale)}`
-        : `✅ Agenda bloqué du ${new Date(prDate).toLocaleDateString(dateFmtLocale)} au ${new Date(endDate).toLocaleDateString(dateFmtLocale)}`)
+        ? `✅ Agenda bloqueado de ${dateDeCle(prDate).toLocaleDateString(dateFmtLocale)} a ${dateDeCle(endDate).toLocaleDateString(dateFmtLocale)}`
+        : `✅ Agenda bloqué du ${dateDeCle(prDate).toLocaleDateString(dateFmtLocale)} au ${dateDeCle(endDate).toLocaleDateString(dateFmtLocale)}`)
     } catch (err) {
       console.error('Erreur blocage agenda:', err)
       toast.error(isPt ? '❌ Erro ao bloquear a agenda' : '❌ Erreur lors du blocage de l\'agenda')

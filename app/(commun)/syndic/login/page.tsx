@@ -126,7 +126,7 @@ export default function SyndicLoginPage() {
             <p className="text-text-muted">
               Pas encore de compte ?{' '}
               <Link href="/syndic/register" className="text-purple-600 hover:underline font-semibold">
-                Créer un compte — 14 jours gratuits
+                Demander un accès
               </Link>
             </p>
             <p className="text-text-muted text-xs">

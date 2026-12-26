@@ -4,6 +4,7 @@ import { DEMO_NOTIFICATIONS } from '@/components/administrateur-judiciaire/data/
 import { DEMO_OBLIGATIONS } from '@/components/administrateur-judiciaire/data/obligations'
 import { DEMO_PRESTATAIRES } from '@/components/administrateur-judiciaire/data/prestataires'
 import { DEMO_TACHES } from '@/components/administrateur-judiciaire/data/taches'
+import { PREFIXE_BASE_REELLE } from '@/lib/administrateur-judiciaire/db/base-active'
 import { genererId } from '@/lib/administrateur-judiciaire/db/ids'
 import {
   repoBanques,
@@ -22,6 +23,13 @@ import type { Tantiemes } from '@/lib/administrateur-judiciaire/domain/format'
 import { DATE_DEMO_ISO, lireModeStocke } from '@/lib/administrateur-judiciaire/mode'
 
 /** Remplissage de la base locale avec le jeu de démonstration, au premier lancement en mode démo. */
+
+/**
+ * Rien de la démonstration ne s'écrit en mode réel (mode relu dans le stockage), ni dans une base de données réelles,
+ * quel que soit le mode enregistré : un autre onglet peut changer la clé de mode entre le chargement de la page et son
+ * rechargement, et rien ne permettrait ensuite de retirer la démonstration d'une base réelle (décision du 16/12/2026).
+ */
+const demonstrationInterdite = (): boolean => lireModeStocke() === 'reel' || ajDb.name.startsWith(PREFIXE_BASE_REELLE)
 
 /** Auteur des écritures du seed. */
 const ACTEUR_SEED_DEMO: string | null = null
@@ -95,7 +103,8 @@ export function decomposerTantiemesDemo(texte: string): Tantiemes {
 
 /**
  * Insère le jeu de démonstration, séquentiellement, via les repositories (une entrée de journal par création).
- * Ne fait rien en mode réel (mode relu dans le stockage) ou si la base contient déjà des copropriétés.
+ * Ne fait rien en mode réel, dans une base de données réelles (demonstrationInterdite) ou si la base contient déjà des
+ * copropriétés.
  *
  * Correctif d'un défaut hérité de la maquette : le contrôle de la base vide et toutes les insertions forment une seule
  * transaction. Un seed interrompu (onglet fermé ou rechargé, erreur d'écriture) est entièrement annulé, donc refait au
@@ -104,7 +113,7 @@ export function decomposerTantiemesDemo(texte: string): Tantiemes {
  * Mêmes données, mêmes identifiants et même journal d'activité qu'avant.
  */
 async function peuplerBaseDemo(): Promise<void> {
-  if (lireModeStocke() === 'reel') return
+  if (demonstrationInterdite()) return
   await ajDb.transaction('rw', ajDb.tables, async () => {
     if ((await ajDb.coproprietes.count()) === 0) await insererJeuDemo()
   })
@@ -261,7 +270,7 @@ async function insererJeuDemo(): Promise<void> {
  * jamais doublé. Une écriture au journal d'activité, comme toute création de compte.
  */
 export async function ajouterCompteBancaireDemo(): Promise<void> {
-  if (lireModeStocke() === 'reel') return
+  if (demonstrationInterdite()) return
   await ajDb.transaction('rw', ajDb.tables, async () => {
     if (!(await ajDb.coproprietes.get(COMPTE_BANCAIRE_DEMO.coproprieteId))) return
     if ((await ajDb.banques.where('coproprieteId').equals(COMPTE_BANCAIRE_DEMO.coproprieteId).count()) > 0) return
@@ -278,7 +287,7 @@ export async function ajouterCompteBancaireDemo(): Promise<void> {
  * Une entrée au journal d'activité par mandat, sous l'auteur ACTEUR_MISE_A_JOUR_DEMO.
  */
 export async function mettreAJourMandatsDemo(): Promise<void> {
-  if (lireModeStocke() === 'reel') return
+  if (demonstrationInterdite()) return
   await ajDb.transaction('rw', [ajDb.mandats, ajDb.activityLog], async () => {
     for (const copro of DEMO_COPROPRIETES) {
       const ancien = ANCIENS_ETATS_DEMO.get(copro.id)
@@ -314,7 +323,7 @@ const ANCIENNE_NOTIFICATION_PROROGATION_DEMO = {
  * d'activité par élément mis à jour, sous l'auteur ACTEUR_MISE_A_JOUR_PROROGATION_DEMO.
  */
 export async function mettreAJourProrogationDemo(): Promise<void> {
-  if (lireModeStocke() === 'reel') return
+  if (demonstrationInterdite()) return
   const tache = DEMO_TACHES.find((candidate) => candidate.id === ANCIENNE_TACHE_PROROGATION_DEMO.id)
   const notification = DEMO_NOTIFICATIONS.find((candidate) => candidate.id === ANCIENNE_NOTIFICATION_PROROGATION_DEMO.id)
   await ajDb.transaction('rw', [ajDb.taches, ajDb.notifications, ajDb.activityLog], async () => {

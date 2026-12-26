@@ -5,6 +5,7 @@ import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { Lightbulb } from 'lucide-react'
 import { useThemeVars } from '../useThemeVars'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
+import { cleDate } from '@/lib/agenda/dates'
 import { ChantierSelect } from './ChantierSelect'
 
 interface Retenue {
@@ -33,7 +34,7 @@ export function RetenuesGarantieSection({ userId, authUserId, orgRole }: { userI
     setShowForm(false); setForm({ chantier_id: '', chantier: '', client: '', montantMarche: 0, tauxRetenue: 5, dateFinTravaux: '', caution: false })
   }
   const changeStatut = async (id: string, statut: Retenue['statut']) => {
-    await update(id, { statut, dateLiberation: statut === 'libérée' ? new Date().toISOString().split('T')[0] : undefined })
+    await update(id, { statut, dateLiberation: statut === 'libérée' ? cleDate(new Date()) : undefined })
   }
 
   const totalRetenu = retenues.filter(r => r.statut === 'active').reduce((s, r) => s + r.montantRetenu, 0)

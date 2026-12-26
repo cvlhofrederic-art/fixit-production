@@ -43,7 +43,8 @@ export const DEMO_OBLIGATIONS: ObligationDemo[] = [
   },
   {
     id: 'O4',
-    objet: 'État de frais et honoraires (taxation)',
+    // Sans « taxation » : réponses du référent métier du 14/12/2026 (#1001 · c1 B).
+    objet: 'État de frais et honoraires (fixation par le juge)',
     copro: 'Résidence Le Méridien',
     base: 'C. com. R. 814-27 · recours : CPC art. 714 à 718',
     date: '30/06/2026',

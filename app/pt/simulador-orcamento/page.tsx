@@ -40,7 +40,7 @@ const FAQ_SIMULADOR = [
   },
   {
     question: 'Existem apoios do Estado para obras em casa?',
-    answer: 'Sim. Em Portugal existem vários apoios: IVA reduzido a 6% para reabilitação urbana, Fundo Ambiental para eficiência energética, programas municipais de reabilitação, e isenção de IMI para imóveis reabilitados.',
+    answer: 'Sim. Em Portugal existem vários apoios: IVA a 6% em certas obras de remodelação e de reabilitação urbana, Fundo Ambiental para eficiência energética, programas municipais de reabilitação e, em certos casos, isenção de IMI para imóveis reabilitados.',
   },
   {
     question: 'O orçamento é mesmo gratuito?',

@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
  * jour figé au 01/12/2026). Données fictives.
  */
 
-const CLE_STOCKAGE_MODE = 'vitfix.aj.mode'
+const CLE_STOCKAGE_MODE = 'vitfix.aj.mode.v2'
 
 type Push = (options: { kind?: string; title?: ReactNode; desc?: ReactNode }) => number | undefined
 

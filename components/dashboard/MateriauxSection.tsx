@@ -7,6 +7,7 @@ import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { safeMarkdownToHTML } from '@/lib/sanitize'
 import { assainirHtml } from '@/lib/security/assainir-html'
 import { supabase } from '@/lib/supabase'
+import { cleDate } from '@/lib/agenda/dates'
 import { useThemeVars } from './useThemeVars'
 
 /* ══════════ MATÉRIAUX & PRIX SECTION ══════════ */
@@ -327,7 +328,7 @@ export default function MateriauxSection({ artisan, onExportDevis, orgRole }: { 
         // Save to history
         const search: MatSearch = {
           id: Date.now().toString(),
-          date: new Date().toISOString().split('T')[0],
+          date: cleDate(new Date()),
           query: text.trim(),
           city: userCity,
           materials: data.materials,

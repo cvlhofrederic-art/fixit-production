@@ -34,6 +34,9 @@ const CIBLES = [
   'lib/btp/pointage-regles.ts',
   // Documents d'obra pour l'équipe (18/12/2026) : libellés des catégories, vus sur le site et dans l'appli Vitfix Equipa.
   'lib/btp/documents-obra.ts',
+  // Appli Vitfix Equipa (fiche Obra, version 1.1) : ses textes et ses messages d'échec, vus par les salariés.
+  'apps/equipe/src/textes.ts',
+  'apps/equipe/src/erreurs.ts',
   'app/(commun)/pro/dashboard/page.tsx',
   // Conditions d'intervention (délai de visite, début des travaux) : textes PT vus par le client et par le pro.
   'lib/conditions-intervention.ts',

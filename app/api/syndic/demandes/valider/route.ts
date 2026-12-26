@@ -1,3 +1,4 @@
+// décision du 18/12/2026 : ordres du module judiciaire écartés
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { getAuthUser, isSyndicRole, resolveCabinetId } from '@/lib/auth-helpers'
@@ -5,6 +6,7 @@ import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit
 import { syndicDemandeValiderSchema, validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import { livrerMission, localisationSignalement, prioriteMissionSyndic, retirerMissionNonLivree } from '@/lib/syndic/livraison-mission'
+import { estMarqueReservee } from '@/lib/syndic/ordres-module-judiciaire'
 
 // ── POST /api/syndic/demandes/valider ────────────────────────────────────────
 // « Valider la mission » depuis le Canal de communication v54 (onglet Demandes) : le syndic confie le
@@ -112,6 +114,9 @@ export async function POST(request: NextRequest) {
     const priorite = prioriteMissionSyndic(signalement.priorite)
     const titre = signalement.type_intervention || 'Intervention'
     const descriptionSignalement = signalement.description?.trim() || titre
+    // La marque des ordres du module judiciaire est réservée : une demande qui la porterait donne une mission sans rôle.
+    const roleReserve = estMarqueReservee(signalement.demandeur_role)
+    if (roleReserve) logger.warn('[demandes/valider] rôle de demandeur réservé, ignoré', { signalement_id: signalement.id })
 
     // ── 1. Mission syndic ──
     const { data: mission, error: missionErr } = await supabaseAdmin
@@ -130,7 +135,7 @@ export async function POST(request: NextRequest) {
         etage: signalement.etage,
         num_lot: signalement.num_lot,
         demandeur_nom: signalement.demandeur_nom,
-        demandeur_role: signalement.demandeur_role,
+        demandeur_role: roleReserve ? null : signalement.demandeur_role,
         demandeur_email: signalement.demandeur_email,
         est_partie_commune: signalement.est_partie_commune ?? false,
         zone_signalee: signalement.zone_signalee,
