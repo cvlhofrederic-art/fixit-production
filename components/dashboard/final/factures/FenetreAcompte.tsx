@@ -138,7 +138,7 @@ function Echeancier({ etapes, devis, dejaEmis, choisir, isPt }: Readonly<Echeanc
             return (
               // Deux étapes d'un vieux devis peuvent porter le même rang.
               <button key={`${etape.ordre}-${i}`} type="button" className={emise ? 'oc-tb2 ok' : 'oc-tb2'} onClick={() => choisir(etape)}>
-                <em className="jn-pc">{pourcent(etape.pourcentage).replace('%', ' %')}</em>
+                <em className="jn-pc">{pourcent(etape.pourcentage, ' ')}</em>
                 <span style={PHRASE}>{tx(etape.declencheur)}{emise && ` · ✓ ${isPt ? 'já emitido' : 'déjà émis'}`}</span>
               </button>
             )

@@ -45,10 +45,10 @@ export function euros(valeur: number): string {
   return `${texte.endsWith(',00') ? texte.slice(0, -3) : texte}${INSECABLE}€`
 }
 
-/** Pourcentage à une décimale, sans décimale inutile : « 12,5% », « 12% ». */
-export function pourcent(valeur: number): string {
+/** Pourcentage à une décimale, sans décimale inutile : « 12,5% », « 12% ». `avantLeSigne` : l'espace d'un document, « 12 % ». */
+export function pourcent(valeur: number, avantLeSigne = ''): string {
   const texte = nombre(valeur, 1)
-  return `${texte.endsWith(',0') ? texte.slice(0, -2) : texte}%`
+  return `${texte.endsWith(',0') ? texte.slice(0, -2) : texte}${avantLeSigne}%`
 }
 
 /** Écart avec son signe et toujours une décimale : « +12,5 », « −3,0 », « 0,0 ». */

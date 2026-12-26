@@ -134,7 +134,7 @@ function Echeances({ facturer, isPt }: Readonly<PartieProps>) {
           // Deux étapes d'un vieux devis peuvent porter le même rang.
           <label className={classes('oc-chk jn-ec', emise && 'ja')} key={`${etape.ordre}-${i}`}>
             <input type="radio" name={groupe} checked={part === i} {...auClic(() => facturer.choisirPart(i))} />
-            <em className="jn-pc">{pourcent(etape.pourcentage).replace('%', `${INSECABLE}%`)}</em>
+            <em className="jn-pc">{pourcent(etape.pourcentage, INSECABLE)}</em>
             <span style={COUPER}>{facturer.nomDeLEtape(etape)}</span>
             {emise && <span className="st ok">{isPt ? 'Já emitido' : 'Déjà émise'}</span>}
             <b>{horsTaxes(euros(facturer.montantDe(etape.pourcentage)), isPt)}</b>
