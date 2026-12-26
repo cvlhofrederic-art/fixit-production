@@ -293,7 +293,7 @@ export default function HomePage({ cidadesPt = [], zonaPt = '' }: HomePageProps)
                 <div ref={serviceBoxRef} style={{ position: 'relative' }}>
                   <input
                     type="text"
-                    placeholder={isPt ? 'ex: canalização, piscina, chapa de betão…' : 'ex : fuite, chape béton, piscine…'}
+                    placeholder={isPt ? 'ex.: canalização, piscina, betonilha…' : 'ex : fuite, chape béton, piscine…'}
                     value={serviceQuery}
                     onChange={e => { setServiceQuery(e.target.value); setServiceOpen(true); setServiceCursor(0); if (!e.target.value) setSelectedCategory('') }}
                     onFocus={() => setServiceOpen(true)}
@@ -408,7 +408,7 @@ export default function HomePage({ cidadesPt = [], zonaPt = '' }: HomePageProps)
               <div key={group} className={s.marqueeGroup} aria-hidden={group === 1 ? true : undefined}>
                 {[0, 1, 2, 3].map(i => (
                   <span key={i} className={s.marqueeItem}>
-                    <span>Fale com um conselheiro VITFIX :</span>
+                    <span>Fale com um conselheiro VITFIX:</span>
                     <a href="tel:+351912014971" className={s.marqueePhone}>
                       +351 912 014 971
                     </a>
@@ -673,12 +673,12 @@ export default function HomePage({ cidadesPt = [], zonaPt = '' }: HomePageProps)
             <div className={s.pricingBadge}>⭐ {isPt ? 'Recomendado' : 'Le plus populaire'}</div>
             <div className={s.pricingTier}>PRO</div>
             <div className={s.pricingPrice}>49€ <span className={s.per}>{isPt ? '/mês' : '/mois'}</span></div>
-            <div className={s.pricingDesc}>{isPt ? 'Para profissionais que querem aumentar o seu faturamento' : 'Pour les artisans qui veulent développer leur CA'}</div>
+            <div className={s.pricingDesc}>{isPt ? 'Para profissionais que querem aumentar a sua faturação' : 'Pour les artisans qui veulent développer leur CA'}</div>
             <ul className={s.pricingFeatures}>
               {[
                 isPt ? 'Reservas ilimitadas' : 'RDV illimités',
                 isPt ? 'Orçamentos & faturas PDF' : 'Devis & factures PDF',
-                'Proof of Work',
+                isPt ? 'Comprovativo de trabalhos' : 'Proof of Work',
                 isPt ? 'Contabilidade IA' : 'Comptabilité IA',
                 isPt ? 'App móvel iOS & Android' : 'App mobile iOS & Android',
                 isPt ? 'Suporte prioritário' : 'Support prioritaire',
@@ -720,10 +720,10 @@ export default function HomePage({ cidadesPt = [], zonaPt = '' }: HomePageProps)
               (audit SEO de décembre 2026) ; restent l'assurance, le registre commercial et le RGPD. */}
           {[
             { icon: '🏛️', name: isPt ? '' : 'Qualibat' },
-            { icon: '🛡️', name: isPt ? 'Seguros & RCPro' : 'RGE Certifié' },
+            { icon: '🛡️', name: isPt ? 'Seguros & RC Profissional' : 'RGE Certifié' },
             { icon: '🥇', name: isPt ? '' : "Artisan du Goût" },
             { icon: '📋', name: isPt ? 'Registo Comercial' : 'Registre des Métiers' },
-            { icon: '🔒', name: 'RGPD Conforme' },
+            { icon: '🔒', name: isPt ? 'Conformidade com o RGPD' : 'RGPD Conforme' },
           ].filter((cert) => cert.name).map((cert, i) => (
             <div key={i} className={s.certItem}>
               <span className={s.certIcon}>{cert.icon}</span>
