@@ -115,6 +115,6 @@ it.each(CAS)('$nom : même document enregistré', async ({ montage, clics = [], 
 function champDuBonBloc(libelle: string): HTMLElement {
   if (!['Email', 'Téléphone', 'SIRET', 'NIF'].includes(libelle)) return champ(libelle)
   const client = document.querySelector<HTMLElement>('[data-sec="client"]')!
-  const etiquette = [...client.querySelectorAll('label')].find(({ textContent }) => textContent?.replace('*', '').trim() === libelle)!
+  const etiquette = [...client.querySelectorAll('label')].find(({ textContent }) => textContent?.replaceAll('*', '').trim() === libelle)!
   return etiquette.parentElement!.querySelector<HTMLElement>('input')!
 }
