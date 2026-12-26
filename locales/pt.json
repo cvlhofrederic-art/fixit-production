@@ -464,6 +464,8 @@
     "exportInApp": "Esta exportação não é possível na aplicação. Inicie sessão em vitfix.io, no navegador do telemóvel ou num computador, e abra vitfix.io/pt/privacidade/meus-dados para descarregar os seus dados.",
     "deleteTitle": "Eliminar a minha conta",
     "deleteDesc": "Esta ação é irreversível. A sua conta e os seus dados pessoais são eliminados, exceto o que a lei ou a segurança do serviço obrigam a conservar: o registo de segurança (1 ano), e os documentos contabilísticos, incluindo os orçamentos e as faturas (10 anos), que impedem a eliminação online.",
+    "deleteCompanyDocs": "Os documentos dos seus trabalhadores e da empresa, as compras da equipa registadas em Contas e os documentos para a equipa das suas obras são eliminados com a conta: descarregue-os antes, em vitfix.io.",
+    "deleteCompanyDocsLink": "Ver o que é eliminado",
     "deleteButton": "Eliminar a minha conta",
     "deleteConfirmPrompt": "Escreva ELIMINAR para confirmar a eliminação definitiva:",
     "confirmDelete": "Confirmar eliminação",

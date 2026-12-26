@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { estAppMobile } from '@/lib/app-mobile'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
-import { MOT_CONFIRMATION_SUPPRESSION, suppressionEnLigneOuverte } from '@/lib/suppression-compte'
+import { CHEMIN_PAGE_SUPPRESSION, MOT_CONFIRMATION_SUPPRESSION, suppressionEnLigneOuverte } from '@/lib/suppression-compte'
 
 // Page « mes données » du RGPD (consulter, exporter, supprimer le compte), commune à /fr/confidentialite/mes-donnees/
 // (app/(commun)), /pt/privacidade/meus-dados/ et /en/privacy/my-data/. Les textes viennent de locales/*.json ; les
@@ -123,6 +123,19 @@ type UserData = {
   full_name: string
   /** Administrateur en « vue en tant que » (app_metadata._original_role) : ce n'est pas son propre rôle. */
   vueEnTantQue: boolean
+  /** Compte de la société BTP elle-même : seule sa suppression efface les documents de la société. */
+  titulaireSociete: boolean
+}
+
+/**
+ * Le compte est-il la société elle-même, comme estTitulaireSociete (lib/auth-helpers.ts, réservé au serveur) ? Un salarié
+ * ou un co-gérant invité porte la société d'un autre compte (company_id) ou, à défaut, un rôle d'équipe autre que GERANT ;
+ * un administrateur en « vue en tant que » n'est pas sur son compte.
+ */
+function estTitulaire(compteId: string, meta: Record<string, unknown>): boolean {
+  return meta.role === 'pro_societe' && !meta._original_role
+    && (!meta.company_id || meta.company_id === compteId)
+    && (!meta.pro_team_role || meta.pro_team_role === 'GERANT')
 }
 
 export default function MesDonneesRgpd({ variante = 'fr' }: Readonly<{ variante?: VarianteMesDonnees }>) {
@@ -153,6 +166,7 @@ export default function MesDonneesRgpd({ variante = 'fr' }: Readonly<{ variante?
         role: u.app_metadata?.role || 'particulier',
         full_name: u.user_metadata?.full_name || '',
         vueEnTantQue: Boolean(u.app_metadata?._original_role),
+        titulaireSociete: estTitulaire(u.id, u.app_metadata ?? {}),
       })
       setLoading(false)
     }
@@ -354,6 +368,16 @@ export default function MesDonneesRgpd({ variante = 'fr' }: Readonly<{ variante?
             {/* Ce que la suppression garde, comme la page publique (components/legal/SuppressionCompte.tsx). */}
             {t('rgpd.deleteDesc', 'Cette action est irr\u00e9versible. Votre compte et vos donn\u00e9es personnelles sont supprim\u00e9s, sauf ce que la loi ou la s\u00e9curit\u00e9 du service obligent \u00e0 garder : le journal de s\u00e9curit\u00e9 (1 an), et les documents comptables, dont les devis et les factures (10 ans), qui emp\u00eachent la suppression en ligne.')}
           </p>
+          {/* Dans les mots de la ligne « Pour une société » de la page publique, vers laquelle mène le lien. Elle n'existe pas en
+              anglais : la page EN mène à la portugaise, comme la politique de confidentialité. */}
+          {user?.titulaireSociete && (
+            <p className="text-sm font-medium text-red-700 mb-4">
+              {t('rgpd.deleteCompanyDocs', 'Les documents de vos salariés et de l\'entreprise, vos notes de frais et les documents pour l\'équipe de vos chantiers sont effacés avec le compte : téléchargez-les avant, sur vitfix.io.')}{' '}
+              <a href={CHEMIN_PAGE_SUPPRESSION[locale === 'fr' ? 'fr' : 'pt']} className="underline">
+                {t('rgpd.deleteCompanyDocsLink', 'Voir ce qui est effacé')}
+              </a>
+            </p>
+          )}
 
           {!showDeleteConfirm ? (
             <button
