@@ -9,7 +9,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, LEMBRETE_OBRAS_PT, LIMITE_CERTIFICADO_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
+import {
+  AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, LEMBRETE_OBRAS_COM_TAXA_PT, LEMBRETE_OBRAS_PT, LIMITE_CERTIFICADO_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT,
+} from '@/lib/droit-travaux-pt'
 import { buildLeaSystemPromptFR } from '@/lib/syndic/prompts/lea/system-prompt-fr'
 import { buildLeaSystemPromptPT } from '@/lib/syndic/prompts/lea/system-prompt-pt'
 import { buildMaxSystemPromptFR, type MaxPromptContext } from '@/lib/syndic/prompts/max/system-prompt-fr'
@@ -32,7 +34,7 @@ describe('règles fausses retirées', () => {
   })
 
   it('aucune dans les textes communs', () => {
-    expect(regrasFalsasEm([IVA_OBRAS_PT, AUTOLIQUIDACAO_IVA_PT, TITULO_EMPREITEIRO_PT, LEMBRETE_OBRAS_PT].join('\n'))).toEqual([])
+    expect(regrasFalsasEm([IVA_OBRAS_PT, AUTOLIQUIDACAO_IVA_PT, TITULO_EMPREITEIRO_PT, LEMBRETE_OBRAS_COM_TAXA_PT].join('\n'))).toEqual([])
   })
 
   it.each(REGRAS_FALSAS_OBRAS_PT.flatMap(([nom, , frases]) => frases.map(frase => [nom, frase])))('garde, %s : reconnaît « %s »', (nom, frase) => {
@@ -146,6 +148,12 @@ describe('rappel court des règles', () => {
       '  · cliente isento de IVA (clínica, escola privada): a fatura leva IVA até 31 de dezembro de 2026; depois, autoliquidação como para uma empresa;',
       '  · particular: a fatura leva IVA, nunca autoliquidação.]',
     ])
+  })
+
+  it('avec le taux (agents du logiciel BTP) : même rappel, le taux avec le cas du particulier', () => {
+    expect(LEMBRETE_OBRAS_COM_TAXA_PT).toBe(LEMBRETE_OBRAS_PT.slice(0, -1)
+      + ' A taxa é de 6% na remodelação, reparação ou conservação de uma habitação, com preço combinado antes da obra, se os materiais não passarem de 20% do valor total;'
+      + ' acima disso, materiais a 23% e mão de obra a 6%, separados na fatura. Nos outros casos, 23%.]')
   })
 })
 

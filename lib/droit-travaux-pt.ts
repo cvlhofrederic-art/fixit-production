@@ -1,6 +1,6 @@
 // lib/droit-travaux-pt.ts
 //
-// Règles portugaises des travaux que disent les assistants IA (comptable, Fixy, Léa du syndic) et l'analyse des orçamentos :
+// Règles portugaises des travaux que disent les assistants IA (comptable, Fixy, Léa du syndic, agents BTP) et l'analyse des orçamentos :
 // IVA à 6 %, autoliquidação, titre de l'entrepreneur. Écrites une seule fois, pour ne plus diverger d'un outil à l'autre.
 // Une règle qu'aucun texte officiel ne confirme ne s'écrit pas ici. Le prompt complet de Max (lib/syndic/prompts/max) les
 // reprend aussi, mais aucune route ne l'envoie aujourd'hui.
@@ -67,3 +67,10 @@ export const LEMBRETE_OBRAS_PT = `[Lembrete interno, a não citar:
   · empresa (hotel, loja, escritório, empreiteiro geral), com ou sem subempreitada: com o título, a autoliquidação é obrigatória, não é uma opção; sem o título, a fatura leva IVA;
   · cliente isento de IVA (clínica, escola privada): a fatura leva IVA até 31 de dezembro de 2026; depois, autoliquidação como para uma empresa;
   · particular: a fatura leva IVA, nunca autoliquidação.]`
+
+/**
+ * Le même rappel, taux compris, pour les agents du logiciel BTP (lib/btp/agents), dont le prompt ne dit la règle qu'une fois : sans
+ * le taux, 23 % pour l'appartement où vit un couple, trois fois sur trois (essais réels du 26/12/2026). Il se lit avec le cas du
+ * particulier : placé à part, il faisait oublier l'autoliquidação à l'IA de secours.
+ */
+export const LEMBRETE_OBRAS_COM_TAXA_PT = LEMBRETE_OBRAS_PT.replace(/\]$/, ' A taxa é de 6% na remodelação, reparação ou conservação de uma habitação, com preço combinado antes da obra, se os materiais não passarem de 20% do valor total; acima disso, materiais a 23% e mão de obra a 6%, separados na fatura. Nos outros casos, 23%.]')

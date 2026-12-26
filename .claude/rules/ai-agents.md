@@ -67,7 +67,8 @@
   confirmation, par le hook de l'écran Chantiers), Max Expert (technique et juridique, sans corpus : « À vérifier »),
   Léa (comptable), Alfredo (rédaction d'e-mails, aucune boîte reliée), Tempo (planning) — `app/api/btp/agent`,
   contexte lu en base selon les droits du compte (`lib/btp/agents/`), page agent du syndic v54 réutilisée
-  (`components/dashboard/btp/agents-ia/`). Fermés au salarié de terrain.
+  (`components/dashboard/btp/agents-ia/`). Fermés au salarié de terrain. Sur /pt, Fixy, Max et Léa : règles des travaux de
+  `lib/droit-travaux-pt.ts`, sans le petit modèle de repli, 55 s.
 - Syndic v54 (Claude) : Fixy Syndic (actions exécutées après confirmation), Max (juridique, RAG ; hors base :
   réponse générale « à vérifier »), Léa (comptable), Alfredo (e-mails), Tempo (automatisations), Analyse devis
   syndic, classification d'incidents, accessibilité / sécurité incendie.
