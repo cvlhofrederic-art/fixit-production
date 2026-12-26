@@ -147,6 +147,7 @@ const AlertesMeteoTelephone = dynamic(() => import('@/components/dashboard/btp/A
 const AgendaBtpSection = dynamic(() => import('@/components/dashboard/btp/agenda/AgendaBtpSection'), { loading: SectionLoader })
 // Design final de la société BTP (23/12/2026), écran par écran : un écran pas encore refait garde celui d'avant.
 const TableauDeBordFinal = dynamic(() => import('@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'), { loading: SectionLoader })
+const ChantiersFinal = dynamic(() => import('@/components/dashboard/final/chantiers/ChantiersFinal'), { loading: SectionLoader })
 const ClientsFinal = dynamic(() => import('@/components/dashboard/final/clients/ClientsFinal'), { loading: SectionLoader })
 const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrats/ContratsFinal'), { loading: SectionLoader })
 const EquipesFinal = dynamic(() => import('@/components/dashboard/final/equipes/EquipesFinal'), { loading: SectionLoader })
@@ -249,6 +250,9 @@ function DashboardPage() {
   // Formulaire demandé par la recherche rapide (Nova obra, Nova equipa, Registar horas) : l'écran l'ouvre quand il est prêt.
   const [creationDemandee, setCreationDemandee] = useState<CreationDemandee | null>(null)
   const creationServie = useCallback(() => setCreationDemandee(null), [])
+  // Chantier qu'un écran du design final demande de montrer dans la liste des chantiers.
+  const [chantierDemande, setChantierDemande] = useState<string | null>(null)
+  const chantierServi = useCallback(() => setChantierDemande(null), [])
 
   // ── Dynamic tab title: show company name (reset on unmount) ──
   useEffect(() => {
@@ -695,8 +699,9 @@ function DashboardPage() {
     window.scrollTo(0, 0)
     setActivePage(page)
     setSidebarOpen(false)
-    // Une demande de formulaire de la recherche rapide qui n'a pas été servie ne survit pas à un changement d'écran.
+    // Une demande (formulaire de la recherche rapide, chantier à montrer) qui n'a pas été servie ne survit pas à un changement d'écran.
     setCreationDemandee(null)
+    setChantierDemande(null)
     if (page === 'devis') setShowDevisForm(false)
     if (page === 'factures') setShowFactureForm(false)
     // Push URL without full page reload — enables back/forward + bookmarks
@@ -959,8 +964,13 @@ function DashboardPage() {
     modifie: (module: string) => isProGerant || proCanWrite(module),
   }), [isProGerant, proCanAccess, proCanWrite, salarieDeTerrain])
   const idRubrique = groupeDeLaSection(menuNouveau.groupes, roleMenu, activePage)
+  const ouvrirChantier = useCallback((id: string) => {
+    navigateTo('chantiers')
+    setChantierDemande(id)
+  }, [navigateTo])
   const entreeEcranFinal = {
     documents: savedDocuments, lectureDocuments, relireDocuments, droits: droitsDuCompte, aller: navigateTo,
+    ouvrirChantier: designFinal && droitsDuCompte.ouvre('chantiers') ? ouvrirChantier : undefined,
     rubrique: menuNouveau.groupes.find(groupe => groupe.id === idRubrique)?.nom,
   }
   // Prestations et bibliothèque : le même écran pour une société BTP.
@@ -1636,10 +1646,13 @@ function DashboardPage() {
           {/* ────── CHANTIERS V2 (Société BTP) — Supabase + GPS ────── */}
           {activePage === 'chantiers' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas obras' : 'Erreur dans les chantiers'} locale={isPt ? 'pt' : 'fr'}>
-            <ChantiersBTPV2 artisan={artisan!} orgRole={orgRole} pays={paysSociete} lectureSeule={!isProGerant && !proCanWrite('chantiers')}
-              gestionMateriaux={isProGerant || (proCanWrite('chantiers') && proCanWrite('compta_btp'))}
-              depensesVisibles={isProGerant || proCanWrite('compta_btp')}
-              creationDemandee={creationDemandee === 'chantier'} creationServie={creationServie} />
+            {designFinal && artisan
+              ? <ChantiersFinal artisan={artisan} {...entreeEcranFinal} creationDemandee={creationDemandee === 'chantier'} creationServie={creationServie}
+                  chantierDemande={chantierDemande} chantierServi={chantierServi} />
+              : <ChantiersBTPV2 artisan={artisan!} orgRole={orgRole} pays={paysSociete} lectureSeule={!isProGerant && !proCanWrite('chantiers')}
+                  gestionMateriaux={isProGerant || (proCanWrite('chantiers') && proCanWrite('compta_btp'))}
+                  depensesVisibles={isProGerant || proCanWrite('compta_btp')}
+                  creationDemandee={creationDemandee === 'chantier'} creationServie={creationServie} />}
             </FiletSocieteBtp>
           )}
 

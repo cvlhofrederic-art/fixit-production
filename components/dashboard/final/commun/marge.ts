@@ -3,7 +3,7 @@ import type { TonIndicateur } from './Indicateurs'
 import { estManque, type Manque } from './manque'
 
 /** Marge à partir de laquelle un pourcentage passe au vert. */
-const BONNE_MARGE = 25
+export const BONNE_MARGE = 25
 
 /** Ce que les dépenses laissent du facturé, hors taxes. Ce qui manque à l'un des deux manque aussi au résultat. */
 export interface Marge {

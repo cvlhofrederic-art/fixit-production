@@ -1,35 +1,16 @@
 'use client'
 
-import { ArrowRight, TriangleAlert } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
 import { Carte } from '../commun/Carte'
+import { delaiEnMots } from '../commun/chantier'
 import { LienEcran, type Aller } from '../commun/EcranFinal'
 import { Echeance, Role } from '../commun/Etiquettes'
-import { ABSENT, compte, jourMois, joursEntre } from '../commun/formats'
+import { ABSENT, jourMois, joursEntre } from '../commun/formats'
 import { estManque, phraseDuManque, type Manque } from '../commun/manque'
+import { TitreDuChantier } from '../commun/TitreDuChantier'
 import { ZoneQuiDefile } from '../commun/ZoneQuiDefile'
 import type { LigneChantier } from './useTableauDeBord'
-
-function delaiEnMots({ enRetard, joursPerdus }: LigneChantier, jours: number, isPt: boolean): string {
-  if (enRetard) {
-    return isPt ? `Atrasada ${compte(joursPerdus, 'dia útil', 'dias úteis', true)}` : `En retard de ${compte(joursPerdus, 'jour ouvré', 'jours ouvrés', false)}`
-  }
-  if (jours < 0) return isPt ? 'Prazo terminado sem dia de trabalho perdido' : 'Délai terminé sans jour de travail perdu'
-  if (jours === 0) return isPt ? 'Termina hoje' : "Se termine aujourd'hui"
-  return isPt ? `Termina dentro de ${compte(jours, 'dia', 'dias', true)}` : `Se termine dans ${compte(jours, 'jour', 'jours', false)}`
-}
-
-/** Titre d'un chantier ; en retard, un triangle suit son dernier mot sans jamais passer seul à la ligne. */
-function TitreDuChantier({ titre, enRetard }: Readonly<Pick<LigneChantier, 'titre' | 'enRetard'>>) {
-  if (!enRetard) return <b>{titre}</b>
-  const coupe = titre.lastIndexOf(' ') + 1
-  return (
-    <b className="late">
-      {titre.slice(0, coupe)}
-      <span className="nw">{titre.slice(coupe)}<TriangleAlert className="i" aria-hidden="true" /></span>
-    </b>
-  )
-}
 
 interface LigneProps {
   chantier: LigneChantier

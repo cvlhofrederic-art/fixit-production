@@ -407,6 +407,17 @@ describe('place qui manque', () => {
 })
 
 describe('longue liste au téléphone', () => {
+  it('va jusqu’à la ligne demandée, puis donne la suite à partir d’elle', () => {
+    const { rerender } = render(tableau({ lignes: dossiers(40), jusqua: 'D-3' }))
+    expect(fichesVisibles()).toHaveLength(10)
+    rerender(tableau({ lignes: dossiers(40), jusqua: 'D-18' }))
+    expect(fichesVisibles()).toHaveLength(18)
+    fireEvent.click(screen.getByRole('button', { name: 'Afficher 15 de plus encore 22' }))
+    expect(fichesVisibles()).toHaveLength(33)
+    rerender(tableau({ lignes: dossiers(40), jusqua: 'inconnue' }))
+    expect(fichesVisibles()).toHaveLength(33)
+  })
+
   it('montre dix fiches, puis quinze de plus à chaque demande, et la lecture reprend à la première ajoutée', () => {
     render(tableau({ lignes: dossiers(27) }))
     expect(fichesVisibles()).toHaveLength(10)

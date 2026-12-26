@@ -88,6 +88,8 @@ interface TableauAdaptatifProps<L> extends Omit<ComponentPropsWithoutRef<'table'
   cleDe: (ligne: L) => string | number
   /** Ce qui choisit les lignes (filtre, recherche). S'il change, ou les colonnes, le tableau repart de sa forme large et de dix fiches. */
   filtre?: string
+  /** Au téléphone, la liste va au moins jusqu'à cette ligne : celle qu'un autre écran demande de montrer. */
+  jusqua?: string | number
   attributsLigne?: (ligne: L) => AttributsLigne
   /** La ligne s'ouvre au clic, hors de ses boutons, liens et champs, et au clavier avec Entrée ou Espace. */
   onOuvrir?: (ligne: L) => void
@@ -252,7 +254,7 @@ function LigneDepliee({ colSpan, children, ...attributs }: Readonly<AttributsLig
  * (`telephone`), dix d'abord. Les autres attributs (`className`, `data-filter`) vont sur la table.
  */
 export function TableauAdaptatif<L>({
-  libelle, colonnes, lignes, cleDe, filtre, attributsLigne, onOuvrir, ligneDepliee, libelleTotal, vide, className = '', ...attributs
+  libelle, colonnes, lignes, cleDe, filtre, jusqua, attributsLigne, onOuvrir, ligneDepliee, libelleTotal, vide, className = '', ...attributs
 }: Readonly<TableauAdaptatifProps<L>>) {
   const isPt = useLocale() === 'pt'
   const perdue = colonnes.find(({ etroit }) => etroit?.sous && !colonnes.some(({ id, etroit: accueil }) => id === etroit.sous && (!accueil || accueil.forme)))
@@ -260,7 +262,8 @@ export function TableauAdaptatif<L>({
     throw new Error(`Tableau « ${libelle} » : la colonne « ${perdue.id} » se range sous une colonne qui n'existe pas, ou qui se range aussi.`)
   }
   const { table, etape, remesurer } = useEtape({ colonnes, lignes, ligneDepliee })
-  const [limite, setLimite] = useState(PREMIERES)
+  const [demandees, setDemandees] = useState(PREMIERES)
+  const limite = Math.max(demandees, jusqua === undefined ? 0 : lignes.findIndex((ligne) => cleDe(ligne) === jusqua) + 1)
   const details = lignes.map((ligne) => ligneDepliee?.(ligne))
   // Une autre liste, ou un autre tableau rendu à la même place (onglets), ne garde rien du précédent.
   const liste = [filtre, ...colonnes.map(({ id }) => id)].join('|')
@@ -268,7 +271,7 @@ export function TableauAdaptatif<L>({
   const [vu, setVu] = useState({ liste, ouvertes })
   if (vu.liste !== liste || vu.ouvertes !== ouvertes) {
     setVu({ liste, ouvertes })
-    if (vu.liste !== liste) setLimite(PREMIERES)
+    if (vu.liste !== liste) setDemandees(PREMIERES)
     remesurer()
   }
 
@@ -319,7 +322,7 @@ export function TableauAdaptatif<L>({
   const suite = Math.min(SUITE, reste)
   const montrerLaSuite = () => {
     const ajoutees = Array.from(table.current?.querySelectorAll<HTMLElement>('.tc-mais:not(.tc-l)') ?? []).slice(0, 8)
-    flushSync(() => setLimite(limite + SUITE))
+    flushSync(() => setDemandees(limite + SUITE))
     ajoutees.forEach((fiche, i) => {
       animer(fiche, [{ opacity: 0, transform: 'translate(0,14px)' }, { opacity: 1, transform: 'none' }], { delay: i * 45, duration: 520 })
       if (i > 0) return

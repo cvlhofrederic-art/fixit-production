@@ -104,7 +104,7 @@ export function libelleCategorie(categorie: string | null | undefined, isPt: boo
 export function lireMontantSaisi(saisie: string): number {
   let propre = saisie.replace(/[\s€]/g, '') // \s couvre aussi les espaces insécables (U+00A0, U+202F)
   // Virgule décimale (France, Portugal) : les points sont alors des séparateurs de milliers.
-  if (propre.includes(',')) propre = propre.replace(/\./g, '').replace(',', '.')
+  if (propre.includes(',')) propre = propre.replaceAll('.', '').replace(',', '.')
   return /^\d+(\.\d{0,2})?$/.test(propre) ? Number(propre) : Number.NaN
 }
 
@@ -138,6 +138,19 @@ export function depenseSaisie(formulaire: FormulaireDepense, isPt: boolean): Dep
     amount: horsIva, category: categorie, date,
     notes: mode.cle === '0' ? null : `${paiement}: ${eurosAuCentime(paye, isPt)}`,
   }
+}
+
+/** Ce que `depenseSaisie` a écrit dans la note : le montant payé et sa façon de compter l'IVA. */
+export interface Paiement { paye: number; mode: Pick<ModeIva, 'pt' | 'fr'> }
+
+/** Relit la note d'une dépense ; undefined sans note, ou si elle dit autre chose (dépense saisie ailleurs). */
+export function lirePaiement(notes: unknown): Paiement | undefined {
+  const lu = typeof notes === 'string' ? /^(?:Valor pago|Montant payé) \((.+)\) ?: ([^:]+)$/.exec(notes) : null
+  if (!lu) return undefined
+  const paye = lireMontantSaisi(lu[2])
+  // Écrite dans la langue de celui qui a saisi la dépense : la façon de compter se redit dans celle de l'écran.
+  const mode = [...MODES_IVA_PORTUGAL, ...MODES_IVA_FRANCE].find(({ pt, fr }) => pt === lu[1] || fr === lu[1])
+  return Number.isFinite(paye) && mode ? { paye, mode } : undefined
 }
 
 /** Question posée avant de supprimer une dépense. */

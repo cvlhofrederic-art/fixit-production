@@ -14,6 +14,7 @@ const ECRANS_FINAUX: CartePrechargement = {
   bibliotheque: prestations,
   rapports: () => import('./rapports/RapportsFinal'),
   clients: () => import('./clients/ClientsFinal'),
+  chantiers: () => import('./chantiers/ChantiersFinal'),
   equipes: () => import('./equipes/EquipesFinal'),
   outillage: () => import('./outillage/OutillageFinal'),
   horaires: () => import('./horaires/HorairesFinal'),

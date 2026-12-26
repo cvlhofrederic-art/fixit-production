@@ -20,6 +20,7 @@ import { lireAgendasMasques, rappelsDuJour } from '@/lib/btp/rappels-agenda'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import { signalerChargementImpossible, useBTPData, useBTPSettings, type BTPSettings } from '@/lib/hooks/use-btp-data'
 import type { Artisan, Booking } from '@/lib/types'
+import { nomDeLEmploye } from '../commun/chantier'
 import type { DroitsDuCompte } from '../commun/droits'
 import { donneeOuManque, type Manque } from '../commun/manque'
 import { useFacturation, usePatienceEpuisee, type EntreeFacturation } from '../commun/useFacturation'
@@ -238,7 +239,6 @@ const rienNeManque = (ouvert: boolean, ...lectures: boolean[]): boolean => !ouve
 
 /** Directeurs, puis chefs d'équipe, puis tous les autres. */
 const rangDuMetier = (type: string): number => ({ conducteur_travaux: 0, chef_chantier: 1 })[type] ?? 2
-const nomDe = ({ prenom, nom }: { prenom: string; nom: string }): string => `${prenom} ${nom}`.trim()
 
 /** Données du Tableau de bord final d'une société BTP, prêtes à afficher. */
 export function useTableauDeBord(entree: EntreeTableauDeBord): DonneesTableauDeBord {
@@ -267,14 +267,14 @@ export function useTableauDeBord(entree: EntreeTableauDeBord): DonneesTableauDeB
   const clients = useMemo(() => new Set(obras.map((o) => (o.client ?? '').trim().toLowerCase()).filter(Boolean)), [obras])
 
   const collaborateurs = useMemo(
-    () => membresActifs.map((m) => ({ id: m.id, nom: nomDe(m), type: m.type_compte })).sort((a, b) => rangDuMetier(a.type) - rangDuMetier(b.type)),
+    () => membresActifs.map((m) => ({ id: m.id, nom: nomDeLEmploye(m), type: m.type_compte })).sort((a, b) => rangDuMetier(a.type) - rangDuMetier(b.type)),
     [membresActifs],
   )
   const enCours = useMemo(() => painel.obrasEnCours.slice(0, LIGNES_AFFICHEES.chantiers).map((o: ObraPainel): LigneChantier => {
     const chef = (o.membres_ids ?? []).map((id) => membresActifs.find((m) => m.id === id)).find((m) => m?.type_compte === 'chef_chantier')
     const [debut, fin] = [o.dateDebut?.slice(0, 10) ?? '', o.dateFin?.slice(0, 10) ?? '']
     return {
-      id: o.id, titre: o.titre, chef: chef ? nomDe(chef) : null, avancement: dateValide(debut) && dateValide(fin) ? avancement(o) : null,
+      id: o.id, titre: o.titre, chef: chef ? nomDeLEmploye(chef) : null, avancement: dateValide(debut) && dateValide(fin) ? avancement(o) : null,
       enRetard: enRetard(o), joursPerdus: joursDeRetard(o, aujourdhui, pays), fin: dateValide(fin) ? dateDeCle(fin) : null,
     }
   }), [painel.obrasEnCours, membresActifs, avancement, enRetard, aujourdhui, pays])

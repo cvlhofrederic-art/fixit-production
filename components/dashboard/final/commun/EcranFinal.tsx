@@ -21,6 +21,8 @@ export interface EntreeEcran {
   /** Rubrique du menu où se trouve l'écran. */
   rubrique?: string
   aller: Aller
+  /** Montre un chantier dans l'écran Chantiers, sa ligne dépliée ; absent si ce compte ne l'ouvre pas. */
+  ouvrirChantier?: (id: string) => void
 }
 
 interface LienEcranProps extends Omit<ComponentProps<'a'>, 'href' | 'onClick'> {

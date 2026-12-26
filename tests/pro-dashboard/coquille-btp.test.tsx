@@ -1067,6 +1067,7 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['bibliotheque', 'PrestationsFinal', 'PrestationsBTPSection'],
     ['rapports', 'RapportsFinal', 'RapportsSection'],
     ['clients', 'ClientsFinal', 'ClientsSection'],
+    ['chantiers', 'ChantiersFinal', 'ChantiersBTPV2'],
     ['equipes', 'EquipesFinal', 'EquipesBTPV2'],
     ['outillage', 'OutillageFinal', 'OutillageSection'],
     ['horaires', 'HorairesFinal', 'HorairesSection'],
@@ -1091,11 +1092,31 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
   })
 
   it('design final : un écran pas encore refait garde celui d’avant et le fil de la page', async () => {
-    mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'chantiers']), name: 'Pilotage' }], setCategories: () => {} })
+    mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'gantt']), name: 'Pilotage' }], setCategories: () => {} })
     choisirDesign('final')
-    const { container } = await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: 'p=chantiers' })
-    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('ChantiersBTPV2')])
+    const { container } = await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: 'p=gantt' })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('GanttSection')])
     expect(container.querySelector('.dn-crumb')).toHaveTextContent('Tableau de bordGestion')
+  })
+
+  it('design final : un écran montre un chantier dans la liste ; servi ou non, la demande ne survit pas à un changement d’écran', async () => {
+    choisirDesign('final')
+    const { container } = await ouvrir(utilisateur('pro_societe', DEMONSTRATION))
+    const recu = (ecran: string) => proprietesRecues(mocks.etat, ecran) as {
+      ouvrirChantier: (id: string) => void; aller: (page: string) => void; chantierDemande: string | null; chantierServi: () => void
+    }
+    act(() => { recu('TableauDeBordFinal').ouvrirChantier('obra-7') })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('ChantiersFinal')])
+    expect(recu('ChantiersFinal').chantierDemande).toBe('obra-7')
+    act(() => { recu('ChantiersFinal').chantierServi() })
+    expect(recu('ChantiersFinal').chantierDemande).toBeNull()
+
+    // Déjà sur l'écran Chantiers, la demande y arrive aussi.
+    act(() => { recu('ChantiersFinal').ouvrirChantier('obra-8') })
+    expect(recu('ChantiersFinal').chantierDemande).toBe('obra-8')
+    act(() => { recu('ChantiersFinal').aller('home') })
+    act(() => { recu('TableauDeBordFinal').aller('chantiers') })
+    expect(recu('ChantiersFinal').chantierDemande).toBeNull()
   })
 
   it.each([true, false])('le menu sait si l’organisation du compte est lue : %s', async (ready) => {

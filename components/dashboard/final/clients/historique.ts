@@ -1,10 +1,13 @@
 import { CalendarDays, FileText, HardHat, Receipt, type LucideIcon } from 'lucide-react'
 import { historiqueDuClient, type RendezVousDuClient } from '@/lib/base-clients'
 import { dateDeCle } from '@/lib/agenda/dates'
+import { libelleStatut } from '@/lib/btp/liste-chantiers'
 import { clientDe, jourDe, travauxDe, type FacturePainel } from '@/lib/btp/painel'
-import { aNumeroDefinitif, estDocumentEmis, estDuType, numeroDe, sousTypeDe } from '@/lib/documents/liste-effective'
+import { aNumeroDefinitif, estDuType, numeroDe, sousTypeDe } from '@/lib/documents/liste-effective'
 import { nomNormalise } from '@/lib/rentabilite/ca-chantier'
 import { docRevenueHT } from '@/lib/stats-doc-total'
+import { TONS_DES_STATUTS, type StatutChantier } from '../commun/chantier'
+import { etatDuDocument } from '../commun/etatsDesDocuments'
 import type { TeinteTuile, TonStatut } from '../commun/Etiquettes'
 import { euros, INSECABLE, jourMoisAnnee, nomCourt } from '../commun/formats'
 import type { Manque } from '../commun/manque'
@@ -25,41 +28,6 @@ export interface Fait {
   jour: string
 }
 
-interface Etat {
-  pt: string
-  fr: string
-  ton: TonStatut
-}
-
-const ETATS_DES_OBRAS: Readonly<Record<string, Etat>> = {
-  'En attente': { pt: 'Pendente', fr: 'En attente', ton: 'warn' },
-  'En cours': { pt: 'Em curso', fr: 'En cours', ton: 'yel' },
-  Terminé: { pt: 'Concluída', fr: 'Terminé', ton: 'ok' },
-  Annulé: { pt: 'Anulada', fr: 'Annulé', ton: 'mute' },
-}
-
-const BROUILLON: Etat = { pt: 'Rascunho', fr: 'Brouillon', ton: 'mute' }
-const DEVIS_ACCEPTE: Etat = { pt: 'Aceite', fr: 'Accepté', ton: 'ok' }
-const DEVIS_SIGNE: Etat = { pt: 'Assinado', fr: 'Signé', ton: 'ok' }
-const DEVIS_REFUSE: Etat = { pt: 'Recusado', fr: 'Refusé', ton: 'bad' }
-const DEVIS_ANNULE: Etat = { pt: 'Anulado', fr: 'Annulé', ton: 'mute' }
-const FACTURE_PAYEE: Etat = { pt: 'Paga', fr: 'Payée', ton: 'ok' }
-const FACTURE_EN_RETARD: Etat = { pt: 'Em atraso', fr: 'En retard', ton: 'bad' }
-const FACTURE_REMBOURSEE: Etat = { pt: 'Reembolsada', fr: 'Remboursée', ton: 'mute' }
-const FACTURE_ANNULEE: Etat = { pt: 'Anulada', fr: 'Annulée', ton: 'mute' }
-
-/** Statuts du navigateur et de la base. Un document émis au statut inconnu est seulement parti chez le client. */
-const ETATS_DES_DEVIS: Readonly<Record<string, Etat>> = {
-  accepte: DEVIS_ACCEPTE, accepted: DEVIS_ACCEPTE, signe: DEVIS_SIGNE, signed: DEVIS_SIGNE,
-  refuse: DEVIS_REFUSE, rejected: DEVIS_REFUSE, annule: DEVIS_ANNULE, cancelled: DEVIS_ANNULE,
-}
-const ETATS_DES_FACTURES: Readonly<Record<string, Etat>> = {
-  payee: FACTURE_PAYEE, paid: FACTURE_PAYEE, en_retard: FACTURE_EN_RETARD, overdue: FACTURE_EN_RETARD,
-  rembourse: FACTURE_REMBOURSEE, refunded: FACTURE_REMBOURSEE, annule: FACTURE_ANNULEE, cancelled: FACTURE_ANNULEE,
-}
-const DEVIS_ENVOYE: Etat = { pt: 'Enviado', fr: 'Envoyé', ton: 'info' }
-const FACTURE_EMISE: Etat = { pt: 'Emitida', fr: 'Émise', ton: 'info' }
-
 const ETATS_DES_RENDEZ_VOUS: Readonly<Record<string, readonly [cle: string, ton: TonStatut]>> = {
   completed: ['termine', 'ok'], confirmed: ['confirme', 'info'], cancelled: ['annuleStat', 'mute'],
 }
@@ -76,12 +44,11 @@ const joindre = (morceaux: ReadonlyArray<string | false | undefined>): string =>
 const detailDe = (genre: string, jour: string, montant?: string | false): string => joindre([genre, jour && jourMoisAnnee(dateDeCle(jour)), montant])
 
 function faitDeLObra(obra: Obra, numeros: ReadonlyMap<string, string>, isPt: boolean): Fait {
-  const etat = ETATS_DES_OBRAS[obra.statut]
   const genre = isPt ? 'Obra' : 'Chantier'
   const jour = jourDe(obra.dateDebut) ?? ''
   return {
     cle: `obra-${obra.id}`, icone: HardHat, teinte: 'a', titre: joindre([numeros.get(obra.id), nomCourt(obra.titre || '')]) || genre,
-    detail: detailDe(genre, jour), etat: etat ? etat[isPt ? 'pt' : 'fr'] : obra.statut, ton: etat ? etat.ton : 'mute', jour,
+    detail: detailDe(genre, jour), etat: libelleStatut(obra.statut, isPt), ton: TONS_DES_STATUTS[obra.statut as StatutChantier] ?? 'mute', jour,
   }
 }
 
@@ -97,16 +64,8 @@ function faitDuRendezVous(rendezVous: RendezVousDuClient, isPt: boolean, t: Trad
   }
 }
 
-const estUnDevis = (doc: FacturePainel): boolean => estDuType(doc, 'devis')
-
-function etatDuDocument(doc: FacturePainel): Etat {
-  if (!estDocumentEmis(doc)) return BROUILLON
-  const statut = doc.status ?? ''
-  return estUnDevis(doc) ? ETATS_DES_DEVIS[statut] ?? DEVIS_ENVOYE : ETATS_DES_FACTURES[statut] ?? FACTURE_EMISE
-}
-
 function faitDuDocument(doc: FacturePainel, rang: number, isPt: boolean): Fait {
-  const devis = estUnDevis(doc)
+  const devis = estDuType(doc, 'devis')
   const [pt, fr] = devis ? ['Orçamento', 'Devis'] : GENRES_DE_FACTURE[sousTypeDe(doc)] ?? ['Fatura', 'Facture']
   const genre = isPt ? pt : fr
   const jour = jourDe(doc.docDate) ?? ''
