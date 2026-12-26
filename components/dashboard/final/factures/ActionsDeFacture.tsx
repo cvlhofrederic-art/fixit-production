@@ -1,9 +1,9 @@
 'use client'
 
-import type { KeyboardEvent, MouseEvent } from 'react'
 import { Ban, Calendar, CircleCheck, Download, FilePlus, Mail, Send, Trash2, Undo2, type LucideIcon } from 'lucide-react'
 import type { FactureSuivie } from '@/lib/btp/factures'
 import { aNumeroDefinitif } from '@/lib/documents/liste-effective'
+import { BoutonEcrit, uneFois } from '../commun/BoutonsDeLigne'
 import { BoutonAction } from '../commun/Etiquettes'
 import { objetDe, seSupprime } from './libelles'
 
@@ -30,15 +30,6 @@ interface ActionsProps {
   acomptePossible: boolean
   isPt: boolean
 }
-
-/**
- * Un geste par clic : le second clic d'un double clic ouvrirait un deuxième message, ou presserait le bouton venu prendre
- * la place de celui que le premier a fait partir. Entrée restée enfoncée ne presse qu'une fois.
- */
-const uneFois = (agir: () => void) => ({
-  onClick: (e: MouseEvent) => { if (e.detail <= 1) agir() },
-  onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' && e.repeat) e.preventDefault() },
-})
 
 /** Boutons d'une ligne, dans l'ordre de la maquette. */
 export function ActionsDeFacture({ facture, gestes, lectureSeule, avoirExistant, acomptePossible, isPt }: Readonly<ActionsProps>) {
@@ -83,30 +74,5 @@ function dejaUnAvoir(numero: string, isPt: boolean): string {
 function BoutonPaiement({ facture, payer, isPt }: Readonly<{ facture: FactureSuivie; payer: (facture: FactureSuivie) => void; isPt: boolean }>) {
   const commun = { objet: objetDe(facture), ...uneFois(() => payer(facture)) }
   if (facture.etat === 'payee') return <BoutonEcrit {...commun} icone={Calendar} libelle={isPt ? 'Data do pagamento' : 'Date du paiement'} />
-  return <BoutonEcrit {...commun} bon icone={CircleCheck} libelle={isPt ? 'Paga' : 'Payée'} titre={isPt ? 'Marcar como paga' : 'Marquer comme payée'} />
-}
-
-interface BoutonEcritProps {
-  icone: LucideIcon
-  libelle: string
-  objet: string
-  /** Explication montrée au survol, si elle dit plus que le libellé. */
-  titre?: string
-  /** En vert. */
-  bon?: boolean
-  disabled?: boolean
-  onClick: (e: MouseEvent) => void
-  onKeyDown: (e: KeyboardEvent) => void
-}
-
-/** Bouton d'une ligne avec son nom ; la feuille n'en garde que l'icône quand la place manque. */
-function BoutonEcrit({ icone: Icone, libelle, objet, titre = libelle, bon = false, disabled, ...geste }: Readonly<BoutonEcritProps>) {
-  return (
-    <button
-      type="button" className={bon ? 'oc-tb2 ok so-ic' : 'oc-tb2 so-ic'} title={titre} disabled={disabled} {...geste}
-      aria-label={titre.startsWith(libelle) ? `${titre} ${objet}` : `${libelle} ${objet} : ${titre}`}
-    >
-      <Icone className="i" aria-hidden="true" />{libelle}
-    </button>
-  )
+  return <BoutonEcrit {...commun} ton="ok" icone={CircleCheck} libelle={isPt ? 'Paga' : 'Payée'} titre={isPt ? 'Marcar como paga' : 'Marquer comme payée'} />
 }

@@ -174,6 +174,7 @@ const FacturesFinal = dynamic(() => import('@/components/dashboard/final/facture
 const SituationsFinal = dynamic(() => import('@/components/dashboard/final/situations/SituationsFinal'), { ssr: false, loading: SectionLoader })
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { ssr: false, loading: SectionLoader })
 const StatistiquesFinal = dynamic(() => import('@/components/dashboard/final/statistiques/StatistiquesFinal'), { ssr: false, loading: SectionLoader })
+const DevisFinal = dynamic(() => import('@/components/dashboard/final/devis/DevisFinal'), { ssr: false, loading: SectionLoader })
 const RfqFinal = dynamic(() => import('@/components/dashboard/final/rfq/RfqFinal'), { ssr: false, loading: SectionLoader })
 const MarketplaceFinal = dynamic(() => import('@/components/dashboard/final/marketplace/MarketplaceFinal'), { ssr: false, loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
@@ -981,6 +982,7 @@ function DashboardPage() {
     ouvre: (ecran: string) => isProGerant || sectionOuverteAuCompte(ecran, { proCanAccess, salarieDeTerrain }),
     modifie: (module: string) => isProGerant || proCanWrite(module),
   }), [isProGerant, proCanAccess, proCanWrite, salarieDeTerrain])
+  const editeurDeDevis = activePage === 'devis' && showDevisForm
   const editeurDeFacture = activePage === 'factures' && showFactureForm
   const idRubrique = groupeDeLaSection(menuNouveau.groupes, roleMenu, activePage)
   const ouvrirChantier = useCallback((id: string) => {
@@ -1290,7 +1292,7 @@ function DashboardPage() {
         ref={zoneEcran} {...(designFinal && ZONE_FOCALISABLE)}>
 
           {/* Fil « Tableau de bord › rubrique » au-dessus du titre de l'écran (nouveau design) ; un écran final a le sien. */}
-          {nouveauDesign && !(designFinal && estUnEcranFinal(activePage) && !editeurDeFacture) && (
+          {nouveauDesign && !(designFinal && estUnEcranFinal(activePage) && !editeurDeDevis && !editeurDeFacture) && (
             <FilAriane groupes={menuNouveau.groupes} orgRole={roleMenu} activePage={activePage} isPt={isPt} navigateTo={navigateTo} />
           )}
 
@@ -1476,7 +1478,9 @@ function DashboardPage() {
           {/* ────── DEVIS ────── */}
           {activePage === 'devis' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nos orçamentos' : 'Erreur dans les devis'}>
-            <DevisSection
+            {designFinal && artisan && !editeurDeDevis ? <DevisFinal
+              artisan={artisan} {...entreeEcranFinal} modifierDocuments={setSavedDocuments} ouvrirEditeur={openDevisForm as (devis?: unknown) => void}
+            /> : <DevisSection
               artisan={artisan!} services={services} bookings={bookings}
               /* eslint-disable @typescript-eslint/no-explicit-any */
               savedDocuments={savedDocuments as any} setSavedDocuments={setSavedDocuments as any}
@@ -1485,7 +1489,7 @@ function DashboardPage() {
               openDevisForm={openDevisForm as any}
               convertDevisToFacture={handleConvertDevisToFacture as any}
               /* eslint-enable @typescript-eslint/no-explicit-any */
-            />
+            />}
             </SectionErrorBoundary>
           )}
 

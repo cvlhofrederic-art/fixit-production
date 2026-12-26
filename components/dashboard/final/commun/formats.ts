@@ -80,6 +80,13 @@ export const jourMoisAnnee = (date: Date): string => `${jourMois(date)}/${date.g
 /** Jours du calendrier de `depuis` à `jusque`, négatif si `jusque` est passé (les heures ne comptent pas). */
 export const joursEntre = (depuis: Date, jusque: Date): number => joursEntreCles(cleDate(depuis), cleDate(jusque))
 
+/** « aujourd'hui », « hier », « il y a 3 jours ». */
+export function ilYA(jours: number, isPt: boolean): string {
+  if (jours <= 0) return isPt ? 'hoje' : "aujourd'hui"
+  if (jours === 1) return isPt ? 'ontem' : 'hier'
+  return isPt ? `há ${jours} dias` : `il y a ${jours} jours`
+}
+
 /** Rang du jour dans la semaine, lundi = 0. */
 export const rangDansLaSemaine = (date: Date): number => (date.getDay() + 6) % 7
 

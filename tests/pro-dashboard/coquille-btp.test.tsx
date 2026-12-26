@@ -1060,6 +1060,7 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['home', 'TableauDeBordFinal', 'HomeSection'],
     ['revenus', 'RecettesFinal', 'StatsRevenusSection'],
     ['stats', 'StatistiquesFinal', 'StatsRevenusSection'],
+    ['devis', 'DevisFinal', 'DevisSection'],
     ['factures', 'FacturesFinal', 'FacturesSection'],
     ['situations', 'SituationsFinal', 'SituationsTravaux'],
     ['garanties', 'RetenuesFinal', 'RetenuesGarantieSection'],
@@ -1089,7 +1090,7 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
   ] as const
 
   it.each(ECRANS_REFAITS)('écran %s : %s et son propre fil dans le design final ; sinon %s, sous le fil de la page', async (ecran, final, actuel) => {
-    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'factures', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline', 'marches', 'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'marketplace_btp']), name: 'Pilotage' }]
+    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'devis', 'factures', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline', 'marches', 'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'marketplace_btp']), name: 'Pilotage' }]
     mocks.useModuleCategories.mockReturnValue({ categories: menu, setCategories: () => {} })
     const options = ecran === 'home' ? {} : { adresse: `p=${ecran}` }
     choisirDesign('final')

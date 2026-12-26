@@ -7,9 +7,7 @@ import { useLocale } from '@/lib/i18n/context'
 import { Champ } from '../commun/Champ'
 import { Tuile } from '../commun/Etiquettes'
 import { Fenetre } from '../commun/Fenetre'
-
-/** Longueur d'un motif, sur un avoir comme sur une annulation. */
-export const MOTIF = { minimum: 5, maximum: 500 } as const
+import { MOTIF } from '../commun/FenetresDeRetrait'
 
 interface FenetreAvoirProps {
   numero: string

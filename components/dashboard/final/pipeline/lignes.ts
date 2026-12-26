@@ -1,15 +1,14 @@
-import { jourLocal } from '@/lib/btp/accueil'
-import { clientDe, jourDe, somme, statutLisible, travauxDe, type FacturePainel } from '@/lib/btp/painel'
+import { joursDAttente, objetDuDocument, texteDe } from '@/lib/btp/devis'
+import { clientDe, jourDe, somme, statutLisible, type FacturePainel } from '@/lib/btp/painel'
 import { natureDuPaiement, type NatureDuPaiement } from '@/lib/btp/recettes'
 import { avantLaFinDu } from '@/lib/btp/statistiques'
 import { estAnnule, estDocumentEmis, numeroDe, parentDe, sousTypeDe, type FactureLisible } from '@/lib/documents/liste-effective'
 import type { CartePipeline, EtapePipeline } from '@/lib/documents/pipeline'
 import { docRevenueHT } from '@/lib/stats-doc-total'
 import type { SavedDocument } from '@/lib/types'
-import { dateDeCle } from '@/lib/agenda/dates'
 import type { TonStatut } from '../commun/Etiquettes'
 import { statutSansAccents } from '../commun/etatsDesDocuments'
-import { ABSENT, joursEntre } from '../commun/formats'
+import { ABSENT } from '../commun/formats'
 
 /** Écran, et droit du compte, d'où viennent les cartes d'une étape. */
 export type Famille = 'devis' | 'factures'
@@ -40,15 +39,13 @@ export const DELAI_DE_RELANCE = 15
 
 // ── Lecture ──────────────────────────────────────────────────────────────────
 
-const texte = (valeur: unknown): string => (typeof valeur === 'string' || typeof valeur === 'number' ? String(valeur).trim() : '')
-
 /**
  * Statut d'un document, avec les règles du Tableau de bord : une facture remboursée ne compte plus, et un numéro de brouillon
  * (« BR-… ») reste un brouillon même marqué envoyé. D'anciens statuts ont des accents (« refusé »), ou manquent.
  */
 function statutDe(doc: SavedDocument): string {
   const { status } = statutLisible({ ...doc, status: statutSansAccents(doc.status) } as FacturePainel)
-  return estDocumentEmis({ docNumber: texte(doc.docNumber), status }) ? String(status) : 'brouillon'
+  return estDocumentEmis({ docNumber: texteDe(doc.docNumber), status }) ? String(status) : 'brouillon'
 }
 
 /** Une facture porte aussi son sous-type et le numéro du document qu'elle suit. */
@@ -58,7 +55,7 @@ const estAvoir = (doc: DocumentLu): boolean => sousTypeDe(doc) === 'avoir'
 /** Les documents que le rangement sait lire. Une ligne vide est écartée : elle empêcherait de ranger toutes les autres. */
 export function documentsLisibles(documents: readonly (SavedDocument | null | undefined)[]): SavedDocument[] {
   const lus: DocumentLu[] = documents.filter((doc): doc is SavedDocument => typeof doc === 'object' && doc !== null)
-    .map((doc) => ({ ...doc, docType: doc.docType ?? doc.type, docNumber: texte(doc.docNumber), status: statutDe(doc) }))
+    .map((doc) => ({ ...doc, docType: doc.docType ?? doc.type, docNumber: texteDe(doc.docNumber), status: statutDe(doc) }))
   // L'avoir d'une facture déjà payée se retire de l'argent reçu : la facture n'a plus de reste dont le retirer.
   const payees = new Set(lus.filter((doc) => doc.status === 'paid' && doc.docNumber !== '').map(numeroDe))
   return lus.map((doc) => (estAvoir(doc) && payees.has(parentDe(doc)) && estDocumentEmis(doc) && !estAnnule(doc) ? { ...doc, status: 'paid' } : doc))
@@ -89,13 +86,6 @@ export interface Affaire {
   attente: number | null
 }
 
-/** Les travaux que nomme le titre du document, sinon sa première ligne écrite. */
-function objetDe(doc: SavedDocument): string {
-  const { docTitle } = doc as { docTitle?: unknown }
-  const lignes = Array.isArray(doc.lines) ? doc.lines.map((ligne) => ligne?.description) : []
-  return [travauxDe({ docTitle: texte(docTitle) }), doc.title, doc.description, ...lignes].map(texte).find(Boolean) ?? ''
-}
-
 const DE_FACTURATION: ReadonlySet<EtapePipeline> = new Set(ETAPES.filter(({ famille }) => famille === 'factures').map(({ id }) => id))
 
 /** Une facture déjà réglée en partie par ses propres acomptes est la « finale », comme celle qui suit les acomptes de son devis. */
@@ -103,17 +93,6 @@ function natureDe({ stage, doc }: CartePipeline, factures: readonly SavedDocumen
   if (!DE_FACTURATION.has(stage)) return null
   const nature = natureDuPaiement(doc as FacturePainel, factures as readonly FacturePainel[])
   return nature.genre === 'solde' ? { genre: 'finale' } : nature
-}
-
-/** Jour de l'envoi, sinon la date du devis : d'anciens devis n'ont pas gardé leur envoi. */
-function envoyeLe(doc: SavedDocument): string | null {
-  const envoi = jourDe(doc.sentAt) === null ? null : new Date(String(doc.sentAt))
-  return envoi === null || Number.isNaN(envoi.getTime()) ? jourDe(doc.docDate) : jourLocal(envoi)
-}
-
-function attenteDe({ stage, doc }: CartePipeline, aujourdhui: Date): number | null {
-  const jour = stage === 'sent' ? envoyeLe(doc) : null
-  return jour === null ? null : joursEntre(dateDeCle(jour), aujourdhui)
 }
 
 /**
@@ -127,7 +106,8 @@ export function affairesDe(cartes: readonly CartePipeline[], documents: readonly
     .sort((a, b) => (b.jour ?? '').localeCompare(a.jour ?? '') || a.carte.ref.localeCompare(b.carte.ref, 'fr', { numeric: true }))
     .map(({ carte, jour }) => ({
       cle: `${carte.stage}-${carte.ref}`, etape: carte.stage, montant: carte.montant, jour,
-      client: texte(clientDe(carte.doc)) || ABSENT, nature: natureDe(carte, factures), objet: objetDe(carte.doc), attente: attenteDe(carte, aujourdhui),
+      client: texteDe(clientDe(carte.doc)) || ABSENT, nature: natureDe(carte, factures), objet: objetDuDocument(carte.doc),
+      attente: carte.stage === 'sent' ? joursDAttente(carte.doc, aujourdhui) : null,
     }))
 }
 

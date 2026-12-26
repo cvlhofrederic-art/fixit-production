@@ -10,6 +10,7 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   home: () => import('./tableau-de-bord/TableauDeBordFinal'),
   revenus: () => import('./recettes/RecettesFinal'),
   stats: () => import('./statistiques/StatistiquesFinal'),
+  devis: () => import('./devis/DevisFinal'),
   factures: () => import('./factures/FacturesFinal'),
   situations: () => import('./situations/SituationsFinal'),
   garanties: () => import('./retenues/RetenuesFinal'),

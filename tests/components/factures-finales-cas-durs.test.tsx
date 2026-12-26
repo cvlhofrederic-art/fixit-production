@@ -4,7 +4,7 @@
  * s'afficher fait sans l'être. Les gestes ordinaires sont dans factures-finales.test.tsx. Données fictives.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const ecran = vi.hoisted(() => ({ locale: 'fr' as 'fr' | 'pt' }))
 vi.mock('@/lib/i18n/context', async (importOriginal) => {
@@ -19,33 +19,18 @@ vi.mock('@/lib/hooks/use-btp-data', () => ({ signalerChargementImpossible: vi.fn
 vi.mock('sonner', async () => (await import('../helpers/mocks-formulaires-devis')).notifications())
 
 import { toast } from 'sonner'
+import FacturesFinal from '@/components/dashboard/final/factures/FacturesFinal'
 import { ferme, propre } from '../helpers/ecran-final'
 import {
   ACOMPTE, ANCIENNE, AUJOURDHUI, BROUILLON, DOCUMENTS, EMISE, envois, NUMEROTEE, PAYEE, preparerLeReleve, reponses, SOCIETE, type Doc,
 } from '../helpers/factures-envois'
 import {
-  attendre, boite, cliquer, fenetre, jeton, ligneDe, ouvrir, parDocument, rienNePart, saisir, seule, valider, validerEncore,
+  attendre, boite, cliquer, fenetre, jeton, ligneDe, ouvrir, parDocument, repondre, retenue, rienNePart, saisir, seule, valider, validerEncore,
 } from '../helpers/factures-finales'
 
 const PORTUGAISE = { ...SOCIETE, language: 'pt' }
 const INVITE = { ...SOCIETE, fiche_societe_id: 'fiche-societe' }
 const paiement = (doc: Doc, datePaiement = AUJOURDHUI) => ['requête', 'POST', '/api/pro/documents/etat', { action: 'marquer_payee', docType: 'facture', id: doc.id, datePaiement }, jeton]
-
-/** Réponses du serveur l'une après l'autre ; une fonction décide quand elle arrive, ou lève (réseau coupé). */
-function repondre(...suite: Array<(() => Promise<Response>) | { statut: number; corps: unknown }>) {
-  vi.stubGlobal('fetch', async (adresse: string, options: RequestInit = {}) => {
-    envois.push(['requête', options.method ?? 'GET', adresse, options.body ? JSON.parse(String(options.body)) : null, options.headers])
-    const reponse = suite.shift()
-    if (typeof reponse === 'function') return reponse()
-    return new Response(JSON.stringify(reponse?.corps ?? { success: true }), { status: reponse?.statut ?? 200 })
-  })
-}
-/** Réponse retenue jusqu'à `lacher`. */
-function retenue(corps: unknown = { success: true }) {
-  let lacher = () => {}
-  const promesse = new Promise<Response>((resoudre) => { lacher = () => resoudre(new Response(JSON.stringify(corps), { status: 200 })) })
-  return { reponse: () => promesse, lacher: () => act(async () => { lacher(); await promesse }) }
-}
 
 beforeEach(() => { preparerLeReleve(); vi.clearAllMocks(); ecran.locale = 'fr' })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
@@ -385,6 +370,64 @@ describe('acompte : ce que la fenêtre annonce est ce qui est émis', () => {
     ouvrir({ documents: [EMISE, { ...ACOMPTE, status: 'envoye', docNumber: '' }] })
     cliquer('FACT-2026-001', 'Acompte')
     expect(recapitulatif().slice(1)).toEqual(['0 € HT', '450 € HT', '1 050 € HT'])
+  })
+})
+
+describe('un seul acompte et un seul numéro', () => {
+  const EMETTRE = "Émettre l'acompte"
+  const numerosTires = () => envois.filter(([, , adresse]) => adresse === '/api/doc-number')
+  const emis = () => envois.filter(([quoi]) => quoi === 'synchro').map(([, , doc]) => doc as Doc)
+
+  it('écran quitté puis rouvert pendant l’envoi : le second essai est refusé, le premier acompte arrive dans la liste', async () => {
+    const numero = retenue({ number: 'AC-7' })
+    repondre({ statut: 200, corps: {} }, numero.reponse)
+    const { page, props, unmount } = ouvrir()
+    cliquer('FACT-2026-001', 'Acompte')
+    valider(EMETTRE)
+    await waitFor(() => expect(numerosTires()).toHaveLength(1))
+    unmount()
+    render(<FacturesFinal {...props} />)
+    cliquer('FACT-2026-001', 'Acompte')
+    valider(EMETTRE)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Un document est déjà en cours d'émission. Réessayez dans un instant."))
+    expect(boite()).not.toBeNull()
+    await numero.lacher()
+    await waitFor(() => expect(emis()).toHaveLength(1))
+    expect(numerosTires()).toHaveLength(1)
+    expect(page.liste.filter(({ docNumber }) => docNumber === 'AC-7')).toHaveLength(1)
+  })
+
+  it.each([
+    ['fr', 'Acompte', "Émettre l'acompte", 'sur cette facture dans une autre fenêtre (AC-8)'],
+    ['pt', 'Adiantamento', 'Emitir o adiantamento', 'sobre esta fatura noutra janela (AC-8)'],
+  ] as const)('acompte émis dans un autre onglet, %s : aucun numéro tiré, la liste le reprend et c’est dit', async (locale, acompte, emettre, message) => {
+    ecran.locale = locale
+    const { page } = ouvrir({ suivre: true })
+    localStorage.setItem(`fixit_documents_${SOCIETE.id}`, JSON.stringify([...page.stockage().documents, { ...ACOMPTE, id: 'ailleurs', docNumber: 'AC-8', acompteOrdre: 2 }]))
+    cliquer('FACT-2026-001', acompte)
+    valider(emettre)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining(message)))
+    expect(envois).toEqual([])
+    expect(page.liste.filter(({ docNumber }) => docNumber === 'AC-8')).toHaveLength(1)
+  })
+})
+
+describe('deux anciennes factures au même numéro, sans identifiant de base', () => {
+  const UNE: Doc = { ...ANCIENNE, id: '1700000000001' }
+  const DEUX: Doc = { ...ANCIENNE, id: '1700000000002', clientName: 'Autre client', lines: [{ id: 1, description: 'Pose', qty: 1, unit: 'u', priceHT: 200, tvaRate: 20, totalHT: 200 }] }
+
+  it('« Acompte » porte sur la facture cliquée, pas sur la première', async () => {
+    ouvrir({ documents: [UNE, DEUX] })
+    cliquer('Autre client', 'Acompte')
+    valider("Émettre l'acompte")
+    await waitFor(() => expect(boite()).toBeNull())
+    expect(envois.filter(([quoi]) => quoi === 'synchro').map(([, , doc]) => doc)).toEqual([expect.objectContaining({ clientName: 'Autre client' })])
+  })
+
+  it('cocher l’une ne coche pas l’autre', () => {
+    ouvrir({ documents: [UNE, DEUX] })
+    fireEvent.click(ligneDe('Autre client').getByRole('checkbox'))
+    expect(ligneDe('Client Exemple').getByRole('checkbox')).not.toBeChecked()
   })
 })
 
