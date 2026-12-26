@@ -6,7 +6,7 @@
 // redirigé vers le hub…). Correctif à la cause : chaque carte vise un article
 // publié du registre BLOG_ARTICLES (celui de generateStaticParams de
 // /pt/blog/[slug]) ou, faute d'article proche, le hub /pt/blog/.
-// Le titre affiché des cartes ne change pas (aucune modification visible).
+// Titres des cartes : portugais corrigé le 25/12/2026 (accents et prépositions).
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, within } from '@testing-library/react'
@@ -45,21 +45,21 @@ describe('guides de prix PT : articles liés', () => {
 
   it.each([
     ['canalizador', [
-      ['como desentupir canos', '/pt/blog/cano-entupido-como-resolver/'],
-      ['poupar agua casa', '/pt/blog/'],
-      ['sinais fuga agua', '/pt/blog/fuga-agua-como-agir/'],
+      ['Como Desentupir Canos', '/pt/blog/cano-entupido-como-resolver/'],
+      ['Poupar Água em Casa', '/pt/blog/'],
+      ['Sinais de Fuga de Água', '/pt/blog/fuga-agua-como-agir/'],
     ]],
     ['eletricista', [
-      ['seguranca eletrica casa', '/pt/blog/'],
-      ['certificacao eletrica', '/pt/blog/'],
-      ['paineis solares portugal', '/pt/blog/'],
+      ['Segurança Elétrica em Casa', '/pt/blog/'],
+      ['Certificação Elétrica', '/pt/blog/'],
+      ['Painéis Solares em Portugal', '/pt/blog/'],
     ]],
     ['pintor', [
-      ['como escolher tinta', '/pt/blog/'],
-      ['preparar paredes pintura', '/pt/blog/'],
-      ['humidade paredes solucoes', '/pt/blog/humidade-parede-causas-reparacao/'],
+      ['Como Escolher Tinta', '/pt/blog/'],
+      ['Preparar Paredes para a Pintura', '/pt/blog/'],
+      ['Humidade nas Paredes: Soluções', '/pt/blog/humidade-parede-causas-reparacao/'],
     ]],
-  ])('%s : titres inchangés, cibles finales', async (slug, attendu) => {
+  ])('%s : titres et cibles des cartes', async (slug, attendu) => {
     const cartes = await cartesArtigos(slug)
     expect(cartes.map(({ titre, href }) => [titre, href])).toEqual(attendu)
   })

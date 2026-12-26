@@ -15,12 +15,18 @@ interface PriceGuideData {
   factors: string[]
   regionContext: string
   faqs: { question: string; answer: string }[]
-  relatedCities: { name: string; slug: string }[]
   // Cartes « Artigos relacionados » : `label` = titre affiché, `slug` = article
   // publié de BLOG_ARTICLES (lib/data/seo-pages-data.ts) ; null = hub /pt/blog/
   // quand aucun article publié ne traite le sujet.
   relatedBlogs: { label: string; slug: string | null }[]
 }
+
+// Villes liées, les mêmes dans tous les guides.
+const CIDADES = [
+  { name: 'Marco de Canaveses', slug: 'marco-de-canaveses' },
+  { name: 'Penafiel', slug: 'penafiel' },
+  { name: 'Amarante', slug: 'amarante' },
+]
 
 const PRICE_GUIDES: Record<string, PriceGuideData> = {
   canalizador: {
@@ -55,15 +61,10 @@ const PRICE_GUIDES: Record<string, PriceGuideData> = {
         answer: 'Recomenda-se uma revisão anual do esquentador. Esta revisão inclui a limpeza, a verificação de segurança e o ajuste da combustão. Um esquentador bem mantido dura mais tempo e consome menos gás.',
       },
     ],
-    relatedCities: [
-      { name: 'Marco de Canaveses', slug: 'marco-de-canaveses' },
-      { name: 'Penafiel', slug: 'penafiel' },
-      { name: 'Amarante', slug: 'amarante' },
-    ],
     relatedBlogs: [
-      { label: 'como desentupir canos', slug: 'cano-entupido-como-resolver' },
-      { label: 'poupar agua casa', slug: null },
-      { label: 'sinais fuga agua', slug: 'fuga-agua-como-agir' },
+      { label: 'Como Desentupir Canos', slug: 'cano-entupido-como-resolver' },
+      { label: 'Poupar Água em Casa', slug: null },
+      { label: 'Sinais de Fuga de Água', slug: 'fuga-agua-como-agir' },
     ],
   },
 
@@ -78,7 +79,7 @@ const PRICE_GUIDES: Record<string, PriceGuideData> = {
       'Tipo de equipamento a instalar (básico vs. premium)',
       'Extensão da cablagem necessária',
       'Conformidade com normas de segurança em vigor',
-      'Acesso ao quadro elétrico e canalizações técnicas',
+      'Acesso ao quadro elétrico e às canalizações técnicas',
     ],
     // Plus de certification électrique dite obligatoire pour vendre ou louer : affirmation sans source, retirée comme sur les
     // pages Porto par l'audit SEO de décembre 2026 (règle 0.2), ici et dans la FAQ.
@@ -97,15 +98,10 @@ const PRICE_GUIDES: Record<string, PriceGuideData> = {
         answer: 'A região do Tâmega e Sousa tem boa exposição solar; o retorno do investimento depende do consumo da casa e da potência instalada, e deve constar do orçamento, com o preço da instalação.',
       },
     ],
-    relatedCities: [
-      { name: 'Marco de Canaveses', slug: 'marco-de-canaveses' },
-      { name: 'Penafiel', slug: 'penafiel' },
-      { name: 'Amarante', slug: 'amarante' },
-    ],
     relatedBlogs: [
-      { label: 'seguranca eletrica casa', slug: null },
-      { label: 'certificacao eletrica', slug: null },
-      { label: 'paineis solares portugal', slug: null },
+      { label: 'Segurança Elétrica em Casa', slug: null },
+      { label: 'Certificação Elétrica', slug: null },
+      { label: 'Painéis Solares em Portugal', slug: null },
     ],
   },
 
@@ -119,7 +115,7 @@ const PRICE_GUIDES: Record<string, PriceGuideData> = {
     factors: [
       'Área total a pintar (m\u00B2)',
       'Estado das paredes (necessidade de preparação ou reparação)',
-      'Tipo de tinta escolhida (acrílica, esmalte, epoxy)',
+      'Tipo de tinta escolhida (acrílica, esmalte, epóxi)',
       'Número de demãos necessárias',
       'Trabalho em altura (andaimes para fachadas)',
       'Tratamentos adicionais (anti-humidade, impermeabilização)',
@@ -136,22 +132,17 @@ const PRICE_GUIDES: Record<string, PriceGuideData> = {
       },
       {
         question: 'Quanto tempo demora a pintar uma divisão?',
-        answer: 'A pintura de uma divisão de 12-15m\u00B2 demora geralmente 1 a 2 dias, incluindo a preparação (proteção do chão, fita de pintor) e duas demãos. O tempo pode aumentar se for necessário reparar fissuras, aplicar massa corrida ou tratar humidades.',
+        answer: 'A pintura de uma divisão de 12-15m\u00B2 demora geralmente 1 a 2 dias, incluindo a preparação (proteção do chão, fita de pintor) e duas demãos. O tempo pode aumentar se for necessário reparar fissuras, aplicar massa de acabamento ou tratar humidades.',
       },
       {
         question: 'Como tratar a humidade antes de pintar?',
-        answer: 'O tratamento anti-humidade antes da pintura inclui a limpeza do bolor, a aplicação de produto anti-fungos, a impermeabilização e a pintura final com tinta anti-humidade; o preço depende da área e do estado da parede. É essencial tratar a causa da humidade (infiltração, condensação) antes de pintar.',
+        answer: 'O tratamento anti-humidade antes da pintura inclui a limpeza do bolor, a aplicação de produto antifungos, a impermeabilização e a pintura final com tinta anti-humidade; o preço depende da área e do estado da parede. É essencial tratar a causa da humidade (infiltração, condensação) antes de pintar.',
       },
     ],
-    relatedCities: [
-      { name: 'Marco de Canaveses', slug: 'marco-de-canaveses' },
-      { name: 'Penafiel', slug: 'penafiel' },
-      { name: 'Amarante', slug: 'amarante' },
-    ],
     relatedBlogs: [
-      { label: 'como escolher tinta', slug: null },
-      { label: 'preparar paredes pintura', slug: null },
-      { label: 'humidade paredes solucoes', slug: 'humidade-parede-causas-reparacao' },
+      { label: 'Como Escolher Tinta', slug: null },
+      { label: 'Preparar Paredes para a Pintura', slug: null },
+      { label: 'Humidade nas Paredes: Soluções', slug: 'humidade-parede-causas-reparacao' },
     ],
   },
 }
@@ -210,7 +201,7 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
         itemListElement: [
           { '@type': 'ListItem', position: 1, name: 'VITFIX', item: 'https://vitfix.io/pt/' },
           { '@type': 'ListItem', position: 2, name: 'Preços', item: 'https://vitfix.io/pt/precos/' },
-          { '@type': 'ListItem', position: 3, name: `Preços ${guide.name}`, item: `https://vitfix.io/pt/precos/${slug}/` },
+          { '@type': 'ListItem', position: 3, name: `Preços de ${guide.name.toLowerCase()}`, item: `https://vitfix.io/pt/precos/${slug}/` },
         ],
       },
     ],
@@ -229,7 +220,7 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
             <span className="mx-2">/</span>
             <Link href="/pt/precos/" className="hover:text-yellow transition">Preços</Link>
             <span className="mx-2">/</span>
-            <span className="text-dark font-medium">Preços {guide.name}</span>
+            <span className="text-dark font-medium">Preços de {guide.name.toLowerCase()}</span>
           </nav>
 
           {/* Badge */}
@@ -322,7 +313,7 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
               {guide.name} nas principais cidades
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {guide.relatedCities.map(city => (
+              {CIDADES.map(city => (
                 <Link
                   key={city.slug}
                   href={`/pt/servicos/${guide.slug}-${city.slug}/`}
@@ -369,7 +360,7 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
       <section className="py-14 md:py-18 bg-white">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-3">
-            Perguntas frequentes, Preços {guide.name}
+            Perguntas frequentes: preços de {guide.name.toLowerCase()}
           </h2>
           <p className="text-text-muted mb-8">
             Respostas às dúvidas mais comuns sobre os preços de serviços de {guide.name.toLowerCase()}.
@@ -407,7 +398,7 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
                   <span className="text-lg">{guide.icon}</span>
                   <span className="text-xs font-semibold uppercase tracking-wider text-yellow">Guia</span>
                 </div>
-                <h3 className="font-display font-bold text-dark group-hover:text-yellow transition-colors mb-2 capitalize">
+                <h3 className="font-display font-bold text-dark group-hover:text-yellow transition-colors mb-2">
                   {blog.label}
                 </h3>
                 <p className="text-sm text-text-muted">Ler artigo completo</p>
@@ -433,7 +424,7 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
                   className="p-6 bg-warm-gray rounded-2xl border border-border/50 hover:border-yellow hover:shadow-md transition-all group text-center"
                 >
                   <span className="text-3xl block mb-3">{other.icon}</span>
-                  <span className="font-display font-bold text-dark group-hover:text-yellow transition-colors">Preços {other.name}</span>
+                  <span className="font-display font-bold text-dark group-hover:text-yellow transition-colors">Preços de {other.name.toLowerCase()}</span>
                   <span className="block text-sm text-text-muted mt-1">Ver o guia</span>
                 </Link>
               )

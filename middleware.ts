@@ -509,7 +509,7 @@ export async function middleware(request: NextRequest) {
     if (role === 'artisan') return localeRedirect('/artisan/dashboard')
     if (['pro_societe', 'pro_conciergerie', 'pro_gestionnaire'].includes(role || '')) return localeRedirect('/pro/dashboard')
     if (isSyndicRole(role)) return localeRedirect('/syndic/dashboard')
-    if (role === 'coproprio') return localeRedirect('/coproprietaire/dashboard')
+    if (role === 'coproprio' || role === 'locataire') return localeRedirect('/coproprietaire/dashboard')
     return localeRedirect('/client/dashboard')
   }
 
