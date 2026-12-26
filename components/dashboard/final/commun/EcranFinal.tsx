@@ -8,6 +8,7 @@ import { useLayoutEffect, useRef, type ComponentProps, type MouseEvent, type Rea
 import { ChevronRight } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
 import type { Artisan } from '@/lib/types'
+import { classes } from './classes'
 import type { DroitsDuCompte } from './droits'
 import { entrerBlocs, entrerEnTete } from './mouvement'
 import { couperUnMotLong } from './classes'
@@ -60,10 +61,12 @@ interface EnTeteEcranProps {
   suite?: ReactNode
   /** Boutons à droite du titre, un seul jaune au plus. */
   actions?: ReactNode
+  /** Classe de la feuille qui les range autrement : l'Agenda, dont les vues prennent toute la largeur du téléphone. */
+  classeActions?: string
 }
 
 /** En-tête d'un écran du design final : fil, titre, sous-titre et boutons. */
-export function EnTeteEcran({ titre, sousTitre, rubrique, aller, parent, lectureSeule = false, suite, actions }: Readonly<EnTeteEcranProps>) {
+export function EnTeteEcran({ titre, sousTitre, rubrique, aller, parent, lectureSeule = false, suite, actions, classeActions }: Readonly<EnTeteEcranProps>) {
   const isPt = useLocale() === 'pt'
   return (
     <div className={rubrique ? 'page-head mod' : 'page-head'}>
@@ -89,7 +92,7 @@ export function EnTeteEcran({ titre, sousTitre, rubrique, aller, parent, lecture
         </div>
         {sousTitre && <p className="sub">{sousTitre}</p>}
       </div>
-      {actions && <div className="actions">{actions}</div>}
+      {actions && <div className={classes('actions', classeActions)}>{actions}</div>}
     </div>
   )
 }

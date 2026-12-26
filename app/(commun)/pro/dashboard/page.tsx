@@ -155,6 +155,7 @@ const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrat
 const EquipesFinal = dynamic(() => import('@/components/dashboard/final/equipes/EquipesFinal'), { loading: SectionLoader })
 const PrestationsFinal = dynamic(() => import('@/components/dashboard/final/prestations/PrestationsFinal'), { loading: SectionLoader })
 const RapportsFinal = dynamic(() => import('@/components/dashboard/final/rapports/RapportsFinal'), { loading: SectionLoader })
+const AgendaFinal = dynamic(() => import('@/components/dashboard/final/agenda/AgendaFinal'), { loading: SectionLoader })
 const GanttFinal = dynamic(() => import('@/components/dashboard/final/gantt/GanttFinal'), { loading: SectionLoader })
 const HorairesFinal = dynamic(() => import('@/components/dashboard/final/horaires/HorairesFinal'), { loading: SectionLoader })
 const PhotosFinal = dynamic(() => import('@/components/dashboard/final/photos/PhotosFinal'), { loading: SectionLoader })
@@ -1308,7 +1309,18 @@ function DashboardPage() {
           {/* ────── AGENDA ────── */}
           {activePage === 'calendar' && orgRole === 'pro_societe' && artisan && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na agenda' : "Erreur dans l'agenda"}>
-            <AgendaBtpSection
+            {designFinal ? <AgendaFinal
+              artisan={artisan} bookings={bookings} lectureReservations={lectureReservations} relireReservations={relireReservations}
+              getCalendarHours={getCalendarHours} absences={absences}
+              isDateAbsent={isDateAbsent} deleteAbsence={deleteAbsence}
+              showAbsenceModal={showAbsenceModal} setShowAbsenceModal={setShowAbsenceModal}
+              newAbsence={newAbsence} setNewAbsence={setNewAbsence} createAbsence={createAbsence}
+              updateBookingStatus={updateBookingStatus}
+              openDashMessages={openDashMessages} transformBookingToDevis={handleTransformBookingToDevis}
+              showNewRdv={showNewRdv} setShowNewRdv={setShowNewRdv} newRdv={newRdv}
+              showBookingDetail={showBookingDetail} setShowBookingDetail={setShowBookingDetail}
+              selectedBooking={selectedBooking} setSelectedBooking={setSelectedBooking} {...entreeEcranFinal}
+            /> : <AgendaBtpSection
               artisan={artisan} bookings={bookings} pendingBookings={pendingBookings}
               getCalendarHours={getCalendarHours} availability={availability}
               isDateAbsent={isDateAbsent} deleteAbsence={deleteAbsence}
@@ -1320,7 +1332,7 @@ function DashboardPage() {
               showNewRdv={showNewRdv} setShowNewRdv={setShowNewRdv} newRdv={newRdv}
               showBookingDetail={showBookingDetail} setShowBookingDetail={setShowBookingDetail}
               selectedBooking={selectedBooking} setSelectedBooking={setSelectedBooking} pays={paysSociete}
-            />
+            />}
             </SectionErrorBoundary>
           )}
           {activePage === 'calendar' && orgRole !== 'pro_societe' && (

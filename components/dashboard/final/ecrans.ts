@@ -18,6 +18,7 @@ const ECRANS_FINAUX: CartePrechargement = {
   chantiers: () => import('./chantiers/ChantiersFinal'),
   equipes: () => import('./equipes/EquipesFinal'),
   photos_chantier: () => import('./photos/PhotosFinal'),
+  calendar: () => import('./agenda/AgendaFinal'),
   outillage: () => import('./outillage/OutillageFinal'),
   gantt: () => import('./gantt/GanttFinal'),
   pointage: () => import('./pointage/PointageFinal'),

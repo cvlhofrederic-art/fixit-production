@@ -224,6 +224,24 @@ function decouvrirImage(carte: Element, retard: number): void {
   tous(carte, '.pill,.rf-cat,.st').slice(0, 3).forEach((etiquette, i) => surgir(etiquette, retard + 520 + i * 60, 0.7))
 }
 
+/**
+ * Calendrier de l'Agenda. Un jour ou une semaine : les dates arrivent, puis chaque rendez-vous se déroule du haut vers le bas,
+ * colonne après colonne. Un mois : les cases se posent en diagonale, puis leurs lignes glissent.
+ */
+export function entrerAgenda(carte: Element, retard: number): void {
+  tous(carte, '.agg-hd span').forEach((date, i) => animer(date, [{ opacity: 0 }, { opacity: 1 }], { delay: retard + i * 35, duration: 320 }))
+  tous(carte, '.agg-col').forEach((colonne, i) => tous(colonne, '.ag-ev').forEach((rendezVous, k) => animer(rendezVous, [
+    { opacity: 0.2, clipPath: 'inset(0 0 100% 0 round 8px)' }, { opacity: 1, clipPath: 'inset(0 0 0% 0 round 8px)' },
+  ], { delay: retard + 140 + i * 70 + k * 60, duration: 560 })))
+  tous(carte, '.agm-c').forEach((jour, i) => {
+    const depart = retard + (i % 7) * 22 + Math.floor(i / 7) * 45
+    animer(jour, [{ opacity: 0, transform: 'scale(.94)' }, { opacity: jour.matches('.out') ? 0.45 : 1, transform: 'none' }], { delay: depart, duration: 380 })
+    tous(jour, '.agm-e,.agm-o').forEach((ligne, k) => animer(ligne, [
+      { opacity: 0, transform: 'translateX(-6px)' }, { opacity: ligne.matches('.term,.canc') ? 0.6 : 1, transform: 'none' },
+    ], { delay: depart + 200 + k * 50, duration: 320 }))
+  })
+}
+
 /** Lignes animées d'une frise ; les suivantes sont sous le bord de l'écran. */
 const LIGNES_D_UNE_FRISE = 48
 
@@ -278,6 +296,7 @@ function entrerContenu(bloc: HTMLElement, retard: number, estVisible: (element: 
   if (bloc.matches('.mt-c')) entrerPrevisions(bloc, retard)
   if (bloc.matches('.pg-card')) entrerFrise(bloc, retard)
   if (bloc.matches('.am-det')) entrerEtapes(bloc, retard)
+  if (bloc.matches('.ag-card')) entrerAgenda(bloc, retard)
 }
 
 /** Les étapes d'une situation de travaux se posent l'une après l'autre : le point, puis son nom. */

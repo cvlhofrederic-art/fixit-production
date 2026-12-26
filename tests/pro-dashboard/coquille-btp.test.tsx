@@ -1072,6 +1072,7 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['equipes', 'EquipesFinal', 'EquipesBTPV2'],
     ['photos_chantier', 'PhotosFinal', 'PhotosChantierSection'],
     ['gantt', 'GanttFinal', 'GanttSection'],
+    ['calendar', 'AgendaFinal', 'AgendaBtpSection'],
     ['outillage', 'OutillageFinal', 'OutillageSection'],
     ['pointage', 'PointageFinal', 'PointageGeoSection'],
     ['horaires', 'HorairesFinal', 'HorairesSection'],
@@ -1082,7 +1083,7 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
   ] as const
 
   it.each(ECRANS_REFAITS)('écran %s : %s et son propre fil dans le design final ; sinon %s, sous le fil de la page', async (ecran, final, actuel) => {
-    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'situations', 'dpgf', 'pipeline']), name: 'Pilotage' }]
+    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline']), name: 'Pilotage' }]
     mocks.useModuleCategories.mockReturnValue({ categories: menu, setCategories: () => {} })
     const options = ecran === 'home' ? {} : { adresse: `p=${ecran}` }
     choisirDesign('final')

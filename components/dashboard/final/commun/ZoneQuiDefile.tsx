@@ -37,14 +37,17 @@ export function useDefilement(zone: RefObject<HTMLElement | null>): Defilement {
 interface ZoneQuiDefileProps {
   /** Nom du contenu, lu quand le clavier entre dans la zone pour la faire défiler. */
   libelle: string
-  /** `tbl-wrap` autour d'une table qui porte elle-même la classe `tbl`. `pg-sc` : frise d'un planning. `kb pp-kb` : colonnes du pipeline. */
-  classe?: 'tbl' | 'tbl-wrap' | 'pg-sc' | 'kb pp-kb'
+  /** `tbl-wrap` autour d'une table qui porte elle-même la classe `tbl`. `pg-sc` : frise d'un planning. `agg-sc` : grille d'un agenda. `kb pp-kb` : colonnes du pipeline. */
+  classe?: 'tbl' | 'tbl-wrap' | 'pg-sc' | 'agg-sc' | 'kb pp-kb'
+  /** Reçoit l'élément, pour qui choisit où il s'ouvre. */
+  zone?: RefObject<HTMLDivElement | null>
   children: ReactNode
 }
 
 /** Conteneur d'un tableau, d'une frise ou de colonnes : s'il manque de place, il défile, avec un fondu à droite tant qu'il reste quelque chose à voir. */
-export function ZoneQuiDefile({ libelle, classe = 'tbl', children }: Readonly<ZoneQuiDefileProps>) {
-  const zone = useRef<HTMLDivElement>(null)
+export function ZoneQuiDefile({ libelle, classe = 'tbl', zone: recue, children }: Readonly<ZoneQuiDefileProps>) {
+  const propre = useRef<HTMLDivElement>(null)
+  const zone = recue ?? propre
   const etat = useDefilement(zone)
   const auClavier = etat === 'tout' ? undefined : { role: 'region', 'aria-label': libelle, tabIndex: 0 }
   return <div className={etat === 'suite' ? `${classe} ax-scr` : classe} ref={zone} {...auClavier}>{children}</div>
