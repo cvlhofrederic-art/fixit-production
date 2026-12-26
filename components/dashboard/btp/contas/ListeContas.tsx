@@ -8,8 +8,9 @@ import {
   nomDuJour,
   type ContaEcran,
 } from '@/lib/btp/contas'
+import type { Country } from '@/lib/config/companyTypes'
 import { ouvrirFichier } from './api-contas'
-import { TEXTES_CONTAS, messageContas } from './textes'
+import { textesContas, messageContas } from './textes'
 
 // Contas d'un mois, regroupées par jour (le plus récent d'abord), avec le total de chaque jour. Chaque conta : catégorie,
 // valeur, fournisseur, obra, employé (gestion), qui a payé, remboursement, justificatifs à ouvrir, actions permises.
@@ -24,14 +25,16 @@ const dateCourte = (date: string, isPt: boolean) => {
 interface Props {
   contas: readonly ContaEcran[]
   isPt: boolean
+  /** Pays de la fiche de la société (NIF ou facture à son nom) ; absent : celui de la langue. */
+  pays?: Country
   gestion: boolean
   onModifier: (conta: ContaEcran) => void
   onSupprimer: (conta: ContaEcran) => void
   onRembourser: (conta: ContaEcran, rembourse: boolean) => void
 }
 
-function CarteConta({ conta, isPt, gestion, onModifier, onSupprimer, onRembourser }: Readonly<Omit<Props, 'contas'> & { conta: ContaEcran }>) {
-  const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
+function CarteConta({ conta, isPt, pays, gestion, onModifier, onSupprimer, onRembourser }: Readonly<Omit<Props, 'contas'> & { conta: ContaEcran }>) {
+  const T = textesContas(isPt, pays)
   const libelle = LIBELLES_CATEGORIE_CONTA[conta.categorie]
   const details = [conta.fournisseur, conta.chantierTitre ? `🏗️ ${conta.chantierTitre}` : null].filter(Boolean).join(' · ')
   return (

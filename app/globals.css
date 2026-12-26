@@ -1578,11 +1578,12 @@ p, li, span, td {
 }
 
 /* ── Design System — Focus states (accessibilité) ─────────── */
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
+/* Sauf dans .vfx (design final de l'espace société), qui a ses propres contours et garde les angles de ses liens. */
+button:focus-visible:where(:not(.vfx, .vfx *)),
+a:focus-visible:where(:not(.vfx, .vfx *)),
+input:focus-visible:where(:not(.vfx, .vfx *)),
+select:focus-visible:where(:not(.vfx, .vfx *)),
+textarea:focus-visible:where(:not(.vfx, .vfx *)) {
   outline: 2px solid #FFC107;
   outline-offset: 2px;
   border-radius: 4px;

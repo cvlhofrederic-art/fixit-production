@@ -124,7 +124,7 @@ export async function POST(request: NextRequest) {
     // Fixy, Max et Léa en portugais, comme l'assistant comptable (app/api/comptable-ai) : pas de petit modèle de repli. Rappel
     // des règles des travaux juste avant la question à Max et à Léa, pas à Fixy : avec lui, un essai sur trois inventait le
     // budget et les dates d'un chantier à créer (26/12/2026).
-    const obrasPt = repondSurLesObrasPt(agent, langue)
+    const obrasPt = repondSurLesObrasPt(agent, langue, contexte.societe.pays)
     const question = obrasPt && agent !== 'fixy' ? `${LEMBRETE_OBRAS_COM_TAXA_PT}\n\n${sanitized.message}` : sanitized.message
     const messages = [
       { role: 'system' as const, content: construirePromptAgentBtp(agent, langue, sanitized.contexte, aujourdhui) },
