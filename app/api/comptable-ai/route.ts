@@ -1241,8 +1241,8 @@ ${buildEnrichedSections(ctx)}`
       // Rôles coercés user/assistant — défense en profondeur anti-injection.
       ...((conversationHistory as Array<{ role: string; content: string }> || []).slice(-10)
         .map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }))),
-      // Rappel des règles portugaises : pas pour une société française dont l'écran est en portugais.
-      { role: 'user', content: locale === 'pt' && !paysAutreLangue ? `${message}\n\n${LEMBRETE_OBRAS_PT}` : message },
+      // Rappel des règles portugaises avant la question ; pas pour une société française dont l'écran est en portugais.
+      { role: 'user', content: locale === 'pt' && !paysAutreLangue ? `${LEMBRETE_OBRAS_PT}\n\n${message}` : message },
     ]
 
     if (!(await iaTexteDisponible())) {
@@ -1257,11 +1257,12 @@ ${buildEnrichedSections(ctx)}`
       const groqData = await appelerIA(
         { messages, temperature: 0.2, max_tokens: 3000 },
         // /pt, et société portugaise sur un écran en français : pas de repli sur le petit modèle de Groq, sans doute moins
-        // sûr que Workers AI sur la TVA des travaux (essais du 26/12/2026). Workers AI écrit plus lentement : 28 s ne
-        // suffisent pas à une réponse longue. 55 s, sous la minute après laquelle Safari peut couper l'attente.
-        { contexte: 'comptable-ai', ...(locale === 'pt' || paysSociete === 'PT' ? { fallbackModel: GROQ_MODEL_PRIMARY, budgetMs: 55_000 } : {}) },
+        // sûr que Workers AI sur la TVA des travaux (essais du 26/12/2026).
+        { contexte: 'comptable-ai', ...(locale === 'pt' || paysSociete === 'PT' ? { fallbackModel: GROQ_MODEL_PRIMARY } : {}) },
       )
-      let response = groqData.choices?.[0]?.message?.content || 'Je n\'ai pas pu générer une réponse. Réessayez.'
+      let response = groqData.choices?.[0]?.message?.content || (locale === 'pt'
+        ? 'Não foi possível gerar uma resposta. Tente novamente.'
+        : 'Je n\'ai pas pu générer une réponse. Réessayez.')
       // Ajouter disclaimer professionnel si conseil fiscal/financier
       const disclaimerLangue = locale === 'pt'
         ? '\n\n---\n*⚠️ Informação indicativa. Consulte um contabilista certificado (TOC/ROC) para validação oficial.*'
@@ -1304,6 +1305,12 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
     const irs = ht * taxaRetencao
     const net = ht - segSocial - irs - totalExpenses
 
+    const resultadoLiquido = `📊 **Resultado líquido estimado ${ano}**\n\nFaturação líquida (s/IVA): **${fmt(ht)}**\n− Despesas dedutíveis: **${fmt(totalExpenses)}**\n− Seg. Social (~${ssPt.rotulo}): **${fmt(segSocial)}**\n− IRS retido (est. ${percentPt(taxaRetencao)}, atividades da tabela do art.º 151.º): **${fmt(irs)}**\n\n**= Resultado líquido: ${fmt(net)}**\n\n💡 Margem líquida: ${ht > 0 ? ((net / ht) * 100).toFixed(1) : 0}%. Referência construção PT: 12-22%.\n\n*⚠️ Informação indicativa. Consulte um TOC/ROC.*`
+
+    // Le sujet est nommé d'abord : les boutons « Resultado líquido real » et « Este mês » ne citent les contributions et l'IRS qu'ensuite.
+    const antesDosImpostos = msgLower.split(/segurança social|seg\. social|cotização|contribui|irs|retenç|iva|taxa/)[0]
+    if (/resultado|lucro líquido/.test(antesDosImpostos)) return resultadoLiquido
+
     if (msgLower.includes('segurança social') || msgLower.includes('seg. social') || msgLower.includes('cotização') || msgLower.includes('contribui')) {
       return `💳 **Contribuições Segurança Social ${ano} (Portugal)**\n\nFaturação anual s/IVA: **${fmt(ht)}**\nRendimento relevante (70%): **${fmt(ht * 0.70)}**\nTaxa SS (${ssPt.estatuto}): **${percentPt(ssPt.taxa)}**\n\n**Total SS estimado: ${fmt(segSocial)}**\n\n💡 **Atenção:** As contribuições são calculadas sobre o rendimento relevante (70% das prestações de serviços). Taxas: ${REGRA_SS_PT}. Pagamento **mensal até ao dia 20** do mês seguinte. Declaração trimestral via Portal da Segurança Social Direta (jan/abr/jul/out).\n\n*⚠️ Valores indicativos. Consulte um TOC/ROC para validação oficial.*`
     }
@@ -1320,9 +1327,7 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
       return `💶 **IVA Portugal ${ano}**\n\n${status}\n\nTaxas aplicáveis:\n- **23%** taxa normal\n- **13%** taxa intermédia (restauração)\n- **6%** taxa reduzida\n\n**IVA nas obras:**\n${obras}\n\n**Autoliquidação IVA (art.º 2.º n.º 1 al. j) CIVA):** ${AUTOLIQUIDACAO_IVA_PT}.\n\n💡 Declaração periódica: trimestral (até 650k€) ou mensal. Submissão via **Portal e-Fatura / AT**.\n\n*⚠️ Consulte o CIVA (art. 53.º e ss.) e um TOC.*`
     }
 
-    if (msgLower.includes('resultado') || msgLower.includes('net') || msgLower.includes('lucro') || msgLower.includes('bénéfice')) {
-      return `📊 **Resultado líquido estimado ${ano}**\n\nFaturação líquida (s/IVA): **${fmt(ht)}**\n− Despesas dedutíveis: **${fmt(totalExpenses)}**\n− Seg. Social (~${ssPt.rotulo}): **${fmt(segSocial)}**\n− IRS retido (est. ${percentPt(taxaRetencao)}, atividades da tabela do art.º 151.º): **${fmt(irs)}**\n\n**= Resultado líquido: ${fmt(net)}**\n\n💡 Margem líquida: ${ht > 0 ? ((net / ht) * 100).toFixed(1) : 0}%. Referência construção PT: 12-22%.\n\n*⚠️ Informação indicativa. Consulte um TOC/ROC.*`
-    }
+    if (/lucro|bénéfice|\bnet\b/.test(msgLower)) return resultadoLiquido
 
     if (msgLower.includes('estatuto') || msgLower.includes('estrutura') || msgLower.includes('juridic')) {
       return `🏢 **Formas jurídicas — Artesãos Portugal**\n\n| Forma | Faturação máx. | Contribuições | Complexidade |\n|---|---|---|---|\n| **Recibos Verdes** | 200 000 € | SS ${percentPt(TAXA_SS_INDEPENDENTE_PT)} + IRS | Simples |\n| **ENI** | Ilimitado | SS ${percentPt(TAXA_SS_ENI_EIRL_PT)} + IRS real | Moderada |\n| **Unipessoal Lda** | Ilimitado | SS + IRC ${ircGeral}% | Moderada |\n| **Lda/SA** | Ilimitado | SS + IRC + dists. | Complexa |\n\n💡 **Recomendação:** Recibos verdes até ~80k€. Acima → ENI ou Unipessoal Lda para otimizar IRC vs IRS.\n\n*⚠️ Consulte um advogado/TOC para a sua situação específica.*`

@@ -105,7 +105,7 @@ describe('comptable IA', () => {
     expect(question()).toBe('Quel est mon résultat ?')
     societe('pt')
     await demander('pt')
-    expect(question()).toBe(`Quel est mon résultat ?\n\n${LEMBRETE_OBRAS_PT}`)
+    expect(question()).toBe(`${LEMBRETE_OBRAS_PT}\n\nQuel est mon résultat ?`)
   })
 
   // Les règles portugaises se lisent aussi sur un écran en français : le petit modèle de Groq s'y trompe autant.
@@ -117,7 +117,7 @@ describe('comptable IA', () => {
   ])('société %s, écran en %s : repli sur le petit modèle écarté dès que le Portugal est en jeu', async (_societe, locale, pays, ecarte) => {
     societe(pays)
     await demander(locale)
-    const prudence = ecarte ? { fallbackModel: GROQ_MODEL_PRIMARY, budgetMs: 55_000 } : {}
+    const prudence = ecarte ? { fallbackModel: GROQ_MODEL_PRIMARY } : {}
     expect(h.appelerIA.mock.lastCall?.[1]).toEqual({ contexte: 'comptable-ai', ...prudence })
   })
 

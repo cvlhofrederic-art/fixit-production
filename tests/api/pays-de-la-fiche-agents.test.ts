@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { GERANT_A, SOC_A, donnees, etat } from '../helpers/base-memoire-pointage'
 
-const ia = vi.hoisted(() => ({ consigne: '' }))
+const ia = vi.hoisted(() => ({ consigne: '', question: '', reglages: {} as Record<string, unknown> }))
 
 vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/base-memoire-pointage')).supabaseMemoire }))
 vi.mock('@/lib/rate-limit', async () => (await import('../helpers/mocks-routes-api')).rateLimitPermissif())
@@ -21,8 +21,10 @@ vi.mock('@/lib/auth-helpers', async (original) => {
 })
 vi.mock('@/lib/ai/relais', () => ({
   iaTexteDisponible: vi.fn(async () => true),
-  appelerIA: vi.fn(async (params: { messages: Array<{ content: string }> }) => {
+  appelerIA: vi.fn(async (params: { messages: Array<{ content: string }> }, reglages: Record<string, unknown>) => {
     ia.consigne = params.messages[0].content
+    ia.question = params.messages.at(-1)?.content ?? ''
+    ia.reglages = reglages
     return { choices: [{ message: { content: JSON.stringify({ response: 'ok', actions: [] }) } }] }
   }),
 }))
@@ -66,6 +68,23 @@ describe('/api/btp/agent', () => {
   it('un pays envoyé par le navigateur est ignoré', async () => {
     fiche('pt')
     expect(await max('fr', { pays: 'FR', country: 'FR', societe: { pays: 'FR' } })).toContain('BTP au Portugal')
+  })
+
+  // Règles vérifiées des travaux au Portugal (lib/droit-travaux-pt) et leur rappel devant la question.
+  it('règles portugaises des travaux, en portugais : pour une société portugaise, jamais pour une société française', async () => {
+    const REGLES = '## Obras em Portugal: regras verificadas'
+    fiche('pt')
+    expect(await max('pt')).toContain(REGLES)
+    expect(ia.question).toMatch(/^\[Lembrete interno[\s\S]*\n\nQuestion$/)
+    expect(ia.reglages).toHaveProperty('fallbackModel')
+    fiche('fr')
+    expect(await max('pt')).not.toContain(REGLES)
+    expect(ia.question).toBe('Question')
+    expect(ia.reglages).toEqual({ contexte: 'btp-agent-max' })
+    // Écran en français : la question telle quelle, quel que soit le pays de la société.
+    fiche('pt')
+    expect(await max('fr')).not.toContain(REGLES)
+    expect(ia.question).toBe('Question')
   })
 
   it('fiche sans langue, ou absente : la langue de l’écran', async () => {

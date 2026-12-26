@@ -8,6 +8,7 @@
  */
 import { paysOuLangue } from '@/lib/btp/pays-societe'
 import type { Country } from '@/lib/config/companyTypes'
+import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
 import type { AgentBtp, LangueAgentBtp } from './agents'
 import {
   CHANTIER_NON_VISIBLE, SANS_CATEGORIE, SANS_CHANTIER,
@@ -373,6 +374,21 @@ Apresenta cada e-mail com uma linha **Assunto:** e depois o corpo, pronto a copi
   }),
 }
 
+// ── Règles portugaises des travaux ──────────────────────────────────────────
+
+/**
+ * Agents à qui l'on demande, en portugais, un titre de l'IMPIC ou l'IVA de travaux : règles vérifiées du dépôt. Jamais pour
+ * une société établie en France, dont le droit est celui de DROIT ; pays inconnu, celui de la langue.
+ */
+export function repondSurLesObrasPt(agent: AgentBtp, langue: LangueAgentBtp, pays?: Country | null): boolean {
+  return langue === 'pt' && paysOuLangue(pays, true) === 'PT' && (agent === 'fixy' || agent === 'max' || agent === 'lea')
+}
+
+const REGRAS_OBRAS_PT = `## Obras em Portugal: regras verificadas (fazem fé)
+- Título do empreiteiro: ${TITULO_EMPREITEIRO_PT}.
+- IVA nas obras: ${IVA_OBRAS_PT}.
+- Autoliquidação (art. 2.º n.º 1 alínea j) do Código do IVA): ${AUTOLIQUIDACAO_IVA_PT}.`
+
 // ── Action de Fixy ──────────────────────────────────────────────────────────
 
 function sectionAction(ctx: ContexteAgentBtp, langue: LangueAgentBtp, aujourdhui: string): string {
@@ -468,6 +484,7 @@ export function construirePromptAgentBtp(agent: AgentBtp, langue: LangueAgentBtp
     // « Limites » s'écrit de même en français et en portugais.
     `## Limites\n${role.limites}`,
     regles,
+    repondSurLesObrasPt(agent, langue, ctx.societe.pays) ? REGRAS_OBRAS_PT : '',
     agent === 'fixy' ? sectionAction(ctx, langue, aujourdhui) : '',
     agent === 'fixy' && ctx.agenda ? sectionAgenda(ctx.agenda, langue) : '',
     `## ${pt ? 'Dados da empresa' : 'Données de l’entreprise'}\n${donnees || (pt ? '(nenhum dado transmitido a este agente)' : '(aucune donnée transmise à cet agent)')}`,
