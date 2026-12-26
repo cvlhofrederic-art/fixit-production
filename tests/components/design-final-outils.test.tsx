@@ -66,6 +66,13 @@ describe('recherche', () => {
     expect(surFrappe).toHaveBeenCalledWith('client a')
     expect(champ).toHaveValue('CLIENT A')
   })
+
+  it('Entrée n’envoie pas la fenêtre où l’on cherche', () => {
+    render(<Ecran surFrappe={vi.fn()} />)
+    const champ = screen.getByRole('searchbox')
+    expect(fireEvent.keyDown(champ, { key: 'Enter' })).toBe(false)
+    expect(fireEvent.keyDown(champ, { key: 'e' })).toBe(true)
+  })
 })
 
 const FILTRES: readonly Filtre<string>[] = Array.from({ length: 8 }, (_, i) => ({ id: `f${i}`, libelle: `Filtre ${i}`, nombre: i * 10 }))

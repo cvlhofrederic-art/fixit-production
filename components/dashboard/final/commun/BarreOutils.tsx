@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import { classes } from './classes'
 import type { TeinteTuile } from './Etiquettes'
@@ -30,12 +30,18 @@ interface RechercheProps {
   classe?: 'oc-q' | 'mk-q'
 }
 
+/** Dans une fenêtre, Entrée enverrait le formulaire de quelqu'un qui cherche encore. */
+const retenirEntree = (e: KeyboardEvent) => { if (e.key === 'Enter') e.preventDefault() }
+
 /** Champ de recherche, dans une barre d'outils ou seul au-dessus d'une liste. */
 export function Recherche({ libelle, invite, valeur, onChanger, classe }: Readonly<RechercheProps>) {
   return (
     <label className={classe ? `fsearch ${classe}` : 'fsearch'}>
       <Search className="i" aria-hidden="true" />
-      <input type="search" aria-label={libelle} placeholder={invite} autoComplete="off" value={valeur} onChange={(e) => onChanger(e.target.value)} />
+      <input
+        type="search" aria-label={libelle} placeholder={invite} autoComplete="off" value={valeur}
+        onChange={(e) => onChanger(e.target.value)} onKeyDown={retenirEntree}
+      />
     </label>
   )
 }

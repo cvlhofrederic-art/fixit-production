@@ -78,7 +78,8 @@ export function Fenetre({
     ouverte = true
     // Lu ici et non au rendu : une fenêtre qui en remplace une autre trouve le focus déjà rendu à l'élément de départ.
     const depart = document.activeElement
-    const champs = suppression ? [] : voile.current?.querySelectorAll<HTMLElement>('.dlg-b :is(input, select, textarea)') ?? []
+    // Une recherche n'est pas un champ à remplir ; au téléphone, son clavier cacherait la liste.
+    const champs = suppression ? [] : voile.current?.querySelectorAll<HTMLElement>('.dlg-b :is(input:not([type="search"]), select, textarea)') ?? []
     viser([...champs, principal.current, croix.current])
     // Un texte plus long que son champ se lit depuis le début, le curseur restant à la fin.
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.scrollLeft = 0

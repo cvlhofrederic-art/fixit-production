@@ -291,6 +291,16 @@ describe('fenêtre', () => {
     expect(screen.getByLabelText('Client')).toHaveFocus()
   })
 
+  it('une recherche au-dessus d’une liste ne prend pas le focus : au téléphone, son clavier cacherait la liste', () => {
+    ouvrir((fermer) => (
+      <Fenetre icone={CalendarDays} couleur="b" ecran="Photos" titre="Associer" action="Associer" fermer={fermer}>
+        <input type="search" aria-label="Rechercher" />
+        <input type="radio" aria-label="Aucun" />
+      </Fenetre>
+    ))
+    expect(screen.getByLabelText('Aucun')).toHaveFocus()
+  })
+
   it('un texte plus long que ce premier champ se lit depuis le début', () => {
     // Un navigateur fait défiler le champ jusqu'au curseur, placé à la fin du texte.
     const prendreLeFocus = HTMLElement.prototype.focus
