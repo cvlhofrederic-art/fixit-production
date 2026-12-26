@@ -3,6 +3,7 @@
 import React from 'react'
 import { formatPrice } from '@/lib/utils'
 import { mentionTaxe, recetteHorsTaxe } from '@/lib/prix-client'
+import { noteArtisan } from '@/lib/note-artisan'
 import { Artisan, Service, Booking, Notification } from '@/lib/types'
 import { dateDeCle } from '@/lib/agenda/dates'
 
@@ -95,6 +96,7 @@ export default function MobileHomeSection({
   BookingCard,
   QuickBtn,
 }: MobileHomeSectionProps) {
+  const note = noteArtisan(artisan)
   return (
         <div>
           {/* Hero header */}
@@ -139,7 +141,7 @@ export default function MobileHomeSection({
                 <div className="text-xs text-gray-500 mt-0.5">{t('mob.confirmedPlural')}</div>
               </div>
               <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
-                <div className="text-2xl font-black text-amber-500">⭐ {artisan?.rating_avg || '5.0'}</div>
+                <div className="text-2xl font-black text-amber-500">{note === null ? '—' : `⭐ ${note}`}</div>
                 <div className="text-xs text-gray-500 mt-0.5">{t('mob.averageRating')}</div>
                 <div className="text-[10px] text-gray-500 mt-1">{artisan?.rating_count || 0} {t('mob.reviews')}</div>
               </div>
