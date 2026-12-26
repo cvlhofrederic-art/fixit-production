@@ -854,7 +854,8 @@ function neutresRestes(apres: Passage, choix: ChoixNoms, admis: ReadonlySet<stri
 /**
  * Mots de R1 tranchés « C'est un nom », que le contrôle ne signale pas d'eux-mêmes, encore lisibles dans le corps posté
  * (« Fils » de « dossierFils.pdf » ou de « F&shy;ils », « Paul » tranché « Mot ordinaire ») : l'envoi est refusé (C5).
- * Lus quand il ne reste rien à demander : « Le Dû » gardé « C'est un nom » ne fait pas refuser « Awen Le Dû », qui a sa ligne.
+ * Lus quand il ne reste rien à demander (« Le Dû » gardé « C'est un nom » ne fait pas refuser « Awen Le Dû », qui a sa
+ * ligne), et pour les citer dans un refus.
  */
 function neutresNommes({ signales }: Passage, apres: Passage, choix: ChoixNoms, admis: ReadonlySet<string>): Signale[] {
   const nommes = [...choix].filter(([ecrit, choisi]) => choisi === 'nom' && !signales.some((signale) => signale.ecrit === ecrit) && fichesDuNeutre(apres.repertoire, ecrit).length > 0).map(([ecrit]) => ecrit)

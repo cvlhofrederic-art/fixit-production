@@ -2566,21 +2566,39 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       ['Paul Le Dû et Linh Le Van', 'Le Van'],
       ['Mme KERBRAT Anne représentée par son fils Awen Le Dû', 'Le Dû'],
       ['Gérante de la boutique Awen Le Dû', 'Le Dû'],
+      ['Succession de LE DÛ Paul', 'Le Dû'],
+      ['Héritiers de LE DÛ Paul', 'Le Dû'],
+      ['Indivision de la famille LE DÛ Paul', 'Le Dû'],
+      ['LOT 12 - LE DÛ Paul', 'Le Dû'],
       ['Awen Le Dû par son fils', 'Le Dû'],
       ['Awen Le Dû, son fils', 'Le Dû'],
       ['AWEN LE DÛ EN VENTE', 'Le Dû'],
+      ['M. Kerbrat Yann / Mme Le Dû Marie', 'Le Dû'],
+      // Un nom qui commence par un mot courant n'est pas une mention.
+      ['M. Son Le - LOT 3', 'Son Le'],
+      ['Tu Le Van - LOT 12', 'Tu Le'],
+      ['Mme Ma Le (locataire)', 'Ma Le'],
+      ['Awen Le Dû c/o sa fille', 'Le Dû'],
+      ['Awen Le Dû chez sa fille', 'Le Dû'],
+      ['Awen Le Van ne paie pas', 'Le Van'],
     ])('fiche « %s » : « %s » n’est jamais envoyé sans question', async (nom, cite) => {
-      for (const message of [`Relancer ${cite} pour le solde.`, `Voir la pièce ${cite.replace(' ', '')}.pdf.`]) {
+      for (const ecrit of [cite, cite.replace(' ', '')]) {
+        const message = `Relancer pour la pièce ${ecrit}.pdf.`
         const { lignes, parti } = await demander([nom], message, 'nom')
-        expect({ lignes, parti }, message).toEqual({ lignes: [message.includes(cite) ? cite : cite.replace(' ', '')], parti: message.replace(/Le ?(?:Dû|Bien|Van)/, 'Copropriétaire 1') })
+        expect({ lignes, parti }).toEqual({ lignes: [ecrit], parti: message.replace(ecrit, 'Copropriétaire 1') })
       }
     })
 
     it.each([
       ['Indivision de la famille Kerbrat', 'RÉFECTION DE LA TOITURE : prépare un courrier.'],
       ['Mme Kerbrat, gérante de la boutique', 'Le courrier de La Poste est revenu.'],
-      ['Awen Le Dû, gérant de la boutique', 'ENTRETIEN DE LA TOITURE'],
+      ['Paul Kerbrat gérant de la société', 'ENTRETIEN DE LA TOITURE'],
+      ['Paul Kerbrat représenté par la société', 'TRAVAUX PAR LA COPROPRIÉTÉ'],
+      ['Paul Le Dû usufruitier pour le tout', 'DEVIS POUR LE PORTAIL'],
+      ['Awen Le Dû - lots 12 et 13 en plus', 'TRAVAUX EN PLUS'],
+      ['Paul Kerbrat et Anne Kerbrat tous les 2', 'TOUS LES LOTS'],
       ['Mme Kerbrat sous la tutelle de son fils', 'FUITE SOUS LA TOITURE'],
+      ['Awen Le Van sous la tutelle de son fils', 'FUITE SOUS LA TOITURE'],
       ['Awen Le Dû sous tutelle', 'Nettoyage du Sous-Sol à prévoir.'],
       ['Mme Anne Kerbrat pour le lot 12', 'DEVIS POUR LE HALL'],
       ['MME KERBRAT ANNE PAR SON FILS', 'TRAVAUX PAR SON PLOMBIER'],
