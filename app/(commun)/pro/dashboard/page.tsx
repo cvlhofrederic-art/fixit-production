@@ -153,6 +153,7 @@ const TableauDeBordFinal = dynamic(() => import('@/components/dashboard/final/ta
 const ChantiersFinal = dynamic(() => import('@/components/dashboard/final/chantiers/ChantiersFinal'), { ssr: false, loading: SectionLoader })
 const BolsaFinal = dynamic(() => import('@/components/dashboard/final/bolsa/BolsaFinal'), { ssr: false, loading: SectionLoader })
 const RecrutarFinal = dynamic(() => import('@/components/dashboard/final/recrutar/RecrutarFinal'), { ssr: false, loading: SectionLoader })
+const DicionarioFinal = dynamic(() => import('@/components/dashboard/final/dicionario/DicionarioFinal'), { ssr: false, loading: SectionLoader })
 const ClientsFinal = dynamic(() => import('@/components/dashboard/final/clients/ClientsFinal'), { ssr: false, loading: SectionLoader })
 const ComptesFinal = dynamic(() => import('@/components/dashboard/final/comptes/ComptesFinal'), { ssr: false, loading: SectionLoader })
 const ConcursosFinal = dynamic(() => import('@/components/dashboard/final/concursos/ConcursosFinal'), { ssr: false, loading: SectionLoader })
@@ -1621,7 +1622,7 @@ function DashboardPage() {
           {/* ────── DICTIONNAIRE MATÉRIAUX (matériaux à utiliser selon la situation) ────── */}
           {activePage === 'dictionnaire_materiaux' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro no dicionário de materiais' : 'Erreur dans le dictionnaire matériaux'}>
-              <DictionnaireMateriauxSection pays={paysSociete} />
+              {designFinal && artisan ? <DicionarioFinal artisan={artisan} {...entreeEcranFinal} /> : <DictionnaireMateriauxSection pays={paysSociete} />}
             </SectionErrorBoundary>
           )}
 
