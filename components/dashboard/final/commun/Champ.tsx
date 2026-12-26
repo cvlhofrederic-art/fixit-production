@@ -74,6 +74,9 @@ export function Saisie({ genre = 'ligne', icone: Icone, couleur, enErreur = fals
   const [largeur, setLargeur] = useState(0)
   const etroite = largeur > 0 && largeur < LARGEUR_AVEC_TUILE
   const [, relire] = useReducer((n: number) => n + 1, 0)
+  // Nombre ou date à moitié tapés, signalés par la fenêtre à l'envoi.
+  const [incomplet, setIncomplet] = useState(false)
+  const rouge = enErreur || incomplet
   const dessin = DESSINS.get(Icone)
   const chevron = genre === 'liste' ? ',var(--chv)' : ''
   const tuile = dessin && !etroite ? imageDeTuile(dessin, couleur) + chevron : undefined
@@ -104,8 +107,8 @@ export function Saisie({ genre = 'ligne', icone: Icone, couleur, enErreur = fals
   return (
     <>
       <Balise
-        list={propositions} {...attributs} id={id} aria-invalid={enErreur || undefined}
-        className={classes(!etroite && 'fi', enErreur && 'err', className)}
+        list={propositions} {...attributs} id={id} aria-invalid={rouge || undefined} onInvalid={() => setIncomplet(true)} onInput={() => setIncomplet(false)}
+        className={classes(!etroite && 'fi', rouge && 'err', className)}
         style={{ ...style, backgroundImage: tuile }}
       >
         {genre === 'ligne' ? undefined : children}
