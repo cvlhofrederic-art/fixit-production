@@ -397,7 +397,8 @@ update public.syndic_coproprios set acces_portail = false where lower(trim(email
 update public.syndic_coproprios set acces_portail_locataire = false where lower(trim(email_locataire)) = lower('<adresse>');
 ```
 Après un e-mail de la route, l'adresse du compte n'est plus connue. Sa fiche est parmi celles dont un accès est ouvert sans
-aucun compte à leur adresse (lecture seule) :
+aucun compte à leur adresse (lecture seule). Les fiches que l'écran du syndic a créées avant le 26/12/2026 y figurent aussi,
+marquées « actif » sans que personne soit entré : s'il y en a plusieurs, ne refermer que celle que le syndic confirme.
 ```sql
 select f.id, f.cabinet_id, f.immeuble, f.numero_porte, 'acces_portail' as acces from public.syndic_coproprios f
   where f.acces_portail and not exists (select 1 from auth.users u where lower(u.email) = lower(trim(f.email_proprietaire)))
