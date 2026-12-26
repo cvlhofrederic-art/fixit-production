@@ -10,6 +10,7 @@ import { useLocale } from '@/lib/i18n/context'
 import type { Artisan } from '@/lib/types'
 import type { DroitsDuCompte } from './droits'
 import { entrerBlocs, entrerEnTete } from './mouvement'
+import { couperUnMotLong } from './classes'
 
 /** Ouvre un écran de l'espace pro par sa clé d'adresse (`?p=chantiers`) ; `home` pour le tableau de bord. */
 export type Aller = (ecran: string) => void
@@ -51,6 +52,8 @@ interface EnTeteEcranProps {
   /** Rubrique du menu qui contient l'écran, pour le fil « Tableau de bord › Chantiers ». Absente : pas de fil. */
   rubrique?: string
   aller: Aller
+  /** Liste d'où vient cette vue, dernier lien du fil : « Tableau de bord › Commercial › Appels d'offres ». */
+  parent?: { nom: string; vers: string; aller: Aller }
   /** Le compte voit cet écran sans pouvoir le modifier. */
   lectureSeule?: boolean
   /** Après le titre, sur la même ligne : état d'un enregistrement. */
@@ -60,20 +63,27 @@ interface EnTeteEcranProps {
 }
 
 /** En-tête d'un écran du design final : fil, titre, sous-titre et boutons. */
-export function EnTeteEcran({ titre, sousTitre, rubrique, aller, lectureSeule = false, suite, actions }: Readonly<EnTeteEcranProps>) {
+export function EnTeteEcran({ titre, sousTitre, rubrique, aller, parent, lectureSeule = false, suite, actions }: Readonly<EnTeteEcranProps>) {
   const isPt = useLocale() === 'pt'
   return (
     <div className={rubrique ? 'page-head mod' : 'page-head'}>
-      <div>
+      {/* Un fil à trois niveaux ne tient pas sur les plus petits téléphones : il se coupe, sans élargir l'écran. */}
+      <div style={parent && { minWidth: 0 }}>
         {rubrique && (
           <div className="crumb">
             <LienEcran vers="home" aller={aller}>{isPt ? 'Painel' : 'Tableau de bord'}</LienEcran>
             <ChevronRight className="i" aria-hidden="true" />
             <span>{rubrique}</span>
+            {parent && (
+              <>
+                <ChevronRight className="i" aria-hidden="true" />
+                <LienEcran vers={parent.vers} aller={parent.aller}>{parent.nom}</LienEcran>
+              </>
+            )}
           </div>
         )}
         <div className="h1row">
-          <h1>{titre}</h1>
+          <h1 style={couperUnMotLong(titre)}>{titre}</h1>
           {lectureSeule && <span className="tag">{isPt ? 'Só leitura' : 'Lecture seule'}</span>}
           {suite}
         </div>

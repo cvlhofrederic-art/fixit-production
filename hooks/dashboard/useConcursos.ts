@@ -25,6 +25,9 @@ export interface EntreeConcursos {
   relireAvantEcriture?: boolean
 }
 
+/** Un lot, ou de quoi le faire à partir de ceux qui sont déjà enregistrés : un collègue a pu prendre le numéro suivant. */
+export type LotAAjouter = LotDuMetre | ((dejaLa: unknown) => LotDuMetre)
+
 /** `non relu` : la liste n'a pas pu être relue. `disparu` : l'appel d'offres n'y est plus. */
 export type ResultatLot = 'ajouté' | 'refusé' | 'non relu' | 'disparu'
 
@@ -51,7 +54,7 @@ export interface Concursos {
   lot: LotDuMetre
   setLot: Dispatch<SetStateAction<LotDuMetre>>
   /** Ajoute à un appel d'offres le lot saisi, ou celui qu'on lui passe. La raison d'un refus est déjà affichée. */
-  ajouterLot: (id: string, donnees?: LotDuMetre) => Promise<ResultatLot>
+  ajouterLot: (id: string, donnees?: LotAAjouter) => Promise<ResultatLot>
   /** Rend vrai une fois enregistré, faux en cas d'échec (raison déjà affichée) : le statut affiché ne bouge pas avant. */
   changerStatut: (id: string, statut: StatutConcurso) => Promise<boolean>
   /** Enregistre le métré en texte sur l'appareil, dans la langue de l'écran et au taux du pays de la société. */
@@ -104,12 +107,12 @@ export function useConcursos({ userId, authUserId, relireAvantEcriture = false }
     return cree
   }
 
-  const ajouterLot = async (id: string, donnees = lot): Promise<ResultatLot> => {
+  const ajouterLot = async (id: string, donnees: LotAAjouter = lot): Promise<ResultatLot> => {
     const cible = await dossierAJour(id)
     if (typeof cible === 'string') return cible
     // Les lots déjà là repartent tels quels. Un ancien dossier peut ne pas avoir de liste.
     const dejaLa = Array.isArray(cible.lots) ? cible.lots : []
-    const lots = [...dejaLa, { ...donnees }]
+    const lots = [...dejaLa, typeof donnees === 'function' ? donnees(dejaLa) : { ...donnees }]
     if (!await update(id, { lots })) return 'refusé'
     completer(id, { lots })
     // Un autre lot a pu être commencé pendant l'envoi : il reste.

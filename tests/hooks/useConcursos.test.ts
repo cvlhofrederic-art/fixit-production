@@ -68,6 +68,14 @@ async function ouvrirLePremier() {
 }
 
 describe('ajouter un lot', () => {
+  it('un lot fait à partir des lots déjà là voit ceux qu’un collègue vient d’ajouter', async () => {
+    const ecran = await ouvrirLePremier()
+    table = [ligne('a1', { lots: [lot('Premier'), lot('Collègue')] })]
+    const faire = vi.fn((dejaLa: unknown) => ({ ...lot('Le mien'), numero: String((dejaLa as unknown[]).length + 1) }))
+    expect(await act(() => ecran.current.ajouterLot('a1', faire))).toBe('ajouté')
+    expect(lotsEnvoyes()).toEqual([lot('Premier'), lot('Collègue'), { ...lot('Le mien'), numero: '3' }])
+  })
+
   it('garde celui qu’un collègue vient d’enregistrer, et le métré ouvert montre les deux', async () => {
     const ecran = await ouvrirLePremier()
     table = [ligne('a1', { lots: [lot('Premier'), lot('Du collègue')] }), table[1]]

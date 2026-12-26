@@ -1,13 +1,13 @@
 import {
-  BrickWall, Construction, Container, DoorOpen, Droplets, Forklift, Hammer, HardHat, House, Landmark, Layers, Package, PaintRoller,
-  ShieldCheck, Umbrella, Wrench, Zap, type LucideIcon,
+  BrickWall, Construction, Container, DoorOpen, Droplets, Forklift, House, Landmark, Package, PaintRoller,
+  ShieldCheck, Wrench, Zap, type LucideIcon,
 } from 'lucide-react'
 import { libelleLot, type ContenuSaisie, type FourchettePrix, type LotPrestation, type TypePrestation } from '@/lib/btp/prestations'
 import { auCentime } from '@/lib/money'
 import { avecTva } from '@/lib/prix-client'
 import type { TeinteTuile } from '../commun/Etiquettes'
 import { euros, INSECABLE, nombre } from '../commun/formats'
-import { enMots, type FamilleDeMetier } from '../commun/metiers'
+import { enMots } from '../commun/metiers'
 
 interface Mots { pt: string; fr: string }
 
@@ -77,19 +77,6 @@ export const habillageDuLot = (cle: string): HabillageDuLot => LOTS.get(cle) ?? 
 
 /** Nom d'un lot, dans la langue de l'écran. */
 export const nomDuLot = (lot: LotPrestation, isPt: boolean): string => (!isPt && habillageDuLot(lot.key).fr) || libelleLot(lot, isPt)
-
-/** Familles de métier des devis signés. */
-export const FAMILLES: Readonly<Record<FamilleDeMetier, Mots & { icone: LucideIcon; teinte: TeinteTuile }>> = {
-  a: { icone: BrickWall, teinte: 'a', pt: 'Alvenaria e fachadas', fr: 'Maçonnerie et façades' },
-  t: { icone: House, teinte: 't', pt: 'Cobertura', fr: 'Couverture' },
-  b: { icone: Droplets, teinte: 'b', pt: 'Canalização', fr: 'Plomberie' },
-  y: { icone: Zap, teinte: 'y', pt: 'Eletricidade', fr: 'Électricité' },
-  v: { icone: Layers, teinte: 'v', pt: 'Interiores e isolamento', fr: 'Intérieurs et isolation' },
-  p: { icone: PaintRoller, teinte: 'p', pt: 'Pintura e casas de banho', fr: 'Peinture et salles de bains' },
-  g: { icone: Umbrella, teinte: 'g', pt: 'Impermeabilização', fr: 'Étanchéité' },
-  m: { icone: Hammer, teinte: 'm', pt: 'Remodelação geral', fr: 'Rénovation générale' },
-  autres: { icone: HardHat, teinte: 'm', pt: 'Outros trabalhos', fr: 'Autres travaux' },
-}
 
 interface TuileDeDepense { icone: LucideIcon; teinte: TeinteTuile }
 

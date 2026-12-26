@@ -7,6 +7,19 @@ import type { TeinteTuile } from './Etiquettes'
 /** Famille d'un métier, par sa teinte ; `autres` quand l'intitulé ne dit pas le métier. */
 export type FamilleDeMetier = Exclude<TeinteTuile, 'r'> | 'autres'
 
+/** Nom, icône et couleurs de chaque famille. `couleur` : celle de ses barres et de sa part d'un anneau. */
+export const FAMILLES: Readonly<Record<FamilleDeMetier, { icone: LucideIcon; teinte: TeinteTuile; couleur: string; pt: string; fr: string }>> = {
+  a: { icone: BrickWall, teinte: 'a', couleur: '#F08A24', pt: 'Alvenaria e fachadas', fr: 'Maçonnerie et façades' },
+  t: { icone: House, teinte: 't', couleur: '#14A697', pt: 'Cobertura', fr: 'Couverture' },
+  b: { icone: Droplets, teinte: 'b', couleur: '#3B82F6', pt: 'Canalização', fr: 'Plomberie' },
+  y: { icone: Zap, teinte: 'y', couleur: '#FFD200', pt: 'Eletricidade', fr: 'Électricité' },
+  v: { icone: Layers, teinte: 'v', couleur: '#8B5CF6', pt: 'Interiores e isolamento', fr: 'Intérieurs et isolation' },
+  p: { icone: PaintRoller, teinte: 'p', couleur: '#EC4899', pt: 'Pintura e casas de banho', fr: 'Peinture et salles de bains' },
+  g: { icone: Umbrella, teinte: 'g', couleur: '#22A050', pt: 'Impermeabilização', fr: 'Étanchéité' },
+  m: { icone: Hammer, teinte: 'm', couleur: '#9A9A92', pt: 'Remodelação geral', fr: 'Rénovation générale' },
+  autres: { icone: HardHat, teinte: 'm', couleur: '#4D4D4A', pt: 'Outros trabalhos', fr: 'Autres travaux' },
+}
+
 export interface Metier {
   icone: LucideIcon
   teinte: TeinteTuile

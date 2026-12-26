@@ -4,8 +4,7 @@ import { lotOuvertCeJour, lotsCoches, minutesReservables, type JourDeReservation
 import { ABSENT, compteInsecable, POINT } from '../commun/formats'
 import { Indicateur, RangeeIndicateurs, type Chiffres } from '../commun/Indicateurs'
 import { estManque, indicateurAbsent, type Manque } from '../commun/manque'
-import { metierDe } from '../commun/metiers'
-import { FAMILLES } from '../prestations/lignes'
+import { FAMILLES, metierDe } from '../commun/metiers'
 import { heuresEcrites, jamaisReglee, jourAbrege, type Lot } from './lignes'
 
 interface IndicateursProps {

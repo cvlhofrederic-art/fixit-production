@@ -3,7 +3,7 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Carte } from './Carte'
-import { classes } from './classes'
+import { classes, couperUnMotLong } from './classes'
 import { Tuile, type TeinteTuile } from './Etiquettes'
 import { animer, glisser } from './mouvement'
 import { useEntree } from './useEntree'
@@ -52,7 +52,7 @@ export function CarteBarres({ titre, sousTitre = '', barres, surCent = false }: 
           <li key={cle} className={classes(`tom-${teinte}`, cible === cle && 'ax-h')} style={enCouleur(couleur)} {...gestes(cle)}>
             <div className="bh-t">
               <Tuile icone={icone} teinte={teinte} />
-              <span><b>{libelle}</b><small>{precision}</small></span>
+              <span><b style={couperUnMotLong(libelle)}>{libelle}</b><small>{precision}</small></span>
               <strong>{texte}</strong>
             </div>
             <div className="bh-b"><i style={{ width: `${Math.max(1.5, (valeur / maximum) * 100).toFixed(1)}%` }} /></div>
