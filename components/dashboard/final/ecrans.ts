@@ -20,6 +20,7 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   bibliotheque: () => import('./prestations/PrestationsFinal'),
   rapports: () => import('./rapports/RapportsFinal'),
   clients: () => import('./clients/ClientsFinal'),
+  portail_client: () => import('./portal-cliente/PortalClienteFinal'),
   chantiers: () => import('./chantiers/ChantiersFinal'),
   equipes: () => import('./equipes/EquipesFinal'),
   photos_chantier: () => import('./photos/PhotosFinal'),
