@@ -1224,7 +1224,7 @@ ${buildEnrichedSections(ctx)}`
       // Rôles coercés user/assistant — défense en profondeur anti-injection.
       ...((conversationHistory as Array<{ role: string; content: string }> || []).slice(-10)
         .map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }))),
-      { role: 'user', content: locale === 'pt' ? `${message}\n\n${LEMBRETE_OBRAS_PT}` : message },
+      { role: 'user', content: locale === 'pt' ? `${LEMBRETE_OBRAS_PT}\n\n${message}` : message },
     ]
 
     if (!(await iaTexteDisponible())) {
@@ -1239,9 +1239,8 @@ ${buildEnrichedSections(ctx)}`
       const groqData = await appelerIA(
         { messages, temperature: 0.2, max_tokens: 3000 },
         // /pt : pas de repli sur le petit modèle de Groq, sans doute moins sûr que Workers AI sur la TVA des travaux
-        // (essais du 26/12/2026). Workers AI écrit plus lentement : 28 s ne suffisent pas à une réponse longue. 55 s, sous
-        // la minute après laquelle Safari peut couper l'attente.
-        { contexte: 'comptable-ai', ...(locale === 'pt' ? { fallbackModel: GROQ_MODEL_PRIMARY, budgetMs: 55_000 } : {}) },
+        // (essais du 26/12/2026).
+        { contexte: 'comptable-ai', ...(locale === 'pt' ? { fallbackModel: GROQ_MODEL_PRIMARY } : {}) },
       )
       let response = groqData.choices?.[0]?.message?.content || 'Je n\'ai pas pu générer une réponse. Réessayez.'
       // Ajouter disclaimer professionnel si conseil fiscal/financier

@@ -318,7 +318,7 @@ describe('Léa en portugais : IVA des travaux et autoliquidação', () => {
 
   // Essai réel du 25/12/2026 : ces règles étaient dans le prompt, loin de la question, et Léa ne les suivait pas (« aucun titre »
   // pour une peinture de 3 000 €, autoliquidação au choix). Le contenu du rappel est gardé dans tests/lib/droit-travaux-pt.test.ts.
-  it('écran /pt : rappel des règles juste après la question, sans toucher à la conversation', async () => {
+  it('écran /pt : rappel des règles juste avant la question, sans toucher à la conversation', async () => {
     const messages = await messagesEnvoyes({
       message: 'Preciso de alvará para pintar uma sala?', locale: 'pt', financialContext: INDEPENDENTE_PT,
       conversationHistory: [{ role: 'user', content: 'Quanto IRS vou pagar?' }, { role: 'assistant', content: 'Depende.' }],
@@ -327,7 +327,7 @@ describe('Léa en portugais : IVA des travaux et autoliquidação', () => {
     expect(messages.slice(1)).toEqual([
       { role: 'user', content: 'Quanto IRS vou pagar?' },
       { role: 'assistant', content: 'Depende.' },
-      { role: 'user', content: `Preciso de alvará para pintar uma sala?\n\n${LEMBRETE_OBRAS_PT}` },
+      { role: 'user', content: `${LEMBRETE_OBRAS_PT}\n\nPreciso de alvará para pintar uma sala?` },
     ])
   })
 
@@ -361,18 +361,18 @@ describe('Léa : IA de secours quand le quota du modèle principal est atteint',
     expect(response).toContain('Réponse du relais.')
   })
 
-  it('écran /pt : une réponse longue de Workers AI (50 s) arrive, pas le texte de secours', async () => {
+  // Mesuré en ligne le 26/12/2026 : Cloudflare coupe la requête (erreur 1102, page 503) environ 30 s après le début de l'appel.
+  it('écran /pt : Workers AI trop lent, texte de secours rendu avant la coupure de Cloudflare', async () => {
     vi.useFakeTimers()
     installerFetchIA(() => erreurFournisseur(429, 'rate_limit_exceeded'))
-    const relais = installerWorkersAI(() => new Promise(rendre => setTimeout(() => rendre(sortieWorkersAI('Resposta longa.')), 50_000)))
+    const relais = installerWorkersAI(() => new Promise(() => {}))
 
     const attente = comptableAi(requete({ message: 'IRS?', locale: 'pt', financialContext: INDEPENDENTE_PT }))
     await vi.waitFor(() => expect(relais).toHaveLength(1))
-    await vi.advanceTimersByTimeAsync(50_000)
-    const corps = (await (await attente).json()) as { response: string; fallback?: boolean }
+    await vi.advanceTimersByTimeAsync(29_000)
+    const corps = (await (await attente).json()) as { fallback?: boolean }
 
-    expect(corps.fallback).toBeUndefined()
-    expect(corps.response).toContain('Resposta longa.')
+    expect(corps.fallback).toBe(true)
   })
 
   it('en français : le petit modèle de Groq reste essayé avant Workers AI', async () => {

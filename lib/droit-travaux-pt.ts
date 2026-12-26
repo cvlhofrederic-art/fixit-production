@@ -52,7 +52,7 @@ export const TITULO_EMPREITEIRO_PT =
   'título do IMPIC obrigatório em qualquer obra num imóvel, seja qual for o valor, para quem está estabelecido em Portugal (Lei n.º 41/2015): certificado de empreiteiro até 40 000 € sem IVA, alvará acima desse valor, conforme a classe. É do empreiteiro, não de cada obra, e é ele que o pede ao IMPIC, não à câmara municipal. Não tem prazo de validade, e o número consta obrigatoriamente dos contratos, documentos contabilísticos, publicidade e correspondência'
 
 /**
- * Rappel envoyé juste après la question du professionnel. Le prompt de l'assistant comptable (3 000 mots) dit déjà l'essentiel de
+ * Rappel envoyé juste avant la question du professionnel. Le prompt de l'assistant comptable (3 000 mots) dit déjà l'essentiel de
  * ces règles, trop loin de la question pour être suivi : essais réels du 25/12/2026, « aucun titre » pour une obra de 3 000 €,
  * pas d'autoliquidação avec un hôtel. Le texte se règle à l'essai, chaque question posée plusieurs fois. L'ordre compte : le
  * statut du professionnel, puis celui qui reçoit la facture (un sous-traitant facture l'entrepreneur, pas l'habitant). Client
