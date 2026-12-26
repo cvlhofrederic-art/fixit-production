@@ -184,6 +184,7 @@ const EditeurFinal = dynamic(() => import('@/components/dashboard/final/editeur/
 const PortalClienteFinal = dynamic(() => import('@/components/dashboard/final/portal-cliente/PortalClienteFinal'), { ssr: false, loading: SectionLoader })
 const RfqFinal = dynamic(() => import('@/components/dashboard/final/rfq/RfqFinal'), { ssr: false, loading: SectionLoader })
 const MarketplaceFinal = dynamic(() => import('@/components/dashboard/final/marketplace/MarketplaceFinal'), { ssr: false, loading: SectionLoader })
+const ModulosFinal = dynamic(() => import('@/components/dashboard/final/modulos/ModulosFinal'), { ssr: false, loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
 const RappelsAgendaBtp = dynamic(() => import('@/components/dashboard/btp/agenda/RappelsAgendaBtp'), { ssr: false })
 
@@ -1593,21 +1594,28 @@ function DashboardPage() {
           {/* ────── MODULES ────── */}
           {activePage === 'modules' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nos módulos' : 'Erreur dans les modules'}>
-            <ModulesSection
-              orgRole={orgRole}
-              ALL_MODULES={ALL_MODULES}
-              modulesConfig={modulesConfig}
-              saveModulesConfig={saveModulesConfig}
-              moveModule={moveModule}
-              categoriesOrder={categoriesOrder}
-              saveCategoriesOrder={saveCategoriesOrder}
-              moveCategory={moveCategory}
-              reorderModuleTo={reorderModuleTo}
-              reorderCategoryTo={reorderCategoryTo}
-              CATEGORIES_DEFAULT={CATEGORIES_DEFAULT}
-              categories={moduleCategories}
-              setCategories={setModuleCategories}
-            />
+            {designFinal && artisan ? (
+              <ModulosFinal
+                artisan={artisan} {...entreeEcranFinal} definitions={ALL_MODULES} modulesConfig={modulesConfig} saveModulesConfig={saveModulesConfig}
+                categories={moduleCategories} setCategories={setModuleCategories} rubriquesLues={rubriquesLues}
+              />
+            ) : (
+              <ModulesSection
+                orgRole={orgRole}
+                ALL_MODULES={ALL_MODULES}
+                modulesConfig={modulesConfig}
+                saveModulesConfig={saveModulesConfig}
+                moveModule={moveModule}
+                categoriesOrder={categoriesOrder}
+                saveCategoriesOrder={saveCategoriesOrder}
+                moveCategory={moveCategory}
+                reorderModuleTo={reorderModuleTo}
+                reorderCategoryTo={reorderCategoryTo}
+                CATEGORIES_DEFAULT={CATEGORIES_DEFAULT}
+                categories={moduleCategories}
+                setCategories={setModuleCategories}
+              />
+            )}
             </SectionErrorBoundary>
           )}
 

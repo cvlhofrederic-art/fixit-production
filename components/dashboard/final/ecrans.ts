@@ -41,6 +41,7 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   marketplace_btp: () => import('./marketplace/MarketplaceFinal'),
   estimation_materiaux: () => import('./estimativa/EstimativaFinal'),
   dictionnaire_materiaux: () => import('./dicionario/DicionarioFinal'),
+  modules: () => import('./modulos/ModulosFinal'),
 }
 
 /** Un écran refait a son propre en-tête, avec son fil « Tableau de bord › rubrique ». */
