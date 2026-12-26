@@ -402,7 +402,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
       {/* Disclaimer */}
       <div className="v22-card" style={{ padding: 10, textAlign: 'center', fontSize: 11, color: tv.textMuted }}>
         {isPt
-          ? 'ℹ️ Léa fornece informações indicativas baseadas nos seus dados Fixit. Para aconselhamento fiscal vinculativo, consulte um TOC/ROC certificado.'
+          ? 'ℹ️ Léa fornece informações indicativas baseadas nos seus dados Vitfix. Para aconselhamento fiscal vinculativo, consulte um TOC/ROC certificado.'
           : 'ℹ️ Léa fournit des informations indicatives basées sur vos données Vitfix. Pour des conseils fiscaux engageant votre responsabilité, consultez un expert-comptable agréé.'}
       </div>
     </div>

@@ -290,7 +290,7 @@ export default function RegisterPage() {
                 Artisan
               </h2>
               <p className="text-text-muted text-sm leading-relaxed">
-                Je suis artisan et je souhaite proposer mes services sur Fixit (plombier, électricien, peintre, maçon...)
+                Je suis artisan et je souhaite proposer mes services sur Vitfix (plombier, électricien, peintre, maçon...)
               </p>
               <div className="mt-4 flex items-center text-yellow font-semibold text-sm opacity-0 group-hover:opacity-100 transition">
                 S'inscrire →

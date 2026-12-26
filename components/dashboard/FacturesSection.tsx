@@ -437,7 +437,7 @@ export default function FacturesSection({
                           {doc.clientEmail && (
                             <button className="v22-btn v22-btn-sm" onClick={(e) => {
                               e.stopPropagation()
-                              const subject = encodeURIComponent(`${t('proDash.factures.title')} ${doc.docNumber} — ${artisan?.company_name || 'Fixit'}`)
+                              const subject = encodeURIComponent(`${t('proDash.factures.title')} ${doc.docNumber} — ${artisan?.company_name || 'Vitfix'}`)
                               const body = encodeURIComponent(`${t('proDash.factures.emailSalutation')} ${doc.clientName || ''},\n\n${t('proDash.factures.emailCorps').replace('{docNumber}', doc.docNumber).replace('{montant}', totalHT.toFixed(2))}\n\n${t('proDash.factures.emailFormule')},\n${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`)
                               window.open(`mailto:${encodeURIComponent(doc.clientEmail ?? '')}?subject=${subject}&body=${body}`)
                               // Payée, remboursée, en retard : l'e-mail part, le statut ne recule pas (comme la liste V5).
@@ -986,7 +986,7 @@ function FacturesSectionV5({
                           // Société BTP : dans la langue de ses documents, comme la facture jointe. Artisan : inchangé.
                           const langueMail = langueDocumentsBtp(artisan, locale)
                           const tm: (cle: string) => string = orgRole === 'pro_societe' && langueMail !== locale ? traducteurPour(langueMail) : t
-                          const subject = encodeURIComponent(`${tm('proDash.factures.title')} ${doc.docNumber} — ${artisan?.company_name || 'Fixit'}`)
+                          const subject = encodeURIComponent(`${tm('proDash.factures.title')} ${doc.docNumber} — ${artisan?.company_name || 'Vitfix'}`)
                           const body = encodeURIComponent(`${tm('proDash.factures.emailSalutation')} ${doc.clientName || ''},\n\n${tm('proDash.factures.emailCorps').replace('{docNumber}', doc.docNumber).replace('{montant}', totalHT.toFixed(2))}\n\n${tm('proDash.factures.emailFormule')},\n${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`)
                           window.open(`mailto:${encodeURIComponent(doc.clientEmail ?? '')}?subject=${subject}&body=${body}`)
                           // BTP : un brouillon sans numéro reste un brouillon (il s'émet par « Valider et enregistrer »).

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { CONTACT_EMAIL } from '@/lib/constants'
 import { titreAvecMarque } from '@/lib/seo/titre-avec-marque'
 
 export const metadata: Metadata = {
@@ -233,7 +234,7 @@ export default function DevenirPartenairePage() {
               <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
             </Link>
             <a
-              href="mailto:pro@vitfix.io"
+              href={`mailto:${CONTACT_EMAIL}`}
               className="inline-flex items-center gap-2 border border-dark/20 text-dark rounded-full px-7 py-3 text-[0.95rem] hover:bg-dark hover:text-white transition-all"
             >
               Nous contacter

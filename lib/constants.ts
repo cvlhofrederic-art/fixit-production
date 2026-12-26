@@ -24,7 +24,7 @@ export const CONTACT_EMAIL = 'contact@vitfix.io'
 /** Email expéditeur (transactionnel Resend) */
 export const NOREPLY_EMAIL = 'noreply@vitfix.io'
 /** Email support artisan */
-export const SUPPORT_EMAIL = 'support@fixit.fr'
+export const SUPPORT_EMAIL = CONTACT_EMAIL
 
 // ── URLs ─────────────────────────────────────────────────────────────────────
 

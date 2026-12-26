@@ -142,7 +142,7 @@
 ## Contact
 
 - Email général : contact@vitfix.io
-- Support artisans : support@fixit.fr
+- Support artisans : contact@vitfix.io
 - DPO : dpo@vitfix.io
 - Téléphone FR : +33 6 34 46 88 97 (WhatsApp)
 - Téléphone PT : +351 912 014 971 (WhatsApp)

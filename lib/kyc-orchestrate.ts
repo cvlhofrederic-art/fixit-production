@@ -205,7 +205,7 @@ async function checkFrRegistry(
 ): Promise<{ found: boolean; isActive: boolean; denomination: string | null }> {
   try {
     const res = await fetch(
-      `https://recherche-entreprises.api.gouv.fr/search?q=${siret}&mtm_campaign=fixit-kyc`,
+      `https://recherche-entreprises.api.gouv.fr/search?q=${siret}&mtm_campaign=vitfix-kyc`,
       {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(10000),

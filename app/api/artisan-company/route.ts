@@ -144,7 +144,7 @@ export async function GET(request: NextRequest) {
   try {
     const cleanSiret = artisan.siret.replace(/\s/g, '')
     const response = await fetch(
-      `https://recherche-entreprises.api.gouv.fr/search?q=${cleanSiret}&mtm_campaign=fixit`,
+      `https://recherche-entreprises.api.gouv.fr/search?q=${cleanSiret}&mtm_campaign=vitfix`,
       {
         headers: { 'Accept': 'application/json' },
         next: { revalidate: 86400 } // cache 24h

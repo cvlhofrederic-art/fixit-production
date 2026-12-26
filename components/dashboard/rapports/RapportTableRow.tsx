@@ -195,7 +195,7 @@ export default function RapportTableRow({
               let designacao = 'relatório de intervenção'
               if (isBtp) designacao = relatorioTecnico ? 'relatório técnico' : 'relatório de obra'
               const dateIntervention = r.interventionDate ? new Date(r.interventionDate + 'T12:00:00').toLocaleDateString(dateFmtLocale) : ''
-              const subject = isPt ? encodeURIComponent(`Relatório ${r.rapportNumber} · ${r.artisanName || 'Fixit'}`) : encodeURIComponent(`Rapport ${r.rapportNumber} \u2014 ${r.artisanName || 'Fixit'}`)
+              const subject = isPt ? encodeURIComponent(`Relatório ${r.rapportNumber} · ${r.artisanName || 'Vitfix'}`) : encodeURIComponent(`Rapport ${r.rapportNumber} \u2014 ${r.artisanName || 'Vitfix'}`)
               const body = isPt
                 ? encodeURIComponent(`Caro(a) ${r.clientName || ''},\n\nSegue em anexo o ${designacao} ${r.rapportNumber} de ${dateIntervention}.\n\nCom os melhores cumprimentos,\n${r.artisanName || ''}${r.artisanPhone ? '\n' + r.artisanPhone : ''}`)
                 : encodeURIComponent(`Bonjour ${r.clientName || ''},\n\nVeuillez trouver ci-joint le rapport d'intervention ${r.rapportNumber} du ${r.interventionDate ? new Date(r.interventionDate + 'T12:00:00').toLocaleDateString(dateFmtLocale) : ''}.\n\nCordialement,\n${r.artisanName || ''}${r.artisanPhone ? '\n' + r.artisanPhone : ''}`)
