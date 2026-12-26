@@ -17,7 +17,6 @@ vi.mock('@/lib/pdf/download-saved-devis', async () => (await import('../helpers/
 vi.mock('@/lib/fetch-authentifie', async () => (await import('../helpers/mocks-formulaires-devis')).fetchAuthentifieVide())
 vi.mock('sonner', async () => (await import('../helpers/mocks-formulaires-devis')).notifications())
 vi.mock('@/components/dashboard/final/editeur/sections/Sections', async () => ({ Sections: (await import('../helpers/sonde-editeur')).SectionsDeSonde }))
-vi.mock('@/components/dashboard/btp/RentabiliteDevisModal', () => ({ default: ({ onClose }: { onClose: () => void }) => <button type="button" onClick={onClose}>Analyse ouverte</button> }))
 
 import { ACCEPTE, ENVOYE, REFUSE, SANS_NUMERO } from '../helpers/devis-envois'
 import { delaiEcrit, tailleDuTotalDuBas } from '@/components/dashboard/final/editeur/chiffres'
@@ -214,20 +213,11 @@ describe('indicateurs et colonne de droite', () => {
     expect(emis.container.querySelectorAll('#oc-conf button')).toHaveLength(0)
   })
 
-  it('l’analyse de rentabilité est celle du logiciel, et se referme', async () => {
+  it('l’analyse de rentabilité s’ouvre depuis sa carte, et Échap la ferme', async () => {
     ouvrir({ ouvert: SANS_NUMERO })
     await cliquer('Analyser la rentabilité')
-    await cliquer('Analyse ouverte')
-    expect(screen.queryByRole('button', { name: 'Analyse ouverte' })).not.toBeInTheDocument()
-  })
-
-  it('l’analyse passe devant la page, prend le focus, et Échap la ferme', async () => {
-    ouvrir({ ouvert: SANS_NUMERO })
-    await cliquer('Analyser la rentabilité')
-    const fenetre = screen.getByRole('dialog', { name: 'Rentabilité' })
-    expect(fenetre.parentElement!.parentElement).toBe(document.body)
-    expect(fenetre.parentElement).toHaveStyle({ position: 'fixed' })
-    expect(fenetre).toHaveFocus()
+    const fenetre = screen.getByRole('dialog', { name: 'Rentabilité du devis' })
+    expect(fenetre).toContainElement(document.activeElement as HTMLElement)
     fireEvent.keyDown(fenetre, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
