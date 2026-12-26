@@ -142,13 +142,16 @@ export function useModulesConfig(artisanId: string | undefined, t: (key: string,
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [artisanId])
 
-  const saveModulesConfig = useCallback((config: ModuleConfig[]) => {
+  /** Rend `false` si le navigateur n'a pas pu enregistrer (stockage plein ou bloqué). */
+  const saveModulesConfig = useCallback((config: ModuleConfig[]): boolean => {
     setModulesConfig(config)
     const horsLangue = reglagesHorsLangue.current.filter(r => !config.some(c => c.id === r.id))
     try {
       localStorage.setItem(MODULES_STORAGE_KEY, JSON.stringify([...config, ...horsLangue]))
+      return true
     } catch (e) {
       console.warn('[storage] modules config', e)
+      return false
     }
   }, [MODULES_STORAGE_KEY])
 
