@@ -70,16 +70,20 @@ function useLectureAgenda(vue: VueAgenda, reference: string, aujourdhui: string,
 
   // Le jour même, lu à part : le compteur « Aujourd'hui » reste juste quand une autre période est affichée.
   const [contexteDuJour, setContexteDuJour] = useState<ContexteAgenda | null>(null)
+  const [erreurDuJour, setErreurDuJour] = useState<string | null>(null)
   useEffect(() => {
     let actif = true
-    void lireAgenda(aujourdhui, ajouterJours(aujourdhui, joursSuivants)).then(r => { if (actif && r.ok) setContexteDuJour(r.valeur) })
+    void lireAgenda(aujourdhui, ajouterJours(aujourdhui, joursSuivants)).then(r => {
+      if (!actif) return
+      if (r.ok) { setContexteDuJour(r.valeur); setErreurDuJour(null) } else setErreurDuJour(r.code)
+    })
     return () => { actif = false }
   }, [aujourdhui, joursSuivants, version])
 
   const recharger = useCallback(() => setVersion(v => v + 1), [])
   /** Faux : ce qui s'affiche est encore la période d'avant. */
   const periodeLue = plageLue === `${du} ${au}`
-  return { contexte, periodeLue, erreur, contexteDuJour, recharger }
+  return { contexte, periodeLue, erreur, contexteDuJour, erreurDuJour, recharger }
 }
 
 function joursDeLaVue(vue: VueAgenda, reference: string): string[] {
@@ -98,7 +102,7 @@ export function useAgendaBtp({ ficheId, reservations, isPt, demandes, joursSuiva
   const [reference, setReference] = useState(aujourdhui)
   const [masques, setMasques] = useState<Set<string>>(() => lireAgendasMasques(ficheId))
   const [enCours, setEnCours] = useState(false)
-  const { contexte, periodeLue, erreur, contexteDuJour, recharger } = useLectureAgenda(vue, reference, aujourdhui, joursSuivants)
+  const { contexte, periodeLue, erreur, contexteDuJour, erreurDuJour, recharger } = useLectureAgenda(vue, reference, aujourdhui, joursSuivants)
 
   const agendas = useMemo(() => contexte?.agendas ?? [], [contexte])
   const evenements = useMemo(() => contexte?.evenements ?? [], [contexte])
@@ -140,7 +144,7 @@ export function useAgendaBtp({ ficheId, reservations, isPt, demandes, joursSuiva
 
   return {
     aujourdhui, vue, setVue, reference, setReference,
-    contexte, periodeLue, erreur, contexteDuJour, recharger,
+    contexte, periodeLue, erreur, contexteDuJour, erreurDuJour, recharger,
     agendas, evenements, chantiers, ecriture, enCours,
     masques, basculer, elementsDe, duJour, nouveau,
     enregistrer: (id: string | null, e: EvenementAEnvoyer) => envoyer(() => (id ? modifierEvenement(id, e) : creerEvenement(e, isPt))),
