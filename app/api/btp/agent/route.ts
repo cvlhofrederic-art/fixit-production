@@ -121,9 +121,9 @@ export async function POST(request: NextRequest) {
     // Données personnelles masquées (e-mails, téléphones, IBAN, adresses) dans le contexte ET l'historique, avec la
     // même table : une réponse précédente, remise en clair pour l'utilisateur, revient dans l'historique.
     const { sanitized, tokenMap } = sanitizeContextForLLM({ contexte, historique, message })
-    // Fixy, Max et Léa en portugais, comme l'assistant comptable (app/api/comptable-ai) : pas de petit modèle de repli, et 55 s
-    // en tout, Groq compris, pour une réponse longue de Workers AI. Rappel des règles des travaux juste avant la question à Max
-    // et à Léa, pas à Fixy : avec lui, un essai sur trois inventait le budget et les dates d'un chantier à créer (26/12/2026).
+    // Fixy, Max et Léa en portugais, comme l'assistant comptable (app/api/comptable-ai) : pas de petit modèle de repli. Rappel
+    // des règles des travaux juste avant la question à Max et à Léa, pas à Fixy : avec lui, un essai sur trois inventait le
+    // budget et les dates d'un chantier à créer (26/12/2026).
     const obrasPt = repondSurLesObrasPt(agent, langue)
     const question = obrasPt && agent !== 'fixy' ? `${LEMBRETE_OBRAS_COM_TAXA_PT}\n\n${sanitized.message}` : sanitized.message
     const messages = [
@@ -139,7 +139,7 @@ export async function POST(request: NextRequest) {
         { agent_id: `btp_${agent}`, user_id: user.id, metadonneesSeules: true, metadata: { agent, langue, historique: historique.length } },
         () => appelerIA(
           { messages, temperature: 0.3, max_tokens: 2500 },
-          { contexte: `btp-agent-${agent}`, ...(obrasPt ? { fallbackModel: GROQ_MODEL_PRIMARY, budgetMs: 55_000 } : {}) },
+          { contexte: `btp-agent-${agent}`, ...(obrasPt ? { fallbackModel: GROQ_MODEL_PRIMARY } : {}) },
         ),
       )
     } catch (err) {

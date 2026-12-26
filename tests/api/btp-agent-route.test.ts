@@ -219,7 +219,7 @@ describe('POST /api/btp/agent — réponse', () => {
   it('en portugais : rappel des règles des travaux avant la question à Max et à Léa ; ni eux ni Fixy sur le petit modèle de repli', async () => {
     for (const agent of AGENTS_BTP) await appeler({ agent, message: 'Que IVA ponho na fatura?', locale: 'pt' })
     const comRappel = `${LEMBRETE_OBRAS_COM_TAXA_PT}\n\nQue IVA ponho na fatura?`
-    const sansPetitModele = { fallbackModel: GROQ_MODEL_PRIMARY, budgetMs: 55_000 }
+    const sansPetitModele = { fallbackModel: GROQ_MODEL_PRIMARY }
     expect(AGENTS_BTP.map((agent, i) => [agent, h.appels[i].messages.at(-1)!.content, h.configs[i]])).toEqual([
       ['fixy', 'Que IVA ponho na fatura?', { contexte: 'btp-agent-fixy', ...sansPetitModele }],
       ['max', comRappel, { contexte: 'btp-agent-max', ...sansPetitModele }],
