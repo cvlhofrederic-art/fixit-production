@@ -28,7 +28,7 @@ const empreinte = (texte: string) => createHash('sha256').update(texte).digest('
  */
 const EMPREINTES: Record<Langue, Record<AgentBtp, string>> = {
   fr: { fixy: 'e2b4b3b09dfb9658', max: '6186c607991d8400', lea: '8c041d6a799751ba', alfredo: 'ddc57fa2e6387a15', tempo: '728f8a7f47b7b95f' },
-  pt: { fixy: '6b0c9494105e0722', max: '684a4a1a63a6641a', lea: 'b49b38760d0cf32a', alfredo: '800f6286b67f030e', tempo: 'd187c58a99454353' },
+  pt: { fixy: '77d5706f34e0dc67', max: '8ff45ce39e86c9af', lea: 'c9b186dab73be00c', alfredo: '800f6286b67f030e', tempo: 'd187c58a99454353' },
 }
 
 describe('écran dans la langue du pays : consignes inchangées', () => {
@@ -70,6 +70,10 @@ describe('société française, écran en portugais', () => {
     expect(texte).toContain('Responde em português europeu')
     expect(texte).toContain('A empresa está estabelecida em França; o interlocutor lê português.')
     expect(texte).not.toMatch(/estabelecida em Portugal|Diário da República|RJUE|contabilista certificado/)
+  })
+
+  it('aucun agent ne reçoit les règles portugaises des travaux', () => {
+    for (const agent of AGENTS_BTP) expect(prompt(agent, 'pt', 'FR')).not.toMatch(/Obras em Portugal|certificado de empreiteiro|verba 2\.\d/)
   })
 
   it('Max : normes, garanties, contrats et textes officiels de la France', () => {
