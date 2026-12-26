@@ -183,6 +183,25 @@ describe('Léa en portugais : réponses de secours (IA indisponible)', () => {
     expect(await reponseDeSecours('Segurança Social')).toContain('Contribuições Segurança Social 2026 (Portugal)')
     expect(await reponseDeSecours('Olá')).toContain('Léa — Contabilista IA BTP Portugal 2026')
   })
+
+  it('« resultado » passe avant les contributions et l’IRS que la question nomme aussi', async () => {
+    // Boutons « Resultado líquido real » et « Este mês » de l'écran (ComptabiliteSection) : ils recevaient le texte sur la Segurança Social.
+    for (const pergunta of [
+      'Qual é o meu resultado líquido real depois de todas as despesas, contribuições SS e IRS? Faz o cálculo completo.',
+      'Resultado líquido do mês em curso: receitas menos despesas menos contribuições?',
+    ]) expect(await reponseDeSecours(pergunta)).toContain('Resultado líquido estimado 2026')
+
+    expect(await reponseDeSecours('Que IVA aplico na pintura de um gabinete?')).toContain('IVA Portugal 2026')
+  })
+
+  it('Groq rend une réponse vide et Workers AI échoue : message en portugais', async () => {
+    installerFetchIA(() => reponseOpenAI('', GROQ_MODEL_PRIMARY, 'length'))
+    installerWorkersAI(() => { throw new Error('3040: Capacity temporarily exceeded') })
+    const reponse = await comptableAi(requete({ message: 'IRS?', locale: 'pt', financialContext: INDEPENDENTE_PT }))
+    const { response } = (await reponse.json()) as { response: string }
+
+    expect(response).toContain('Não foi possível gerar uma resposta. Tente novamente.')
+  })
 })
 
 // Segurança Social (29/11/2026) : l'ENI et le titulaire d'EIRL cotisent à 25,2 % (Código dos Regimes Contributivos,
