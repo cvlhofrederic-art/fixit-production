@@ -13,7 +13,7 @@
 // Et une garde qui manquait : le contexte financier d'une entreprise (marges, charges fixes, rentabilité par
 // chantier) n'a rien à faire entre les mains d'un rôle qui n'a pas la comptabilité.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest'
 import { NextRequest } from 'next/server'
 import type { FauxBase } from '../helpers/faux-supabase-btp'
 import { consoleErreurMuette, pannesDuPerimetre } from '../helpers/pannes-perimetre-btp'
@@ -213,6 +213,45 @@ describe('POST /api/comptable-ai — contas d’obra dans la rentabilité (06/12
     expect((await demander({ message: 'Ma marge ?' })).status).toBe(200)
     expect(requetes(h.base, 'contas_btp')).toHaveLength(0)
     expect(prompt()).toMatch(/Moradia Gaia .*Mat: 1\s000,00\s€/)
+  })
+})
+
+describe('POST /api/comptable-ai — date des devis et des factures (25/12/2026)', () => {
+  // Commencés en brouillon le 29/12/2026, émis le 01/01/2027 : la ligne garde sa date de création, et l'IA, qui trie par
+  // période sur cette date, plaçait la facture de janvier en décembre. `doc_date` : colonne calculée rendue par PostgREST.
+  const ligne = { created_at: '2026-12-29T10:00:00Z', client_name: 'Cliente Exemplo', status: 'sent', total_ht_cents: 120_000, items: [{}] }
+
+  it.each([
+    ['artisan en France', 'artisan', 'fr', 'DEVIS', 'FACTURE'],
+    ['artisan au Portugal', 'artisan', 'pt', 'ORÇAMENTO', 'FATURA'],
+    ['société BTP en France', 'pro_societe', 'fr', 'DEVIS', 'FACTURE'],
+    ['société BTP au Portugal', 'pro_societe', 'pt', 'ORÇAMENTO', 'FATURA'],
+  ])('%s : la date d’émission, à défaut celle de la création', async (_cas, role, locale, devis, facture) => {
+    const compte = nouveauCompte()
+    h.user = { id: compte, app_metadata: { role, ...(role === 'pro_societe' ? { pro_team_role: 'GERANT' } : {}) } }
+    const lignes = (nature: string) => [
+      { ...ligne, artisan_user_id: compte, numero: `${nature}-1`, doc_date: '2027-01-01' },
+      { ...ligne, artisan_user_id: compte, numero: `${nature}-2`, doc_date: null },
+    ]
+    h.base.lignes.devis = lignes('D')
+    h.base.lignes.factures = lignes('F')
+    expect((await demander({ message: 'Janeiro?', locale, financialContext: { country: locale === 'pt' ? 'PT' : 'FR', locale } })).status).toBe(200)
+
+    for (const table of ['devis', 'factures']) expect(requetes(h.base, table, 'select')[0].colonnes).toContain('doc_date:raw_data->>docDate')
+    const invite = String((h.appelerIA.mock.calls[0][0] as { messages: Array<{ content: string }> }).messages[0].content)
+    const dates = [...invite.matchAll(/^ {2}(\S+) ([DF]-\d) \|.*\| (\d{4}-\d\d-\d\d) \|/gm)].map(([, mot, numero, date]) => `${mot} ${numero} ${date}`)
+    expect(dates).toEqual([`${devis} D-1 2027-01-01`, `${devis} D-2 2026-12-29`, `${facture} F-1 2027-01-01`, `${facture} F-2 2026-12-29`])
+  })
+})
+
+describe('POST /api/comptable-ai — réponse de secours en français', () => {
+  it('cotisations de l’artisan : l’année en cours, celle des montants (25/12/2026)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) })
+    onTestFinished(() => { vi.useRealTimers() })
+    h.iaDisponible.mockResolvedValue(false)
+    h.user = { id: nouveauCompte(), app_metadata: { role: 'artisan' } }
+    const { json } = await demander({ message: 'Mes cotisations URSSAF ?', locale: 'fr', financialContext: { annualCAHT: 1000 } })
+    expect(json).toMatchObject({ fallback: true, response: expect.stringMatching(/^💳 \*\*Cotisations URSSAF 2027\*\*/) })
   })
 })
 

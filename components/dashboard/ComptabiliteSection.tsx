@@ -11,7 +11,7 @@ import { supabase } from '@/lib/supabase'
 // DeclarationSocialeSection removed — IS estimation is now inline in Declaration tab
 import { motifDeLaReponse } from '@/lib/documents/messages-refus'
 import { getTvaStatus, type TvaCountry, type TvaStatusResult } from '@/lib/tva-thresholds'
-import { cleDate } from '@/lib/agenda/dates'
+import { cleDate, lireDateLocale } from '@/lib/agenda/dates'
 import { calendrierFiscalPt, estimerIrc, libelleTauxIrc, prochaineDeclarationIvaPt, tauxIrc } from '@/lib/fiscalite-pt'
 import { DepensesParObra } from '@/components/dashboard/btp/DepensesParObra'
 import { montantHorsTaxe } from '@/lib/prix-client'
@@ -87,7 +87,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
     // Agrégats (référence rapide)
     annualCA,
     annualCAHT: annualHT,
-    completedCount: bookings.filter(b => b.status === 'completed' && b.booking_date && new Date(b.booking_date).getFullYear() === currentYear).length,
+    completedCount: bookings.filter(b => b.status === 'completed' && b.booking_date && lireDateLocale(b.booking_date).getFullYear() === currentYear).length,
     tvaCollectee: annualCA - annualHT,
     avgMonthlyCA: annualCA / (currentMonth + 1),
     totalExpenses,
@@ -473,7 +473,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
   const getBookingsForPeriod = (year: number, month?: number, quarter?: number) => {
     return bookings.filter(b => {
       if (!b.booking_date) return false
-      const d = new Date(b.booking_date)
+      const d = lireDateLocale(b.booking_date)
       if (d.getFullYear() !== year) return false
       if (selectedPeriod === 'mois' && month !== undefined) return d.getMonth() === month
       if (selectedPeriod === 'trimestre' && quarter !== undefined) return Math.floor(d.getMonth() / 3) === quarter
@@ -482,6 +482,13 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
   }
 
   const getQuarter = () => Math.floor(selectedMonth / 3)
+
+  // La période choisie, celle des montants : écrite dans les titres et le CSV de TVA, puis dans le nom du fichier.
+  const [periodeChoisie, periodeDuFichier] = {
+    mois: [`${MONTH_FULL[selectedMonth]} ${selectedYear}`, `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`],
+    trimestre: [`T${getQuarter() + 1} ${selectedYear}`, `${selectedYear}-T${getQuarter() + 1}`],
+    annee: [`${selectedYear}`, `${selectedYear}`],
+  }[selectedPeriod]
 
   const filteredBookings = selectedPeriod === 'mois'
     ? getBookingsForPeriod(selectedYear, selectedMonth)
@@ -495,7 +502,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
   const tvaCollectee = chiffreAffaires - chiffreAffairesHT
 
   const filteredExpenses = expenses.filter(e => {
-    const d = new Date(e.date ?? '')
+    const d = lireDateLocale(e.date ?? '')
     if (d.getFullYear() !== selectedYear) return false
     if (selectedPeriod === 'mois') return d.getMonth() === selectedMonth
     if (selectedPeriod === 'trimestre') return Math.floor(d.getMonth() / 3) === getQuarter()
@@ -509,7 +516,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
   const monthlyRevenue = Array.from({ length: 12 }, (_, m) => {
     const mb = bookings.filter(b => {
       if (!b.booking_date || b.status !== 'completed') return false
-      const d = new Date(b.booking_date)
+      const d = lireDateLocale(b.booking_date)
       return d.getFullYear() === selectedYear && d.getMonth() === m
     })
     return { month: MONTH_NAMES[m], ca: mb.reduce((s, b) => s + (b.price_ttc || 0), 0) }
@@ -520,7 +527,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
   // Expense breakdown by category
   const expenseByCategory = EXPENSE_CATEGORIES.map(cat => ({
     ...cat,
-    total: expenses.filter(e => e.category === cat.key && e.date && new Date(e.date).getFullYear() === selectedYear)
+    total: expenses.filter(e => e.category === cat.key && e.date && lireDateLocale(e.date).getFullYear() === selectedYear)
       .reduce((s, e) => s + parseFloat(String(e.amount || 0)), 0)
   })).filter(c => c.total > 0).sort((a, b) => b.total - a.total)
 
@@ -544,14 +551,17 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
   const quarterLabels = isPt
     ? ['T1 (Jan-Mar)', 'T2 (Abr-Jun)', 'T3 (Jul-Set)', 'T4 (Out-Dez)']
     : ['T1 (Jan-Mars)', 'T2 (Avr-Juin)', 'T3 (Juil-Sept)', 'T4 (Oct-Déc)']
-  const quarterData = [0, 1, 2, 3].map(q => {
+  const horsTaxeParTrimestre = (annee: number) => [0, 1, 2, 3].map(q => {
     const qb = bookings.filter(b => {
       if (!b.booking_date || b.status !== 'completed') return false
-      const d = new Date(b.booking_date)
-      return d.getFullYear() === selectedYear && Math.floor(d.getMonth() / 3) === q
+      const d = lireDateLocale(b.booking_date)
+      return d.getFullYear() === annee && Math.floor(d.getMonth() / 3) === q
     })
     return qb.reduce((s, b) => s + montantHorsTaxe(b, artisan), 0)
   })
+  const quarterData = horsTaxeParTrimestre(selectedYear)
+  // L'assistant répond sur l'année en cours, celle que sa route écrit à l'IA, quelle que soit l'année choisie en haut.
+  const quarterDataAssistant = horsTaxeParTrimestre(currentYear)
 
   const annualHT = quarterData.reduce((s, v) => s + v, 0)
   const isEntreprise = orgRole === 'pro_societe'
@@ -901,8 +911,9 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
               <div className="cpta-stat-title">{isPt ? 'Pr\u00f3xima declara\u00e7ão' : 'Prochaine déclaration'}</div>
               <div className="cpta-stat-val" style={{ fontSize: 15 }}>
                 {isPt ? prochaineDeclarationIvaPt(new Date()) : (() => {
-                  const q = Math.floor(currentMonth / 3)
-                  const dates = ['30 Avril', '31 Juillet', '31 Oct', '31 Jan']
+                  // Un trimestre se déclare à l'URSSAF jusqu'à la fin du mois qui le suit : en janvier, l'échéance est le 31 janvier.
+                  const q = Math.ceil(currentMonth / 3) % 4
+                  const dates = ['31 Jan', '30 Avril', '31 Juillet', '31 Oct']
                   return dates[q] || 'Voir calendrier'
                 })()}
               </div>
@@ -918,8 +929,8 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
           <div className="v5-card" style={{ marginBottom: '1rem' }}>
             <div className="v5-st">
               {isPt
-                ? `Jornal de vendas: ${MONTH_FULL[selectedMonth]} ${selectedYear}`
-                : `Journal de ventes — ${MONTH_FULL[selectedMonth]} ${selectedYear}`}
+                ? `Jornal de vendas: ${periodeChoisie}`
+                : `Journal de ventes — ${periodeChoisie}`}
             </div>
             {completedFiltered.length === 0 ? (
               <div className="etat-vide etat-vide-t" style={{ padding: 30, textAlign: 'center', color: '#999', fontSize: 12 }}>
@@ -944,7 +955,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                       const serviceName = b.services?.name || (isPt ? 'Interven\u00e7ão' : 'Intervention')
                       return (
                         <tr key={b.id || idx}>
-                          <td>{b.booking_date ? new Date(b.booking_date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
+                          <td>{b.booking_date ? lireDateLocale(b.booking_date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
                           <td style={{ fontWeight: 600 }}>FAC-{String(idx + 1).padStart(3, '0')}</td>
                           <td>{clientName} — {serviceName}</td>
                           <td>—</td>
@@ -1018,7 +1029,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                       const ht = montantHorsTaxe(b, artisan)
                       return (
                         <tr key={b.id || idx}>
-                          <td>{b.booking_date ? new Date(b.booking_date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
+                          <td>{b.booking_date ? lireDateLocale(b.booking_date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
                           <td style={{ fontWeight: 600 }}>{serviceName}</td>
                           <td>{clientName}</td>
                           <td>{formatEur(ht)}</td>
@@ -1128,7 +1139,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   logiciel: '#1565C0', telephone: '#00695C', comptable: '#5D4037',
                   publicite: '#AD1457', bureau: '#37474F', autre: '#555',
                 }
-                const count = expenses.filter(e => e.category === c.key && e.date && new Date(e.date).getFullYear() === selectedYear).length
+                const count = expenses.filter(e => e.category === c.key && e.date && lireDateLocale(e.date).getFullYear() === selectedYear).length
                 return (
                   <div key={c.key} className="cpta-kpi">
                     <div className="cpta-kpi-lbl">{c.label}</div>
@@ -1174,7 +1185,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                       }
                       return (
                         <tr key={e.id}>
-                          <td>{e.date ? new Date(e.date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
+                          <td>{e.date ? lireDateLocale(e.date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
                           <td style={{ fontWeight: 600 }}>{e.label}</td>
                           <td><span className={`badge ${badgeColor[e.category || 'autre'] || 'badge-gray'}`}>{cat?.label || e.category}</span></td>
                           <td style={{ fontWeight: 600 }}>{formatEur(parseFloat(String(e.amount ?? 0)))}</td>
@@ -1210,8 +1221,8 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
             <div className="v5-card">
               <div className="v5-st">
                 {isPt
-                  ? `Declara\u00e7ão de IVA: ${MONTH_FULL[selectedMonth]} ${selectedYear}`
-                  : `Déclaration TVA — CA3 ${MONTH_FULL[selectedMonth]} ${selectedYear}`}
+                  ? `Declara\u00e7ão de IVA: ${periodeChoisie}`
+                  : `Déclaration TVA — CA3 ${periodeChoisie}`}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.5rem', marginBottom: '.75rem' }}>
                 <div className="tuile-chiffre" style={{ background: 'var(--tv-bg, #F5F5F5)', borderRadius: 5, padding: '.75rem' }}>
@@ -1260,8 +1271,8 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                     const header = [isPt ? 'Período' : 'Période', isPt ? 'Montante' : 'Montant'].join(',')
                     const rows = [
                       header,
-                      `${isPt ? 'Volume de negócios c/ IVA' : 'CA TTC'} ${currentYear},${chiffreAffaires.toFixed(2)}`,
-                      `${isPt ? 'Volume de negócios s/ IVA' : 'CA HT'} ${currentYear},${chiffreAffairesHT.toFixed(2)}`,
+                      `${isPt ? 'Volume de negócios c/ IVA' : 'CA TTC'} ${periodeChoisie},${chiffreAffaires.toFixed(2)}`,
+                      `${isPt ? 'Volume de negócios s/ IVA' : 'CA HT'} ${periodeChoisie},${chiffreAffairesHT.toFixed(2)}`,
                       `${isPt ? 'IVA recolhido' : 'TVA collectée'},${tvaCollectee.toFixed(2)}`,
                       `${isPt ? 'IVA dedutível' : 'TVA déductible'},${tvaDeductible.toFixed(2)}`,
                       `${isPt ? 'Saldo IVA' : 'Solde TVA'},${tvaCreditDebit.toFixed(2)}`,
@@ -1270,7 +1281,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                     const url = URL.createObjectURL(blob)
                     const a = document.createElement('a')
                     a.href = url
-                    a.download = `tva-${currentYear}.csv`
+                    a.download = `tva-${periodeDuFichier}.csv`
                     document.body.appendChild(a)
                     a.click()
                     document.body.removeChild(a)
@@ -1439,10 +1450,10 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
               artisan={artisan}
               services={services}
               expenses={expenses}
-              annualHT={annualHT}
-              annualCA={bookings.filter(b => b.status === 'completed' && b.booking_date && new Date(b.booking_date).getFullYear() === currentYear).reduce((s, b) => s + (b.price_ttc || 0), 0)}
-              totalExpenses={expenses.filter(e => e.date && new Date(e.date).getFullYear() === currentYear).reduce((s, e) => s + parseFloat(String(e.amount || 0)), 0)}
-              quarterData={quarterData}
+              annualHT={quarterDataAssistant.reduce((s, v) => s + v, 0)}
+              annualCA={bookings.filter(b => b.status === 'completed' && b.booking_date && lireDateLocale(b.booking_date).getFullYear() === currentYear).reduce((s, b) => s + (b.price_ttc || 0), 0)}
+              totalExpenses={expenses.filter(e => e.date && lireDateLocale(e.date).getFullYear() === currentYear).reduce((s, e) => s + parseFloat(String(e.amount || 0)), 0)}
+              quarterData={quarterDataAssistant}
               currentMonth={currentMonth}
               currentYear={currentYear}
               formatEur={formatEur}
