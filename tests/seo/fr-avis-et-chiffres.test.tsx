@@ -1,0 +1,102 @@
+// tests/seo/fr-avis-et-chiffres.test.tsx
+//
+// Pendant français de pt-sinais-confianca.test.tsx (règle du dépôt : aucune donnée inventée sur les pages publiques).
+// Jusqu'au 26/12/2026, l'accueil /fr/ annonçait « Plus de 12 000 avis vérifiés · Note moyenne 4.9 / 5 », « 2 800+ artisans »
+// et « 48 000+ interventions » avec trois témoignages « ✔ Avis vérifié » ; /fr/artisans-verifies/ montrait six avis « laissés
+// par de vrais clients » et transmettait leur note de 4,8 à Google (aggregateRating) ; /fr/a-propos/, /fr/devenir-partenaire/ et
+// /fr/marches/publier/ avaient leurs propres chiffres et témoignages. /fr/avis/ dit pourtant que les premiers avis ne sont pas
+// encore publiés. Le délai « < 2 h » reste : le propriétaire l'a confirmé réel le 13/10/2026 (docs/seo/journal-pt.md).
+
+import React from 'react'
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import HomePage from '@/app/(commun)/page'
+import AProposPage from '@/app/fr/a-propos/page'
+import ArtisansVerifiesPage, { metadata as metadataArtisansVerifies } from '@/app/fr/artisans-verifies/page'
+import DevenirPartenairePage from '@/app/fr/devenir-partenaire/page'
+import PublierMarcheClient from '@/app/fr/marches/publier/PublierMarcheClient'
+import { LanguageProvider } from '@/lib/i18n/context'
+import fr from '@/locales/fr.json'
+
+// next.config.ts déclare trailingSlash: true ; next/link lit cette variable pour normaliser les href rendus.
+vi.stubEnv('__NEXT_TRAILING_SLASH', 'true')
+vi.stubGlobal('IntersectionObserver', class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn() })
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
+  usePathname: () => '/',
+  notFound: () => { throw new Error('notFound') },
+}))
+vi.mock('@/lib/supabase', () => ({
+  supabase: { auth: { getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }) } },
+}))
+
+// Ce qu'aucune de ces pages ne doit plus afficher. Pas de \b devant un chiffre : textContent colle les blocs entre eux
+// (« disponibles2 800+Artisans »).
+const INVENTES: Array<[string, RegExp]> = [
+  ['étoiles de notation', /★/],
+  ['avis « vérifié » fabriqué', /✔ (Avis )?vérifié/i],
+  ['auteurs d’avis fabriqués', /Claire M\.|Julien P\.|Sébastien [LM]\.|Marie-Claire D\.|Jean-Pierre M\.|Sandrine L\.|Ahmed B\.|Christine V\.|Patrick R\.|Karim B\.|Franck D\.|Marie Laurent/],
+  ['note moyenne', /(?<!\d)4[.,][89] ?(\/|·)|Note moyenne/i],
+  ['nombre d’avis', /\d avis\b/],
+  ['compteurs', /(?<!\d)(2 ?800|48 ?(000|k)|500\+|10 000\+)|En chiffres/i],
+  ['clientèle affirmée', /milliers (de |d.)(clients|utilisateurs)|clients satisfaits|vrais clients/],
+]
+
+function inventes(texte: string): string[] {
+  return INVENTES.filter(([, motif]) => motif.test(texte)).map(([nom]) => nom)
+}
+
+describe('avis, notes et compteurs des pages françaises : rien d’inventé', () => {
+  it('accueil /fr/ : ni avis, ni note, ni compteur ; délai confirmé gardé ; renvoi vers /fr/avis/ et carte pro dite « Exemple illustratif »', () => {
+    const texte = render(<LanguageProvider initialLocale="fr"><HomePage /></LanguageProvider>).container.textContent ?? ''
+    expect(inventes(texte)).toEqual([])
+    expect(texte).toContain('Nous ne publions aucun avis fabriqué.')
+    expect(screen.getByRole('link', { name: 'Comment fonctionnent les avis' }).getAttribute('href')).toBe('/fr/avis/')
+    expect(texte).toContain('Exemple illustratif')
+    expect(texte).toContain('Artisans vérifiés · Réponse en 2h')
+    expect(texte).toContain('< 2hDélai de réponse moyen')
+  })
+
+  it('/fr/artisans-verifies/ : plus d’avis ni de note, à l’écran comme dans le JSON-LD ; qui peut laisser un avis est dit comme le logiciel le fait', () => {
+    const { container } = render(<ArtisansVerifiesPage />)
+    // textContent comprend le JSON-LD de la page.
+    const texte = container.textContent ?? ''
+    expect(inventes(texte)).toEqual([])
+    expect(texte).not.toMatch(/aggregateRating|reviewRating|Ce que disent les clients/)
+    const jsonLd = JSON.parse(container.querySelector('script[type="application/ld+json"]')?.textContent ?? '{}')
+    expect(jsonLd['@graph'].map((noeud: { '@type': string }) => noeud['@type'])).toEqual(['WebPage', 'Organization', 'FAQPage'])
+    // app/api/reviews/route.ts : le client connecté qui a réservé, une fois la réservation terminée ; aucune condition de
+    // paiement, et rien n'est dit des invitations (le propriétaire n'a confirmé ni qu'elles existent, ni qu'elles sont refusées).
+    expect(texte).toContain("Chaque avis ne peut être laissé que par le client qui a fait la réservation, une fois l'intervention terminée. Zéro faux avis.")
+    expect(texte).toContain("Seul le client qui a réservé sur la plateforme peut laisser un avis, une fois l'intervention terminée. Nous n'acceptons pas d'avis anonymes ou rémunérés.")
+    expect(texte).not.toMatch(/réservation payée|invités/)
+    // Description et partage : aucun avis promis tant qu'aucun n'est publié.
+    expect(`${metadataArtisansVerifies.description} ${metadataArtisansVerifies.openGraph?.description}`).not.toMatch(/avis/i)
+  })
+
+  it('/fr/a-propos/ : plus de bloc « Vitfix en chiffres »', () => {
+    const texte = render(<LanguageProvider initialLocale="fr"><AProposPage /></LanguageProvider>).container.textContent ?? ''
+    expect(inventes(texte)).toEqual([])
+    expect(texte).toContain('À propos')
+  })
+
+  it('/fr/devenir-partenaire/ : plus de témoignage d’artisan', () => {
+    const texte = render(<DevenirPartenairePage />).container.textContent ?? ''
+    expect(inventes(texte)).toEqual([])
+    expect(texte).not.toContain("Ce qu'en disent nos artisans partenaires")
+    expect(texte).toContain('Tarifs transparents')
+  })
+
+  it('/fr/marches/publier/ : plus de bloc « En chiffres » ni de témoignage, délai confirmé et garantie gardés', () => {
+    const texte = render(<PublierMarcheClient isPt={false} />).container.textContent ?? ''
+    expect(inventes(texte)).toEqual([])
+    expect(texte).not.toContain('Ils témoignent')
+    expect(texte).toContain('Réponse < 2h')
+    expect(texte).toContain('100% sûr et gratuit')
+  })
+
+  it('locales/fr.json : les textes des avis fabriqués et les libellés des compteurs n’y restent pas', () => {
+    expect(Object.keys(fr.home).filter((cle) => /^review\dText$/.test(cle))).toEqual([])
+    expect(inventes(JSON.stringify([fr.home, fr.about]))).toEqual([])
+  })
+})

@@ -1438,54 +1438,6 @@ export default function PublierMarcheClient({ isPt }: { isPt: boolean }) {
             </div>
           </div>
 
-          {/* Chiffres et témoignage : en FR seulement. En PT (audit SEO de décembre 2026, règle 0.2), « 2 800+ profissionais »,
-              « 4.9 », « 48 k obras » et le témoignage de « Maria Lourenço » étaient inventés : le bloc n'est pas affiché.
-              Le délai « < 2 h », confirmé réel par le propriétaire le 13/10/2026 (docs/seo/journal-pt.md), reste dans la
-              pastille et l'étape 2. */}
-          {!isPt && (
-          <>
-          {/* Stats */}
-          <div className="bg-white border-[1.5px] border-[#EFEFEF] rounded-2xl p-6">
-            <div className="text-[0.95rem] font-extrabold tracking-[-0.01em] mb-5 flex items-center gap-2.5">
-              <span className="w-2 h-2 rounded-full bg-[#FFD600] shrink-0" />
-              En chiffres
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              {([
-                { num: '2', accent: '800', suffix: '+', label: 'Artisans certifiés' },
-                { num: '<', accent: '2', suffix: 'h', label: 'Temps de réponse' },
-                { num: '4.', accent: '9', suffix: '', label: 'Note moyenne ⭐' },
-                { num: '48', accent: 'k', suffix: '', label: 'Chantiers réalisés' },
-              ]).map((s, i) => (
-                <div key={i} className="bg-[#FAFAFA] border-[1.5px] border-[#EFEFEF] rounded-xl p-4 text-center">
-                  <div className="text-2xl font-black tracking-[-0.02em] leading-none">{s.num}<span className="text-[#FFD600]">{s.accent}</span>{s.suffix}</div>
-                  <div className="text-[0.7rem] text-[#666] font-semibold mt-1">{s.label}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Review */}
-          <div className="bg-white border-[1.5px] border-[#EFEFEF] rounded-2xl p-6">
-            <div className="text-[0.95rem] font-extrabold tracking-[-0.01em] mb-5 flex items-center gap-2.5">
-              <span className="w-2 h-2 rounded-full bg-[#FFD600] shrink-0" />
-              Ils témoignent
-            </div>
-            <div className="text-[#FFD600] text-[0.9rem] tracking-wider mb-2.5">★★★★★</div>
-            <p className="text-[0.82rem] leading-relaxed text-[#555] italic font-medium">
-              {'"J\'ai publié le matin et le soir j\'avais trois devis détaillés. J\'ai choisi un artisan dans mon budget."'}
-            </p>
-            <div className="flex items-center gap-2.5 mt-4">
-              <div className="w-[34px] h-[34px] rounded-full bg-[#FF9800] text-white text-[0.78rem] font-black flex items-center justify-center shrink-0">ML</div>
-              <div>
-                <div className="text-[0.82rem] font-bold not-italic">Marie Laurent</div>
-                <div className="text-[0.72rem] text-[#666] not-italic font-medium">Rénovation SDB · Marseille ✔ Vérifié</div>
-              </div>
-            </div>
-          </div>
-          </>
-          )}
-
           {/* Trust */}
           <div className="bg-white border-[1.5px] border-[#EFEFEF] rounded-2xl p-6">
             <div className="flex gap-3 items-start bg-green-50 border-[1.5px] border-green-200 rounded-xl p-4">

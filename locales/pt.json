@@ -5317,13 +5317,6 @@
         "desc": "Profissionais verificados e segurados. A sua satisfação é a nossa prioridade."
       }
     },
-    "stats": {
-      "title": "Vitfix em números",
-      "artisans": "Profissionais parceiros",
-      "interventions": "Intervenções realizadas",
-      "trades": "Áreas de especialidade",
-      "rating": "Nota média"
-    },
     "cta": {
       "findArtisan": "Encontrar um profissional",
       "contactUs": "Contactar-nos"
