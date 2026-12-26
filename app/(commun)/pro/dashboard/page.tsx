@@ -148,6 +148,7 @@ const AgendaBtpSection = dynamic(() => import('@/components/dashboard/btp/agenda
 const TableauDeBordFinal = dynamic(() => import('@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'), { loading: SectionLoader })
 const ClientsFinal = dynamic(() => import('@/components/dashboard/final/clients/ClientsFinal'), { loading: SectionLoader })
 const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrats/ContratsFinal'), { loading: SectionLoader })
+const EquipesFinal = dynamic(() => import('@/components/dashboard/final/equipes/EquipesFinal'), { loading: SectionLoader })
 const PrestationsFinal = dynamic(() => import('@/components/dashboard/final/prestations/PrestationsFinal'), { loading: SectionLoader })
 const RapportsFinal = dynamic(() => import('@/components/dashboard/final/rapports/RapportsFinal'), { loading: SectionLoader })
 const OutillageFinal = dynamic(() => import('@/components/dashboard/final/outillage/OutillageFinal'), { loading: SectionLoader })
@@ -1613,8 +1614,9 @@ function DashboardPage() {
           {/* ────── ÉQUIPES (Société BTP) ────── */}
           {activePage === 'equipes' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas equipas' : 'Erreur dans les équipes'} locale={isPt ? 'pt' : 'fr'}>
-            <EquipesBTPV2 artisan={artisan!} orgRole={orgRole}
-              creationDemandee={creationDemandee === 'equipe'} creationServie={creationServie} />
+            {designFinal && artisan
+              ? <EquipesFinal artisan={artisan} {...entreeEcranFinal} creationDemandee={creationDemandee === 'equipe'} creationServie={creationServie} />
+              : <EquipesBTPV2 artisan={artisan!} orgRole={orgRole} creationDemandee={creationDemandee === 'equipe'} creationServie={creationServie} />}
             </FiletSocieteBtp>
           )}
 

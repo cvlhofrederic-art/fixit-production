@@ -73,17 +73,26 @@ export interface EntreeDepot {
   categories: readonly CategorieDocument[]
   isPt: boolean
   onDepose: (document: DocumentSalarieEcran) => void
+  /** Saisie à reprendre, quand la fenêtre a été fermée avant l'envoi. */
+  reprise?: SaisieDepot
+}
+
+export interface SaisieDepot {
+  categorie: CategorieDocument
+  mois: string
+  titre: string
+  fichier: File | null
 }
 
 /** Envoi refusé avant de partir (champ à corriger), ou par le serveur. Le message est déjà affiché, la saisie est gardée. */
 export type ResultatDepot = { ok: true } | { ok: false; raison: 'fichier' | 'mois' | 'refus' }
 
 /** Dépôt d'un document : catégorie, mois d'une fiche de paie (le mois écoulé est proposé), titre facultatif, fichier. */
-export function useDepotDocument({ membreId, categories, isPt, onDepose }: EntreeDepot) {
-  const [categorie, setCategorie] = useState<CategorieDocument>(categories[0])
-  const [mois, setMois] = useState(moisPrecedent)
-  const [titre, setTitre] = useState('')
-  const [fichier, setFichier] = useState<File | null>(null)
+export function useDepotDocument({ membreId, categories, isPt, onDepose, reprise }: EntreeDepot) {
+  const [categorie, setCategorie] = useState<CategorieDocument>(reprise?.categorie ?? categories[0])
+  const [mois, setMois] = useState(() => reprise?.mois ?? moisPrecedent())
+  const [titre, setTitre] = useState(reprise?.titre ?? '')
+  const [fichier, setFichier] = useState<File | null>(reprise?.fichier ?? null)
   const [enEnvoi, setEnEnvoi] = useState(false)
 
   const refuser = (code: string, raison: 'fichier' | 'mois' | 'refus'): ResultatDepot => {

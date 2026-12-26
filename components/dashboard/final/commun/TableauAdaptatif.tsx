@@ -157,8 +157,8 @@ const nommerIcones = (cellule: HTMLElement | null) => {
   return () => { boutons.forEach((bouton) => { bouton.removeAttribute('title') }) }
 }
 
-/** Attributs d'une ligne qui s'ouvre. */
-const ouverture = (ouvrir: () => void) => ({
+/** Attributs d'une ligne, ou d'une carte, qui s'ouvre au clic et au clavier. */
+export const ouverture = (ouvrir: () => void) => ({
   tabIndex: 0,
   onClick: (e: MouseEvent<HTMLElement>) => {
     // Une fenêtre ouverte depuis la ligne est ailleurs dans la page, mais React fait remonter ses clics jusqu'ici.
