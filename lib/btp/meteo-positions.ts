@@ -14,8 +14,8 @@ export interface LieuDeMeteo {
   adresse: string
   ville: string
   codePostal: string
-  latitude?: number
-  longitude?: number
+  latitude?: number | null
+  longitude?: number | null
   statut: string
 }
 
@@ -66,6 +66,20 @@ function lirePositionsGardees(): Record<string, PositionGardee> {
     // Stockage indisponible ou illisible : sans cache, les appels restent espacés.
     return {}
   }
+}
+
+/** null : cherchée en vain il y a peu ; undefined : à chercher. */
+function positionConnue(gardee: PositionGardee | undefined): PositionMeteo | null | undefined {
+  if (!gardee) return undefined
+  const { lat, lng, t } = gardee
+  const position = typeof lat === 'number' && typeof lng === 'number' ? { lat, lng } : null
+  const duree = position ? DUREE_CACHE_MS : DUREE_CACHE_ECHEC_MS
+  return Date.now() - t < duree ? position : undefined
+}
+
+async function attendreSonTour(finDernierAppel: number): Promise<void> {
+  const attente = finDernierAppel + ECART_APPELS_MS - Date.now()
+  if (attente > 0) await new Promise(resolve => setTimeout(resolve, attente))
 }
 
 function garderPositions(positions: Record<string, PositionGardee>): void {
@@ -120,18 +134,15 @@ export async function positionsPourMeteo(
   const gardees = lirePositionsGardees()
   let finDernierAppel = depuis
   let modifiees = false
-  for (const chantier of chantiers) {
-    if (chantier.latitude && chantier.longitude) continue
+  for (const chantier of chantiers.filter(({ latitude, longitude }) => !latitude || !longitude)) {
     const pays = paysDuChantier(chantier)
     const cle = `${pays}|${adresseComplete(chantier)}`
-    const gardee = gardees[cle]
-    const trouveeAvant = typeof gardee?.lat === 'number' && typeof gardee.lng === 'number'
-    if (gardee && Date.now() - gardee.t < (trouveeAvant ? DUREE_CACHE_MS : DUREE_CACHE_ECHEC_MS)) {
-      if (trouveeAvant) positions.set(chantier.id, { lat: gardee.lat as number, lng: gardee.lng as number })
+    const connue = positionConnue(gardees[cle])
+    if (connue !== undefined) {
+      if (connue) positions.set(chantier.id, connue)
       continue
     }
-    const attente = finDernierAppel + ECART_APPELS_MS - Date.now()
-    if (attente > 0) await new Promise(resolve => setTimeout(resolve, attente))
+    await attendreSonTour(finDernierAppel)
     if (!continuer()) break
     const trouvee = await positionMeteo(chantier, pays)
     finDernierAppel = Date.now()

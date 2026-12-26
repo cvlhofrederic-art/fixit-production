@@ -31,8 +31,8 @@ interface ReponseQuotidienne {
   daily?: Record<'temperature_2m_max' | 'temperature_2m_min' | 'precipitation_sum' | 'wind_speed_10m_max' | 'weather_code', number[]> & { time?: string[] }
 }
 
-/** `position` : celle trouvée pour un chantier dont la fiche n'en a pas. */
-export async function lirePrevisions(chantier: LieuDeMeteo, position: PositionMeteo | undefined): Promise<CarteMeteo | EchecMeteo> {
+/** `position` : celle trouvée pour un chantier dont la fiche n'en a pas. `delai` : attente au plus, en millisecondes. */
+export async function lirePrevisions(chantier: LieuDeMeteo, position: PositionMeteo | undefined, delai?: number): Promise<CarteMeteo | EchecMeteo> {
   try {
     const { latitude, longitude } = chantier
     const lieu = latitude && longitude ? { lat: latitude, lng: longitude } : position
@@ -40,7 +40,7 @@ export async function lirePrevisions(chantier: LieuDeMeteo, position: PositionMe
     // Coordonnées converties, bornées et passées en paramètres d'URL.
     const url = urlPrevisionsMeteo(lieu.lat, lieu.lng)
     if (!url) return { chantier, raison: 'position invalide' }
-    const reponse = await fetch(url)
+    const reponse = await (delai ? fetch(url, { signal: AbortSignal.timeout(delai) }) : fetch(url))
     if (!reponse.ok) return { chantier, raison: 'service', statut: reponse.status }
     const lu = await reponse.json() as ReponseQuotidienne
     const { daily } = lu

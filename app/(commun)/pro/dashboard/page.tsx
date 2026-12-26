@@ -156,6 +156,7 @@ const PrestationsFinal = dynamic(() => import('@/components/dashboard/final/pres
 const RapportsFinal = dynamic(() => import('@/components/dashboard/final/rapports/RapportsFinal'), { loading: SectionLoader })
 const HorairesFinal = dynamic(() => import('@/components/dashboard/final/horaires/HorairesFinal'), { loading: SectionLoader })
 const PhotosFinal = dynamic(() => import('@/components/dashboard/final/photos/PhotosFinal'), { loading: SectionLoader })
+const MeteoFinal = dynamic(() => import('@/components/dashboard/final/meteo/MeteoFinal'), { loading: SectionLoader })
 const OutillageFinal = dynamic(() => import('@/components/dashboard/final/outillage/OutillageFinal'), { loading: SectionLoader })
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { loading: SectionLoader })
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { loading: SectionLoader })
@@ -1939,11 +1940,15 @@ function DashboardPage() {
           {/* ────── METEO CHANTIERS (pro_societe v5) ────── */}
           {activePage === 'meteo' && isV5 && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na meteorologia' : 'Erreur météo'}>
-              <MeteoChantierSection
-                userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} isPt={isPt} pays={paysSociete}
-                importDevis={isProGerant || proCanAccess('devis')} gestionChantiers={isProGerant || proCanWrite('chantiers')}
-                devisParLeServeur={estSousCompteSociete(artisan)}
-              />
+              {designFinal && artisan
+                ? <MeteoFinal artisan={artisan} {...entreeEcranFinal} />
+                : (
+                  <MeteoChantierSection
+                    userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} isPt={isPt} pays={paysSociete}
+                    importDevis={isProGerant || proCanAccess('devis')} gestionChantiers={isProGerant || proCanWrite('chantiers')}
+                    devisParLeServeur={estSousCompteSociete(artisan)}
+                  />
+                )}
             </SectionErrorBoundary>
           )}
 

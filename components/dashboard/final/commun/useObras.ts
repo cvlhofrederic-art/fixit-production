@@ -10,6 +10,10 @@ import { donneeOuManque, type Manque } from './manque'
 /** Chantier, avec le jour de sa création : son numéro affiché en dépend. */
 export interface Obra extends ObraPainel {
   created_at?: string | null
+  /** Position de la fiche : elle déclenche le pointage, un écran qui en cherche une ne l'écrit jamais ici. */
+  latitude?: number | null
+  longitude?: number | null
+  alerteMeteo?: boolean
 }
 
 export interface ObrasLues {
@@ -20,12 +24,20 @@ export interface ObrasLues {
   numeros: ReadonlyMap<string, string>
 }
 
+interface LectureDesObras extends ObrasLues {
+  enLecture: boolean
+  /** La liste que ce compte peut recevoir, ne serait-ce que ses chantiers à lui, est arrivée entière. */
+  listeRecue: true | Manque
+  relire: () => Promise<unknown>
+}
+
 /** Chantiers de la société, tels que ce compte peut les voir. Rien ne s'écrit : l'import des anciens reste à l'écran Chantiers. */
-export function useObras({ artisan, droits }: Pick<EntreeEcran, 'artisan' | 'droits'>): ObrasLues & { enLecture: boolean } {
+export function useObras({ artisan, droits }: Pick<EntreeEcran, 'artisan' | 'droits'>): LectureDesObras {
   const compte = artisan.user_id || artisan.id
   const lecture = useBTPData<Obra>({ table: 'chantiers', artisanId: compte, userId: compte, orgRole: 'pro_societe', autoImport: false })
   const { items: obras, loading: enLecture } = lecture
-  const toutesLesObras = donneeOuManque(droits.modifie('chantiers'), estLue(lecture), true as const, lecture.coupee)
+  const listeRecue = donneeOuManque(true, estLue(lecture), true as const, lecture.coupee)
+  const toutesLesObras = droits.modifie('chantiers') ? listeRecue : 'ferme'
   const numeros = useMemo(() => (toutesLesObras === true ? numerosDesObras(obras) : new Map<string, string>()), [obras, toutesLesObras])
-  return { obras, toutesLesObras, numeros, enLecture }
+  return { obras, toutesLesObras, listeRecue, numeros, enLecture, relire: lecture.refresh }
 }

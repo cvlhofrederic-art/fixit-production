@@ -250,6 +250,16 @@ function entrerContenu(bloc: HTMLElement, retard: number, estVisible: (element: 
   horsLignes('.st,.papel,.bdg').filter((e) => estVisible(e)).slice(0, 8).forEach((etiquette, i) => surgir(etiquette, retard + 260 + i * 60, 0.6))
   if (bloc.matches(CARTES_A_IMAGE)) decouvrirImage(bloc, retard)
   if (bloc.matches('.qa')) tournerIcone(bloc.querySelector('.ic'), retard)
+  if (bloc.matches('.mt-c')) entrerPrevisions(bloc, retard)
+}
+
+/** Les jours d'une carte météo montent l'un après l'autre, l'icône du temps tourne en se posant, puis vient la consigne. */
+function entrerPrevisions(carte: HTMLElement, retard: number): void {
+  tous(carte, '.mt-day').forEach((jour, i) => {
+    animer(jour, [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { delay: retard + i * 55, duration: 460 })
+    animer(jour.querySelector('.i'), [{ transform: 'scale(.3) rotate(-50deg)' }, { transform: 'none' }], { delay: retard + 140 + i * 55, duration: 620, easing: RESSORT })
+  })
+  apparaitre(carte.querySelector('.mt-imp'), retard + 380, 400)
 }
 
 function entrerIndicateur(carte: HTMLElement, retard: number): void {

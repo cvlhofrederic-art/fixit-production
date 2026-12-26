@@ -11,6 +11,8 @@ import { paysOuLangue } from '@/lib/btp/pays-societe'
 
 /** Aucun lieu de devis : même tableau d'un rendu à l'autre, pour ne pas relancer les calculs qui en dépendent. */
 const AUCUN_LIEU: LieuMeteoDevis[] = []
+/** Un réseau de chantier peut ne jamais répondre : passé ce délai, la carte le dit et « Actualiser » se rouvre. */
+const DELAI_DES_PREVISIONS_MS = 15_000
 /** Avant le premier chargement : la liste des chantiers arrive souvent en deux fois, la copie gardée puis la base. */
 const ATTENTE_DE_DEPART_MS = 300
 
@@ -62,7 +64,6 @@ export function useMeteoObras<C extends LieuDeMeteo>({
   const [derniersEchecs, setDerniersEchecs] = useState<readonly EchecMeteo[]>([])
   const [erreur, setErreur] = useState<{ raison: 'aucune prévision'; chantiers: number } | { raison: 'inattendue' }>()
   const [enChargement, setEnChargement] = useState(false)
-  const [majA, setMajA] = useState<number>()
   const dejaParti = useRef(false)
   const monte = useRef(true)
   useEffect(() => {
@@ -89,7 +90,7 @@ export function useMeteoObras<C extends LieuDeMeteo>({
       if (continu && !monte.current) return 0
       const rates: EchecMeteo[] = []
       const lectures = await Promise.all(lot.map(async (lieu) => {
-        const lecture = await lirePrevisions(lieu, positions.get(lieu.id))
+        const lecture = await lirePrevisions(lieu, positions.get(lieu.id), continu ? DELAI_DES_PREVISIONS_MS : undefined)
         if (estUnEchec(lecture)) rates.push(lecture)
         return lecture
       }))
@@ -97,7 +98,6 @@ export function useMeteoObras<C extends LieuDeMeteo>({
       noter(rates)
       const remplacees = continu ? new Set(lues.map(({ chantier: { id } }) => id)) : ids
       setCartes((avant) => (ajout || continu ? [...avant.filter(({ chantier: { id } }) => !remplacees.has(id)), ...lues] : lues))
-      if (lues.length > 0) setMajA(Date.now())
       if (lues.length === 0 && !ajout) setErreur({ raison: 'aucune prévision', chantiers: lot.length })
       else if (rates.length > 0) setDerniersEchecs(rates)
       return lues.length
@@ -135,11 +135,12 @@ export function useMeteoObras<C extends LieuDeMeteo>({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `manquants` change à chaque rendu, sa clé dit quand il diffère
   }, [cleDesManquants, enChargement])
 
-  /** `viderAvant` : les cartes disparaissent le temps de relire. Rend le nombre de prévisions lues. */
-  const actualiser = ({ viderAvant = false } = {}): Promise<number> => {
+  /** `viderAvant` : les cartes disparaissent le temps de relire. Rend le nombre de prévisions lues ; aucun si l'écran a été quitté. */
+  const actualiser = async ({ viderAvant = false } = {}): Promise<number | undefined> => {
     dejaParti.current = true
     if (viderAvant) setCartes([])
-    return charger(elements)
+    const lues = await charger(elements)
+    return monte.current ? lues : undefined
   }
   /** Après une erreur ; une liste de chantiers changée depuis repartira aussi d'elle-même. */
   const reessayer = (): Promise<number> => {
@@ -170,8 +171,9 @@ export function useMeteoObras<C extends LieuDeMeteo>({
 
   return {
     paysSociete, actifs, suivis, sansLieu: actifs.filter((chantier) => !aUnLieu(chantier)), lieux, cartesLieux, elements,
-    cartes, echecs, derniersEchecs, erreur, enChargement, majA, enAttente: manquants.length > 0,
+    cartes, echecs, derniersEchecs, erreur, enChargement, enAttente: manquants.length > 0,
     carteDe: (lieu: LieuDeMeteo) => cartes.find(({ chantier }) => memeLieu(chantier, lieu)),
+    echecDe: (lieu: LieuDeMeteo) => [...echecs.values()].find(({ chantier }) => memeLieu(chantier, lieu)),
     actualiser, reessayer, importer, retirer, ...useDevisAImporter(ficheId, devisParLeServeur, continu),
   }
 }

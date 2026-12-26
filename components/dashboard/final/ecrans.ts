@@ -20,6 +20,7 @@ const ECRANS_FINAUX: CartePrechargement = {
   outillage: () => import('./outillage/OutillageFinal'),
   horaires: () => import('./horaires/HorairesFinal'),
   gestion_comptes: () => import('./comptes/ComptesFinal'),
+  meteo: () => import('./meteo/MeteoFinal'),
 }
 
 /** Un écran refait a son propre en-tête, avec son fil « Tableau de bord › rubrique ». */
