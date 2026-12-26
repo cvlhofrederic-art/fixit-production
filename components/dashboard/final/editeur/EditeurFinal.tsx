@@ -98,6 +98,16 @@ type EntreeEditeur = Omit<EditeurFinalProps, 'cle'> & {
 /** « Marquer envoyée » laisse à d'anciens brouillons leur numéro provisoire : ils se remplissent, sans brouillon automatique. */
 const envoyeSansNumero = (ouvert: DocumentInitial | null): boolean => !['', 'brouillon', 'draft'].includes((ouvert as { status?: string } | null)?.status ?? '')
 
+/**
+ * Version enregistrée qui remplace ce qui est à l'écran : brouillon émis dans un autre onglet, ou par une validation quittée
+ * avant sa réponse ; devis envoyé dont la réponse arrive pendant qu'on le corrige. Ce qui est à l'écran ne doit plus s'écrire.
+ */
+function versionQuiPrime(courant: ReturnType<typeof useDocumentOuvert>, charge: boolean, chargeEmis: boolean, modifie: boolean, ecrit: string | undefined) {
+  if (charge && !chargeEmis && courant.emis) return courant.doc
+  // Un document émis, seulement lu, suit la liste : rien ne s'écrit.
+  return chargeEmis && !modifie ? null : depassePar(ecrit, chargeEmis, courant.documents)
+}
+
 function Editeur({ genre, ouvert = null, garder, enSaisie, repartirDe, ouvrirEditeur, documents, modifierDocuments, fermer, artisan, services, bookings, droits, rubrique, aller, ref }: Readonly<EntreeEditeur>) {
   const isPt = useLocale() === 'pt'
   const affiche = useAffiche()
@@ -113,10 +123,7 @@ function Editeur({ genre, ouvert = null, garder, enSaisie, repartirDe, ouvrirEdi
   const modification = modifie && modifiable
   // Identifiant sous lequel l'éditeur écrit : un document neuf n'en a un qu'à son premier brouillon.
   const [ecrit, setEcrit] = useState(ouvert?.id)
-  // Émis dans un autre onglet, ou par une validation quittée avant sa réponse, pendant que son brouillon est ouvert ici ; ou
-  // devis envoyé dont la réponse arrive pendant qu'on le corrige. Ce qui est à l'écran ne doit plus s'écrire.
-  const brouillonEmis = ouvert !== null && !chargeEmis && courant.emis
-  const depasse = brouillonEmis ? courant.doc : depassePar(ecrit, chargeEmis, modifie || !chargeEmis ? courant.documents : [])
+  const depasse = versionQuiPrime(courant, ouvert !== null, chargeEmis, modifie, ecrit)
   const lecture = !peutModifier || depasse !== null || (courant.emis && !modification)
   const [enregistreLe, setEnregistreLe] = useState<string | null>(courant.emis ? null : courant.doc?.savedAt ?? null)
   // Où l'on allait quand la question de quitter s'est posée ; nul sans question.

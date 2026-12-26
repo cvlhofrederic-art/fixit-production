@@ -81,6 +81,15 @@ describe('document neuf, émis dans une autre fenêtre', () => {
     expect(cadre().ed.docTitle).toBe('Objet envoyé')
   })
 
+  it('la liste reçoit la version émise : elle se lit tout de suite, sans attendre une frappe', async () => {
+    const { page } = ouvrir()
+    const emis = await ecrireUnBrouillon()
+    autreFenetre(emis)
+    await act(async () => { page.recevoir([emis]) })
+    expect(cadre().lecture).toBe(true)
+    expect(cadre().ed.docTitle).toBe('Objet envoyé')
+  })
+
   it('« Valider » ne demande aucun numéro et ouvre la version émise', async () => {
     ouvrir()
     autreFenetre(await ecrireUnBrouillon())
@@ -183,6 +192,15 @@ describe('brouillon automatique', () => {
     await attendre(3000)
     expect(lire('drafts')).toEqual([])
     expect(synchros()).toBe(0)
+  })
+
+  it.each([['document neuf', null], ['devis passé en facture', pret]] as const)('premier brouillon, %s : l’éditeur ne recommence pas, le champ en cours reste', async (_cas, ouvert) => {
+    const { container } = ouvrir({ ouvert })
+    const page = container.querySelector('.oc-ed')
+    await faire((ed) => { ed.setClientFirstName('Léa'); ed.setDocTitle('En cours de frappe'); if (ouvert) ed.changerDeType('facture') })
+    await attendre(1600)
+    expect(lire('drafts').some(({ docTitle }) => docTitle === 'En cours de frappe')).toBe(true)
+    expect(page).toBeInTheDocument()
   })
 
   it('changé puis refermé aussitôt : la saisie est gardée', async () => {

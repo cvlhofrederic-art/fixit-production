@@ -29,13 +29,13 @@ export const cliquer = (nom: string | RegExp) => act(async () => {
 })
 
 export function ouvrir({ genre = 'devis', ouvert = null, documents = ouvert ? [ouvert] : [], fiche = SOCIETE, droits = toutOuvrir }: Ouverture = {}) {
-  const page = { liste: documents, ouvert, fermetures: 0, ouvertures: [] as Doc[], rouvrir: (_doc: Doc) => {} }
+  const page = { liste: documents, ouvert, fermetures: 0, ouvertures: [] as Doc[], rouvrir: (_doc: Doc) => {}, recevoir: (_liste: Doc[]) => {} }
   stockageDe(documents)
   function Page() {
     const [liste, setListe] = useState(documents)
     const [courant, setCourant] = useState<Doc | null>(ouvert)
     const [affiche, setAffiche] = useState(true)
-    Object.assign(page, { liste, ouvert: courant, rouvrir: (doc: Doc) => { setCourant(doc); setAffiche(true) } })
+    Object.assign(page, { liste, ouvert: courant, rouvrir: (doc: Doc) => { setCourant(doc); setAffiche(true) }, recevoir: setListe })
     if (!affiche) return <p>Liste</p>
     return (
       <EditeurFinal
