@@ -20,13 +20,14 @@
 //   Ofício-Circulado n.º 25117 du 24/06/2026 (tout service de construction, empreitada ou non, points 8 et 9 ; prestataire
 //   titulaire d'un alvará ou d'un certificado, points 12 et 21, ou établi à l'étranger, titre ou non, point 14 ; client,
 //   points 22 à 28) ; Lei n.º 65/2026, de 5 de novembro, pour l'impôt exigible à partir du 01/01/2027 (Declaração de
-//   Retificação n.º 39-B/2026/1) ;
+//   Retificação n.º 39-B/2026/1), et Ofício-Circulado n.º 25132 du 21/12/2026, lu le 26/12 (client exonéré, points 8, 9 c et 30 ;
+//   organismes publics, point 18) ;
 // - titre : Lei n.º 41/2015, de 3 de junho, art. 3.º k) (construire, réparer, conserver ou démolir un immeuble est une
 //   « obra »), 17.º n.º 3 (numéro à indiquer), 23.º à 25.º (alvará ou certificado, sans montant minimal ni durée limitée) et
 //   29.º (le maître d'ouvrage vérifie le titre quand la câmara municipal ne contrôle pas les travaux) ; Portaria
 //   n.º 212/2022, de 23 de agosto (classe 1 : 200 000 €) ; foire aux questions de l'IMPIC, VII-7. L'entretien courant d'une
-//   chaudière ou d'un climatiseur n'est pas une « obra » (information 16132, § 23) ; celui des ascenseurs relève d'une
-//   inscription à la DGEG (Lei n.º 65/2013), qui ne demande aucun titre de l'IMPIC.
+//   chaudière ou d'un climatiseur n'est pas une « obra » (information 16132, § 23), mais aucun texte en vigueur ne tranche son
+//   autoliquidação ; celui des ascenseurs relève d'une inscription à la DGEG (Lei n.º 65/2013), qui ne demande aucun titre de l'IMPIC.
 
 /** Plus grande obra privée que permet un certificado : 20 % de la classe 1 (art. 25.º), en euros sans IVA. */
 export const LIMITE_CERTIFICADO_PT = 40_000
@@ -49,3 +50,20 @@ export const AUTOLIQUIDACAO_IVA_PT =
 /** Titre de l'entrepreneur pour des travaux privés. */
 export const TITULO_EMPREITEIRO_PT =
   'título do IMPIC obrigatório em qualquer obra num imóvel, seja qual for o valor, para quem está estabelecido em Portugal (Lei n.º 41/2015): certificado de empreiteiro até 40 000 € sem IVA, alvará acima desse valor, conforme a classe. É do empreiteiro, não de cada obra, e é ele que o pede ao IMPIC, não à câmara municipal. Não tem prazo de validade, e o número consta obrigatoriamente dos contratos, documentos contabilísticos, publicidade e correspondência'
+
+/**
+ * Rappel envoyé juste après la question du professionnel. Le prompt de l'assistant comptable (3 000 mots) dit déjà l'essentiel de
+ * ces règles, trop loin de la question pour être suivi : essais réels du 25/12/2026, « aucun titre » pour une obra de 3 000 €,
+ * pas d'autoliquidação avec un hôtel. Le texte se règle à l'essai, chaque question posée plusieurs fois. L'ordre compte : le
+ * statut du professionnel, puis celui qui reçoit la facture (un sous-traitant facture l'entrepreneur, pas l'habitant). Client
+ * exonéré : IVA sur la facture jusqu'au 31/12/2026 (Ofício-Circulado n.º 25117, point 23 b), hors verba 2.42), autoliquidação ensuite.
+ */
+export const LEMBRETE_OBRAS_PT = `[Lembrete interno, a não citar:
+- Qualquer obra num imóvel, mesmo pequena, exige um título do IMPIC: até 40 000 € sem IVA, basta o certificado de empreiteiro; acima disso, é preciso o alvará. Quem não tem nenhum dos dois não a pode fazer: tem primeiro de obter o título do IMPIC. A manutenção corrente de uma caldeira ou de um ar condicionado não é uma obra.
+- Se o profissional não disse se tem o título, nunca afirmes que o tem ou que não o tem.
+- O título não muda a taxa de IVA.
+- Se o profissional disse que está isento pelo artigo 53.º: a fatura leva sempre a menção «IVA - regime de isenção», nunca autoliquidação.
+- Se não está isento, o que conta é quem recebe a fatura da obra:
+  · empresa (hotel, loja, escritório, empreiteiro geral), com ou sem subempreitada: com o título, a autoliquidação é obrigatória, não é uma opção; sem o título, a fatura leva IVA;
+  · cliente isento de IVA (clínica, escola privada): a fatura leva IVA até 31 de dezembro de 2026; depois, autoliquidação como para uma empresa;
+  · particular: a fatura leva IVA, nunca autoliquidação.]`
