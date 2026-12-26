@@ -1,11 +1,12 @@
 'use client'
 
-import { useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
+import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 import type { DocumentInitial, PropsEditeurDevis } from '@/hooks/dashboard/devis-btp/types'
 import { useEditeurDevisBtp } from '@/hooks/dashboard/devis-btp/useEditeurDevisBtp'
+import { estBrouillon, type Facture } from '@/lib/btp/factures'
 import type { PersistedDocument } from '@/lib/documents/liste-factures'
 import type { DevisDocument } from '@/lib/documents/liste-devis'
 import { aNumeroDefinitif } from '@/lib/documents/liste-effective'
@@ -32,7 +33,7 @@ import { FenetreDeRentabilite } from './FenetreDeRentabilite'
 import { IndicateursEditeur } from './IndicateursEditeur'
 import { Sections } from './sections/Sections'
 import { BoutonAvoir, SuitesDeLaFacture, SuitesDuDevis } from './Suites'
-import { useEmission } from './useEmission'
+import { DEJA_EMIS, useEmission } from './useEmission'
 import { useModification } from './useModification'
 
 export type EditeurFinalProps = EntreeEcran & Pick<PropsEditeurDevis, 'services' | 'bookings'> & {
@@ -59,8 +60,13 @@ interface Poignee { quitter: () => boolean }
  */
 export default function EditeurFinal({ cle, ...entree }: Readonly<EditeurFinalProps>) {
   const editeur = useRef<Poignee>(null)
+  const [version, setVersion] = useState(0)
   useRetourFerme(true, () => editeur.current?.quitter())
-  return <Editeur key={cle} ref={editeur} {...entree} />
+  const repartirDe = (doc: DocumentInitial) => {
+    entree.garder(doc)
+    setVersion((avant) => avant + 1)
+  }
+  return <Editeur key={`${cle}-${version}`} ref={editeur} repartirDe={repartirDe} {...entree} />
 }
 
 /** Vrai tant que l'éditeur est affiché. À appeler avant la logique : ses brouillons de dernière seconde partent au démontage. */
@@ -77,9 +83,13 @@ const avoirPossible = ({ facture, annule }: DocumentOuvert, avoirDe: (numero: st
   facture !== null && !annule && facture.genre !== 'avoir' && aNumeroDefinitif(facture.doc) && !avoirDe(facture.doc.docNumber)
 )
 
-type EntreeEditeur = Omit<EditeurFinalProps, 'cle'> & { ref: Ref<Poignee> }
+type EntreeEditeur = Omit<EditeurFinalProps, 'cle'> & {
+  ref: Ref<Poignee>
+  /** Recommence l'éditeur sur cette version du document ouvert. */
+  repartirDe: (document: DocumentInitial) => void
+}
 
-function Editeur({ genre, ouvert = null, garder, ouvrirEditeur, documents, modifierDocuments, fermer, artisan, services, bookings, droits, rubrique, aller, ref }: Readonly<EntreeEditeur>) {
+function Editeur({ genre, ouvert = null, garder, repartirDe, ouvrirEditeur, documents, modifierDocuments, fermer, artisan, services, bookings, droits, rubrique, aller, ref }: Readonly<EntreeEditeur>) {
   const isPt = useLocale() === 'pt'
   const affiche = useAffiche()
   const page = useRef<HTMLDivElement>(null)
@@ -87,8 +97,10 @@ function Editeur({ genre, ouvert = null, garder, ouvrirEditeur, documents, modif
   const ecran = genre === 'devis' ? 'devis' : 'factures'
   const peutModifier = droits.modifie(ecran)
   const [modifie, setModifie] = useState(false)
+  // La liste peut savoir émis un document chargé ici en brouillon : c'est ce qui est chargé qui porte le numéro, ou non.
+  const chargeEmis = ouvert !== null && !estBrouillon(ouvert as unknown as Facture)
   // Tant que le client n'a pas répondu, un devis envoyé se corrige, comme dans l'écran actuel.
-  const modifiable = peutModifier && !courant.annule && courant.devis?.etat === 'envoye'
+  const modifiable = peutModifier && chargeEmis && !courant.annule && courant.devis?.etat === 'envoye'
   const modification = modifie && modifiable
   const lecture = !peutModifier || (courant.emis && !modification)
   const [enregistreLe, setEnregistreLe] = useState<string | null>(courant.emis ? null : courant.doc?.savedAt ?? null)
@@ -114,8 +126,20 @@ function Editeur({ genre, ouvert = null, garder, ouvrirEditeur, documents, modif
   })
   const modifs = useModification(ed, modification)
   const emission = useEmission({
-    ed, compte: artisan.id, ouvert, dejaEmis: courant.emis, documents: courant.documents, modifierDocuments, isPt, emisAilleurs: () => { sortir(); relire() },
+    ed, compte: artisan.id, ouvert, dejaEmis: chargeEmis, documents: courant.documents, modifierDocuments, isPt, emisAilleurs: relire,
   })
+
+  // Émis dans un autre onglet, ou par une validation quittée avant sa réponse, pendant que son brouillon est ouvert ici :
+  // ce brouillon n'a ni le numéro ni le contenu envoyés au client. L'éditeur repart de la version émise.
+  const perime = courant.emis && ouvert !== null && !chargeEmis
+  const montrerLaVersionEmise = useEffectEvent(() => {
+    if (!courant.doc) return
+    toast.warning(isPt
+      ? `Este documento já foi emitido com o n.º ${courant.doc.docNumber}: esta é a versão emitida. O que escreveu depois não está incluído.`
+      : `Ce document a déjà été émis sous le n° ${courant.doc.docNumber} : voici la version émise. Ce que vous avez saisi depuis n'y est pas.`, { id: DEJA_EMIS })
+    repartirDe(courant.doc as unknown as DocumentInitial)
+  })
+  useEffect(() => { if (perime) montrerLaVersionEmise() }, [perime])
   const valider = async () => {
     const oublis = avertissements(ed, isPt)
     if (!await emission.valider() || oublis.length === 0) return

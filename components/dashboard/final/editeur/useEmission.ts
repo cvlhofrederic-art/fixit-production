@@ -6,16 +6,19 @@ import { estBrouillon, type Facture } from '@/lib/btp/factures'
 import type { SavedDocument } from '@/lib/types'
 import { documentsDuNavigateur, uneSeuleEmission } from '../commun/uneSeuleEmission'
 
+/** Bulle « déjà émis » : la suivante la remplace. */
+export const DEJA_EMIS = 'btp-document-deja-emis'
+
 interface EntreeEmission {
   ed: EditeurDevisBtp
   compte: string
   ouvert: DocumentInitial | null
-  /** Le document a déjà son numéro : le valider à nouveau n'en prend pas d'autre. */
+  /** Le document chargé dans l'éditeur a déjà son numéro : le valider à nouveau n'en prend pas d'autre. */
   dejaEmis: boolean
   documents: readonly Facture[]
   modifierDocuments: (maj: (documents: SavedDocument[]) => SavedDocument[]) => void
   isPt: boolean
-  /** Le document vient d'être émis dans un autre onglet : cet éditeur n'a plus rien à enregistrer. */
+  /** Le document vient d'être émis dans un autre onglet : la liste doit le reprendre. */
   emisAilleurs: () => void
 }
 
@@ -42,7 +45,7 @@ export function useEmission({ ed, compte, ouvert, dejaEmis, documents, modifierD
     if (!autre) return false
     toast.error(isPt
       ? `Este documento já foi emitido noutra janela, com o n.º ${autre.docNumber}: não foi emitido outra vez.`
-      : `Ce document a déjà été émis dans une autre fenêtre, sous le n° ${autre.docNumber} : il n'a pas été émis une seconde fois.`)
+      : `Ce document a déjà été émis dans une autre fenêtre, sous le n° ${autre.docNumber} : il n'a pas été émis une seconde fois.`, { id: DEJA_EMIS })
     emisAilleurs()
     return true
   }

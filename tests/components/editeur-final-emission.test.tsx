@@ -20,7 +20,7 @@ vi.mock('@/components/dashboard/final/editeur/sections/Sections', async () => ({
 
 import { toast } from 'sonner'
 import { SANS_NUMERO } from '../helpers/devis-envois'
-import { arreterLesMinuteurs, attendre, cliquer, faire, ouvrir } from '../helpers/editeur-final'
+import { arreterLesMinuteurs, attendre, cadre, cliquer, faire, ouvrir } from '../helpers/editeur-final'
 import { BROUILLON, preparerLeReleve, SOCIETE } from '../helpers/factures-envois'
 import { lire } from '../helpers/stockage-documents'
 
@@ -89,15 +89,59 @@ describe('validation', () => {
     expect(page.ouvert).toBe(pret)
   })
 
-  it('émis entre-temps dans un autre onglet : aucun second numéro, et la liste le montre', async () => {
+  it('émis entre-temps dans un autre onglet : aucun second numéro, la version émise à la place, et aucun brouillon écrit après', async () => {
     const { page } = ouvrir({ ouvert: pret })
+    await faire((ed) => ed.setDocTitle('Tapé juste avant de valider'))
     localStorage.setItem(`fixit_documents_${SOCIETE.id}`, JSON.stringify([{ ...pret, docNumber: 'NUM-AUTRE', status: 'envoye' }]))
     localStorage.setItem(`fixit_drafts_${SOCIETE.id}`, '[]')
     await cliquer(VALIDER)
     expect(serveur.demandes).toBe(0)
-    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('NUM-AUTRE'))
-    expect(page.fermetures).toBe(1)
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('NUM-AUTRE'), expect.anything())
     expect(page.liste.map(({ docNumber }) => docNumber)).toEqual(['NUM-AUTRE'])
+    expect(page.fermetures).toBe(0)
+    expect(cadre().lecture).toBe(true)
+    expect(cadre().ed.docNumber).toBe('NUM-AUTRE')
+    await attendre(3000)
+    expect(lire('drafts')).toEqual([])
+  })
+
+  describe('émis ailleurs pendant que son brouillon est ouvert : l’éditeur repart de la version émise', () => {
+    /** « Modifier » puis « Enregistrer les modifications » : le devis garde son numéro, aucun autre n'est demandé. */
+    const modifierSansNouveauNumero = async (numero: string) => {
+      const demandes = serveur.demandes
+      expect(cadre().ed.docNumber).toBe(numero)
+      await cliquer('Modifier')
+      await faire((ed) => ed.setDocTitle('Objet corrigé'))
+      await cliquer(/^Enregistrer/)
+      expect(serveur.demandes).toBe(demandes)
+      expect(lire('documents').map(({ docNumber, docTitle }) => [docNumber, docTitle])).toEqual([[numero, 'Objet corrigé']])
+    }
+
+    it('dans un autre onglet : vu au premier enregistrement automatique', async () => {
+      ouvrir({ ouvert: pret })
+      const emis = { ...pret, docTitle: 'Objet envoyé', docNumber: 'NUM-AUTRE', status: 'envoye' }
+      localStorage.setItem(`fixit_documents_${SOCIETE.id}`, JSON.stringify([emis]))
+      localStorage.setItem(`fixit_drafts_${SOCIETE.id}`, '[]')
+      await faire((ed) => ed.setDocTitle('Objet tapé trop tard'))
+      await attendre(1600)
+      expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('NUM-AUTRE'), expect.anything())
+      expect(cadre().lecture).toBe(true)
+      expect(cadre().ed.docTitle).toBe('Objet envoyé')
+      await modifierSansNouveauNumero('NUM-AUTRE')
+    })
+
+    it('par une validation quittée avant sa réponse, le même brouillon rouvert', async () => {
+      serveur.aLaMain = true
+      const { page } = ouvrir({ ouvert: pret })
+      await cliquer(VALIDER)
+      await cliquer('Retour à la liste')
+      await act(async () => { page.rouvrir(pret) })
+      expect(cadre().lecture).toBe(false)
+      await repondre()
+      expect(numeros()).toEqual(['NUM-1'])
+      expect(cadre().lecture).toBe(true)
+      await modifierSansNouveauNumero('NUM-1')
+    })
   })
 
   it('le serveur ne répond pas : rien n’est émis, l’éditeur reste ouvert, et un nouvel essai aboutit', async () => {
