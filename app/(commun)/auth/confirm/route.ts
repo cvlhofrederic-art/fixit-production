@@ -5,8 +5,9 @@
 // renvoie vers /{fr|pt}/auth/update-password/?lien=1, où POST /api/auth/update-password le vérifie à l'envoi du
 // formulaire. Aucune session n'est ouverte ici : un lien piégé avec le jeton d'un autre compte ne connecte personne.
 // Lien incomplet, malformé ou d'un autre type : page d'arrivée avec ?erreur=lien-invalide.
-// Chemin sans langue dans l'e-mail : le middleware le préfixe par la langue du visiteur (en-tête x-locale lu ici) ;
-// /fr et /pt sont réécrits vers cette route par /…/auth/:path*, en, nl et es par leurs règles de next.config.ts.
+// Chemin sans langue dans l'e-mail : le middleware le préfixe par fr ou pt (pt pour un visiteur en, nl ou es ; en-tête
+// x-locale lu ici) ; /fr et /pt sont réécrits vers cette route par /…/auth/:path*, en, nl et es par leurs règles de
+// next.config.ts.
 import { NextResponse, type NextRequest } from 'next/server'
 import {
   CHEMIN_COOKIE_LIEN_MDP,
