@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { banc, contexteRelie, DEPOT, VILLA } from '../helpers/banc-pointage'
+import { toutOuvrir } from '../helpers/ecran-final'
 
 vi.mock('@capgo/background-geolocation', async () => ({ BackgroundGeolocation: (await import('../helpers/banc-pointage')).banc.natif() }))
 vi.mock('sonner', async () => ({ toast: (await import('../helpers/banc-pointage')).banc.messages() }))
@@ -18,9 +19,11 @@ vi.mock('@/lib/hooks/use-btp-data', async () => {
     useBTPData: ({ table }: { table: string }) => ({
       items: useSyncExternalStore(b.abonner, () => b.lignes(table)), loading: false, coupee: false, error: null, refresh: async () => {}, ...b.ecritures(table),
     }),
+    useBTPSettings: () => ({ settings: {}, loading: false }),
   }
 })
 
+import PointageFinal from '@/components/dashboard/final/pointage/PointageFinal'
 import { PointageGeoSection } from '@/components/dashboard/PointageGeoSection'
 import type { ContextePointage } from '@/lib/btp/pointage-regles'
 
@@ -28,7 +31,10 @@ const ARTISAN = { id: 'art-1', user_id: 'soc-a' } as never
 const LUNDI = [2026, 10, 16] as const
 const PREFERENCE = 'vitfix_btp_pointage_auto'
 
-const ECRANS = [['écran actuel', () => <PointageGeoSection artisan={ARTISAN} />]] as const
+const ECRANS = [
+  ['écran actuel', () => <PointageGeoSection artisan={ARTISAN} />],
+  ['écran final', () => <PointageFinal artisan={ARTISAN} droits={toutOuvrir} documents={[]} rubrique="Rubrique" aller={() => {}} />],
+] as const
 
 /** Texte de l'écran, apostrophes et espaces ramenées à une seule forme. */
 const lu = (): string => (document.body.textContent ?? '').replaceAll('’', "'").replace(/\s+/g, ' ')
@@ -226,6 +232,45 @@ describe.each(ECRANS)('Pointer, %s', (_, ecran) => {
     await banc.position(40)
     expect(lu()).toContain('40 m')
     expect(lu()).toContain('sans position GPS : pointage à la main')
+  })
+
+  it('iPhone : information lue avant d’activer ; activé, les seules positions des chantiers restent dans le téléphone', async () => {
+    banc.installer(contexteRelie(), new Date(...LUNDI, 7, 50))
+    banc.dansLAppli('ios')
+    render(ecran())
+    await banc.avancer(1)
+    expect(banc.journal.filter((ligne) => ligne.includes('appli '))).toHaveLength(0)
+    expect(lu()).toContain('Pointage téléphone en poche')
+    await cliquer(/^Activer sur ce téléphone$/)
+    await banc.avancer(1)
+    expect(banc.zones.size).toBeGreaterThan(0)
+    expect(banc.envois().map((envoi) => envoi.action)).toEqual(['appareil'])
+    expect(JSON.stringify(banc.envois())).not.toMatch(/latitude|longitude|distance/i)
+    await cliquer(/^Couper sur ce téléphone$/)
+    await banc.avancer(1)
+    expect(banc.zones.size).toBe(0)
+  })
+
+  it('iPhone : autorisation donnée seulement pendant l’utilisation, rien n’est activé et les réglages sont proposés', async () => {
+    banc.installer(contexteRelie(), new Date(...LUNDI, 7, 50))
+    banc.dansLAppli('ios')
+    banc.toujours = false
+    render(ecran())
+    await banc.avancer(1)
+    await cliquer(/^Activer sur ce téléphone$/)
+    await banc.avancer(1)
+    expect(bouton(/^Ouvrir les réglages$/)).toBeVisible()
+    expect(banc.zones.size).toBe(0)
+    expect(banc.envois()).toHaveLength(0)
+  })
+
+  it.each([['Android', 'android'], ['site', null]] as const)('%s : aucune carte « téléphone en poche »', async (_nom, plateforme) => {
+    banc.installer(contexteRelie(), new Date(...LUNDI, 7, 50))
+    if (plateforme) banc.dansLAppli(plateforme)
+    render(ecran())
+    await banc.avancer(1)
+    expect(screen.queryByRole('button', { name: /^Activer sur ce téléphone$/ })).toBeNull()
+    expect(lu()).not.toContain('Pointage téléphone en poche')
   })
 
   it('gérant qui change d’onglet : son pointage automatique continue', async () => {

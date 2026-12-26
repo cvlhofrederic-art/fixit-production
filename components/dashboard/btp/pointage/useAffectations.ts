@@ -34,9 +34,22 @@ export interface MembreAAffecter { id: string; prenom?: string; nom?: string; ac
 export interface EquipeAAffecter { id: string; nom?: string; chantierId?: string }
 
 interface Brouillon { membres: string[]; equipes: string[]; rayon: number }
+/** `base` : ce qu'affichait la carte avant le dernier changement. */
+interface Modification { base: Brouillon; voulu: Brouillon }
 
 const parNom = (a: string, b: string) => a.localeCompare(b, 'fr', { sensitivity: 'base' })
 const memes = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every(x => b.includes(x))
+/** Une liste, avec les coches et les décoches faites sur une version plus ancienne d'elle-même. */
+const reporterListe = (actuelle: string[], base: string[], voulue: string[]) => [
+  ...actuelle.filter(id => voulue.includes(id) || !base.includes(id)),
+  ...voulue.filter(id => !base.includes(id) && !actuelle.includes(id)),
+]
+/** Les changements du gérant sur les affectations que le serveur vient de rendre : il ne défait que ce qu'il a touché. */
+const reporter = (actuel: Brouillon, { base, voulu }: Modification): Brouillon => ({
+  membres: reporterListe(actuel.membres, base.membres, voulu.membres),
+  equipes: reporterListe(actuel.equipes, base.equipes, voulu.equipes),
+  rayon: voulu.rayon === base.rayon ? actuel.rayon : voulu.rayon,
+})
 export const nomMembre = (m: MembreAAffecter) => [m.prenom, m.nom].filter(Boolean).join(' ') || '—'
 
 interface EntreeReglage {
@@ -88,6 +101,12 @@ export interface EntreeAffectations {
    * mesure : « Registar horas » de la recherche rapide ne quitte alors pas l'onglet, pour ne rien perdre.
    */
   signalerNonEnregistre?: (oui: boolean) => void
+  /**
+   * Garde ce qu'un collègue change pendant que le gérant coche : ses coches se reportent sur chaque nouvelle lecture, et les
+   * chantiers se relisent avant l'envoi, qui remplace toute la liste. Sans cette option (écran actuel), la liste cochée part
+   * telle quelle.
+   */
+  relireAvantEnvoi?: boolean
   /** Pose une question avant de changer la position d'un chantier ; celle du navigateur par défaut. */
   confirmer?: (question: string) => boolean | Promise<boolean>
 }
@@ -101,13 +120,13 @@ const demanderAuNavigateur = (question: string): boolean => window.confirm(quest
  * par l'écran actuel et le design final.
  */
 export function useAffectations({
-  artisan, isPt, pays, affectationIndividuelle, onModifie, signalerNonEnregistre, confirmer = demanderAuNavigateur,
+  artisan, isPt, pays, affectationIndividuelle, onModifie, signalerNonEnregistre, relireAvantEnvoi = false, confirmer = demanderAuNavigateur,
 }: EntreeAffectations) {
   const userId = artisan?.user_id || ''
   const chantiersBtp = useBTPData<ChantierAAffecter>({ table: 'chantiers', artisanId: artisan?.id || '', userId })
   const membresBtp = useBTPData<MembreAAffecter>({ table: 'membres', artisanId: artisan?.id || '', userId })
   const equipesBtp = useBTPData<EquipeAAffecter>({ table: 'equipes', artisanId: artisan?.id || '', userId })
-  const [brouillons, setBrouillons] = useState<Record<string, Brouillon>>({})
+  const [brouillons, setBrouillons] = useState<Record<string, Modification>>({})
   const [occupe, setOccupe] = useState<string | null>(null)
   /** Chantier dont la position est en cours de mesure par « Placer à ma position actuelle » (une seule à la fois). */
   const [mesureEnCours, setMesureEnCours] = useState<string | null>(null)
@@ -131,21 +150,43 @@ export function useAffectations({
     equipes: equipes.filter(e => e.chantierId === c.id).map(e => e.id),
     rayon: c.geoRayonM || RAYON_PAR_DEFAUT_M,
   })
-  const brouillon = (c: ChantierAAffecter) => brouillons[c.id] ?? initial(c)
+  const appliquer = (c: ChantierAAffecter, modification: Modification | undefined): Brouillon => {
+    if (!modification) return initial(c)
+    return relireAvantEnvoi ? reporter(initial(c), modification) : modification.voulu
+  }
+  const brouillon = (c: ChantierAAffecter) => appliquer(c, brouillons[c.id])
   const modifie = (c: ChantierAAffecter) => {
-    const b = brouillons[c.id]
-    if (!b) return false
+    if (!brouillons[c.id]) return false
+    const b = brouillon(c)
     const i = initial(c)
     return !memes(b.membres, i.membres) || !memes(b.equipes, i.equipes) || b.rayon !== i.rayon
   }
   const changer = (c: ChantierAAffecter, modification: (b: Brouillon) => Brouillon) =>
-    setBrouillons(prev => ({ ...prev, [c.id]: modification(prev[c.id] ?? initial(c)) }))
+    setBrouillons(prev => ({ ...prev, [c.id]: { base: initial(c), voulu: modification(appliquer(c, prev[c.id])) } }))
   const basculer = (liste: string[], id: string) => (liste.includes(id) ? liste.filter(x => x !== id) : [...liste, id])
   const oublier = (id: string) => setBrouillons(prev => {
     const reste = { ...prev }
     delete reste[id]
     return reste
   })
+
+  /**
+   * Vrai si la base porte encore les employés que l'écran a lus. Sinon rien ne part : les coches du gérant sont déjà
+   * reportées sur la nouvelle liste, qu'il relit avant d'enregistrer de nouveau.
+   */
+  const employesInchanges = async (c: ChantierAAffecter): Promise<boolean> => {
+    const lignes = await chantiersBtp.refresh() as { id?: unknown; membres_ids?: unknown }[] | null
+    const enBase = lignes?.find(({ id }) => id === c.id)?.membres_ids
+    if (lignes && memes(Array.isArray(enBase) ? enBase : [], initial(c).membres)) return true
+    const change = isPt
+      ? 'As atribuições desta obra mudaram entretanto: nada foi guardado. Verifique-as e guarde de novo.'
+      : "Les affectations de ce chantier ont changé entre-temps : rien n'a été enregistré. Vérifiez-les, puis enregistrez de nouveau."
+    const illisible = isPt
+      ? 'Não foi possível verificar as atribuições: nada foi guardado. Tente novamente.'
+      : "Les affectations n'ont pas pu être vérifiées : rien n'a été enregistré. Réessayez."
+    toast.error(lignes ? change : illisible)
+    return false
+  }
 
   const enregistrer = async (c: ChantierAAffecter) => {
     const b = brouillon(c)
@@ -156,6 +197,7 @@ export function useAffectations({
       const changements: Partial<ChantierAAffecter> = {}
       if (b.rayon !== i.rayon) changements.geoRayonM = b.rayon
       if (affectationIndividuelle && !memes(b.membres, i.membres)) changements.membres_ids = b.membres
+      if (relireAvantEnvoi && changements.membres_ids && !await employesInchanges(c)) return
       if (Object.keys(changements).length > 0) ok = await chantiersBtp.update(c.id, changements)
       for (const equipe of equipes) {
         const avant = i.equipes.includes(equipe.id)
@@ -238,7 +280,7 @@ export function useAffectations({
       const ecart = await ecartPourConfirmation(c, mesure)
       if (abandon.signal.aborted) return
       const reponse = confirmer(confirmationPlacement(c.titre, mesure.precisionM, ecart, isPt))
-      if (!(typeof reponse === 'boolean' ? reponse : await reponse)) return
+      if (!(typeof reponse === 'boolean' ? reponse : await reponse) || abandon.signal.aborted) return
       const position = { latitude: arrondiCoordonnee(mesure.latitude), longitude: arrondiCoordonnee(mesure.longitude) }
       if (await chantiersBtp.update(c.id, position)) {
         toast.success(messageChantierPlace(mesure.precisionM, isPt))

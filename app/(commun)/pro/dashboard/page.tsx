@@ -159,6 +159,7 @@ const HorairesFinal = dynamic(() => import('@/components/dashboard/final/horaire
 const PhotosFinal = dynamic(() => import('@/components/dashboard/final/photos/PhotosFinal'), { loading: SectionLoader })
 const MeteoFinal = dynamic(() => import('@/components/dashboard/final/meteo/MeteoFinal'), { loading: SectionLoader })
 const OutillageFinal = dynamic(() => import('@/components/dashboard/final/outillage/OutillageFinal'), { loading: SectionLoader })
+const PointageFinal = dynamic(() => import('@/components/dashboard/final/pointage/PointageFinal'), { loading: SectionLoader })
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { loading: SectionLoader })
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { loading: SectionLoader })
 const StatistiquesFinal = dynamic(() => import('@/components/dashboard/final/statistiques/StatistiquesFinal'), { loading: SectionLoader })
@@ -1693,10 +1694,12 @@ function DashboardPage() {
           {/* ────── POINTAGE GÉO V2 (Société BTP) — GPS + Manuel ────── */}
           {activePage === 'pointage' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro no registo de horas' : 'Erreur dans le pointage'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <PointageGeoSection artisan={artisan!} orgRole={orgRole} pays={paysSociete}
-                saisieDemandee={creationDemandee === 'heures'} saisieServie={creationServie} />
-            </div>
+            {designFinal && artisan
+              ? <PointageFinal artisan={artisan} {...entreeEcranFinal} saisieDemandee={creationDemandee === 'heures'} saisieServie={creationServie} />
+              : <div className="p-4 lg:p-5 animate-fadeIn">
+                <PointageGeoSection artisan={artisan!} orgRole={orgRole} pays={paysSociete}
+                  saisieDemandee={creationDemandee === 'heures'} saisieServie={creationServie} />
+              </div>}
             </FiletSocieteBtp>
           )}
 
