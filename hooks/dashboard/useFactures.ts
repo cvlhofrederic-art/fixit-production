@@ -280,7 +280,7 @@ export function useFactures({ artisan, savedDocuments, setSavedDocuments, openFa
     const envoyer = (d: PersistedDocument): PersistedDocument => (estLeDocument(d, doc) ? { ...d, status: 'envoye', sentAt: now } : d)
     localStorage.setItem(`fixit_documents_${artisan?.id}`, JSON.stringify(docs.map(envoyer)))
     localStorage.setItem(`fixit_drafts_${artisan?.id}`, JSON.stringify(drafts.map(envoyer)))
-    // FR-V1.2 — functional update preserves DB-only entries (cf. incident Sud travaux 2026-05-26)
+    // FR-V1.2 — functional update preserves DB-only entries (incident du 26/05/2026)
     setSavedDocuments(prev => prev.map(envoyer))
   }
 

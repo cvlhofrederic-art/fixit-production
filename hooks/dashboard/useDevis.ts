@@ -120,7 +120,7 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
 
   // ── Changer un devis dans ce navigateur et dans la liste ───────────────────
 
-  // FR-V1.2 — functional update preserves DB-only entries (cf. incident Sud travaux 2026-05-26)
+  // FR-V1.2 — functional update preserves DB-only entries (incident du 26/05/2026)
   const changerDansLaListe = (doc: DevisDocument, champs: Partial<DevisDocument>) =>
     setSavedDocuments(prev => prev.map(d => isSameDoc(d, doc) ? { ...d, ...champs } : d))
 
