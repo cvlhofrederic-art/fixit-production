@@ -2667,6 +2667,9 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       ['Paul Le Dû', 'Dossier Le Dû :\nPaul a appelé hier.'],
       ['Awen Le Dû', 'Relancer Le Dû. Awen, son fils, paiera.'],
       ['Paul Le Dû', 'Nom;Prénom;Lot\nLe Dû;Paul;12\nKerbrat;Marie;14'],
+      ['Paul Le Dû', 'Nom : Le Dû\nPrénom : Paul'],
+      ['Paul Le Dû', 'Le Dû a écrit. Paul aussi.'],
+      ['Paul Le Dû-Kerbrat', 'Dossier Le Dû :\nPaul a appelé hier.'],
     ])('fiche « %s », « %s » : le prénom après une fin de phrase ou de ligne pose la question, sans refus', async (nom, message) => {
       const { lignes, parti } = await demander([nom], message, 'nom')
       expect(lignes).not.toBeNull()

@@ -29,7 +29,7 @@
  *    le corps qui partira. Rien ne part avant la réponse, ni après « Revenir au message » ou une annulation. Décision du
  *    25/12/2026 : le nom de famille neutre d'une fiche désignée (« Lê », « Le Dû »), resté lisible, est demandé dans la
  *    même fenêtre. Une graphie tranchée encore lisible (clé d'objet, texte encodé), deux mots d'un même nom tranchés
- *    « ordinaire », un mot plein d'un nom tranché « C'est un nom » encore lisible, ou des réponses contraires au même
+ *    « ordinaire » (sauf « Le Dû » cité seul), un mot plein d'un nom tranché « C'est un nom » encore lisible, ou des réponses contraires au même
  *    endroit : refus ; jamais une fenêtre dont toute réponse ferait refuser l'envoi. Les choix ne vivent qu'en mémoire
  *    (`memoire`, le temps d'une discussion) : jamais dans le corps, ni ailleurs ;
  * 7. marqueur de protocole `pseudonymes: 1`, puis envoi.
@@ -335,6 +335,9 @@ type Preparation =
 /** Mot qui bloque, avec l'endroit où il a été lu. */
 type Signale = MotEnCause & { origine: OrigineRefus }
 
+/** Suite qui n'admet que « C'est un nom » : pas « Le Dû » cité seul. */
+const nomImpose = ({ regle, deuxReponses }: MotEnCause) => regle === 'suite' && !deuxReponses
+
 /** Copropriétés de la liste envoyée telle quelle, sans leur adresse (elle n'est pas lue : limite écrite) ; tout autre champ est lu. */
 const sansAdresse = (liste: unknown): unknown =>
   Array.isArray(liste) ? liste.map((copropriete: unknown) => (estObjet(copropriete) ? Object.fromEntries(Object.entries(copropriete).filter(([champ]) => champ !== 'adresse')) : copropriete)) : liste
@@ -481,7 +484,7 @@ function doutesDe(ecrit: string, signales: readonly Signale[]): { doutes: Doute[
   for (const origine of ORDRE_DES_ORIGINES) {
     for (const signale of signales) if (signale.origine === origine) parGraphie.set(signale.ecrit, [...(parGraphie.get(signale.ecrit) ?? []), signale])
   }
-  const lignes = [...parGraphie].map(([graphie, lus], rang) => ({ graphie, lus, rang, ici: endroits(textes, graphie), suite: lus.some(({ regle, deuxReponses }) => regle === 'suite' && !deuxReponses) }))
+  const lignes = [...parGraphie].map(([graphie, lus], rang) => ({ graphie, lus, rang, ici: endroits(textes, graphie), suite: lus.some(nomImpose) }))
   const gardees: typeof lignes = []
   const rattachees = new Map<string, string[]>()
   for (const ligne of [...lignes].sort((a, b) => etendueDe(b.ici) - etendueDe(a.ici) || Number(b.suite) - Number(a.suite))) {
@@ -611,7 +614,7 @@ interface Refus {
  * signalées et ne changent jamais (S4, C1) ; celles tranchées « C'est un nom » et lues dans ce corps sont remplacées à
  * leur place (second passage), puis le corps qui partirait est contrôlé de nouveau. Refus :
  * - un nom complet lisible, ou une ligne déjà tranchée encore signalée (« C'est un nom » impossible à récrire à sa place,
- *   C5 ; deux mots d'un même nom tranchés « mot ordinaire », C3) ;
+ *   C5 ; deux mots d'un même nom tranchés « mot ordinaire », C3, sauf « Le Dû » cité seul) ;
  * - un mot plein d'un nom tranché « C'est un nom », dans la fenêtre ou plus tôt, encore lisible dans une chaîne postée
  *   (`motsRestes` : « Copropriétaire 1， Jean », « Personne 1, épouse Le Galloudec »), quand une suite est signalée ou que
  *   ce mot est déjà tranché ; sinon il a sa ligne ;
@@ -639,7 +642,7 @@ function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms,
   // « Durand » tranché « C'est un nom », a sa ligne au lieu de faire refuser l'envoi. Pas un mot du nom d'une suite
   // tranchée (« DUFFOUR, Jean », puis « Jean Moulin ») : les deux pseudonymes se fondraient. Le refus reste, sauf « Jean »
   // déjà gardé « C'est un nom ».
-  const suites = essai.signales.filter(({ regle }) => regle === 'suite').map(({ ecrit }) => ecrit)
+  const suites = essai.signales.filter(nomImpose).map(({ ecrit }) => ecrit)
   const desSuites = (passage: Passage, reponses: ChoixNoms) =>
     new Set(motsRestes(essai, passage, new Set(suites.filter((ecrit) => reponses.get(ecrit) === 'nom')), admis, new Map()).map(({ ecrit }) => ecrit))
   const retenus = desSuites(final, choix)

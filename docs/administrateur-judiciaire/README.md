@@ -625,7 +625,7 @@ lu (« Le Goff » (lu comme « Legoff »)), pour un nom écrit avec une balise, 
 (« `Anne-Sophie<br>Le Galloudec` » (lu comme « Anne-Sophie Le Galloudec »)). Deux boutons, « C'est un nom » et « Mot
 ordinaire », aucun choisi d'avance. Pour deux mots d'un même nom (règle `suite` : « KERVALIEC, Ondine », « Jean-Pierre »
 pour « Jean-Pierre Duffour »), « C'est un nom » seul, avec la phrase « Deux mots d'un même nom de la base : ils partiront
-sous pseudonyme. » (choix C3). Si l'un des deux est déjà tranché « Mot ordinaire » (« lot » de « Garnier, lot 7 » avec
+sous pseudonyme. » (choix C3) ; « Le Dû » cité seul fait exception, il a les deux boutons (plus haut). Si l'un des deux est déjà tranché « Mot ordinaire » (« lot » de « Garnier, lot 7 » avec
 « GARNIER THIERRY - LOT 7 ») et que l'autre bloque seul, il n'y a plus de suite : l'autre a sa ligne, avec les deux boutons,
 et le mot ordinaire ne change pas ; si la suite avait déjà été tranchée « C'est un nom » dans la discussion, l'autre garde
 cette réponse tant qu'il n'est écrit que dans la suite (`avecSuitesTranchees`). La fenêtre ne s'ouvre pas quand un passage signalé coupe une parenthèse, un crochet, une
@@ -641,7 +641,7 @@ choix en mémoire, la fenêtre s'ouvre sans essai. « Envoyer » ne
 s'active qu'une fois chaque ligne tranchée. « Revenir au message », Échap, la croix et le fond ferment la fenêtre : rien
 ne part (`EnvoiAnnule`) et le focus revient à l'élément d'avant. Après les choix, `posterIA` refait le remplacement
 (graphies « C'est un nom » remplacées, ci-dessus) et rejoue une fois le contrôle final sur le corps qui partirait,
-graphies « Mot ordinaire » admises (`admis` ; jamais pour une suite dont tous les mots le sont). Puis, dans chaque
+graphies « Mot ordinaire » admises (`admis` ; jamais pour une suite dont tous les mots le sont, sauf « Le Dû » cité seul). Puis, dans chaque
 chaîne postée où était écrite une suite tranchée « C'est un nom » (dans la fenêtre ou plus tôt dans la discussion), aucun mot
 plein de ce nom ne doit rester lisible, sous aucune des lectures du contrôle final (M-A) : sinon l'envoi est refusé. Avant cette
 reprise, un mot du nom séparé de la suite par une ponctuation pleine chasse ou un mot de liaison partait en clair à côté
@@ -651,7 +651,7 @@ même s'il n'était pas écrit tel quel (« OndineKervaliec », « Facture Ondin
 « Ondine%20Kervaliec », « `Ondine<br>Kervaliec` » partent sous pseudonyme ;
 avant, l'envoi était refusé) ; un nom qui ne peut pas l'être fait refuser l'envoi (« Ondine%0AKervaliec » ; clé
 d'objet, texte encodé : choix C5). L'envoi est refusé aussi, avec le message ci-dessous, s'il reste un doute non
-tranché, si deux mots d'un même nom sont tranchés « Mot ordinaire », ou si un mot d'un nom tranché « Mot ordinaire »
+tranché, si deux mots d'un même nom sont tranchés « Mot ordinaire » (sauf « Le Dû » cité seul), ou si un mot d'un nom tranché « Mot ordinaire »
 (dans la fenêtre ou plus tôt dans la discussion) est écrit dans la même chaîne qu'une suite de ce nom tranchée « C'est
 un nom » (« Relance KERVALIEC, Ondine, puis Ondine a rappelé. », « Ondine » tranché « Mot ordinaire » : le mot
 partirait en clair à côté du pseudonyme). Depuis la relecture de la page de validation (25/12/2026), une graphie tout en
