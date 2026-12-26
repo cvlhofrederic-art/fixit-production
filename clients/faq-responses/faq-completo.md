@@ -9,7 +9,7 @@
 ## FAQ — PROFISSIONAIS
 
 **P: Quanto custa estar na Vitfix.io?**
-R: O registo é gratuito com o plano Starter — inclui até 5 reservas por mês. Para reservas ilimitadas e todas as ferramentas (orçamentos PDF, contabilidade IA, app móvel), o plano Pro custa 49€/mês com 14 dias de teste gratuito.
+R: O registo é gratuito com o plano Starter — inclui até 5 reservas por mês. Para reservas ilimitadas e todas as ferramentas (orçamentos PDF, contabilidade IA, app móvel), o plano Pro custa 49€/mês com 30 dias de teste gratuito.
 
 **P: Que documentos preciso para me registar?**
 R: Precisas de seguro de responsabilidade civil válido e registo de empresa (número de contribuinte ou NIPC). Estes documentos ficam visíveis no teu perfil — o que aumenta a confiança dos clientes e o número de pedidos que recebes.
