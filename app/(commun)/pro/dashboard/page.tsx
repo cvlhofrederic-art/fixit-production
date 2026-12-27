@@ -2404,7 +2404,7 @@ function DashboardPage() {
         </div>
       )}
 
-      {/* ── Modal : Devis → Facture transformation success ── */}
+      {/* ── Modal : Devis → Facture. La facture naît avec « Aller à la facture » ; « Fermer » n'écrit rien (27/12/2026). ── */}
       {showFactureConvModal && (
         <div
           role="dialog"
@@ -2420,10 +2420,12 @@ function DashboardPage() {
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2E7D32" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
             </div>
             <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 700, color: '#111' }}>
-              {isPt ? 'Orçamento convertido em fatura' : 'Devis transformé en facture'}
+              {isPt ? 'Faturar este orçamento' : 'Facturer ce devis'}
             </h3>
             <p style={{ margin: '0 0 22px', fontSize: 14, color: '#555', lineHeight: 1.5 }}>
-              {isPt ? 'A sua fatura está pronta. Pode revê-la antes de enviar.' : 'Votre devis a bien été transformé en facture. Vous pouvez la relire avant de l\u2019envoyer.'}
+              {isPt
+                ? 'A fatura retoma o conteúdo do orçamento, que continua na sua lista. Só é criada quando clicar em «Ir para a fatura», e poderá revê-la antes de a enviar.'
+                : 'La facture reprend le contenu du devis, qui reste dans votre liste. Elle n\u2019est créée qu\u2019avec «\u00a0Aller à la facture\u00a0», et vous pourrez la relire avant de l\u2019envoyer.'}
             </p>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
               <button
