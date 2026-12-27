@@ -8,6 +8,8 @@ interface Props {
   children: ReactNode
   fallbackTitle?: string
   locale?: 'fr' | 'pt' | 'en'
+  /** Ce qui sert encore quand la section est en panne, montré sous le message. */
+  secours?: ReactNode
 }
 
 interface State {
@@ -80,29 +82,32 @@ export class SectionErrorBoundary extends Component<Props, State> {
       const detailLabel = locale === 'en' ? 'Technical detail' : locale === 'pt' ? 'Detalhe técnico' : 'Détail technique'
 
       return (
-        <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-center">
-          <div className="text-3xl mb-3">⚠️</div>
-          <h3 className="text-lg font-bold text-red-800 mb-2">
-            {this.props.fallbackTitle || defaultTitle}
-          </h3>
-          <p className="text-sm text-red-600 mb-4">
-            {message}
-          </p>
-          <button
-            onClick={() => this.setState({ hasError: false, error: null })}
-            className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700 transition"
-          >
-            {retryLabel}
-          </button>
-          {this.state.error && (
-            <details className="mt-4 text-left">
-              <summary className="text-xs text-red-700 cursor-pointer select-none">{detailLabel}</summary>
-              <pre className="mt-2 p-3 bg-red-100 rounded text-xs text-red-700 overflow-auto max-h-40 whitespace-pre-wrap">
-                {this.state.error.message}
-              </pre>
-            </details>
-          )}
-        </div>
+        <>
+          <div className="p-6 bg-red-50 border border-red-200 rounded-xl text-center">
+            <div className="text-3xl mb-3">⚠️</div>
+            <h3 className="text-lg font-bold text-red-800 mb-2">
+              {this.props.fallbackTitle || defaultTitle}
+            </h3>
+            <p className="text-sm text-red-600 mb-4">
+              {message}
+            </p>
+            <button
+              onClick={() => this.setState({ hasError: false, error: null })}
+              className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700 transition"
+            >
+              {retryLabel}
+            </button>
+            {this.state.error && (
+              <details className="mt-4 text-left">
+                <summary className="text-xs text-red-700 cursor-pointer select-none">{detailLabel}</summary>
+                <pre className="mt-2 p-3 bg-red-100 rounded text-xs text-red-700 overflow-auto max-h-40 whitespace-pre-wrap">
+                  {this.state.error.message}
+                </pre>
+              </details>
+            )}
+          </div>
+          {this.props.secours && <div className="mt-4">{this.props.secours}</div>}
+        </>
       )
     }
     return this.props.children

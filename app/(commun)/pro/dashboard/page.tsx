@@ -94,6 +94,7 @@ const DevisSection = dynamic(() => import(/* webpackPrefetch: true */ '@/compone
 const FacturesSection = dynamic(() => import(/* webpackPrefetch: true */ '@/components/dashboard/FacturesSection'), { loading: SectionLoader })
 const StatsRevenusSection = dynamic(() => import('@/components/dashboard/StatsRevenusSection'), { loading: SectionLoader })
 const SettingsSection = dynamic(() => import('@/components/dashboard/SettingsSection'), { loading: SectionLoader })
+const CarteDesign = dynamic(() => import('@/components/dashboard/CarteDesign'), { ssr: false })
 
 const ComptabiliteSection = dynamic(() => import('@/components/dashboard/ComptabiliteSection'), { loading: SectionLoader })
 const MateriauxSection = dynamic(() => import('@/components/dashboard/MateriauxSection'), { loading: SectionLoader })
@@ -1593,7 +1594,11 @@ function DashboardPage() {
 
           {/* ────── PARAMETRES ────── */}
           {activePage === 'settings' && (
-            <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nas definições' : 'Erreur dans les paramètres'}>
+            // C'est d'ici qu'une société revient au Rétro : si cet écran du design final tombe en panne, sa carte « Design » reste.
+            <SectionErrorBoundary
+              key={designFinal ? 'final' : 'settings'} locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nas definições' : 'Erreur dans les paramètres'}
+              secours={designFinal && <CarteDesign isPt={isPt} espace="societe" />}
+            >
             {designFinal && artisan && paysSociete ? (
               <PerfilFinal
                 artisan={artisan} {...entreeEcranFinal} reglages={setHook} changerLaFiche={setArtisan} initials={initials} pays={paysSociete}

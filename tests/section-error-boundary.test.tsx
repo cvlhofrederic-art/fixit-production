@@ -65,4 +65,14 @@ describe('SectionErrorBoundary — récupération ChunkLoadError (bundle périm�
     expect(reloadMock).not.toHaveBeenCalled()
     expect(screen.getByText('Erreur dans les factures')).toBeInTheDocument()
   })
+
+  it('secours : montré sous le message d’une section en panne, jamais quand elle marche ni pendant un rechargement', () => {
+    const { rerender } = render(<SectionErrorBoundary secours={<p>Sortie de secours</p>}><p>Section</p></SectionErrorBoundary>)
+    expect(screen.queryByText('Sortie de secours')).toBeNull()
+    rerender(<SectionErrorBoundary key="panne" secours={<p>Sortie de secours</p>}><Thrower error={new Error('boom runtime')} /></SectionErrorBoundary>)
+    expect(screen.getByText('Erreur dans cette section').compareDocumentPosition(screen.getByText('Sortie de secours'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    rerender(<SectionErrorBoundary key="rechargement" secours={<p>Sortie de secours</p>}><Thrower error={chunkError()} /></SectionErrorBoundary>)
+    expect(reloadMock).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Sortie de secours')).toBeNull()
+  })
 })

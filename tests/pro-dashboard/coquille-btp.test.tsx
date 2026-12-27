@@ -750,6 +750,25 @@ describe('tableau de bord BTP — une panne d’écran reste dans son écran', (
     }
   })
 
+  // Le design se choisit dans Mon profil : son écran en panne ne doit pas retenir la société dans le design final.
+  it('design final, Mon profil en panne : la carte « Design » reste, et le Rétro s’ouvre aussitôt', async () => {
+    const { container } = await ouvrir(utilisateur('pro_societe'), { adresse: 'p=settings', sectionQuiPlante: 'PerfilFinal' })
+    expect(screen.getByText('Erreur dans les paramètres')).toBeInTheDocument()
+    expect(proprietesRecues(mocks.etat, 'CarteDesign')).toEqual({ isPt: false, espace: 'societe' })
+    act(() => { enregistrerDesignPro('retro', 'societe') })
+    expect(screen.queryByText('Erreur dans les paramètres')).toBeNull()
+    expect(container.querySelector('[data-dynamique*="SettingsSection"]')).not.toBeNull()
+  })
+
+  it('artisan, Mon profil : changer de design garde l’écran ouvert, et la saisie avec lui', async () => {
+    const { container } = await ouvrir(utilisateur('artisan'), { adresse: 'p=settings' })
+    const ecran = container.querySelector('[data-dynamique*="SettingsSection"]')
+    expect(ecran).not.toBeNull()
+    act(() => { enregistrerDesignPro('retro', 'artisan') })
+    expect(container.querySelector('#artisan-dashboard-v5')?.className).toBe('v5-app')
+    expect(container.querySelector('[data-dynamique*="SettingsSection"]')).toBe(ecran)
+  })
+
   // Fixy est rendu hors de la zone centrale : un filet y poserait son cadre d'erreur dans la rangée du tableau de bord,
   // à côté de la zone centrale qu'il rétrécirait. Comment afficher une panne de Fixy reste à choisir ; d'ici là, rien
   // n'est ajouté autour de lui.
