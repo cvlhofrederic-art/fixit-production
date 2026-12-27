@@ -20,6 +20,25 @@ interface State {
   reloading: boolean
 }
 
+/** Le secours peut tomber à son tour, par exemple si son code ne se charge pas : il s'efface, le message et la page restent. */
+class Secours extends Component<{ children: ReactNode }, { enPanne: boolean }> {
+  state = { enPanne: false }
+
+  static getDerivedStateFromError(): { enPanne: boolean } {
+    return { enPanne: true }
+  }
+
+  componentDidCatch(error: Error) {
+    if (attemptChunkReload(error)) return
+    console.error('[SectionErrorBoundary] Secours en panne :', error.message)
+    Sentry.captureException(error, { tags: { feature: 'section-error-boundary', section: 'secours' } })
+  }
+
+  render() {
+    return this.state.enPanne ? null : <div className="mt-4">{this.props.children}</div>
+  }
+}
+
 export class SectionErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
     super(props)
@@ -106,7 +125,7 @@ export class SectionErrorBoundary extends Component<Props, State> {
               </details>
             )}
           </div>
-          {this.props.secours && <div className="mt-4">{this.props.secours}</div>}
+          {this.props.secours && <Secours>{this.props.secours}</Secours>}
         </>
       )
     }
