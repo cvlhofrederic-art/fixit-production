@@ -65,7 +65,8 @@ export default function DevisSection({
     // Fusion par identité stable (id ; brouillons sans numéro inclus) : le
     // localStorage fraîchement écrit prime sur le state, l'ordre est préservé,
     // les entrées DB-only sont conservées (cf. dedupeDocsByIdentity). Société BTP :
-    // deux devis distincts au même numéro restent tous les deux (optionsFusionPourRole).
+    // deux devis distincts au même numéro restent tous les deux, et un brouillon plus
+    // récent dans la liste y reste (optionsFusionPourRole).
     setSavedDocuments(prev => dedupeDocsByIdentity(prev, [...localDocs, ...localDrafts], optionsFusionPourRole(orgRole)))
   }
 
