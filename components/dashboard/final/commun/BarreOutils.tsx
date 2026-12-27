@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { Search } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { classes } from './classes'
 import type { TeinteTuile } from './Etiquettes'
 import { nombre } from './formats'
@@ -28,20 +28,30 @@ interface RechercheProps {
   onChanger: (valeur: string) => void
   /** `oc-q` : champ long, seul sur sa ligne au téléphone. `mk-q` : champ court d'un en-tête d'écran. */
   classe?: 'oc-q' | 'mk-q'
+  /** Nom du bouton qui vide le champ. Sans lui, seule la croix du navigateur, que Firefox et Android n'ont pas. */
+  effacer?: string
 }
 
 /** Dans une fenêtre, Entrée enverrait le formulaire de quelqu'un qui cherche encore. */
 const retenirEntree = (e: KeyboardEvent) => { if (e.key === 'Enter') e.preventDefault() }
 
 /** Champ de recherche, dans une barre d'outils ou seul au-dessus d'une liste. */
-export function Recherche({ libelle, invite, valeur, onChanger, classe }: Readonly<RechercheProps>) {
+export function Recherche({ libelle, invite, valeur, onChanger, classe, effacer }: Readonly<RechercheProps>) {
+  const champ = useRef<HTMLInputElement>(null)
+  // `text` avec notre croix : `search` ajouterait celle du navigateur à côté.
+  const nature = effacer ? { type: 'text', role: 'searchbox' } : { type: 'search' }
+  const vider = () => {
+    onChanger('')
+    champ.current?.focus()
+  }
   return (
     <label className={classe ? `fsearch ${classe}` : 'fsearch'}>
       <Search className="i" aria-hidden="true" />
       <input
-        type="search" aria-label={libelle} placeholder={invite} autoComplete="off" value={valeur}
+        {...nature} aria-label={libelle} ref={champ} placeholder={invite} autoComplete="off" value={valeur}
         onChange={(e) => onChanger(e.target.value)} onKeyDown={retenirEntree}
       />
+      {effacer && valeur && <button type="button" className="oc-ib" title={effacer} aria-label={effacer} onClick={vider}><X className="i" aria-hidden="true" /></button>}
     </label>
   )
 }

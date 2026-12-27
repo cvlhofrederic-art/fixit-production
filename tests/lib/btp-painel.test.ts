@@ -94,6 +94,10 @@ describe('facturationDuPainel', () => {
     expect(chiffres([facture('FT-1', 99999, { status: 'paid' }), facture('FT-2', 1)]).taux).toBe(99.9)
   })
 
+  it.each(['paid', 'payee', 'paye'])('une facture « %s » est encaissée', (status) => {
+    expect(chiffres([facture('FT-1', 500, { status })])).toMatchObject({ encaisse: 500, reste: 0 })
+  })
+
   it('annulée ou remboursée : ne compte plus, son avoir non plus', () => {
     for (const status of ['annule', 'cancelled', 'refunded', 'rembourse']) {
       expect(chiffres([facture('FT-1', 1000, { status }), avoir('NC-1', 1000, 'FT-1'), facture('FT-2', 500, { status: 'payee' })]))
@@ -222,6 +226,11 @@ describe('valeurDesObras et acomptesFactures', () => {
     ]
     expect(acomptesFactures(documents, obras)).toBe(4100)
     expect(acomptesFactures([], obras)).toBe(0)
+  })
+
+  it('acompte et avoir anciens, sans sous-type : reconnus comme dans la liste des factures', () => {
+    const anciens = [facture('AC-1', 300), facture('AD-1', 200), facture('AV-1', -50, { parentInvoiceNumber: 'AC-1' }), facture('F-1', 1000)]
+    expect(acomptesFactures(anciens, [])).toBe(450)
   })
 })
 

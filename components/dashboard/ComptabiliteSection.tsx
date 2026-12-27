@@ -1,26 +1,24 @@
 'use client'
 
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { LeaAvatar } from '@/components/common/RobotAvatars'
 import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
 import { useThemeVars } from './useThemeVars'
 import { useLocale } from '@/lib/i18n/context'
 import { safeMarkdownToHTML } from '@/lib/sanitize'
 import { assainirHtml } from '@/lib/security/assainir-html'
-import { supabase } from '@/lib/supabase'
 // DeclarationSocialeSection removed — IS estimation is now inline in Declaration tab
-import { motifDeLaReponse } from '@/lib/documents/messages-refus'
-import { getTvaStatus, type TvaCountry, type TvaStatusResult } from '@/lib/tva-thresholds'
-import { cleDate } from '@/lib/agenda/dates'
-import { calendrierFiscalPt, estimerIrc, prochaineDeclarationIvaPt } from '@/lib/fiscalite-pt'
+import { getTvaStatus, type TvaStatusResult } from '@/lib/tva-thresholds'
+import { lireDateLocale } from '@/lib/agenda/dates'
+import { calendrierFiscalPt, prochaineDeclarationIvaPt } from '@/lib/fiscalite-pt'
 import type { Country } from '@/lib/config/companyTypes'
-import { QUESTIONS_AUTRE_LANGUE, TEXTES_DECLARATION, textesSociete } from './comptabilite-textes-fiscaux'
+import { CATEGORIES_DE_DEPENSE, nomDeCategorie, QUESTIONS_AUTRE_LANGUE, TEXTES_DECLARATION, textesSociete } from './comptabilite-textes-fiscaux'
 import { DepensesParObra } from '@/components/dashboard/btp/DepensesParObra'
 import { montantHorsTaxe } from '@/lib/prix-client'
+import { useAgentComptable, useContexteFinancier, useQuestionsExternes } from '@/hooks/dashboard/useAgentComptable'
+import { MOIS, useComptabilite, type Expense } from '@/hooks/dashboard/useComptabilite'
 
 /* ══════════ AGENT COMPTABLE LÉA ══════════ */
-
-interface Expense { id?: string; label?: string; amount?: number | string; category?: string; date?: string; notes?: string }
 
 function AgentComptable({ bookings, artisan, services, expenses, annualHT, annualCA, totalExpenses, quarterData, currentMonth, currentYear, formatEur, orgRole, paysFiscal }: {
   bookings: import('@/lib/types').Booking[]; artisan: import('@/lib/types').Artisan; services: import('@/lib/types').Service[]; expenses: Expense[]; annualHT: number; annualCA: number; totalExpenses: number; quarterData: number[]; currentMonth: number; currentYear: number; formatEur: (v: number) => string; orgRole?: string
@@ -30,12 +28,11 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
   const locale = useLocale()
   const isPt = locale === 'pt'
   const tv = useThemeVars(true)
-  const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string }[]>([])
-  const [inputValue, setInputValue] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
-  const [chatStarted, setChatStarted] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const financialContext = useContexteFinancier({ bookings, artisan, services, expenses, annualHT, annualCA, totalExpenses, quarterData, currentMonth, currentYear, orgRole, paysFiscal, locale })
+  const { messages, inputValue, setInputValue, isLoading, chatStarted, sendMessage, viderLaConversation } = useAgentComptable({ financialContext, locale, apresReponse: () => inputRef.current?.focus() })
+  useQuestionsExternes(sendMessage)
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -44,68 +41,6 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
   useEffect(() => {
     scrollToBottom()
   }, [messages])
-
-  // Permet aux boutons de questions fréquentes (hors AgentComptable) de déclencher une question
-  const sendMessageRef = useRef<((text: string) => void) | null>(null)
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent).detail
-      if (typeof detail === 'string' && sendMessageRef.current) sendMessageRef.current(detail)
-    }
-    window.addEventListener('lea-ask', handler as EventListener)
-    return () => window.removeEventListener('lea-ask', handler as EventListener)
-  }, [])
-
-  const expenseCategories = expenses.reduce((acc: Record<string, number>, e: Expense) => {
-    const cat = e.category ?? 'autre'
-    acc[cat] = (acc[cat] || 0) + parseFloat(String(e.amount || 0))
-    return acc
-  }, {})
-
-  // ── Enrichir chaque booking avec clientName et serviceName déjà résolus, et sa part hors taxe
-  const allBookingsEnriched = useMemo(() => bookings.map((b: import('@/lib/types').Booking) => ({
-    ...b,
-    price_ht: montantHorsTaxe(b, artisan),
-    clientName: b.notes?.match(/Client:\s*([^|.\n]+)/)?.[1]?.trim() || 'Client',
-    serviceName: b.services?.name || services.find((s: import('@/lib/types').Service) => s.id === b.service_id)?.name || 'Intervention',
-  })), [bookings, services, artisan])
-
-  // ── Données équipe / paie (source : localStorage pointage + profile artisan) ──
-  interface StoredTeamMember { id: string; nom: string; prenom?: string; typeContrat?: string; salaireBrutMensuel?: number; coutHoraireTTC?: number; heuresMois?: number }
-  let teamPayroll: StoredTeamMember[] = []
-  try {
-    const raw = typeof window !== 'undefined' ? localStorage.getItem(`fixit_team_payroll_${artisan?.id}`) : null
-    if (raw) teamPayroll = JSON.parse(raw)
-  } catch { /* no-op : pas de données paie synchronisées */ }
-  const masseSalarialeAnnuelle = teamPayroll.reduce((s, m) => s + (m.salaireBrutMensuel || 0) * 12, 0)
-
-  const financialContext = {
-    // ── PAYS & FORME JURIDIQUE (verrou fiscalité — ne jamais mélanger FR/PT) ──
-    country: paysFiscal,
-    locale,
-    legalForm: (artisan as { legal_form?: string })?.legal_form || undefined,
-
-    // Statut juridique (micro-entrepreneur ou entreprise)
-    orgRole: orgRole || 'artisan',
-
-    // Agrégats (référence rapide)
-    annualCA,
-    annualCAHT: annualHT,
-    completedCount: bookings.filter(b => b.status === 'completed' && b.booking_date && new Date(b.booking_date).getFullYear() === currentYear).length,
-    tvaCollectee: annualCA - annualHT,
-    avgMonthlyCA: annualCA / (currentMonth + 1),
-    totalExpenses,
-    expenseCategories,
-    quarterData,
-
-    // ── DONNÉES BRUTES COMPLÈTES (pour calculs sur période) ──
-    allBookings: allBookingsEnriched,   // Toutes les interventions avec client + service résolus
-    allExpenses: expenses,              // Toutes les dépenses avec date, catégorie, montant, notes
-
-    // ── ÉQUIPES & PAIE (frais par ouvrier) ──
-    teamPayroll,
-    masseSalariale: masseSalarialeAnnuelle,
-  }
 
   const isEntreprise = orgRole === 'pro_societe'
   // Avatar de Léa : celui du BTP Pro pour une société (30/11/2026), l'habituel pour l'artisan.
@@ -144,60 +79,6 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
 
   // Écran dans une autre langue que celle du pays de la société : les impôts cités sont ceux de son pays.
   const QUICK_QUESTIONS = isEntreprise && (paysFiscal === 'PT') !== isPt ? QUESTIONS_AUTRE_LANGUE[paysFiscal] : questionsDeLaLangue
-
-  const sendMessage = async (text: string) => {
-    if (!text.trim() || isLoading) return
-    setChatStarted(true)
-    const userMsg = { role: 'user' as const, content: text.trim() }
-    setMessages(prev => [...prev, userMsg])
-    setInputValue('')
-    setIsLoading(true)
-
-    try {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session?.access_token) {
-        setMessages(prev => [...prev, { role: 'assistant', content: isPt ? '🔒 Sessão expirada. Por favor, reconecte-se.' : '🔒 Session expirée. Veuillez vous reconnecter.' }])
-        setIsLoading(false)
-        return
-      }
-      const res = await fetch('/api/comptable-ai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-        body: JSON.stringify({
-          message: text.trim(),
-          financialContext,
-          conversationHistory: messages.slice(-8).map(m => ({ role: m.role, content: m.content })),
-          locale,
-        }),
-      })
-      if (!res.ok) {
-        // Refus de rôle (403) et société non résolue (409) : la route rend un `code` stable ET le texte
-        // FRANÇAIS, parce qu'une route n'a pas de langue. C'est donc ICI qu'on choisit celle de l'écran, par
-        // `messageRefusDocuments`, comme le fait déjà le tableau de bord — deux sociétés BTP portugaises sont en
-        // production. « Erreur serveur (403) » n'apprendrait rien à l'utilisateur, qui n'a aucun moyen de deviner
-        // que c'est son rôle qui ferme la porte.
-        const ditParLeServeur = await motifDeLaReponse(res, isPt)
-        const errMsg = ditParLeServeur || (res.status === 401
-          ? (isPt ? '🔒 Sessão expirada. Reconecte-se.' : '🔒 Session expirée. Reconnectez-vous.')
-          : res.status === 429
-            ? (isPt ? '⏳ Demasiados pedidos. Aguarde um momento.' : '⏳ Trop de requêtes. Patientez un instant.')
-            : (isPt ? `❌ Erro do servidor (${res.status})` : `❌ Erreur serveur (${res.status})`))
-        setMessages(prev => [...prev, { role: 'assistant', content: errMsg }])
-        setIsLoading(false)
-        return
-      }
-      const data = await res.json()
-      const responseText = data.response || (isPt ? 'Não foi possível gerar uma resposta. Tente novamente.' : 'Je n\'ai pas pu générer une réponse. Veuillez réessayer.')
-      setMessages(prev => [...prev, { role: 'assistant', content: responseText }])
-    } catch {
-      setMessages(prev => [...prev, { role: 'assistant', content: isPt ? '❌ Erro de ligação. Verifique a sua ligação à internet e tente novamente.' : '❌ Erreur de connexion. Vérifiez votre connexion internet et réessayez.' }])
-    }
-    setIsLoading(false)
-    setTimeout(() => inputRef.current?.focus(), 100)
-  }
-
-  // Expose sendMessage pour les questions fréquentes externes (FAQ Comptabilité)
-  sendMessageRef.current = sendMessage
 
   const formatMessage = (text: string) => assainirHtml(safeMarkdownToHTML(text))
 
@@ -270,7 +151,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
               <span style={{ fontSize: 11, color: tv.green, fontWeight: 500 }}>En ligne</span>
             </div>
             {messages.length > 0 && (
-              <button onClick={() => { setMessages([]); setChatStarted(false) }}
+              <button onClick={viderLaConversation}
                 className="v22-btn v22-btn-sm">
                 {isPt ? '↺ Nova conversa' : '↺ Nouveau'}
               </button>
@@ -425,181 +306,43 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
   const locale = useLocale()
   const isPt = locale === 'pt'
   const dateFmtLocale = isPt ? 'pt-PT' : 'fr-FR'
-  const currentYear = new Date().getFullYear()
-  const currentMonth = new Date().getMonth()
-  // Pays fiscal : celui de la fiche de la société, sinon celui de la langue (même règle que tvaCountry plus bas).
-  const fiscalitePt = (pays || (artisan as unknown as { country?: string })?.country || (isPt ? 'PT' : 'FR')) === 'PT'
-  // Textes qui citent le droit : ceux du pays pour une société, dans la langue de l'écran ; l'artisan garde ceux de sa langue.
-  const paysFiscal: Country = (orgRole === 'pro_societe' ? fiscalitePt : isPt) ? 'PT' : 'FR'
-  const textesPays = TEXTES_DECLARATION[paysFiscal][isPt ? 'pt' : 'fr']
-  // Dépenses saisies TTC : on retire le taux normal du pays (20 % en France, 23 % au Portugal continental).
-  const diviseurTtc = fiscalitePt ? 1.23 : 1.2
-  const [selectedYear, setSelectedYear] = useState(currentYear)
-  const [selectedPeriod, setSelectedPeriod] = useState<'mois' | 'trimestre' | 'annee'>('mois')
-  const [selectedMonth, setSelectedMonthC] = useState(currentMonth)
-  const [expenses, setExpenses] = useState<Expense[]>(() => {
-    try { return JSON.parse(localStorage.getItem(`fixit_expenses_${artisan?.id}`) || '[]') } catch { return [] }
-  })
-  const [showAddExpense, setShowAddExpense] = useState(false)
-  const [expenseForm, setExpenseForm] = useState({ label: '', amount: '', category: 'materiel', date: cleDate(new Date()), notes: '' })
   const [activeComptaTab, setActiveComptaTab] = useState<'dashboard' | 'revenus' | 'depenses' | 'declaration' | 'assistant'>('dashboard')
-  // ── TVA / IVA ───────────────────────────────────────────────────────────────
-  const [tvaAutoActivate, setTvaAutoActivate] = useState(false)
-  const [tvaTogglingLoading, setTvaTogglingLoading] = useState(false)
-  const [tvaCheckDone, setTvaCheckDone] = useState(false)
+  const {
+    currentYear, currentMonth, isEntreprise, paysFiscal, tvaCountry,
+    selectedYear, setSelectedYear, selectedPeriod, setSelectedPeriod, selectedMonth, setSelectedMonthC, getQuarter, periodeChoisie,
+    expenses, showAddExpense, setShowAddExpense, expenseForm, setExpenseForm, saveExpense, deleteExpense, filteredExpenses, totalExpenses, totalDeLaCategorie,
+    completedFiltered, chiffreAffaires, chiffreAffairesHT, tvaCollectee, resultatNet, caParMois, quarterData, annualHT,
+    cotisationsSociales, impotRevenu, tvaDeductible, tvaCreditDebit, telechargerLaTva,
+    tvaAutoActivate, tvaTogglingLoading, toggleTvaAutoActivate,
+    revenusSearch, setRevenusSearch, revenusFilter, setRevenusFilter, filteredRevenus,
+    depensesSearch, setDepensesSearch, depensesFilter, setDepensesFilter, searchedExpenses,
+    annualHTDeLAnnee, annualCA, depensesDeLAnnee, trimestresDeLAnnee,
+  } = useComptabilite({ bookings, artisan, orgRole, isPt, pays })
+  const textesPays = TEXTES_DECLARATION[paysFiscal][isPt ? 'pt' : 'fr']
 
   const MONTH_NAMES = isPt
     ? ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
     : ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc']
-  const MONTH_FULL = isPt
-    ? ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
-    : ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
-  const EXPENSE_CATEGORIES = isPt ? [
-    { key: 'materiel', label: 'Materiais & fornecimentos de obra', icon: '🔧' },
-    { key: 'mainoeuvre', label: 'Mão de obra & subempreiteiros', icon: '👷' },
-    { key: 'transport', label: 'Transporte & combustível', icon: '🚗' },
-    { key: 'outillage', label: 'Ferramentas & equipamentos', icon: '🛠️' },
-    { key: 'assurance', label: textesPays.assurance, icon: '🛡️' },
-    { key: 'formation', label: 'Formação & certificações', icon: '📚' },
-    { key: 'logiciel', label: 'Software & subscrições', icon: '💻' },
-    { key: 'telephone', label: 'Telefone & internet', icon: '📱' },
-    { key: 'comptable', label: textesPays.comptable, icon: '🧮' },
-    { key: 'publicite', label: 'Publicidade & marketing', icon: '📣' },
-    { key: 'bureau', label: 'Despesas de escritório', icon: '🏢' },
-    { key: 'autre', label: 'Outras despesas', icon: '📦' },
-  ] : [
-    { key: 'materiel', label: 'Matériaux & fournitures chantier', icon: '🔧' },
-    { key: 'mainoeuvre', label: 'Main d\'œuvre & sous-traitance', icon: '👷' },
-    { key: 'transport', label: 'Transport & carburant', icon: '🚗' },
-    { key: 'outillage', label: 'Outillage & machines', icon: '🛠️' },
-    { key: 'assurance', label: textesPays.assurance, icon: '🛡️' },
-    { key: 'formation', label: 'Formation & certifications', icon: '📚' },
-    { key: 'logiciel', label: 'Logiciels & abonnements', icon: '💻' },
-    { key: 'telephone', label: 'Téléphone & internet', icon: '📱' },
-    { key: 'comptable', label: textesPays.comptable, icon: '🧮' },
-    { key: 'publicite', label: 'Publicité & marketing', icon: '📣' },
-    { key: 'bureau', label: 'Frais de bureau', icon: '🏢' },
-    { key: 'autre', label: 'Autres charges', icon: '📦' },
-  ]
-
-  // ─── Helpers ───────────────────────────────────────────────────────────────
-  const getBookingsForPeriod = (year: number, month?: number, quarter?: number) => {
-    return bookings.filter(b => {
-      if (!b.booking_date) return false
-      const d = new Date(b.booking_date)
-      if (d.getFullYear() !== year) return false
-      if (selectedPeriod === 'mois' && month !== undefined) return d.getMonth() === month
-      if (selectedPeriod === 'trimestre' && quarter !== undefined) return Math.floor(d.getMonth() / 3) === quarter
-      return true
-    })
-  }
-
-  const getQuarter = () => Math.floor(selectedMonth / 3)
-
-  const filteredBookings = selectedPeriod === 'mois'
-    ? getBookingsForPeriod(selectedYear, selectedMonth)
-    : selectedPeriod === 'trimestre'
-    ? getBookingsForPeriod(selectedYear, undefined, getQuarter())
-    : getBookingsForPeriod(selectedYear)
-
-  const completedFiltered = filteredBookings.filter(b => b.status === 'completed')
-  const chiffreAffaires = completedFiltered.reduce((s, b) => s + (b.price_ttc || 0), 0)
-  const chiffreAffairesHT = completedFiltered.reduce((s, b) => s + montantHorsTaxe(b, artisan), 0)
-  const tvaCollectee = chiffreAffaires - chiffreAffairesHT
-
-  const filteredExpenses = expenses.filter(e => {
-    const d = new Date(e.date ?? '')
-    if (d.getFullYear() !== selectedYear) return false
-    if (selectedPeriod === 'mois') return d.getMonth() === selectedMonth
-    if (selectedPeriod === 'trimestre') return Math.floor(d.getMonth() / 3) === getQuarter()
-    return true
-  })
-
-  const totalExpenses = filteredExpenses.reduce((s, e) => s + parseFloat(String(e.amount || 0)), 0)
-  const resultatNet = chiffreAffairesHT - totalExpenses
+  const MONTH_FULL = MOIS[isPt ? 'pt' : 'fr']
+  const EXPENSE_CATEGORIES = CATEGORIES_DE_DEPENSE.map(({ key, icon }) => ({ key, label: nomDeCategorie(key, isPt, textesPays), icon }))
 
   // Monthly revenue for chart
-  const monthlyRevenue = Array.from({ length: 12 }, (_, m) => {
-    const mb = bookings.filter(b => {
-      if (!b.booking_date || b.status !== 'completed') return false
-      const d = new Date(b.booking_date)
-      return d.getFullYear() === selectedYear && d.getMonth() === m
-    })
-    return { month: MONTH_NAMES[m], ca: mb.reduce((s, b) => s + (b.price_ttc || 0), 0) }
-  })
+  const monthlyRevenue = caParMois.map((ca, m) => ({ month: MONTH_NAMES[m], ca }))
 
   const maxCA = Math.max(...monthlyRevenue.map(m => m.ca), 1)
 
   // Expense breakdown by category
-  const expenseByCategory = EXPENSE_CATEGORIES.map(cat => ({
-    ...cat,
-    total: expenses.filter(e => e.category === cat.key && e.date && new Date(e.date).getFullYear() === selectedYear)
-      .reduce((s, e) => s + parseFloat(String(e.amount || 0)), 0)
-  })).filter(c => c.total > 0).sort((a, b) => b.total - a.total)
-
-  const saveExpense = () => {
-    if (!expenseForm.label || !expenseForm.amount) return
-    const newExpense = { ...expenseForm, id: Date.now().toString(), amount: parseFloat(expenseForm.amount) }
-    const updated = [...expenses, newExpense]
-    setExpenses(updated)
-    try { localStorage.setItem(`fixit_expenses_${artisan?.id}`, JSON.stringify(updated)) } catch (e) { console.warn('[storage] saveExpense', e) }
-    setShowAddExpense(false)
-    setExpenseForm({ label: '', amount: '', category: 'materiel', date: cleDate(new Date()), notes: '' })
-  }
-
-  const deleteExpense = (id: string) => {
-    const updated = expenses.filter(e => e.id !== id)
-    setExpenses(updated)
-    try { localStorage.setItem(`fixit_expenses_${artisan?.id}`, JSON.stringify(updated)) } catch (e) { console.warn('[storage] deleteExpense', e) }
-  }
+  const expenseByCategory = EXPENSE_CATEGORIES.map(cat => ({ ...cat, total: totalDeLaCategorie(cat.key) }))
+    .filter(c => c.total > 0).sort((a, b) => b.total - a.total)
 
   // Declaration data
   const quarterLabels = isPt
     ? ['T1 (Jan-Mar)', 'T2 (Abr-Jun)', 'T3 (Jul-Set)', 'T4 (Out-Dez)']
     : ['T1 (Jan-Mars)', 'T2 (Avr-Juin)', 'T3 (Juil-Sept)', 'T4 (Oct-Déc)']
-  const quarterData = [0, 1, 2, 3].map(q => {
-    const qb = bookings.filter(b => {
-      if (!b.booking_date || b.status !== 'completed') return false
-      const d = new Date(b.booking_date)
-      return d.getFullYear() === selectedYear && Math.floor(d.getMonth() / 3) === q
-    })
-    return qb.reduce((s, b) => s + montantHorsTaxe(b, artisan), 0)
-  })
-
-  const annualHT = quarterData.reduce((s, v) => s + v, 0)
-  const isEntreprise = orgRole === 'pro_societe'
   // Micro-entrepreneur : seuil BTP (vente/fourniture) = 188 700 € ; services = 77 700 € (2024+)
   // Pour les artisans BTP, le seuil applicable est celui du commerce (art. 293B CGI)
   const seuilMicroFR = 188700 // Seuil BTP (activités mixtes vente + prestation)
   const isAutoEntrepreneur = !isEntreprise && (isPt ? annualHT < 200000 : annualHT < seuilMicroFR)
-
-  // Fiscal calculations differ by status
-  let cotisationsSociales: number
-  let impotRevenu: number
-  let resultatApresCharges: number
-
-  if (isEntreprise) {
-    const resultatAvantIS = annualHT - totalExpenses
-    if (fiscalitePt) {
-      // Portugal : IRC, taux réduit des PME sur 50 000 € puis taux général de l'année (lib/fiscalite-pt.ts).
-      impotRevenu = estimerIrc(resultatAvantIS, selectedYear)
-    } else {
-      // Entreprise BTP: IS 15% ≤42500€, 25% au-delà + charges dirigeant estimées ~45% TNS
-      const is15 = Math.min(Math.max(resultatAvantIS, 0), 42500) * 0.15
-      const is25 = Math.max(resultatAvantIS - 42500, 0) * 0.25
-      impotRevenu = is15 + is25
-    }
-    cotisationsSociales = 0 // charges sociales dépendent du salaire dirigeant, pas du CA
-    resultatApresCharges = resultatAvantIS - impotRevenu
-  } else if (isPt) {
-    cotisationsSociales = annualHT * 0.70 * 0.214
-    impotRevenu = annualHT * 0.25
-    resultatApresCharges = annualHT - cotisationsSociales
-  } else {
-    cotisationsSociales = annualHT * 0.212
-    impotRevenu = annualHT * 0.017 // versement libératoire IR prestations de services (art. 151-0 CGI)
-    resultatApresCharges = annualHT - cotisationsSociales
-  }
 
   const textesFiscaux = textesSociete(paysFiscal, isPt, selectedYear, new Date())
   const calendrierArtisan = isPt ? calendrierFiscalPt(false) : null
@@ -609,7 +352,6 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
 
   // ── TVA : calcul status en temps réel ────────────────────────────────────
   // Sociétés au régime réel : toujours assujetties à la TVA (pas de franchise art. 293B)
-  const tvaCountry: TvaCountry = fiscalitePt ? 'PT' : 'FR'
   const tvaStatus: TvaStatusResult = isEntreprise
     ? {
         status: 'exceeded' as const, percent: 100, caHT: annualHT,
@@ -625,91 +367,10 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
   const titreTva = isPt ? tvaStatus.title.pt : tvaStatus.title.fr
   const finEmojiTva = (titreTva.codePointAt(0) ?? 0) >= 0x2190 ? titreTva.indexOf(' ') + 1 : 0
 
-  // Charger les settings TVA une fois au montage
-  useEffect(() => {
-    const loadTvaSettings = async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession()
-        if (!session?.access_token) return
-        const res = await fetch('/api/tva/settings', {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        })
-        if (res.ok) {
-          const data = await res.json()
-          setTvaAutoActivate(data.tva_auto_activate ?? false)
-        }
-      } catch (e) { console.warn('[compta] TVA settings error:', e) }
-    }
-    loadTvaSettings()
-  }, [])
-
-  // Vérifier le seuil TVA et créer une notification si nécessaire (run une seule fois par session)
-  useEffect(() => {
-    // Société portugaise : régime normal d'IVA, le seuil de l'art. 53.º ne la concerne pas, aucune alerte à créer.
-    if (tvaCheckDone || annualHT === 0 || (isEntreprise && fiscalitePt)) return
-    const checkTva = async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession()
-        if (!session?.access_token) return
-        setTvaCheckDone(true)
-        await fetch('/api/tva/check', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-          body: JSON.stringify({ ca_ht: annualHT, country: tvaCountry }),
-        })
-      } catch (e) { console.warn('[compta] TVA check error:', e) }
-    }
-    checkTva()
-  }, [annualHT, tvaCountry, tvaCheckDone, isEntreprise, fiscalitePt])
-
-  const toggleTvaAutoActivate = useCallback(async (value: boolean) => {
-    setTvaTogglingLoading(true)
-    try {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session?.access_token) return
-      const res = await fetch('/api/tva/settings', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ tva_auto_activate: value }),
-      })
-      if (res.ok) setTvaAutoActivate(value)
-    } catch {}
-    setTvaTogglingLoading(false)
-  }, [])
-
   const tv = useThemeVars(true)
 
   // (tabStyle and pillStyle removed — now using cpta-* CSS classes)
 
-
-  // ── Expense search/filter state for Revenus & Dépenses tabs ──
-  const [revenusSearch, setRevenusSearch] = useState('')
-  const [revenusFilter, setRevenusFilter] = useState('all')
-  const [depensesSearch, setDepensesSearch] = useState('')
-  const [depensesFilter, setDepensesFilter] = useState('all')
-
-  // Filtered revenus
-  const filteredRevenus = completedFiltered.filter(b => {
-    const clientName = b.notes?.match(/Client:\s*([^|.]+)/)?.[1]?.trim() || ''
-    const serviceName = b.services?.name || ''
-    const matchSearch = !revenusSearch || clientName.toLowerCase().includes(revenusSearch.toLowerCase()) || serviceName.toLowerCase().includes(revenusSearch.toLowerCase())
-    const matchFilter = revenusFilter === 'all' || (revenusFilter === 'completed' && b.status === 'completed')
-    return matchSearch && matchFilter
-  })
-
-  // Filtered depenses with search
-  const searchedExpenses = filteredExpenses.filter(e => {
-    const matchSearch = !depensesSearch || (e.label || '').toLowerCase().includes(depensesSearch.toLowerCase()) || (e.notes || '').toLowerCase().includes(depensesSearch.toLowerCase())
-    const matchFilter = depensesFilter === 'all' || e.category === depensesFilter
-    return matchSearch && matchFilter
-  })
-
-  // TVA deductible from expenses
-  const tvaDeductible = filteredExpenses.reduce((s, e) => {
-    const amount = parseFloat(String(e.amount || 0))
-    return s + (amount - amount / diviseurTtc)
-  }, 0)
-  const tvaCreditDebit = tvaCollectee - tvaDeductible
 
   return (
     <div>
@@ -913,8 +574,9 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
               <div className="cpta-stat-title">{isPt ? 'Pr\u00f3xima declara\u00e7ão' : 'Prochaine déclaration'}</div>
               <div className="cpta-stat-val" style={{ fontSize: 15 }}>
                 {isEntreprise ? textesFiscaux.prochaineDeclaration : isPt ? prochaineDeclarationIvaPt(new Date()) : (() => {
-                  const q = Math.floor(currentMonth / 3)
-                  const dates = ['30 Avril', '31 Juillet', '31 Oct', '31 Jan']
+                  // Un trimestre se déclare à l'URSSAF jusqu'à la fin du mois qui le suit : en janvier, l'échéance est le 31 janvier.
+                  const q = Math.ceil(currentMonth / 3) % 4
+                  const dates = ['31 Jan', '30 Avril', '31 Juillet', '31 Oct']
                   return dates[q] || 'Voir calendrier'
                 })()}
               </div>
@@ -930,8 +592,8 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
           <div className="v5-card" style={{ marginBottom: '1rem' }}>
             <div className="v5-st">
               {isPt
-                ? `Jornal de vendas: ${MONTH_FULL[selectedMonth]} ${selectedYear}`
-                : `Journal de ventes — ${MONTH_FULL[selectedMonth]} ${selectedYear}`}
+                ? `Jornal de vendas: ${periodeChoisie}`
+                : `Journal de ventes — ${periodeChoisie}`}
             </div>
             {completedFiltered.length === 0 ? (
               <div className="etat-vide etat-vide-t" style={{ padding: 30, textAlign: 'center', color: '#999', fontSize: 12 }}>
@@ -956,7 +618,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                       const serviceName = b.services?.name || (isPt ? 'Interven\u00e7ão' : 'Intervention')
                       return (
                         <tr key={b.id || idx}>
-                          <td>{b.booking_date ? new Date(b.booking_date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
+                          <td>{b.booking_date ? lireDateLocale(b.booking_date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
                           <td style={{ fontWeight: 600 }}>FAC-{String(idx + 1).padStart(3, '0')}</td>
                           <td>{clientName} — {serviceName}</td>
                           <td>—</td>
@@ -1030,7 +692,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                       const ht = montantHorsTaxe(b, artisan)
                       return (
                         <tr key={b.id || idx}>
-                          <td>{b.booking_date ? new Date(b.booking_date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
+                          <td>{b.booking_date ? lireDateLocale(b.booking_date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
                           <td style={{ fontWeight: 600 }}>{serviceName}</td>
                           <td>{clientName}</td>
                           <td>{formatEur(ht)}</td>
@@ -1140,7 +802,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   logiciel: '#1565C0', telephone: '#00695C', comptable: '#5D4037',
                   publicite: '#AD1457', bureau: '#37474F', autre: '#555',
                 }
-                const count = expenses.filter(e => e.category === c.key && e.date && new Date(e.date).getFullYear() === selectedYear).length
+                const count = expenses.filter(e => e.category === c.key && e.date && lireDateLocale(e.date).getFullYear() === selectedYear).length
                 return (
                   <div key={c.key} className="cpta-kpi">
                     <div className="cpta-kpi-lbl">{c.label}</div>
@@ -1186,7 +848,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                       }
                       return (
                         <tr key={e.id}>
-                          <td>{e.date ? new Date(e.date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
+                          <td>{e.date ? lireDateLocale(e.date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
                           <td style={{ fontWeight: 600 }}>{e.label}</td>
                           <td><span className={`badge ${badgeColor[e.category || 'autre'] || 'badge-gray'}`}>{cat?.label || e.category}</span></td>
                           <td style={{ fontWeight: 600 }}>{formatEur(parseFloat(String(e.amount ?? 0)))}</td>
@@ -1221,7 +883,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
             {/* TVA Declaration Card */}
             <div className="v5-card">
               <div className="v5-st">
-                {textesPays.titre(MONTH_FULL[selectedMonth], selectedYear)}
+                {textesPays.titre(periodeChoisie)}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.5rem', marginBottom: '.75rem' }}>
                 <div className="tuile-chiffre" style={{ background: 'var(--tv-bg, #F5F5F5)', borderRadius: 5, padding: '.75rem' }}>
@@ -1266,26 +928,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                 </a>
                 <button
                   className="v5-btn"
-                  onClick={() => {
-                    const header = [isPt ? 'Período' : 'Période', isPt ? 'Montante' : 'Montant'].join(',')
-                    const rows = [
-                      header,
-                      `${isPt ? 'Volume de negócios c/ IVA' : 'CA TTC'} ${currentYear},${chiffreAffaires.toFixed(2)}`,
-                      `${isPt ? 'Volume de negócios s/ IVA' : 'CA HT'} ${currentYear},${chiffreAffairesHT.toFixed(2)}`,
-                      `${isPt ? 'IVA recolhido' : 'TVA collectée'},${tvaCollectee.toFixed(2)}`,
-                      `${isPt ? 'IVA dedutível' : 'TVA déductible'},${tvaDeductible.toFixed(2)}`,
-                      `${isPt ? 'Saldo IVA' : 'Solde TVA'},${tvaCreditDebit.toFixed(2)}`,
-                    ].join('\n')
-                    const blob = new Blob([rows], { type: 'text/csv;charset=utf-8' })
-                    const url = URL.createObjectURL(blob)
-                    const a = document.createElement('a')
-                    a.href = url
-                    a.download = `tva-${currentYear}.csv`
-                    document.body.appendChild(a)
-                    a.click()
-                    document.body.removeChild(a)
-                    URL.revokeObjectURL(url)
-                  }}
+                  onClick={telechargerLaTva}
                 >
                   {'\uD83D\uDCE5'} {isPt ? 'Descarregar CSV' : 'Télécharger CSV'}
                 </button>
@@ -1449,10 +1092,10 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
               artisan={artisan}
               services={services}
               expenses={expenses}
-              annualHT={annualHT}
-              annualCA={bookings.filter(b => b.status === 'completed' && b.booking_date && new Date(b.booking_date).getFullYear() === currentYear).reduce((s, b) => s + (b.price_ttc || 0), 0)}
-              totalExpenses={expenses.filter(e => e.date && new Date(e.date).getFullYear() === currentYear).reduce((s, e) => s + parseFloat(String(e.amount || 0)), 0)}
-              quarterData={quarterData}
+              annualHT={annualHTDeLAnnee}
+              annualCA={annualCA}
+              totalExpenses={depensesDeLAnnee}
+              quarterData={trimestresDeLAnnee}
               currentMonth={currentMonth}
               currentYear={currentYear}
               formatEur={formatEur}

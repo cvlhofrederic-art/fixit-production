@@ -23,6 +23,7 @@ describe('nombres et montants', () => {
     expect([euros(147250), euros(36418.75), euros(5200.5), euros(-12), euros(0.999)])
       .toEqual(['147\u202f250\u00a0€', '36\u202f418,75\u00a0€', '5\u202f200,50\u00a0€', '-12\u00a0€', '1\u00a0€'])
     expect([pourcent(41.26), pourcent(30), pourcent(99.96), pourcent(-3.21)]).toEqual(['41,3%', '30%', '100%', '-3,2%'])
+    expect([pourcent(12.5, '\u00a0'), pourcent(30, ' ')]).toEqual(['12,5\u00a0%', '30 %'])
   })
 
   it('écart : son signe et toujours une décimale ; nul, sans signe', () => {

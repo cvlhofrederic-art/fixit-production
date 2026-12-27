@@ -102,6 +102,8 @@ type AiChatBotProps = {
   /** Image de Fixy (bouton, en-tête, messages) ; sans valeur, l'avatar habituel. Le tableau de bord donne celui du BTP
    *  Pro à une société (lib/btp/agents/avatars.ts) ; l'artisan garde le sien. */
   avatarFixy?: string
+  /** Hauteur à laisser libre en bas de l'écran, en pixels : le champ d'une conversation, que le bouton cacherait. */
+  basOccupe?: number
 }
 
 // Parser utilities imported from lib/chat-parsers.ts
@@ -109,7 +111,7 @@ type AiChatBotProps = {
 const ARTISAN_BTN_SIZE = 64
 const ARTISAN_BTN_KEY = 'fixy_artisan_btn_pos'
 
-export default function AiChatBot({ artisan, bookings, services, availability, dayServices, absences, onCreateRdv, onCreateDevis, onNavigate, onDataRefresh, avatarFixy }: AiChatBotProps) {
+export default function AiChatBot({ artisan, bookings, services, availability, dayServices, absences, onCreateRdv, onCreateDevis, onNavigate, onDataRefresh, avatarFixy, basOccupe = 0 }: AiChatBotProps) {
   const locale = useLocale()
   const dateFmtLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
   // Ligne du devis ou de la facture que prépare Fixy (lib/devis-prerempli.ts), réponse de l'IA comme lecture locale du
@@ -912,7 +914,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           // Repère du nouveau design du tableau de bord pro (design-nouveau.css) : ombre portée, sans anneau jaune.
           data-fixy-bulle=""
           className="fixed z-50 bg-white hover:bg-amber-50 rounded-full shadow-lg hover:shadow-xl transition-shadow flex items-center justify-center cursor-grab active:cursor-grabbing select-none border-2 border-[#FFC107]"
-          style={{ left: btnPos.x, top: btnPos.y, width: ARTISAN_BTN_SIZE, height: ARTISAN_BTN_SIZE, touchAction: 'none' }}
+          style={{ left: btnPos.x, top: basOccupe > 0 ? Math.min(btnPos.y, window.innerHeight - ARTISAN_BTN_SIZE - basOccupe) : btnPos.y, width: ARTISAN_BTN_SIZE, height: ARTISAN_BTN_SIZE, touchAction: 'none' }}
           title={locale === 'pt' ? 'Fixy, o seu assistente' : 'Fixy — votre assistant'}
           role="button"
           tabIndex={0}

@@ -9,6 +9,7 @@ import type { LectureHoraires } from '@/hooks/dashboard/useLectureHoraires'
 import { estSousCompteSociete } from '@/lib/documents/identite-documents'
 import { useLocale, useTranslation } from '@/lib/i18n/context'
 import type { Service } from '@/lib/types'
+import { ACCEPTATION } from '../commun/acceptation'
 import { EcranFinal, EnLecture, EnTeteEcran, type EntreeEcran } from '../commun/EcranFinal'
 import { Statut } from '../commun/Etiquettes'
 import { EtatVide } from '../commun/EtatVide'
@@ -85,15 +86,6 @@ function HorairesNonLus({ relire, isPt }: Readonly<{ relire: () => Promise<unkno
   )
 }
 
-/**
- * Pour une société, ce réglage ne confirme que les rendez-vous créés par Fixy : la demande d'un client attend toujours sa
- * validation (app/api/bookings). La phrase le dit dans les deux positions.
- */
-const PHRASES = {
-  automatique: { pt: 'Marcações do Fixy confirmadas, pedidos dos clientes por validar', fr: 'Rendez-vous de Fixy confirmés, demandes des clients à valider' },
-  manuel: { pt: 'Validação manual pelo responsável', fr: 'Validation manuelle par le responsable' },
-}
-
 interface AcceptationProps {
   automatique: boolean
   basculer: () => void
@@ -108,7 +100,7 @@ function Acceptation({ automatique, basculer, modifiable, isPt }: Readonly<Accep
     <article className="card hr-card">
       <h2 className="oc-h">{isPt ? 'Aceitação dos pedidos' : 'Acceptation des demandes'}</h2>
       <div className="hr-ac">
-        <p className={automatique ? undefined : 'man'} id={phrase}><Icone className="i" aria-hidden="true" />{PHRASES[automatique ? 'automatique' : 'manuel'][isPt ? 'pt' : 'fr']}</p>
+        <p className={automatique ? undefined : 'man'} id={phrase}><Icone className="i" aria-hidden="true" />{ACCEPTATION[automatique ? 'automatique' : 'manuel'][isPt ? 'pt' : 'fr']}</p>
         <button className="btn hr-mode" type="button" aria-pressed={automatique} aria-describedby={phrase} disabled={!modifiable} onClick={basculer}>
           {automatique ? <Statut ton="ok">{isPt ? 'Automático' : 'Automatique'}</Statut> : <Statut ton="mute">{isPt ? 'Manual' : 'Manuel'}</Statut>}
         </button>

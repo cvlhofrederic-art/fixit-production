@@ -26,7 +26,7 @@ import React from 'react'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { simulerLocation, type LocationSimulee } from '../helpers/simulations-dashboard'
 
 const mocks = vi.hoisted(() => ({
@@ -104,6 +104,7 @@ vi.mock('@/lib/service-utils', () => ({ getPriceRangeLabel: vi.fn(), getPricingU
 vi.mock('@/lib/messagerie-pro', () => ({ notificationOuvreMessagerie: vi.fn() }))
 
 import DashboardPageWrapper from '@/app/(commun)/pro/dashboard/page'
+import { laisserSortir, useSortieGardee } from '@/components/dashboard/final/commun/sortieGardee'
 import { droitsSimules, messagerieSimulee, proprietesRecues, remettreDroitsSimules, remettreMessagerieSimulee } from '../helpers/tableau-de-bord-pro-simule'
 import { canAccess, canWrite, getDefaultPermissionsForRole, type ProTeamRole } from '@/lib/permissions'
 import { cleDesignPro, enregistrerDesignPro, oublierChoixDeLaPage, type DesignPro } from '@/lib/design-pro/preference'
@@ -599,6 +600,20 @@ describe('tableau de bord BTP — ce qu’un salarié ouvre par l’adresse', ()
     expect(coquilleRecue(design)).toMatchObject({ espaceSalarie: true })
   })
 
+  it('design final, ?p=espace_salarie : le même écran refait, sa rubrique, et la pastille du menu qu’il tient à jour', async () => {
+    choisirDesign('final')
+    droitsDe('OUVRIER')
+    const salarie = utilisateur('pro_societe', { ...DEMONSTRATION, pro_team_role: 'OUVRIER', company_id: 'compte-gerant' })
+    const { container } = await ouvrir(salarie, { adresse: 'p=espace_salarie' })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('MinhaAreaFinal')])
+    expect(container.querySelector('.dn-crumb')).toBeNull()
+    const recues = proprietesRecues(mocks.etat, 'MinhaAreaFinal')
+    expect(recues).toMatchObject({ rubrique: 'Compte', artisan: expect.objectContaining({ id: 'fiche-1' }) })
+    act(() => { (recues?.onNouveauxChange as (n: number) => void)(3) })
+    const groupes = proprietesRecues(mocks.etat, 'MenuNouveau')?.groupes as GroupeMenuNouveau[]
+    expect(groupes.flatMap(({ entrees }) => entrees).find(({ id }) => id === 'espace_salarie')).toMatchObject({ badge: 3, badgeDocuments: true })
+  })
+
   it('rôle pas encore lu (premier rendu de usePermissions), ?p=espace_salarie : aucun renvoi', async () => {
     // Comme le vrai hook au premier rendu : rôle vide, que isGerant compte comme gérant.
     Object.assign(droitsSimules, { isGerant: true, proTeamRole: null, loading: false })
@@ -1060,27 +1075,58 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['home', 'TableauDeBordFinal', 'HomeSection'],
     ['revenus', 'RecettesFinal', 'StatsRevenusSection'],
     ['stats', 'StatistiquesFinal', 'StatsRevenusSection'],
+    ['devis', 'DevisFinal', 'DevisSection'],
+    ['factures', 'FacturesFinal', 'FacturesSection'],
+    ['comptabilite', 'ContabilidadeFinal', 'ComptabiliteSection'],
+    ['situations', 'SituationsFinal', 'SituationsTravaux'],
     ['garanties', 'RetenuesFinal', 'RetenuesGarantieSection'],
+    ['rentabilite', 'RentabilidadeFinal', 'RentabiliteChantierSection'],
     ['contrats', 'ContratsFinal', 'ContratsSection'],
     ['motifs', 'PrestationsFinal', 'PrestationsBTPSection'],
     ['prestations', 'PrestationsFinal', 'PrestationsBTPSection'],
     ['bibliotheque', 'PrestationsFinal', 'PrestationsBTPSection'],
     ['rapports', 'RapportsFinal', 'RapportsSection'],
     ['clients', 'ClientsFinal', 'ClientsSection'],
+    ['portail_client', 'PortalClienteFinal', 'PortailClientSection'],
     ['chantiers', 'ChantiersFinal', 'ChantiersBTPV2'],
     ['equipes', 'EquipesFinal', 'EquipesBTPV2'],
     ['photos_chantier', 'PhotosFinal', 'PhotosChantierSection'],
+    ['portfolio', 'ReferencesFinal', 'CarnetDeVisiteSection'],
     ['gantt', 'GanttFinal', 'GanttSection'],
     ['calendar', 'AgendaFinal', 'AgendaBtpSection'],
+    ['messages', 'MensagensFinal', 'MessagerieArtisan'],
+    ['comm_pro', 'MensagensFinal', 'MessagerieArtisan'],
     ['outillage', 'OutillageFinal', 'OutillageSection'],
     ['pointage', 'PointageFinal', 'PointageGeoSection'],
     ['horaires', 'HorairesFinal', 'HorairesSection'],
     ['gestion_comptes', 'ComptesFinal', 'CompteUtilisateursSection'],
     ['meteo', 'MeteoFinal', 'MeteoChantierSection'],
+    ['dpgf', 'ConcursosFinal', 'DPGFSection'],
+    ['pipeline', 'PipelineFinal', 'PipelineSection'],
+    ['marches', 'BolsaFinal', 'BourseAuxMarchesSection'],
+    ['sous_traitance', 'SubempreitadasFinal', 'SousTraitanceDC4Section'],
+    ['sous_traitance_offres', 'RecrutarFinal', 'SousTraitanceOffresSection'],
+    ['rfq_btp', 'RfqFinal', 'RFQSection'],
+    ['marketplace_btp', 'MarketplaceFinal', 'MarketplaceProBTPSection'],
+    ['estimation_materiaux', 'EstimativaFinal', 'EstimationMateriauxSection'],
+    ['dictionnaire_materiaux', 'DicionarioFinal', 'DictionnaireMateriauxSection'],
+    ['modules', 'ModulosFinal', 'ModulesSection'],
+    ['compta_btp', 'ContabilidadeIaFinal', 'ComptaBTPSection'],
+    ['contas', 'ContasFinal', 'ContasSection'],
+    ['help', 'AjudaFinal', 'AideSection'],
+    ['parrainage', 'ParrainageFinal', 'ParrainageSection'],
+    ['seguros', 'SegurosFinal', 'SegurosSection'],
+    ['agent_fixy', 'AgentesFinal', 'AgentsIaBtp'],
+    ['agent_max', 'AgentesFinal', 'AgentsIaBtp'],
+    ['agent_lea', 'AgentesFinal', 'AgentsIaBtp'],
+    ['agent_alfredo', 'AgentesFinal', 'AgentsIaBtp'],
+    ['agent_tempo', 'AgentesFinal', 'AgentsIaBtp'],
+    ['wallet', 'ConformidadeFinal', 'WalletConformiteSection'],
+    ['settings', 'PerfilFinal', 'SettingsSection'],
   ] as const
 
   it.each(ECRANS_REFAITS)('écran %s : %s et son propre fil dans le design final ; sinon %s, sous le fil de la page', async (ecran, final, actuel) => {
-    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar']), name: 'Pilotage' }]
+    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'devis', 'factures', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline', 'marches', 'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'marketplace_btp', 'estimation_materiaux', 'dictionnaire_materiaux', 'portail_client', 'rentabilite', 'modules', 'messages', 'compta_btp', 'help', 'parrainage', 'portfolio', 'seguros', 'agent_fixy', 'agent_max', 'agent_lea', 'agent_alfredo', 'agent_tempo', 'wallet', 'comptabilite', 'settings', 'contas']), name: 'Pilotage' }]
     mocks.useModuleCategories.mockReturnValue({ categories: menu, setCategories: () => {} })
     const options = ecran === 'home' ? {} : { adresse: `p=${ecran}` }
     choisirDesign('final')
@@ -1088,7 +1134,7 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     expect(sectionsAffichees(vueFinale)).toEqual([expect.stringContaining(final)])
     expect(vueFinale.querySelector('.dn-crumb')).toBeNull()
     // L'écran reçoit la rubrique où le menu le range, sous le nom de la maquette.
-    expect(proprietesRecues(mocks.etat, final)).toMatchObject({ rubrique: 'Gestion', artisan: expect.objectContaining({ id: 'fiche-1' }) })
+    expect(proprietesRecues(mocks.etat, final)).toMatchObject({ rubrique: ecran.startsWith('agent_') ? 'Agents IA' : 'Gestion', artisan: expect.objectContaining({ id: 'fiche-1' }) })
     cleanup()
 
     choisirDesign('nouveau')
@@ -1097,11 +1143,60 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     expect(vueActuelle.querySelectorAll('.dn-crumb')).toHaveLength(ecran === 'home' ? 0 : 1)
   })
 
-  it('design final : un écran pas encore refait garde celui d’avant et le fil de la page', async () => {
-    mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'situations']), name: 'Pilotage' }], setCategories: () => {} })
+  it.each([['devis', 'DevisFinal', 'devis'], ['factures', 'FacturesFinal', 'facture']] as const)('design final, %s : l’éditeur final à la place de la liste, sur le document demandé, et jamais celui de l’autre écran', async (ecran, liste, genre) => {
+    const { useBookings } = await import('@/hooks/dashboard') as unknown as { useBookings: () => Record<string, unknown> }
+    const reservations = useBookings()
+    mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'devis', 'factures']), name: 'Pilotage' }], setCategories: () => {} })
     choisirDesign('final')
-    const { container } = await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: 'p=situations' })
-    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('SituationsTravaux')])
+    const ouverture = genre === 'devis' ? 'showDevisForm' : 'showFactureForm'
+    const avec = async (document: unknown) => {
+      cleanup()
+      Object.assign(reservations, { [ouverture]: true, convertingDevis: document })
+      return (await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: `p=${ecran}` })).container
+    }
+    try {
+      const vue = await avec({ id: 'doc-1', docType: genre })
+      expect(sectionsAffichees(vue)).toEqual([expect.stringContaining('EditeurFinal')])
+      const editeur = proprietesRecues(mocks.etat, 'EditeurFinal') as Record<string, (...valeurs: unknown[]) => void>
+      expect(editeur).toMatchObject({ genre, cle: `${genre}-doc-1`, ouvert: { id: 'doc-1' }, artisan: expect.objectContaining({ id: 'fiche-1' }) })
+
+      // Écran quitté par le menu : l'éditeur répond d'abord, et rien ne change tant qu'il retient la suite.
+      const vers = editeur.aller as (page: string) => void
+      const retenues: Array<() => void> = []
+      const { unmount } = renderHook(() => useSortieGardee((suite) => retenues.push(suite) > 0))
+      act(() => vers('home'))
+      expect(sectionsAffichees(vue)).toEqual([expect.stringContaining('EditeurFinal')])
+      act(() => laisserSortir(retenues[0]))
+      expect(sectionsAffichees(vue)).not.toEqual([expect.stringContaining('EditeurFinal')])
+      unmount()
+      act(() => vers(ecran))
+
+      // Passer à un autre document, puis rendre la liste.
+      act(() => { editeur.ouvrirEditeur({ id: 'doc-2', docType: genre }) })
+      expect(reservations.setConvertingDevis).toHaveBeenLastCalledWith({ id: 'doc-2', docType: genre })
+      act(() => { editeur.fermer() })
+      expect(reservations[genre === 'devis' ? 'setShowDevisForm' : 'setShowFactureForm']).toHaveBeenLastCalledWith(false)
+      expect(reservations.setConvertingDevis).toHaveBeenLastCalledWith(null)
+
+      // Un devis resté choisi n'entre pas dans l'éditeur de factures.
+      if (genre === 'facture') {
+        await avec({ id: 'devis-1', docType: 'devis' })
+        expect(proprietesRecues(mocks.etat, 'EditeurFinal')).toMatchObject({ cle: 'facture-neuf', ouvert: null })
+      }
+    } finally {
+      delete reservations[ouverture]
+      reservations.convertingDevis = null
+    }
+    cleanup()
+    const rendue = (await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: `p=${ecran}` })).container
+    expect(sectionsAffichees(rendue)).toEqual([expect.stringContaining(liste)])
+  })
+
+  it('design final : un écran que la maquette ne montre pas garde celui d’avant et le fil de la page', async () => {
+    mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'materiaux']), name: 'Pilotage' }], setCategories: () => {} })
+    choisirDesign('final')
+    const { container } = await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: 'p=materiaux' })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('MateriauxSection')])
     expect(container.querySelector('.dn-crumb')).toHaveTextContent('Tableau de bordGestion')
   })
 
@@ -1584,6 +1679,29 @@ describe('devis prérempli depuis un ordre de mission', () => {
     const devis = await devisPrerempli()
     expect(devis.prestationDate).toBe('')
     expect(devis.notes).toBe('Mission : Fuite toiture\nLieu d\'intervention : 1 rue Exemple\nDate souhaitée : 20/12/2026')
+  })
+
+  it.each([['proposerDevis', 'devis'], ['facturer', 'facture']] as const)('design final, %s : le même document prérempli, de type %s', async (geste, docType) => {
+    choisirDesign('final')
+    await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: 'p=messages' })
+    const chiffrer = proprietesRecues(mocks.etat, 'MensagensFinal')?.[geste] as (m: unknown) => void
+    act(() => { chiffrer(MISSION) })
+    const { useBookings } = await import('@/hooks/dashboard')
+    const page = (useBookings as unknown as () => { setConvertingDevis: Mock; setShowDevisForm: Mock; setShowFactureForm: Mock })()
+    expect(page.setConvertingDevis.mock.lastCall?.[0]).toMatchObject({ docType, clientName: 'Syndic Exemple', prestationDate: '', interventionAddress: '1 rue Exemple' })
+    expect(docType === 'devis' ? page.setShowDevisForm : page.setShowFactureForm).toHaveBeenCalledWith(true)
+  })
+
+  it.each([['calendar', 'AgendaFinal', 'openDashMessages'], ['messages', 'MensagensFinal', 'ouvrirMessagesDuRendezVous']])('design final, ?p=%s : les messages d’un rendez-vous s’ouvrent dans la fenêtre du design, une seule', async (section, ecran, geste) => {
+    const ancienne = vi.fn()
+    messagerieSimulee.valeur = { openDashMessages: ancienne }
+    choisirDesign('final')
+    await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: `p=${section}` })
+    const rendezVous = { id: 'rdv-1' }
+    act(() => { (proprietesRecues(mocks.etat, ecran)?.[geste] as (r: unknown) => void)(rendezVous) })
+    const recues = proprietesRecues(mocks.etat, 'MessagesRendezVous')
+    expect(recues).toMatchObject({ rendezVous, compte: 'compte-1' })
+    expect(ancienne).not.toHaveBeenCalled()
   })
 
   it('artisan : inchangé, la date souhaitée reste la date de prestation', async () => {

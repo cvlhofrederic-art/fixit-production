@@ -4,7 +4,8 @@
  */
 
 import { cleDate } from '@/lib/agenda/dates'
-import { acomptesSurFacture, numeroDe, parentDe, sousTypeDe } from '@/lib/documents/liste-effective'
+import { genreFacture } from '@/lib/btp/genre-facture'
+import { acomptesSurFacture, numeroDe, parentDe } from '@/lib/documents/liste-effective'
 import { acomptesDeLaFacture } from '@/lib/documents/paiement-facture'
 import { facturesEmisesPourDevis } from '@/lib/facture-depuis-devis'
 import { jourDe, somme, type Facturation, type FacturePainel, type Mouvement, type Paiement } from './painel'
@@ -56,12 +57,13 @@ export type NatureDuPaiement =
 
 const situationsDuDevis = (facture: FacturePainel, documents: readonly FacturePainel[]) =>
   facturesEmisesPourDevis({ docNumber: facture.sourceDevisNumber, id: facture.sourceDevisId }, documents as Parameters<typeof facturesEmisesPourDevis>[1])
-    .filter((autre) => sousTypeDe(autre) === 'situation')
+    .filter((autre) => genreFacture(autre) === 'situation')
 
 /** `documents` : devis et factures de la page, brouillons compris. */
 export function natureDuPaiement(document: FacturePainel, documents: readonly FacturePainel[]): NatureDuPaiement {
   const parent = parentDe(document)
-  switch (sousTypeDe(document)) {
+  const type = genreFacture(document)
+  switch (type) {
     case 'avoir': return { genre: 'avoir' }
     case 'situation': return { genre: 'situation' }
     case 'acompte': return acomptesSurFacture(documents).has(parent) ? { genre: 'acompteSurFacture', facture: parent } : { genre: 'acompte' }
@@ -69,7 +71,8 @@ export function natureDuPaiement(document: FacturePainel, documents: readonly Fa
       const acomptes = acomptesDeLaFacture(document, documents)
       const numero = numeroDe(document)
       if (acomptes.some((acompte) => parentDe(acompte) === numero)) return { genre: 'solde' }
-      return { genre: acomptes.length > 0 || situationsDuDevis(document, documents).length > 0 ? 'finale' : 'unique' }
+      // Une facture de solde n'est jamais seule, même si ses acomptes ne sont plus dans la liste.
+      return { genre: type === 'solde' || acomptes.length > 0 || situationsDuDevis(document, documents).length > 0 ? 'finale' : 'unique' }
     }
   }
 }

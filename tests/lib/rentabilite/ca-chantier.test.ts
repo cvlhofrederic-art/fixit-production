@@ -40,6 +40,7 @@ describe('caParChantier — une facture n\'est imputée qu\'à un seul chantier,
     expect(r.parChantier.get('ch-a')).toBeUndefined()
     expect(r.parChantier.get('ch-b')).toBeUndefined()
     expect([...r.clientsAmbigus]).toEqual(['sci les tilleuls'])
+    expect(r.facturesAmbigues).toBe(1)
   })
 
   it('rattachée explicitement : imputée à ce chantier, même si le client en a deux', () => {
@@ -176,5 +177,18 @@ describe('rattachementAuxChantiers', () => {
     expect(rattacher({ clientName: 'Inconnu' })).toEqual({ chantierId: null, clientAmbigu: null })
     expect(rattacher({})).toEqual({ chantierId: null, clientAmbigu: null })
     expect(rattacher({ chantierId: 'ch-disparu', clientName: 'EURL Martin' })).toEqual({ chantierId: null, clientAmbigu: null })
+  })
+})
+
+describe('facturesAmbigues', () => {
+  it('compte les factures d’un client à plusieurs chantiers, sans chantier relié', () => {
+    const facture = (numero: string, plus: Record<string, unknown> = {}) => ({
+      docType: 'facture', docNumber: numero, status: 'envoye', clientName: 'Client A', lines: [{ qty: 1, priceHT: 100, totalHT: 100 }], ...plus,
+    })
+    const deux = [{ id: 'c1', client: 'Client A' }, { id: 'c2', client: 'client a' }]
+    const documents = [facture('F-1'), facture('F-2'), facture('F-3', { chantierId: 'c1' }), facture('F-4', { clientName: 'Autre' })]
+    expect(caParChantier(documents, deux).facturesAmbigues).toBe(2)
+    expect(caParChantier(documents, deux.slice(0, 1)).facturesAmbigues).toBe(0)
+    expect(caParChantier(documents, []).facturesAmbigues).toBe(0)
   })
 })

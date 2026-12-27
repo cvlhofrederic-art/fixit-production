@@ -26,9 +26,10 @@ export type EnvoyerOutillage = (corps: CorpsOutillage) => Promise<ResultatOutill
 
 const URL_OUTILLAGE = '/api/btp/outillage'
 
-export function useOutillage() {
+/** `lire` à faux : un compte sans accès à l'outillage ne demande rien au serveur, qui refuserait. */
+export function useOutillage({ lire = true }: Readonly<{ lire?: boolean }> = {}) {
   const [contexte, setContexte] = useState<ContexteOutillage | null>(null)
-  const [chargement, setChargement] = useState(true)
+  const [chargement, setChargement] = useState(lire)
   const [erreur, setErreur] = useState<string | null>(null)
   const fuseau = useMemo(fuseauDuTelephone, [])
   const monte = useRef(true)
@@ -70,9 +71,9 @@ export function useOutillage() {
 
   useEffect(() => {
     monte.current = true
-    void recharger()
+    if (lire) void recharger()
     return () => { monte.current = false }
-  }, [recharger])
+  }, [lire, recharger])
 
   return { contexte, chargement, erreur, recharger, envoyer }
 }

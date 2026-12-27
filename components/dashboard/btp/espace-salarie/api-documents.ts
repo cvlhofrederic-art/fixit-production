@@ -185,6 +185,13 @@ export async function ouvrirDocument(id: string, base = URL_DOCUMENTS): Promise<
 }
 
 type DocumentAvecLien = DocumentSalarieEcran & { url: string | null }
+interface DocumentLu { document: DocumentSalarieEcran; fichier: Blob }
+
+interface OptionsArchive {
+  nomArchive: string
+  isPt: boolean
+  onProgression?: (faits: number, total: number) => void
+}
 
 export interface ResultatArchive {
   /** Documents rangés dans l'archive. */
@@ -200,7 +207,7 @@ export interface ResultatArchive {
  */
 export async function telechargerTout(
   cibles: readonly string[],
-  options: { nomArchive: string; isPt: boolean; onProgression?: (faits: number, total: number) => void },
+  options: OptionsArchive,
 ): Promise<Resultat<ResultatArchive>> {
   const documents: DocumentAvecLien[] = []
   for (const cible of cibles) {
@@ -214,7 +221,7 @@ export async function telechargerTout(
 
   const origines = originesSupabase()
   const echecs: string[] = []
-  const lus: Array<{ document: DocumentAvecLien; fichier: Blob }> = []
+  const lus: DocumentLu[] = []
   for (const [rang, document] of documents.entries()) {
     const url = toSafeUrl(document.url, { allowedOrigins: origines })
     const fichier = url ? await lireFichier(url.toString()) : null
@@ -222,6 +229,47 @@ export async function telechargerTout(
     else echecs.push(document.titre)
     options.onProgression?.(rang + 1, documents.length)
   }
+  return remettre(lus, echecs, options)
+}
+
+/** Adresses signées que le serveur donne en une minute (60), moins celles des autres clics. */
+const ADRESSES_PAR_MINUTE = 50
+/** Moment de chacune des dernières demandes : deux rubriques prises ensemble, ou l'une après l'autre, partagent cette limite. */
+const demandes: number[] = []
+
+async function attendreSonTour(): Promise<void> {
+  const maintenant = performance.now()
+  const tour = demandes.length < ADRESSES_PAR_MINUTE ? maintenant : Math.max(maintenant, demandes[0] + 60_000)
+  demandes.push(tour)
+  if (demandes.length > ADRESSES_PAR_MINUTE) demandes.shift()
+  if (tour > maintenant) await new Promise(suite => { setTimeout(suite, tour - maintenant) })
+}
+
+/**
+ * Tous les documents d'une liste, demandés un par un : le serveur note comme ouvert chaque document dont il donne l'adresse,
+ * alors que `telechargerTout` note d'un coup toute la fiche. `onDemande` suit chacun d'eux.
+ */
+export async function telechargerDocuments(
+  documents: readonly DocumentSalarieEcran[],
+  options: OptionsArchive & { onDemande?: (document: DocumentSalarieEcran) => void },
+): Promise<Resultat<ResultatArchive>> {
+  if (documents.length === 0) return { ok: true, telecharges: 0, echecs: [] }
+  const echecs: string[] = []
+  const lus: DocumentLu[] = []
+  for (const [rang, document] of documents.entries()) {
+    await attendreSonTour()
+    const adresse = await adresseSignee(document.id, true)
+    if (adresse.ok) options.onDemande?.(document)
+    const fichier = adresse.ok ? await lireFichier(adresse.url.toString()) : null
+    if (fichier) lus.push({ document, fichier })
+    else echecs.push(document.titre)
+    options.onProgression?.(rang + 1, documents.length)
+  }
+  return remettre(lus, echecs, options)
+}
+
+/** Remet au navigateur les fichiers lus : une archive rangée par rubrique, ou le fichier lui-même s'il est seul. */
+async function remettre(lus: readonly DocumentLu[], echecs: string[], options: OptionsArchive): Promise<Resultat<ResultatArchive>> {
   if (lus.length === 0) return { ok: false, code: 'telechargement_impossible' }
 
   if (lus.length === 1) {
