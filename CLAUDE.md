@@ -93,9 +93,10 @@ Lire le fichier concerné AVANT toute modification de son domaine. Non optionnel
   (`lib/design-pro/preference.ts`), avec les écrans d'avant, que des commentaires du code appellent « l'écran actuel ».
   Un module absent de `final/ecrans.ts` garde son écran d'avant. Données, droits et calculs passent par les mêmes hooks
   que l'écran d'avant (`hooks/dashboard/`, `lib/btp/`) : une correction de logique s'y fait une fois pour les deux ; une
-  correction d'affichage se regarde dans les deux, en portugais et en français. La feuille `app/(commun)/pro/dashboard/vitfix-pro.css`, isolée sous `.vfx`, est celle de la
-  maquette : elle ne se modifie pas et ne se complète pas. Pièces communes dans `final/commun/` ; `page.tsx` charge ces
-  écrans avec `ssr: false`, leur code reste hors du Worker (garde `tests/pro-dashboard/ecrans-finaux-hors-serveur.test.ts`).
+  correction d'affichage se regarde dans les deux, en portugais et en français. La feuille
+  `app/(commun)/pro/dashboard/vitfix-pro.css`, isolée sous `.vfx`, est celle de la maquette : elle ne se modifie pas et
+  ne se complète pas. Pièces communes dans `final/commun/` ; `page.tsx` charge ces écrans avec `ssr: false`, leur code
+  reste hors du Worker (garde `tests/pro-dashboard/ecrans-finaux-hors-serveur.test.ts`).
 - `app/(commun)/{client,artisan}/` → landings pubs
 - `app/(commun)/coproprietaire/dashboard` → portail copropriétaire (actif depuis le 17/10/2026) : huit écrans (le super admin y a en plus un lien vers Vitfix Signal)
   `components/coproprietaire-dashboard/ecrans/`, données réelles du syndic via `GET /api/coproprietaire/espace`
