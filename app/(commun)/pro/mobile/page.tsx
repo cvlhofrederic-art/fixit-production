@@ -16,7 +16,7 @@ import { enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { SELECT_PROPRE_FICHE } from '@/lib/fiche-publique'
 import { mentionTaxe, notePrixSaisi, prestationAuPrixClient, recetteHorsTaxe, tauxTvaCatalogue } from '@/lib/prix-client'
-import { parseServiceRange } from '@/lib/service-utils'
+import { uniteEtiquetee } from '@/lib/service-utils'
 import { genererJetonSuivi } from '@/lib/security/tracking-token'
 import dynamic from 'next/dynamic'
 import type { User } from '@supabase/supabase-js'
@@ -985,9 +985,13 @@ export default function MobileDashboard() {
       const savedRanges = localStorage.getItem(`fixit_service_ranges_${artisanData.id}`)
       if (savedRanges) {
         // Le prix de la base fait foi, comme pour le rendez-vous, et son unité le suit : il a pu changer depuis, sur l'ordinateur.
+        // Une prestation créée ici avant le 18/12/2026 n'a pas d'étiquette, et la base n'en a que la moyenne : l'appareil garde
+        // alors la fourchette et l'unité saisies, comme avant.
         const ranges = JSON.parse(savedRanges)
         for (const s of sData || []) {
-          if (ranges[s.id]) ranges[s.id] = { ...ranges[s.id], priceMin: s.price_ht ?? 0, priceMax: s.price_ttc ?? 0, pricingUnit: parseServiceRange(s).unit }
+          const gardee = ranges[s.id]
+          const pricingUnit = uniteEtiquetee(s.description)
+          if (gardee && pricingUnit) ranges[s.id] = { ...gardee, priceMin: s.price_ht ?? 0, priceMax: s.price_ttc ?? 0, pricingUnit }
         }
         setServiceRanges(ranges)
       }

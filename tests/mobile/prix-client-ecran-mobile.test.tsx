@@ -94,6 +94,26 @@ describe('nouveau rendez-vous : le prix que paie le client', () => {
     expect(JSON.parse(document.querySelector('pre')!.textContent!)).toEqual({ ...gardee, s1: lue })
     expect(JSON.parse(localStorage.getItem('fixit_service_ranges_fiche-artisan')!)).toEqual(gardee)
   })
+
+  it.each([
+    ['sans étiquette (créée ici avant le 18/12/2026) : celle de l’appareil', 'Pose de prise', 'heure'],
+    ['étiquetée au m² sur l’ordinateur : celle de la base', '[unit:m2|min:100|max:150]', 'm2'],
+    ['ancienne étiquette « forfait » : celle de la base', 'Pose [forfait]', 'forfait'],
+  ])('unité d’une prestation %s', async (_cas, description, pricingUnit) => {
+    localStorage.setItem('fixit_service_ranges_fiche-artisan', JSON.stringify({ s1: { ...FOURCHETTE, pricingUnit: 'heure' } }))
+    banc.prestations = [{ ...PRESTATION, description }]
+    await ouvrir('fr', SOCIETE, 'Nouveau rendez-vous')
+    expect(JSON.parse(document.querySelector('pre')!.textContent!)).toEqual({ s1: { ...FOURCHETTE, pricingUnit } })
+  })
+
+  // L'écran n'écrivait alors en base que la moyenne et son hors taxe : la fourchette saisie n'existe que sur l'appareil.
+  it('prestation créée ici avant le 18/12/2026, sans étiquette en base : la fourchette saisie reste celle de l’appareil', async () => {
+    const saisie = { s1: { priceMin: 80, priceMax: 120, durationEstimate: '', pricingUnit: 'heure' } }
+    localStorage.setItem('fixit_service_ranges_fiche-artisan', JSON.stringify(saisie))
+    banc.prestations = [{ ...PRESTATION, description: null, price_ht: 83.33, price_ttc: 100 }]
+    await ouvrir('fr', SOCIETE, 'Nouveau rendez-vous')
+    expect(JSON.parse(document.querySelector('pre')!.textContent!)).toEqual(saisie)
+  })
 })
 
 // « Devis » de l'accueil ; les deux boutons de l'onglet Documents : tests/components/devis-rapide-mobile-taux-iva.test.tsx.
