@@ -161,6 +161,7 @@ const ClientsFinal = dynamic(() => import('@/components/dashboard/final/clients/
 const ComptesFinal = dynamic(() => import('@/components/dashboard/final/comptes/ComptesFinal'), { ssr: false, loading: SectionLoader })
 const ConcursosFinal = dynamic(() => import('@/components/dashboard/final/concursos/ConcursosFinal'), { ssr: false, loading: SectionLoader })
 const SubempreitadasFinal = dynamic(() => import('@/components/dashboard/final/subempreitadas/SubempreitadasFinal'), { ssr: false, loading: SectionLoader })
+const ConformidadeFinal = dynamic(() => import('@/components/dashboard/final/conformidade/ConformidadeFinal'), { ssr: false, loading: SectionLoader })
 const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrats/ContratsFinal'), { ssr: false, loading: SectionLoader })
 const EstimativaFinal = dynamic(() => import('@/components/dashboard/final/estimativa/EstimativaFinal'), { ssr: false, loading: SectionLoader })
 const EquipesFinal = dynamic(() => import('@/components/dashboard/final/equipes/EquipesFinal'), { ssr: false, loading: SectionLoader })
@@ -1717,9 +1718,9 @@ function DashboardPage() {
           {/* ────── WALLET CONFORMITÉ ────── */}
           {activePage === 'wallet' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na conformidade' : 'Erreur dans la conformité'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="animate-fadeIn">
-              <WalletConformiteSection artisan={artisan!} orgRole={orgRole} pays={paysSociete} />
-            </div>
+            {designFinal && artisan
+              ? <ConformidadeFinal artisan={artisan} {...entreeEcranFinal} />
+              : <div className="animate-fadeIn"><WalletConformiteSection artisan={artisan!} orgRole={orgRole} pays={paysSociete} /></div>}
             </FiletSocieteBtp>
           )}
 

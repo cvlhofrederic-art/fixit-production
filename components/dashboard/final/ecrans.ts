@@ -33,6 +33,7 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   gantt: () => import('./gantt/GanttFinal'),
   pointage: () => import('./pointage/PointageFinal'),
   horaires: () => import('./horaires/HorairesFinal'),
+  wallet: () => import('./conformidade/ConformidadeFinal'),
   gestion_comptes: () => import('./comptes/ComptesFinal'),
   meteo: () => import('./meteo/MeteoFinal'),
   dpgf: () => import('./concursos/ConcursosFinal'),
