@@ -79,21 +79,15 @@ describe('facture à émettre et devis : inchangés', () => {
     vi.useRealTimers()
   })
 
-  // Un devis signé basculé en facture n'a pas émis de facture : ni son envoi ni son statut ne passent à la facture.
-  it('devis signé basculé en facture : la facture est émise à sa validation, ou reste à émettre', async () => {
-    const DEVIS = { ...FACTURE, docType: 'devis', docNumber: 'DEV-2026-012', status: 'signed' }
-    ouvrir(DEVIS)
-    fireEvent.click(screen.getByRole('button', { name: 'Facture proforma' }))
+  // L'onglet d'un document numéroté est figé : ni l'envoi ni le statut d'un devis signé ne passent à une facture.
+  it('devis signé : l’onglet « Facture proforma » est fermé, il reste un devis', () => {
+    ouvrir({ ...FACTURE, docType: 'devis', docNumber: 'DEV-2026-012', status: 'signed' })
+    const onglet = screen.getByRole('button', { name: 'Facture proforma' })
+    expect(onglet).toBeDisabled()
+    fireEvent.click(onglet)
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer brouillon' }))
-    expect(enregistree()).toMatchObject({ docType: 'facture' })
-    expect(enregistree()?.sentAt).toBeUndefined()
-
-    cleanup()
-    ouvrir(DEVIS)
-    fireEvent.click(screen.getByRole('button', { name: 'Facture proforma' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Valider et enregistrer' }))
-    await waitFor(() => expect(enregistree()).toMatchObject({ docType: 'facture', status: 'envoye' }))
-    expect(enregistree()).toMatchObject({ sentAt: '2026-12-26T10:00:00.000Z' })
+    expect(enregistree()).toMatchObject({ docType: 'devis', docNumber: 'DEV-2026-012' })
+    expect(JSON.parse(localStorage.getItem(CLE) || '[]')).toHaveLength(1)
     vi.useRealTimers()
   })
 })

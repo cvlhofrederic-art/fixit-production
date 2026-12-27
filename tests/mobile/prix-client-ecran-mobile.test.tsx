@@ -11,18 +11,22 @@ import MobileHomeSection from '@/components/pro-mobile/pages/MobileHomeSection'
 import { creerBancEcranMobile, simulationsEcranMobile } from '../helpers/ecran-mobile-simule'
 
 const PRESTATION = { id: 's1', artisan_id: 'fiche-artisan', name: 'Pose de prise', description: '[unit:forfait|min:100|max:150] [scope:mo]', price_ht: 100, price_ttc: 150, duration_minutes: 60, active: true }
-// Fourchette gardée sur l'appareil à la création d'une prestation : l'écran la préfère au catalogue.
+// Fourchette gardée sur l'appareil à la création d'une prestation.
 const FOURCHETTE = { priceMin: 100, priceMax: 150 }
 const SOCIETE = { legal_form: 'SARL', language: 'fr' }
 const SOCIETE_PT = { legal_form: 'Lda', language: 'pt' }
 const SANS_TVA = { legal_form: 'EI', language: 'fr' }
+const SANS_TVA_PT = { legal_form: 'ENI', language: 'pt' }
 
-function SectionReduite(props: { setMotifModal?: (ouvert: boolean) => void; setShowNewRdv?: (ouvert: boolean) => void; totalRevenue?: number }) {
+type Ouvrir = (ouvert: boolean) => void
+function SectionReduite(props: { setMotifModal?: Ouvrir; setShowNewRdv?: Ouvrir; setShowDevisModal?: Ouvrir; totalRevenue?: number; serviceRanges?: object }) {
   return props.setShowNewRdv ? (
     <>
       <output>{props.totalRevenue}</output>
+      <pre>{JSON.stringify(props.serviceRanges)}</pre>
       <button type="button" onClick={() => props.setMotifModal?.(true)}>Nouveau motif</button>
       <button type="button" onClick={() => props.setShowNewRdv?.(true)}>Nouveau rendez-vous</button>
+      <button type="button" onClick={() => props.setShowDevisModal?.(true)}>Devis rapide</button>
     </>
   ) : null
 }
@@ -71,13 +75,53 @@ describe('nouveau rendez-vous : le prix que paie le client', () => {
     expect(banc.ecritures[0]).toMatchObject({ table: 'bookings', valeur: { service_id: 's1', price_ht, price_ttc } })
   })
 
+  // Prestation créée sur l'appareil à 50-80 €, puis changée sur l'ordinateur : le menu annonçait l'ancien prix, le
+  // rendez-vous s'enregistrait au nouveau. Les listes de ses prestations reçoivent la même fourchette.
   it.each([
-    ['société en France', 'fr', SOCIETE, FOURCHETTE, 'Pose de prise — 120€ - 180€ TTC'],
-    ['société au Portugal, TVA qui tombe sur un demi-centime', 'pt', SOCIETE_PT, { priceMin: 29.5, priceMax: 57.5 }, 'Pose de prise — 36,29€ - 70,73€ c/ IVA'],
-  ])('fourchette gardée sur l’appareil, %s : au prix du client aussi', async (_cas, langue, forme, fourchette, choix) => {
-    localStorage.setItem('fixit_service_ranges_fiche-artisan', JSON.stringify({ s1: fourchette }))
+    ['société en France', 'fr', SOCIETE, 100, 150, 'Pose de prise — 120€ - 180€ TTC'],
+    ['société au Portugal, TVA qui tombe sur un demi-centime', 'pt', SOCIETE_PT, 29.5, 57.5, 'Pose de prise — 36,29€ - 70,73€ c/ IVA'],
+    ['sans TVA en France', 'fr', SANS_TVA, 100, 150, 'Pose de prise — 100€ - 150€'],
+    ['sans TVA au Portugal', 'pt', SANS_TVA_PT, 100, 150, 'Pose de prise — 100€ - 150€'],
+    ['prix retiré sur l’ordinateur', 'fr', SANS_TVA, null, null, 'Pose de prise — 0€ - 0€'],
+  ])('fourchette gardée sur l’appareil, %s : au prix de la base, comme le rendez-vous', async (_cas, langue, forme, price_ht, price_ttc, choix) => {
+    const gardee = { s1: { priceMin: 50, priceMax: 80, durationEstimate: '1h à 2h', pricingUnit: 'heure' }, supprimee: FOURCHETTE }
+    localStorage.setItem('fixit_service_ranges_fiche-artisan', JSON.stringify(gardee))
+    banc.prestations = [{ ...PRESTATION, price_ht, price_ttc }, { ...PRESTATION, id: 'absente-de-la-copie' }]
     await ouvrir(langue, forme, 'Nouveau rendez-vous')
     expect(await screen.findByRole('option', { name: choix })).toBeInTheDocument()
+    // L'unité suit le prix (« 45 € l'heure » n'est pas « 45 € le m² ») ; la durée n'existe que sur l'appareil.
+    const lue = { priceMin: price_ht ?? 0, priceMax: price_ttc ?? 0, durationEstimate: '1h à 2h', pricingUnit: 'forfait' }
+    expect(JSON.parse(document.querySelector('pre')!.textContent!)).toEqual({ ...gardee, s1: lue })
+    expect(JSON.parse(localStorage.getItem('fixit_service_ranges_fiche-artisan')!)).toEqual(gardee)
+  })
+})
+
+// « Devis » de l'accueil ; les deux boutons de l'onglet Documents : tests/components/devis-rapide-mobile-taux-iva.test.tsx.
+describe('devis rapide', () => {
+  it.each([
+    ['société en France', 'fr', SOCIETE, '20% (normal)'],
+    ['société au Portugal', 'pt', SOCIETE_PT, '23% (normal)'],
+    ['sans TVA en France', 'fr', SANS_TVA, '0% (exonéré)'],
+    ['sans TVA au Portugal', 'pt', SANS_TVA_PT, '0% (exonéré)'],
+    ['forme juridique inconnue', 'fr', {}, '0% (exonéré)'],
+    ['société portugaise, écran français', 'fr', SOCIETE_PT, '20% (normal)'],
+    ['société française, écran portugais', 'pt', SOCIETE, '23% (normal)'],
+  ])('taux proposé, %s', async (_cas, langue, forme, taux) => {
+    await ouvrir(langue, forme, 'Devis rapide')
+    expect(await screen.findByDisplayValue(/%/)).toHaveDisplayValue(taux)
+  })
+
+  it('SMS et e-mail du client : « Valide jusqu\'au », sans code HTML', async () => {
+    await ouvrir('fr', SANS_TVA, 'Devis rapide')
+    fireEvent.change(await screen.findByPlaceholderText('Nom du client'), { target: { value: 'Alix Essai' } })
+    fireEvent.change(screen.getByPlaceholderText(/^ex: Remplacement robinet/), { target: { value: 'Dépannage' } })
+    fireEvent.change(screen.getByPlaceholderText('0'), { target: { value: '100' } })
+    fireEvent.click(screen.getByRole('button', { name: '✨ Générer le devis' }))
+    for (const envoi of ['💬 Envoyer SMS', '📧 Envoyer par email']) {
+      const texte = decodeURIComponent(screen.getByRole('link', { name: envoi }).getAttribute('href')!)
+      expect(texte).toMatch(/\nValide jusqu'au : \d{2}\/\d{2}\/\d{4}\n/)
+      expect(texte).toContain('Total TTC : 100.00 €')
+    }
   })
 })
 

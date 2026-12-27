@@ -17,6 +17,7 @@ import { paysOuLangue } from '@/lib/btp/pays-societe'
 import { nomDocumentDuPays, nomDocumentPt } from '@/lib/wallet-conformite-pt'
 import { alertesAccueilSeguros } from '@/lib/btp/seguros-textes'
 import { docRevenueHT } from '@/lib/stats-doc-total'
+import { recetteHorsTaxe } from '@/lib/prix-client'
 import {
   documentsPourSynthese, estAnnule, estDevisRefuse, estDevisSigne, estDocumentEmis, estDuType, estFacturePayee,
 } from '@/lib/documents/liste-effective'
@@ -28,7 +29,6 @@ interface HomeSectionProps {
   services: Service[]
   pendingBookings: Booking[]
   completedBookings: Booking[]
-  totalRevenue: number
   firstName: string
   navigateTo: (page: string) => void
   setShowNewRdv: (v: boolean) => void
@@ -54,10 +54,10 @@ function getInitials(name: string): string {
   return '??'
 }
 
+/** Numéro de semaine ISO, celui de la France et du Portugal : du lundi au dimanche, dans l'année de son jeudi. */
 function getWeekNumber(d: Date): number {
-  const oneJan = new Date(d.getFullYear(), 0, 1)
-  const days = Math.floor((d.getTime() - oneJan.getTime()) / 86400000)
-  return Math.ceil((days + oneJan.getDay() + 1) / 7)
+  const jeudi = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 4 - (d.getDay() || 7))
+  return 1 + Math.floor(joursEntre(`${jeudi.getFullYear()}-01-01`, cleDate(jeudi)) / 7)
 }
 
 interface LigneAlerteBtp { level: 'err' | 'warn' | 'info'; icon: string; text: string; page: string }
@@ -159,7 +159,6 @@ export default function HomeSection({
   services,
   pendingBookings,
   completedBookings,
-  totalRevenue,
   firstName,
   navigateTo,
   setShowNewRdv,
@@ -186,6 +185,10 @@ export default function HomeSection({
   // Today's bookings for agenda
   const todayStr = jourLocal(now)
   const todayBookings = bookings.filter(b => b.booking_date === todayStr)
+
+  // « CA ce mois » : les interventions terminées du mois en cours, pas celles de toutes les années.
+  const termineesDuMois = completedBookings.filter(b => b.booking_date?.startsWith(todayStr.slice(0, 7)))
+  const caDuMois = termineesDuMois.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
 
   // Conversion rate
   const totalReceived = pendingBookings.length + completedBookings.length
@@ -351,7 +354,7 @@ export default function HomeSection({
     // BTP : budgets convertis en nombres avant l'addition (le hook les livre en texte), chantiers annulés écartés ;
     // acomptes et marge valent null quand aucun chantier n'en porte, et s'affichent « — » (lib/btp/accueil.ts).
     const chiffresBtp = chiffresChantiers(isSociete ? btpChantiers : [])
-    const totalBudget = isSociete ? chiffresBtp.caTotal : totalRevenue
+    const totalBudget = chiffresBtp.caTotal
     const totalAcomptes = chiffresBtp.acomptes
     const margeMoyenne = chiffresBtp.margeMoyenne
 
@@ -406,8 +409,8 @@ export default function HomeSection({
             </div>
             <div className="v5-kpi" style={{ cursor: 'pointer' }} onClick={() => navigateTo('revenus')}>
               <div className="v5-kpi-l">{locale === 'pt' ? 'Faturação mensal' : 'CA ce mois'}</div>
-              <div className="v5-kpi-v">{formatPrice(totalRevenue)}</div>
-              <div className="v5-kpi-s">↑ {completedBookings.length} {locale === 'pt' ? 'terminadas' : 'chantiers livrés'}</div>
+              <div className="v5-kpi-v">{formatPrice(caDuMois)}</div>
+              <div className="v5-kpi-s">↑ {termineesDuMois.length} {locale === 'pt' ? 'terminadas' : 'chantiers livrés'}</div>
             </div>
             <div className="v5-kpi" style={{ cursor: 'pointer' }} onClick={() => navigateTo('stats')}>
               <div className="v5-kpi-l">{locale === 'pt' ? 'Nota média' : 'Note moyenne'}</div>
@@ -678,8 +681,8 @@ export default function HomeSection({
         </div>
         <div className="v22-stat" style={{ cursor: 'pointer' }} onClick={() => navigateTo('revenus')}>
           <div className="v22-stat-label">{locale === 'pt' ? 'Faturação mensal' : 'CA ce mois'}</div>
-          <div className="v22-stat-val">{formatPrice(totalRevenue)}</div>
-          <div className="v22-stat-delta v22-up">↑ {completedBookings.length} {locale === 'pt' ? 'terminadas' : t('proDash.home.terminees')}</div>
+          <div className="v22-stat-val">{formatPrice(caDuMois)}</div>
+          <div className="v22-stat-delta v22-up">↑ {termineesDuMois.length} {locale === 'pt' ? 'terminadas' : t('proDash.home.terminees')}</div>
         </div>
         <div className="v22-stat" style={{ cursor: 'pointer' }} onClick={() => navigateTo('stats')}>
           <div className="v22-stat-label">{locale === 'pt' ? 'Nota média' : 'Note moyenne'}</div>

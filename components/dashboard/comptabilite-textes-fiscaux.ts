@@ -9,8 +9,8 @@ type Langue = 'fr' | 'pt'
 type ParPays<T> = Readonly<Record<Country, Readonly<Record<Langue, T>>>>
 
 interface TextesDeclaration {
-  /** « Déclaration TVA — CA3 Mai 2026 » */
-  titre: (mois: string, annee: number) => string
+  /** « Déclaration TVA — CA3 Mai 2026 », « … T2 2026 », « … 2026 » : la période choisie en haut de l'écran. */
+  titre: (periode: string) => string
   portail: string
   deposer: string
   /** Libellés des deux postes de dépense qui citent une assurance ou un métier du pays. */
@@ -28,13 +28,13 @@ const PORTAIL_PT = 'https://www.portaldasfinancas.gov.pt/'
 export const TEXTES_DECLARATION: ParPays<TextesDeclaration> = {
   FR: {
     fr: {
-      titre: (mois, annee) => `Déclaration TVA — CA3 ${mois} ${annee}`, portail: PORTAIL_FR, deposer: 'Déposer CA3',
+      titre: (periode) => `Déclaration TVA — CA3 ${periode}`, portail: PORTAIL_FR, deposer: 'Déposer CA3',
       assurance: 'Assurance (RC Pro, décennale…)', comptable: 'Expert-comptable & juridique',
       cotisations: { libelle: 'URSSAF estimé', taux: 0.212, net: 'Net estimé', partNette: 0.771 },
       avertissement: 'ℹ️ Léa fournit des informations indicatives basées sur vos données Vitfix. Pour des conseils fiscaux engageant votre responsabilité, consultez un expert-comptable agréé.',
     },
     pt: {
-      titre: (mois, annee) => `Declaração de IVA francesa (CA3): ${mois} ${annee}`, portail: PORTAIL_FR, deposer: 'Submeter a CA3',
+      titre: (periode) => `Declaração de IVA francesa (CA3): ${periode}`, portail: PORTAIL_FR, deposer: 'Submeter a CA3',
       assurance: 'Seguros (RC Prof., garantia decenal…)', comptable: 'Expert-comptable (contabilista) & jurídico',
       cotisations: { libelle: 'URSSAF est. (21,2%)', taux: 0.212, net: 'Resultado est.', partNette: 0.771 },
       avertissement: 'ℹ️ Léa fornece informações indicativas baseadas nos seus dados Vitfix. Para aconselhamento fiscal vinculativo, consulte um expert-comptable (contabilista em França).',
@@ -42,13 +42,13 @@ export const TEXTES_DECLARATION: ParPays<TextesDeclaration> = {
   },
   PT: {
     fr: {
-      titre: (mois, annee) => `Déclaration périodique de TVA (Portugal) : ${mois} ${annee}`, portail: PORTAIL_PT, deposer: 'Déposer la déclaration',
+      titre: (periode) => `Déclaration périodique de TVA (Portugal) : ${periode}`, portail: PORTAIL_PT, deposer: 'Déposer la déclaration',
       assurance: 'Assurance (RC Pro, accidents du travail…)', comptable: 'Comptable (contabilista certificado) & juridique',
       cotisations: { libelle: 'Séc. sociale est. (21,4 %)', taux: 0.214, net: 'Résultat est.', partNette: 0.786 },
       avertissement: 'ℹ️ Léa fournit des informations indicatives basées sur vos données Vitfix. Pour des conseils fiscaux engageant votre responsabilité, consultez un contabilista certificado (comptable au Portugal).',
     },
     pt: {
-      titre: (mois, annee) => `Declaração de IVA: ${mois} ${annee}`, portail: PORTAIL_PT, deposer: 'Submeter declaração',
+      titre: (periode) => `Declaração de IVA: ${periode}`, portail: PORTAIL_PT, deposer: 'Submeter declaração',
       assurance: 'Seguros (RC Prof., responsabilidade…)', comptable: 'Contabilista (TOC/ROC) & jurídico',
       cotisations: { libelle: 'Seg. Social est. (21,4%)', taux: 0.214, net: 'Resultado est.', partNette: 0.786 },
       avertissement: 'ℹ️ Léa fornece informações indicativas baseadas nos seus dados Fixit. Para aconselhamento fiscal vinculativo, consulte um TOC/ROC certificado.',
@@ -73,10 +73,10 @@ export interface TextesSociete {
   valeurTaux: string
 }
 
-/** Échéance du trimestre en cours, telle que l'écran français l'affiche. */
+/** Échéance de chaque trimestre, à la fin du mois qui le suit : en janvier, c'est encore le 31 janvier. */
 const PROCHAINE_ECHEANCE_FR: Readonly<Record<Langue, readonly string[]>> = {
-  fr: ['30 Avril', '31 Juillet', '31 Oct', '31 Jan'],
-  pt: ['30 abril', '31 julho', '31 out', '31 jan'],
+  fr: ['31 Jan', '30 Avril', '31 Juillet', '31 Oct'],
+  pt: ['31 jan', '30 abril', '31 julho', '31 out'],
 }
 
 const CALENDRIER_FR: Readonly<Record<Langue, readonly EcheanceFiscale[]>> = {
@@ -96,7 +96,7 @@ const CALENDRIER_FR: Readonly<Record<Langue, readonly EcheanceFiscale[]>> = {
 
 export function textesSociete(pays: Country, isPt: boolean, annee: number, aujourdhui: Date): TextesSociete {
   if (pays === 'FR') {
-    const prochaineDeclaration = PROCHAINE_ECHEANCE_FR[isPt ? 'pt' : 'fr'][Math.floor(aujourdhui.getMonth() / 3)]
+    const prochaineDeclaration = PROCHAINE_ECHEANCE_FR[isPt ? 'pt' : 'fr'][Math.ceil(aujourdhui.getMonth() / 3) % 4]
     return isPt ? {
       assujetti: '📋 Sujeito a TVA (régime réel, França)',
       statut: 'Empresa de construção (régime réel, França)',
