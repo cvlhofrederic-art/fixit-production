@@ -10,6 +10,7 @@ import { useLocale } from '@/lib/i18n/context'
 import { titleCaseAddress } from '@/lib/devis-utils'
 import { getProfilePath, montantLisible } from '@/lib/utils'
 import { SELECT_FICHE_PUBLIQUE } from '@/lib/fiche-publique'
+import { noteArtisan } from '@/lib/note-artisan'
 import { prestationAuPrixClient } from '@/lib/prix-client'
 import { cleDate } from '@/lib/agenda/dates'
 import { lireConditionsIntervention } from '@/lib/conditions-intervention-lecture'
@@ -724,6 +725,8 @@ export default function ArtisanProfilePage() {
   }
 
   const initials = getArtisanInitials(artisan.company_name || '')
+  const noteFiche = noteArtisan(artisan)
+  const sansAvis = t('Pas encore d\'avis', 'Ainda sem avaliações')
 
   // =============================================
   // STEP: PROFILE
@@ -762,9 +765,11 @@ export default function ArtisanProfilePage() {
                   <h1 className="font-display text-3xl font-black mb-2 tracking-[-0.03em]">{artisan.company_name}</h1>
                   <div className="flex flex-wrap items-center gap-4 mb-3">
                     <div className="flex items-center gap-1">
-                      <Star className="w-5 h-5 fill-white" />
-                      <span className="text-xl font-semibold">{artisan.rating_avg || '5.0'}</span>
-                      <span className="opacity-90">({artisan.rating_count || 0} {t('avis', 'avaliações')})</span>
+                      {noteFiche === null ? <span className="opacity-90">{sansAvis}</span> : (<>
+                        <Star className="w-5 h-5 fill-white" />
+                        <span className="text-xl font-semibold">{noteFiche}</span>
+                        <span className="opacity-90">({artisan.rating_count || 0} {t('avis', 'avaliações')})</span>
+                      </>)}
                     </div>
                     {artisan.verified && (
                       <span className="bg-white text-yellow px-3 py-1 rounded-full text-sm font-semibold flex items-center gap-1">
@@ -1077,8 +1082,10 @@ export default function ArtisanProfilePage() {
               </p>
             </div>
             <div className="flex items-center gap-1 flex-shrink-0">
-              <Star className="w-4 h-4 fill-[#FFC107] text-yellow" />
-              <span className="font-semibold text-sm">{artisan.rating_avg || '5.0'}</span>
+              {noteFiche === null ? <span className="text-xs text-text-muted text-right max-w-16 sm:max-w-none">{sansAvis}</span> : (<>
+                <Star className="w-4 h-4 fill-[#FFC107] text-yellow" />
+                <span className="font-semibold text-sm">{noteFiche}</span>
+              </>)}
             </div>
           </div>
 
@@ -1596,9 +1603,11 @@ export default function ArtisanProfilePage() {
                     <div className="flex-1 min-w-0">
                       <h4 className="font-display font-bold text-dark truncate">{artisan.company_name}</h4>
                       <div className="flex items-center gap-1 text-sm">
-                        <Star className="w-3.5 h-3.5 fill-[#FFC107] text-yellow" />
-                        <span className="font-medium">{artisan.rating_avg || '5.0'}</span>
-                        <span className="text-gray-500">({artisan.rating_count || 0})</span>
+                        {noteFiche === null ? <span className="text-gray-500">{sansAvis}</span> : (<>
+                          <Star className="w-3.5 h-3.5 fill-[#FFC107] text-yellow" />
+                          <span className="font-medium">{noteFiche}</span>
+                          <span className="text-gray-500">({artisan.rating_count || 0})</span>
+                        </>)}
                       </div>
                     </div>
                   </div>
