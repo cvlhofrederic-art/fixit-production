@@ -70,31 +70,6 @@ export default function AProposPage() {
           </div>
         </div>
 
-        {/* Stats : chiffres non sourcés (500+, 10 000+, 4,8/5), masqués en PT (phase 3 SEO PT, règle 0.2) ; rendu FR inchangé. */}
-        {locale !== 'pt' && (
-        <div className="bg-gradient-to-r from-yellow to-yellow-light rounded-2xl p-8 mb-8 fade-up">
-          <h2 className="text-2xl font-display font-extrabold tracking-tight text-dark mb-6 text-center">{t('about.stats.title')}</h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-            <div>
-              <div className="text-3xl font-display font-bold text-dark">500+</div>
-              <div className="text-dark/80 text-sm mt-1">{t('about.stats.artisans')}</div>
-            </div>
-            <div>
-              <div className="text-3xl font-display font-bold text-dark">10 000+</div>
-              <div className="text-dark/80 text-sm mt-1">{t('about.stats.interventions')}</div>
-            </div>
-            <div>
-              <div className="text-3xl font-display font-bold text-dark">16</div>
-              <div className="text-dark/80 text-sm mt-1">{t('about.stats.trades')}</div>
-            </div>
-            <div>
-              <div className="text-3xl font-display font-bold text-dark">4,8/5</div>
-              <div className="text-dark/80 text-sm mt-1">{t('about.stats.rating')}</div>
-            </div>
-          </div>
-        </div>
-        )}
-
         {/* CTA */}
         <div className="text-center fade-up flex flex-wrap items-center justify-center gap-4">
           <Button variant="primary" size="lg" href={searchHref}>
