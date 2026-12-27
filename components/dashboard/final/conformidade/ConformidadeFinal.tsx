@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { FolderLock, Lightbulb } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSegurosAccueil } from '@/components/dashboard/btp/seguros/useSegurosAccueil'
-import { useConformite } from '@/hooks/dashboard/useConformite'
+import { useADesDocuments, useConformite } from '@/hooks/dashboard/useConformite'
 import { demanderLiensFrais } from '@/hooks/useLiensFrais'
 import { dateDeCle } from '@/lib/agenda/dates'
 import { paysDeLaSociete } from '@/lib/btp/pays-societe'
@@ -30,19 +30,27 @@ export default function ConformidadeFinal(entree: Readonly<EntreeEcran>) {
   const { artisan, droits, rubrique, aller } = entree
   const isPt = useLocale() === 'pt'
   const invite = estSousCompteSociete(artisan)
+  const aLesSiens = useADesDocuments(artisan)
   return (
     <EcranFinal>
       <EnTeteEcran
         titre={isPt ? 'Conformidade regulamentar' : 'Conformité réglementaire'} sousTitre={isPt ? 'Documentos da empresa' : "Documents de l'entreprise"}
-        rubrique={rubrique} aller={aller} lectureSeule={!invite && !droits.modifie('wallet')}
+        rubrique={rubrique} aller={aller} lectureSeule={(!invite || aLesSiens) && !droits.modifie('wallet')}
       />
-      {/* Les documents sont gardés sous la fiche du gérant : un invité n'en lirait aucun, et verrait tout « manquant ». */}
-      {invite ? (
+      {/* Les documents de la société sont gardés sous la fiche du gérant : un invité ne lit que ceux qu'il a déposés ; sans eux, tout lui serait dit « manquant ». */}
+      {invite && !aLesSiens ? (
         <EtatVide
           carte icone={FolderLock} titre={isPt ? 'Estes documentos estão na conta do gerente' : 'Ces documents sont dans le compte du gérant'}
           phrase={isPt ? 'Só ele os pode consultar, carregar e enviar.' : 'Lui seul peut les consulter, les déposer et les envoyer.'}
         />
       ) : <Documents {...entree} />}
+      {invite && aLesSiens && (
+        <p className="cap mt">
+          {isPt
+            ? 'Estes documentos foram carregados com a sua conta. Os do gerente ficam na respetiva conta.'
+            : 'Ces documents ont été déposés avec votre compte. Ceux du gérant restent dans le sien.'}
+        </p>
+      )}
     </EcranFinal>
   )
 }

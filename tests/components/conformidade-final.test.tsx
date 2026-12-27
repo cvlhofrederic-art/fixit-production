@@ -711,6 +711,22 @@ describe('droits', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['fr', 'Ces documents sont dans le compte du gérant', 'Ces documents ont été déposés avec votre compte. Ceux du gérant restent dans le sien.'],
+    ['pt', 'Estes documentos estão na conta do gerente', 'Estes documentos foram carregados com a sua conta. Os do gerente ficam na respetiva conta.'],
+  ] as const)('compte invité qui en avait déposé, %s : il les retrouve ; le dernier retiré ailleurs, le message revient', async (langue, message, note) => {
+    ranger({ rc_pro: depose('a.pdf') })
+    ouvrir(langue, {}, { fiche_societe_id: 'fiche-de-la-societe' })
+    expect(screen.getByText(note)).toBeInTheDocument()
+    expect(screen.queryByText(message)).toBeNull()
+    expect(document.querySelectorAll('.cf-r')).not.toHaveLength(0)
+    expect(document.querySelector('.cf-list')?.textContent).toContain('a.pdf')
+    localStorage.removeItem(cle())
+    await act(async () => { globalThis.dispatchEvent(new Event('storage')) })
+    expect(screen.getByText(message)).toBeInTheDocument()
+    expect(screen.queryByText(note)).toBeNull()
+  })
+
   it('lecture seule : voir et obtenir, sans rien changer', () => {
     ranger({ rc_pro: depose('a.pdf') })
     ouvrir('fr', { droits: ferme({ modules: ['wallet'] }) })

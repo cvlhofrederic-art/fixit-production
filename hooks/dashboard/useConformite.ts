@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import {
   cleDesDocuments, documentsDemandes, envoyerFichier, estPdf, etatDuDocument, lireDocumentsDeposes, lirePdf,
@@ -37,6 +37,15 @@ interface ContenuDuDossier {
 /** Un dépôt s'est terminé dans ce même onglet ; l'événement « storage » ne part que vers les autres. */
 const EVENEMENT_CONFORMITE = 'vitfix:conformite'
 const ARRIVEES = [EVENEMENT_CONFORMITE, EVENEMENT_STOCKAGE_RESTAURE, 'storage']
+const suivreLesArrivees = (relire: () => void) => {
+  ARRIVEES.forEach(arrivee => globalThis.addEventListener(arrivee, relire))
+  return () => ARRIVEES.forEach(arrivee => globalThis.removeEventListener(arrivee, relire))
+}
+
+/** Vrai si ce compte a lui-même des documents gardés ici ; ceux de la société sont sous la fiche du gérant. */
+export const useADesDocuments = (artisan: Artisan): boolean => useSyncExternalStore(
+  suivreLesArrivees, () => Object.keys(lireDocumentsDeposes(cleDesDocuments(artisan))).length > 0, () => false,
+)
 
 type Changement = (documents: DocumentsDeposes) => DocumentsDeposes
 
@@ -89,9 +98,7 @@ export function useConformite({ artisan, orgRole, pays, relire = false }: Entree
   const [docs, setDocs] = useState<DocumentsDeposes>(() => lireDocumentsDeposes(storageKey))
   useEffect(() => {
     if (!relire) return
-    const relecture = () => setDocs(lireDocumentsDeposes(storageKey))
-    ARRIVEES.forEach(arrivee => globalThis.addEventListener(arrivee, relecture))
-    return () => ARRIVEES.forEach(arrivee => globalThis.removeEventListener(arrivee, relecture))
+    return suivreLesArrivees(() => setDocs(lireDocumentsDeposes(storageKey)))
   }, [relire, storageKey])
 
   // Un document déjà déposé dans une case absente de la liste reste affiché : avec la liste portugaise, et, pour une
