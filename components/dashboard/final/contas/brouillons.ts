@@ -1,0 +1,49 @@
+import { champsDeLaConta, photoChoisie, type BrouillonConta, type ChampsConta, type GardeDuBrouillon } from '@/hooks/dashboard/useSaisieConta'
+import type { ContaEcran } from '@/lib/btp/contas'
+
+interface Gardee {
+  brouillon: BrouillonConta
+  /** Fenêtre qui l'écrit ; la suivante la reprend. */
+  fenetre: object
+}
+
+/**
+ * Saisies quittées sans être envoyées, photos comprises, tant que la page reste ouverte. Hors de l'écran, qu'un clic dans
+ * le menu démonte avec tout ce qu'il contient. Une par dépense et une pour la nouvelle ; plusieurs quand un envoi quitté est
+ * refusé alors qu'une autre saisie a commencé : chacune attend son tour, aucune n'efface l'autre.
+ */
+const gardees = new Map<string, readonly Gardee[]>()
+
+/** Une fiche partagée entre deux comptes du même appareil : chacun garde sa saisie. */
+const cleDe = (compte: string, conta: ContaEcran | null): string => `${compte}/${conta?.id ?? 'nouvelle'}`
+
+const identiques = (a: ChampsConta, b: ChampsConta): boolean => (Object.keys(a) as (keyof ChampsConta)[]).every((champ) => a[champ] === b[champ])
+
+/**
+ * D'une nouvelle dépense, tout se garde dès qu'un champ a bougé ou qu'une photo est choisie. D'une dépense enregistrée,
+ * seulement les justificatifs qui ne sont pas partis : ses champs se relisent.
+ */
+export function gardeDuBrouillon(compte: string, conta: ContaEcran | null, dateParDefaut: string, fenetre: object): GardeDuBrouillon {
+  const cle = cleDe(compte, conta)
+  const vierge = champsDeLaConta(conta, dateParDefaut)
+  const toutes = () => gardees.get(cle) ?? []
+  const desAutres = () => toutes().filter((gardee) => gardee.fenetre !== fenetre)
+  return {
+    lire: () => {
+      const gardee = toutes().find((une) => une.fenetre === fenetre) ?? toutes()[0]
+      if (!gardee) return undefined
+      gardee.fenetre = fenetre
+      return conta ? { champs: vierge, photos: gardee.brouillon.photos } : gardee.brouillon
+    },
+    garder: (brouillon) => {
+      const intact = brouillon.photos.length === 0 && (conta !== null || identiques(brouillon.champs, vierge))
+      gardees.set(cle, intact ? desAutres() : [{ brouillon, fenetre }, ...desAutres()])
+    },
+    oublier: () => { gardees.set(cle, desAutres()) },
+  }
+}
+
+/** Justificatifs refusés après la création de leur dépense : ils attendent dans sa fiche, à renvoyer. */
+export function garderLesJustificatifs(compte: string, conta: ContaEcran, fichiers: readonly File[]): void {
+  gardeDuBrouillon(compte, conta, conta.date, {}).garder({ champs: champsDeLaConta(conta), photos: fichiers.map(photoChoisie) })
+}

@@ -1112,6 +1112,7 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['dictionnaire_materiaux', 'DicionarioFinal', 'DictionnaireMateriauxSection'],
     ['modules', 'ModulosFinal', 'ModulesSection'],
     ['compta_btp', 'ContabilidadeIaFinal', 'ComptaBTPSection'],
+    ['contas', 'ContasFinal', 'ContasSection'],
     ['help', 'AjudaFinal', 'AideSection'],
     ['parrainage', 'ParrainageFinal', 'ParrainageSection'],
     ['seguros', 'SegurosFinal', 'SegurosSection'],
@@ -1125,7 +1126,7 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
   ] as const
 
   it.each(ECRANS_REFAITS)('écran %s : %s et son propre fil dans le design final ; sinon %s, sous le fil de la page', async (ecran, final, actuel) => {
-    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'devis', 'factures', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline', 'marches', 'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'marketplace_btp', 'estimation_materiaux', 'dictionnaire_materiaux', 'portail_client', 'rentabilite', 'modules', 'messages', 'compta_btp', 'help', 'parrainage', 'portfolio', 'seguros', 'agent_fixy', 'agent_max', 'agent_lea', 'agent_alfredo', 'agent_tempo', 'wallet', 'comptabilite', 'settings']), name: 'Pilotage' }]
+    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'devis', 'factures', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline', 'marches', 'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'marketplace_btp', 'estimation_materiaux', 'dictionnaire_materiaux', 'portail_client', 'rentabilite', 'modules', 'messages', 'compta_btp', 'help', 'parrainage', 'portfolio', 'seguros', 'agent_fixy', 'agent_max', 'agent_lea', 'agent_alfredo', 'agent_tempo', 'wallet', 'comptabilite', 'settings', 'contas']), name: 'Pilotage' }]
     mocks.useModuleCategories.mockReturnValue({ categories: menu, setCategories: () => {} })
     const options = ecran === 'home' ? {} : { adresse: `p=${ecran}` }
     choisirDesign('final')
@@ -1191,11 +1192,11 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     expect(sectionsAffichees(rendue)).toEqual([expect.stringContaining(liste)])
   })
 
-  it('design final : un écran pas encore refait garde celui d’avant et le fil de la page', async () => {
-    mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'contas']), name: 'Pilotage' }], setCategories: () => {} })
+  it('design final : un écran que la maquette ne montre pas garde celui d’avant et le fil de la page', async () => {
+    mocks.useModuleCategories.mockReturnValue({ categories: [{ ...rubrique('cat-pilotage', ['home', 'materiaux']), name: 'Pilotage' }], setCategories: () => {} })
     choisirDesign('final')
-    const { container } = await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: 'p=contas' })
-    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('ContasSection')])
+    const { container } = await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: 'p=materiaux' })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('MateriauxSection')])
     expect(container.querySelector('.dn-crumb')).toHaveTextContent('Tableau de bordGestion')
   })
 
