@@ -360,6 +360,30 @@ describe('carte « Design » d’une société : chaque design a la sienne', () 
     expect(document.activeElement).toBe(document.body)
   })
 
+  it('une carte qui grandit au-dessus ne pousse pas le choix hors de l’écran, jusqu’au premier geste', () => {
+    let grandir = () => {}
+    const cesser = vi.fn()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(rappel: () => void) { grandir = rappel }
+      observe() { /* appelé à la main par l'essai */ }
+      disconnect() { cesser() }
+    })
+    let haut = 300
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, haut, 10, 10))
+    render(<main className="v5-ct"><MonProfil /></main>)
+    const zone = screen.getByRole('main')
+    fireEvent.click(bouton(/^Rétro/))
+    haut = 1250
+    grandir()
+    expect(zone.scrollTop).toBe(950)
+    haut = 300
+    grandir()
+    expect(zone.scrollTop).toBe(950)
+    expect(cesser).not.toHaveBeenCalled()
+    fireEvent.wheel(zone)
+    expect(cesser).toHaveBeenCalledTimes(1)
+  })
+
   it('un champ pris entre-temps garde le focus', () => {
     render(<><input aria-label="Recherche" /><MonProfil /></>)
     screen.getByLabelText('Recherche').focus()

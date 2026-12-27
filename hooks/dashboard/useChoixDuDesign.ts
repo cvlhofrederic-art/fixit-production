@@ -41,9 +41,33 @@ const CHOIX: Readonly<Record<EspaceDesign, readonly ChoixDesign[]>> = {
   ],
 }
 
+const GESTES = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const
+const TEMPS_DU_CHARGEMENT = 5000
+
+/**
+ * Le bouton coché prend le focus, donc ramène la page à lui, et garde sa place pendant que l'écran finit de se charger :
+ * au téléphone, les cartes du dessus grandissent et le pousseraient hors de vue. S'arrête au premier geste.
+ */
+function reprendreLaPlace(coche: HTMLElement): void {
+  coche.focus()
+  const zone = coche.closest('.v5-ct')
+  if (!zone || typeof ResizeObserver !== 'function') return
+  const hauteur = () => coche.getBoundingClientRect().top
+  const place = hauteur()
+  const fin = new AbortController()
+  const observateur = new ResizeObserver(() => {
+    if (coche.isConnected) zone.scrollTop += hauteur() - place
+    else fin.abort()
+  })
+  fin.signal.addEventListener('abort', () => observateur.disconnect())
+  for (const bloc of zone.children) observateur.observe(bloc)
+  for (const geste of GESTES) document.addEventListener(geste, () => fin.abort(), { capture: true, passive: true, signal: fin.signal })
+  setTimeout(() => fin.abort(), TEMPS_DU_CHARGEMENT)
+}
+
 /**
  * Designs proposés à ce compte, celui qu'il voit, et de quoi en changer. `coche` se pose sur le bouton coché : quand le
- * choix a fermé la carte de l'autre design, celle qui s'ouvre à sa place y rend le focus, donc y ramène la page.
+ * choix a fermé la carte de l'autre design, celle qui s'ouvre à sa place y ramène la page et le clavier.
  */
 export function useChoixDuDesign(isPt: boolean, espace: EspaceDesign) {
   const [design, choisirDesign] = useDesignPro(espace)
@@ -63,7 +87,7 @@ export function useChoixDuDesign(isPt: boolean, espace: EspaceDesign) {
   const coche = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const libre = !document.activeElement || document.activeElement === document.body
-    if (focusDuChoixAReprendre() && libre) coche.current?.focus()
+    if (focusDuChoixAReprendre() && libre && coche.current) reprendreLaPlace(coche.current)
   }, [])
 
   return {
