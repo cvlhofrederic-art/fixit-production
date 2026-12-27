@@ -72,8 +72,8 @@ export function useEditeurDevisBtp({
   const { buildPayload } = contenu
   const conversion = useConversionAcompte({ initialData, facture, lignes, docNumberRef, setDocNumber })
   const enregistrement = useEnregistrementDevis({
-    artisan, initialData, onBack, onSave, lecture, garderEnQuittant, ecritAilleurs, tx, locale, doc, facture, lignes, clientName, buildPayload,
-    fetchDocNumber, blockSaveOnRegimeErrors,
+    artisan, initialData, onBack, onSave, lecture, garderEnQuittant, ecritAilleurs, tx, locale, doc, facture, lignes, clientName,
+    ribLu: reglement.ribLu, buildPayload, fetchDocNumber, blockSaveOnRegimeErrors,
   })
   const joints = useJointsDevis(artisan)
   const pdf = usePdfDevis({

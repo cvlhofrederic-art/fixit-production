@@ -74,7 +74,8 @@ export default function FacturesSection({
     // Fusion par identité stable (id ; brouillons sans numéro inclus) : le
     // localStorage fraîchement écrit prime sur le state, l'ordre est préservé,
     // les entrées DB-only sont conservées (cf. dedupeDocsByIdentity). Société BTP :
-    // deux factures distinctes au même numéro restent toutes les deux (optionsFusionPourRole).
+    // deux factures distinctes au même numéro restent toutes les deux, et un brouillon
+    // plus récent dans la liste y reste (optionsFusionPourRole).
     setSavedDocuments(prev => dedupeDocsByIdentity(prev, [...localDocs, ...localDrafts], optionsFusionPourRole(orgRole)))
   }
 

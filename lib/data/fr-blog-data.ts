@@ -84,7 +84,7 @@ export const FR_BLOG_ARTICLES: FrBlogArticle[] = [
       },
       {
         heading: 'Contactez un plombier d\'urgence',
-        content: 'Faites appel à un plombier professionnel dès que possible. Précisez la nature de la fuite et son emplacement pour qu\'il puisse préparer son intervention. Sur Vitfix, vous pouvez trouver un plombier disponible près de chez vous en quelques clics, avec des tarifs transparents et des avis vérifiés.',
+        content: 'Faites appel à un plombier professionnel dès que possible. Précisez la nature de la fuite et son emplacement pour qu\'il puisse préparer son intervention. Sur Vitfix, vous pouvez trouver un plombier disponible près de chez vous en quelques clics, avec des tarifs transparents.',
       },
       {
         heading: 'Déclarez le sinistre à votre assurance',
@@ -120,7 +120,7 @@ export const FR_BLOG_ARTICLES: FrBlogArticle[] = [
       },
       {
         heading: 'Choisissez des artisans qualifiés',
-        content: 'Pour chaque lot de travaux (plomberie, électricité, peinture...), demandez au moins 3 devis. Vérifiez les assurances, les qualifications et les références. Sur Vitfix, tous les artisans sont vérifiés et notés par de vrais clients. Cela vous fait gagner un temps précieux dans votre recherche.',
+        content: 'Pour chaque lot de travaux (plomberie, électricité, peinture...), demandez au moins 3 devis. Vérifiez les assurances, les qualifications et les références. Sur Vitfix, tous les artisans sont vérifiés. Cela vous fait gagner un temps précieux dans votre recherche.',
       },
       {
         heading: 'Anticipez les autorisations nécessaires',

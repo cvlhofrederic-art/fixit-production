@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { PHONE_FR } from '@/lib/constants'
+import { noteArtisan } from '@/lib/note-artisan'
 
 // ─── Données service ───────────────────────────────────────────────────────────
 const SERVICE_KEYWORDS: Record<string, { name: string; icon: string; slug: string; keywords: string[] }> = {
@@ -379,6 +380,7 @@ export default function SimulateurDevisClient({ initialCity = '', citySlug }: Si
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {artisans.map(a => {
                   const pricesList = a.prices || []
+                  const note = noteArtisan(a)
                   const profileUrl = a.slug ? `/fr/artisan/${a.slug}/` : `/fr/recherche/${detectedCity ? `?loc=${encodeURIComponent(detectedCity)}` : ''}`
                   return (
                     <div key={a.id} className="bg-white rounded-2xl border-2 border-yellow/40 overflow-hidden hover:shadow-lg hover:border-yellow transition-all">
@@ -399,9 +401,9 @@ export default function SimulateurDevisClient({ initialCity = '', citySlug }: Si
 
                         {/* Note + ville */}
                         <div className="flex items-center gap-3 mb-3 text-xs text-text-muted">
-                          {a.rating_avg && a.rating_avg > 0 && (
+                          {note !== null && (
                             <span className="flex items-center gap-1 text-yellow-600 font-semibold">
-                              ★ {a.rating_avg.toFixed(1)}
+                              ★ {note.toFixed(1)}
                               {a.rating_count ? <span className="font-normal text-text-muted">({a.rating_count})</span> : null}
                             </span>
                           )}
@@ -470,7 +472,7 @@ export default function SimulateurDevisClient({ initialCity = '', citySlug }: Si
                         <div className="flex-1 min-w-0">
                           <p className="font-semibold text-dark text-sm truncate">{a.nom_entreprise}</p>
                           <p className="text-xs text-text-muted">{a.metier}{a.ville ? ` · ${a.ville}` : ''}</p>
-                          {a.google_note && (
+                          {!!a.google_note && (
                             <p className="text-xs text-yellow-600 font-medium mt-0.5">★ {a.google_note.toFixed(1)}{a.google_avis ? ` (${a.google_avis})` : ''}</p>
                           )}
                         </div>
