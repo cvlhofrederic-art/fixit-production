@@ -234,13 +234,14 @@ describe('le gérant qui pointe lui-même', () => {
     .map((e) => (e.matches('.kpis') && 'indicateurs') || (e.matches('.eq-tabs') && 'onglets') || propre(e.textContent))
   const SES_HEURES = ['Pointage : ce qui est enregistré', 'Pointage automatique', 'Mes chantiers en cours', 'Mes pointages (31 jours)']
   const CELLES_DE_L_EQUIPE = ['Heures par jour', "Main-d'œuvre par chantier", 'Équipe sur les chantiers']
-  /** Aucune table de la société ne répond ; rend de quoi les libérer. */
+  /** Les tables de la société répondent dès la demande, mais rien n'arrive ; rend de quoi libérer les réponses. */
   const listesEnAttente = () => {
     const { promise, resolve } = Promise.withResolvers<void>()
     const reseau = vi.mocked(fetch).getMockImplementation()!
     vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const reponse = await reseau(url, init)
       if (String(url).includes('table=')) await promise
-      return reseau(url, init)
+      return reponse
     })
     return resolve
   }
@@ -291,6 +292,21 @@ describe('le gérant qui pointe lui-même', () => {
     liberer()
     await attendre(100)
     expect(blocs()).toEqual(['indicateurs', 'onglets', ...SES_HEURES, ...CELLES_DE_L_EQUIPE])
+  })
+
+  it('réseau lent : s’il pointe avant l’arrivée des listes, les chiffres de l’équipe le comptent', async () => {
+    vi.stubGlobal('innerWidth', 390)
+    serveur.contexte = relie()
+    const liberer = listesEnAttente()
+    const { container } = await ouvrir()
+    await attendre(1500)
+    const arrivee = { id: 'p-6', chantierId: VILLA.id, chantierNom: 'Villa', date: '2026-12-23', heureArrivee: '08:00:00', heureDepart: null, heuresTravaillees: 0, mode: 'manuel' as const }
+    etat.base.pointages = [pointage('p-6', '2026-12-23', ANA, SANS_DEPART), ...(etat.base.pointages ?? [])]
+    serveur.contexte = relie({ pointageEnCours: arrivee, historique: [arrivee] })
+    await cliquer('Pointer ici Villa')
+    liberer()
+    await attendre(100)
+    expect(indicateurs(container)[0]).toBe("Présents aujourd'hui 1/2 sur 1 chantier")
   })
 
   it.each([
