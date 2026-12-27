@@ -21,7 +21,7 @@ vi.mock('@/components/dashboard/final/editeur/sections/Sections', async () => ({
 import { toast } from 'sonner'
 import { SANS_NUMERO } from '../helpers/devis-envois'
 import { arreterLesMinuteurs, attendre, cadre, cliquer, faire, ouvrir } from '../helpers/editeur-final'
-import { BROUILLON, preparerLeReleve, SOCIETE } from '../helpers/factures-envois'
+import { BROUILLON, languesDeSynchro, preparerLeReleve, SOCIETE } from '../helpers/factures-envois'
 import { lire } from '../helpers/stockage-documents'
 
 /** Demandes de numéro, dans l'ordre ; `repondre` : une par une, à la main. */
@@ -183,5 +183,7 @@ describe('validation', () => {
     await cliquer('Validar e guardarValidar')
     expect(numeros()).toEqual(['NUM-1'])
     expect(toast.warning).toHaveBeenCalledWith('Documento emitido, mas o objeto está vazio.')
+    // Un échec de l'enregistrement s'annoncerait dans la même langue.
+    expect([...new Set(languesDeSynchro)]).toEqual(['pt'])
   })
 })

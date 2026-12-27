@@ -7,7 +7,7 @@ import { vi } from 'vitest'
 import { envois, pageFactice, supabaseReleve, type Doc } from './factures-envois'
 import type { RoleListe } from './simulations-listes-documents'
 
-export { AUJOURDHUI, envois, NUMERO_TIRE, preparerLeReleve, reponses, SOCIETE, type Doc } from './factures-envois'
+export { AUJOURDHUI, envois, languesDeSynchro, NUMERO_TIRE, preparerLeReleve, reponses, SOCIETE, type Doc } from './factures-envois'
 
 const id = (n: number): string => `7a2d3b51-9e3f-4c8b-8d22-${String(n).padStart(12, '0')}`
 const lignes = (montant: number) => [{ id: 1, description: 'Travaux', qty: 1, unit: 'u', priceHT: montant, tvaRate: 20, totalHT: montant }]

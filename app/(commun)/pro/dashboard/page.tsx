@@ -194,6 +194,7 @@ const MensagensFinal = dynamic(() => import('@/components/dashboard/final/mensag
 const MessagesRendezVous = dynamic(() => import('@/components/dashboard/final/mensagens/MessagesRendezVous'), { ssr: false })
 const ContabilidadeIaFinal = dynamic(() => import('@/components/dashboard/final/contabilidade-ia/ContabilidadeIaFinal'), { ssr: false, loading: SectionLoader })
 const AgentesFinal = dynamic(() => import('@/components/dashboard/final/agentes/AgentesFinal'), { ssr: false, loading: SectionLoader })
+const ContasFinal = dynamic(() => import('@/components/dashboard/final/contas/ContasFinal'), { ssr: false, loading: SectionLoader })
 const MarketplaceFinal = dynamic(() => import('@/components/dashboard/final/marketplace/MarketplaceFinal'), { ssr: false, loading: SectionLoader })
 const ModulosFinal = dynamic(() => import('@/components/dashboard/final/modulos/ModulosFinal'), { ssr: false, loading: SectionLoader })
 const MinhaAreaFinal = dynamic(() => import('@/components/dashboard/final/minha-area/MinhaAreaFinal'), { ssr: false, loading: SectionLoader })
@@ -1882,9 +1883,11 @@ function DashboardPage() {
           {/* ────── CONTAS (Société BTP) — talões, faturas et recibos des dépenses de l'équipe, en photo, par mois ────── */}
           {activePage === 'contas' && orgRole === 'pro_societe' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas contas' : 'Erreur dans les notes de frais'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <ContasSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} pays={paysSociete} />
-            </div>
+            {designFinal && artisan ? <ContasFinal artisan={artisan} {...entreeEcranFinal} /> : (
+              <div className="p-4 lg:p-5 animate-fadeIn">
+                <ContasSection userId={artisan?.id || ''} authUserId={artisan?.user_id || ''} pays={paysSociete} />
+              </div>
+            )}
             </FiletSocieteBtp>
           )}
 
