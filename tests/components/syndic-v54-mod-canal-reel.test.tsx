@@ -176,7 +176,12 @@ describe('Canal de communication — onglet Professionnels (données réelles)',
     expect(screen.getByText('Remplacement colonne EF')).toBeInTheDocument()
     expect(screen.getAllByText(/640,00/).length).toBeGreaterThan(0)
 
-    fireEvent.change(screen.getByPlaceholderText('Répondre à Damien Perrin…'), { target: { value: 'Devis validé, merci' } })
+    // À l'ouverture d'une conversation, le brouillon est vidé juste après l'affichage : une frappe arrivée avant est refaite.
+    const champ = screen.getByPlaceholderText('Répondre à Damien Perrin…')
+    await waitFor(() => {
+      fireEvent.change(champ, { target: { value: 'Devis validé, merci' } })
+      expect(champ).toHaveValue('Devis validé, merci')
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
     await waitFor(() => expect(appels('/api/syndic/canal-pro', 'POST')).toHaveLength(1))
     expect(JSON.parse(String(appels('/api/syndic/canal-pro', 'POST')[0][1]?.body))).toEqual({ conversation_id: CONVERSATION.id, content: 'Devis validé, merci' })
