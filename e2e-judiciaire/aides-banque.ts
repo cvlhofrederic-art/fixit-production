@@ -171,7 +171,7 @@ export async function verifierArrete(page: Page, { statut, ecart }: { statut: 'E
   const cloturer = rapprochement.getByRole('button', { name: `Clôturer l’arrêté du ${DATE_ARRETE}`, exact: true })
   const decloturer = rapprochement.getByRole('button', { name: `Déclôturer l’arrêté du ${DATE_ARRETE}`, exact: true })
   await expect(rapprochement.getByText(statut, { exact: true })).toBeVisible()
-  await expect(rapprochement).toContainText(new RegExp(`Écart\\s?${regexMontant(ecart).source}`))
+  await expect(rapprochement).toContainText(new RegExp(String.raw`Écart\s?${regexMontant(ecart).source}`))
   await expect(statut === 'En cours' ? cloturer : decloturer).toBeVisible()
   await expect(statut === 'En cours' ? decloturer : cloturer).toHaveCount(0)
 }
