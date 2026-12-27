@@ -4,6 +4,7 @@ import {
 import { CODES_CONTA_CHANGEE } from '@/hooks/dashboard/useContas'
 import { lireMontant, moisDe, type ContaEcran } from '@/lib/btp/contas'
 import { oublierLaSaisie, saisieGardee } from './brouillons'
+import { leCorrige, memeSaisie, poidsDuFichier, texteEnregistre } from './memeDepense'
 
 /** Envoi d'une nouvelle dépense. Sa réponse perdue, elle est peut-être enregistrée. */
 interface Tentative {
@@ -22,6 +23,8 @@ interface Tentative {
   id?: string
   /** La dépense, une fois vue dans la liste ou dite à l'écran : une saisie changée depuis en est une autre. */
   vue?: string
+  /** Dernier mois où la liste l'a montrée : sa date a pu être corrigée depuis l'envoi. */
+  mois?: string
   /**
    * Enregistrée telle quelle, et la personne le sait. L'envoi reste noté : une photo encore en préparation quand on a quitté
    * l'écran revient dans une saisie de même origine, et s'y ajoute.
@@ -44,15 +47,9 @@ const ECART_D_HORLOGE = 10 * 60 * 1000
 /** Pas de réponse, ou une panne du serveur ; tout autre code est un refus, et rien n'a été enregistré. */
 const estPerdue = (code: string): boolean => ['reseau', 'creee_sans_reponse', 'erreur_serveur'].includes(code) || code.startsWith('http_5')
 
-/** Le serveur enregistre un texte sans ses espaces en trop, et rien pour un texte vide. */
-const texteEnregistre = (texte: string | null): string => (texte ?? '').replace(/\s+/g, ' ').trim()
-
-const memeSaisie = (a: SaisieConta, b: SaisieConta): boolean => (Object.keys(a) as (keyof SaisieConta)[]).every((champ) => a[champ] === b[champ])
-
-const poidsDuFichier = ({ size }: File): number => size
 const poidsDuJustificatif = ({ taille }: ContaEcran['fichiers'][number]): number => taille
 
-/** Éléments sans pareil dans l'autre liste : un fichier part tel quel, son poids suffit à le reconnaître. */
+/** Éléments sans pareil, au poids, dans l'autre liste. */
 function sansPareil<T>(liste: readonly T[], poids: (element: T) => number, autres: readonly number[]): T[] {
   const restants = [...autres]
   return liste.filter((element) => {
@@ -67,20 +64,6 @@ const manquants = (conta: ContaEcran, fichiers: readonly File[]): File[] => sans
 const memeEnvoi = (tentative: Tentative, saisie: SaisieConta, fichiers: readonly File[]): boolean =>
   memeSaisie(tentative.saisie, saisie) && tentative.fichiers.length === fichiers.length
     && sansPareil(fichiers, poidsDuFichier, tentative.fichiers.map(poidsDuFichier)).length === 0
-
-/**
- * La saisie corrige l'envoi. Avec un même ticket, c'est la même dépense ; tous ses tickets remplacés, elle garde son montant
- * et son fournisseur ; sans ticket, l'un des deux, ou tout sauf le montant. Sinon, c'en est une autre, tapée par-dessus la
- * première, qui reste.
- */
-function leCorrige({ saisie: partie, partis }: Pick<Tentative, 'saisie' | 'partis'>, saisie: SaisieConta, fichiers: readonly File[]): boolean {
-  if (fichiers.some((fichier) => partis.includes(poidsDuFichier(fichier)))) return true
-  const fournisseur = texteEnregistre(saisie.fournisseur)
-  const memeMontant = partie.valeur === saisie.valeur
-  const memeFournisseur = texteEnregistre(partie.fournisseur) === fournisseur
-  if (partis.length > 0 && fichiers.length > 0) return memeMontant && memeFournisseur
-  return memeMontant || (memeFournisseur && fournisseur !== '') || memeSaisie({ ...partie, valeur: saisie.valeur }, saisie)
-}
 
 /** Deux dépenses pareilles se distinguent par leur ticket : celle-ci porte celui d'un autre envoi, et aucun de celui-là. */
 function estDUnAutre(compte: string, tentative: Tentative, { fichiers }: ContaEcran): boolean {
@@ -117,7 +100,7 @@ function noterLEnvoi(compte: string, tentative: Tentative): void {
 /** L'envoi que cette saisie reprend : le sien, qu'elle corrige ou complète, ou un pareil dont la dépense n'est pas encore connue. */
 function envoiRepris(compte: string, origine: object, saisie: SaisieConta, fichiers: readonly File[]): Tentative | undefined {
   const siens = envoisDe(compte)
-  return siens.find((envoi) => envoi.origine === origine && (envoi.vue === undefined ? leCorrige(envoi, saisie, fichiers) : memeSaisie(envoi.saisie, saisie)))
+  return siens.find((envoi) => envoi.origine === origine && (envoi.vue === undefined ? leCorrige(envoi, { saisie, partis: fichiers.map(poidsDuFichier) }) : memeSaisie(envoi.saisie, saisie)))
     ?? siens.find((envoi) => envoi.vue === undefined && memeEnvoi(envoi, saisie, fichiers))
 }
 
@@ -145,6 +128,7 @@ export function noterCellesVues(compte: string, mois: string, contas: readonly C
     if (!vue) continue
     const premiereFois = tentative.vue === undefined
     const partie = { ...tentative }
+    tentative.mois = mois
     if (premiereFois) {
       premiere = true
       faireConnaitre(tentative, vue.id)
@@ -153,7 +137,7 @@ export function noterCellesVues(compte: string, mois: string, contas: readonly C
     const complete = manquants(vue, partie.fichiers).length === 0
     if (complete) oublierLaSaisie(compte, partie.saisie, partie.fichiers)
     const gardee = saisieGardee(compte, partie.origine)
-    if (gardee && premiereFois && !memeSaisie(gardee.saisie, partie.saisie) && leCorrige(partie, gardee.saisie, gardee.fichiers)) {
+    if (gardee && premiereFois && !memeSaisie(gardee.saisie, partie.saisie) && leCorrige(partie, gardee)) {
       // Changée après la coupure, sans savoir la dépense enregistrée : c'est elle que la saisie corrige.
       Object.assign(tentative, { id: vue.id, saisie: gardee.saisie })
     } else if (!gardee && complete) finir(tentative, vue.id)
@@ -162,14 +146,20 @@ export function noterCellesVues(compte: string, mois: string, contas: readonly C
 }
 
 /**
- * La dépense que le serveur a enregistrée sans qu'on l'apprenne ; null s'il ne l'a pas. La relecture se perd aussi : la
- * liste, rouverte entre-temps, l'a peut-être montrée.
+ * La dépense que le serveur a enregistrée ; null s'il ne l'a pas, ou plus. Connue, elle est d'abord cherchée dans le dernier
+ * mois où la liste l'a montrée ; la lecture de ce mois se perd aussi : la liste montrée en tient lieu.
  */
 async function retrouver(compte: string, tentative: Tentative): Promise<ReponseContas<{ trouvee: ContaEcran | null }>> {
   const sonMois = moisDe(tentative.saisie.date)
-  const mois = await chargerMois(sonMois)
-  const trouvee = (mois.ok ? mois.contas : montrees.get(cleDuMois(compte, sonMois)))?.find((conta) => estCelleDe(compte, tentative, conta)) ?? null
-  return mois.ok || trouvee ? { ok: true, trouvee } : mois
+  const dernier = tentative.mois ?? sonMois
+  for (const mois of new Set([dernier, sonMois])) {
+    const lecture = await chargerMois(mois)
+    const montree = mois === dernier ? montrees.get(cleDuMois(compte, mois)) : undefined
+    const trouvee = (lecture.ok ? lecture.contas : montree)?.find((conta) => estCelleDe(compte, tentative, conta))
+    if (trouvee) return { ok: true, trouvee }
+    if (!lecture.ok) return lecture
+  }
+  return { ok: true, trouvee: null }
 }
 
 /**

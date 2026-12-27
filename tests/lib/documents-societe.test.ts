@@ -474,6 +474,7 @@ describe('les routes des documents visent la société, plus le compte qui appel
     // dans la série du gérant, et un écran qui disait « enregistré ».
     const form = FICHIERS_EDITEUR_BTP.map(lireCode).join('\n')
     expect(form).not.toContain('syncDocumentSafe(payload as Record<string, unknown>, artisan.id')
+    expect(form).not.toContain('syncDocumentSafe(payload, artisan.id')
     expect(form).toContain('idFicheDocuments(artisan) || artisan.id')
     // Le repli RPC ne doit jamais servir un sous-compte : la fonction SQL n'inspecte aucun rôle.
     expect(form).toContain("artisan?.user_id && !estSousCompteSociete(artisan)")

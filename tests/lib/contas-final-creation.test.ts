@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/auth/jeton-acces', () => ({ jetonAcces: async () => 'tok' }))
 
-import { gardeDuBrouillon } from '@/components/dashboard/final/contas/brouillons'
+import { gardeDuBrouillon, nouvelleFenetre } from '@/components/dashboard/final/contas/brouillons'
 import { creationSure, noterCellesVues } from '@/components/dashboard/final/contas/creationSure'
 import { champsDeLaConta, type BrouillonConta } from '@/hooks/dashboard/useSaisieConta'
 import { chargerMois, type SaisieConta } from '@/components/dashboard/btp/contas/api-contas'
@@ -23,7 +23,12 @@ const origines: Record<string, object> = {}
 const fenetreDe = (compte: string) => ({ origine: (origines[compte] ??= {}) })
 const envoyer = (compte: string, { origine } = fenetreDe(compte)) => creationSure(compte, [], origine)
 /** La personne a la liste du mois sous les yeux. */
-const voir = (compte: string, contas: readonly ContaEcran[]) => noterCellesVues(compte, moisDe(SAISIE.date), contas)
+const voir = (compte: string, contas: readonly ContaEcran[], mois = moisDe(SAISIE.date)) => noterCellesVues(compte, mois, contas)
+/** La saisie, dans une fenêtre, avec d'autres champs et des photos. */
+const brouillon = (champs: Partial<BrouillonConta['champs']> = {}, fichiers: readonly File[] = []): BrouillonConta => ({
+  champs: { ...champsDeLaConta(null, SAISIE.date), valeur: '4,50', fournisseur: SAISIE.fournisseur, ...champs },
+  photos: fichiers.map((fichier) => ({ cle: fichier.name, fichier, apercu: null })),
+})
 
 beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}) })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
@@ -203,6 +208,80 @@ describe('création d’une dépense', () => {
       expect(serveur.contas.map(({ categorie, fichiers }) => [categorie, fichiers.map(({ nom }) => nom)])).toEqual([['transport', ['ticket.jpg', 'autre.jpg']]])
     })
 
+    describe('datée d’un autre mois depuis la liste, puis sa photo revient', () => {
+      const deplacer = async (compte: string) => {
+        const serveur = installerServeurContas([])
+        await envoyer(compte)(SAISIE, [])
+        voir(compte, serveur.contas)
+        serveur.contas = serveur.contas.map((conta) => ({ ...conta, date: '2026-10-20' }))
+        voir(compte, serveur.contas, '2026-10')
+        return serveur
+      }
+
+      it.each([
+        ['elle s’y ajoute, et la date corrigée reste', '2026-10-20'],
+        ['remise dans son mois par le bureau, elle s’y ajoute aussi', SAISIE.date],
+      ])('%s', async (cas, date) => {
+        const serveur = await deplacer(cas)
+        serveur.contas = serveur.contas.map((conta) => ({ ...conta, date }))
+        expect(await envoyer(cas)(SAISIE, [ticket])).toMatchObject({ ok: true, conta: { date }, nonEnvoyes: [] })
+        expect(serveur.contas.map((conta) => [conta.date, conta.fichiers.length])).toEqual([[date, 1]])
+      })
+
+      it('supprimée depuis par le bureau : elle est créée, une fois', async () => {
+        const serveur = await deplacer('deplacee-puis-supprimee')
+        serveur.contas = []
+        serveur.detourner = ({ methode, url }) => (methode === 'GET' && url.endsWith(moisDe(SAISIE.date)) ? Promise.reject<Response>(new TypeError('réseau coupé')) : undefined)
+        expect(await envoyer('deplacee-puis-supprimee')(SAISIE, [ticket])).toEqual({ ok: false, code: 'reseau' })
+        serveur.detourner = undefined
+        expect(await envoyer('deplacee-puis-supprimee')(SAISIE, [ticket])).toMatchObject({ ok: true, nonEnvoyes: [] })
+        expect(serveur.contas.map((conta) => [conta.date, conta.fichiers.length])).toEqual([[SAISIE.date, 1]])
+      })
+
+      it('le réseau coupé : elle est connue, sa photo attend dans sa fiche, et rien ne se crée', async () => {
+        const serveur = await deplacer('deplacee-sans-reseau')
+        const avant = serveur.appels.filter(creation).length
+        serveur.detourner = () => Promise.reject<Response>(new TypeError('réseau coupé'))
+        expect(await envoyer('deplacee-sans-reseau')(SAISIE, [ticket])).toMatchObject({ ok: true, conta: { date: '2026-10-20' }, nonEnvoyes: [ticket] })
+        expect(serveur.appels.filter((appel) => creation(appel) && appel.url.endsWith('/contas'))).toHaveLength(avant)
+      })
+    })
+
+    it('retrouvée au second essai, puis reclassée par le bureau : une photo prête après coup s’y ajoute, sans défaire le classement', async () => {
+      const serveur = await perdre('second-essai')
+      serveur.detourner = undefined
+      await envoyer('second-essai')(SAISIE, [ticket])
+      serveur.contas = serveur.contas.map((conta) => ({ ...conta, categorie: 'transport' }))
+      expect(await envoyer('second-essai')(SAISIE, [ticket, autre])).toMatchObject({ ok: true, nonEnvoyes: [] })
+      expect(serveur.contas.map(({ categorie, fichiers }) => [categorie, fichiers.length])).toEqual([['transport', 2]])
+    })
+
+    it('vue dans la liste sans son ticket, puis changée ; la liste relue ne la lie pas à la première : une autre', async () => {
+      const serveur = await perdreSansTicket('changee-apres-vue')
+      serveur.detourner = undefined
+      const fenetre = gardeDuBrouillon('changee-apres-vue', null, '2026-12-04', fenetreDe('changee-apres-vue'))
+      fenetre.garder(brouillon({}, [ticket]))
+      voir('changee-apres-vue', serveur.contas)
+      fenetre.garder(brouillon({ valeur: '5,40' }, [ticket]))
+      voir('changee-apres-vue', serveur.contas)
+      expect(await envoyer('changee-apres-vue')({ ...SAISIE, valeur: '5.4' }, [ticket])).toMatchObject({ ok: true })
+      expect(serveur.contas.map(({ valeur }) => valeur)).toEqual([5.4, 4.5])
+    })
+
+    it('vue dans la liste pendant que sa saisie, déjà en route, attend une autre photo : ses vignettes ne sont pas libérées', async () => {
+      const liberer = vi.fn()
+      vi.stubGlobal('URL', Object.assign(URL, { revokeObjectURL: liberer }))
+      const serveur = await perdre('vignettes')
+      const { champs, photos } = brouillon({}, [ticket])
+      const enRoute = gardeDuBrouillon('vignettes', null, '2026-12-04', fenetreDe('vignettes'))
+      enRoute.garder({ champs, photos: photos.map((jointe) => ({ ...jointe, apercu: 'blob:ticket' })) }, true)
+      voir('vignettes', serveur.contas)
+      expect(liberer).not.toHaveBeenCalled()
+      enRoute.garder({ champs, photos: photos.map((jointe) => ({ ...jointe, apercu: 'blob:ticket' })) })
+      voir('vignettes', serveur.contas)
+      expect(liberer).toHaveBeenCalledWith('blob:ticket')
+    })
+
     it('une autre saisie, commencée à part, ne la corrige pas', async () => {
       const serveur = await perdre('a-part')
       serveur.detourner = undefined
@@ -266,10 +345,15 @@ describe('création d’une dépense', () => {
       expect(serveur.contas.map(({ categorie, fichiers }) => [categorie, fichiers.length])).toEqual([['transport', 2]])
     })
 
-    it('même fournisseur, mais ni le montant ni le ticket : une autre, tapée par-dessus', async () => {
-      const serveur = await perdre('autre-achat')
+    it.each([
+      ['sans qu’on ait vu la première', false],
+      ['la première vue ensuite dans la liste', true],
+    ])('même fournisseur, mais ni le montant ni le ticket : une autre, tapée par-dessus, %s', async (cas, vue) => {
+      const serveur = await perdre(cas)
       serveur.detourner = undefined
-      expect(await envoyer('autre-achat')({ ...SAISIE, valeur: '35' }, [autre])).toMatchObject({ ok: true })
+      gardeDuBrouillon(cas, null, '2026-12-04', fenetreDe(cas)).garder(brouillon({ valeur: '35' }, [autre]))
+      if (vue) voir(cas, serveur.contas)
+      expect(await envoyer(cas)({ ...SAISIE, valeur: '35' }, [autre])).toMatchObject({ ok: true })
       expect(serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.map(({ nom }) => nom)])).toEqual([[35, ['autre.jpg']], [4.5, ['ticket.jpg']]])
     })
 
@@ -354,19 +438,34 @@ describe('création d’une dépense', () => {
     expect(serveur.contas.map(({ valeur }) => valeur)).toEqual([120, 4.5])
   })
 
-  it('sans fournisseur ni ticket, seul le montant corrigé : c’est la même', async () => {
-    const sansFournisseur = { ...SAISIE, fournisseur: '' }
+  it.each([
+    ['sans fournisseur ni ticket, seul le montant corrigé : c’est la même', '', { valeur: '5.4' }, [5.4]],
+    ['sans fournisseur ni ticket, le montant et la catégorie changés : une autre', '', { valeur: '5.4', categorie: 'repas' }, [5.4, 4.5]],
+    ['le montant et la catégorie corrigés, et le fournisseur à une espace près : c’est la même', 'Autoroute', { valeur: '5.4', categorie: 'repas', fournisseur: 'Autoroute ' }, [5.4]],
+  ])('%s', async (cas, fournisseur, correction, attendues) => {
+    const partie = { ...SAISIE, fournisseur }
     const serveur = installerServeurContas([])
     serveur.detourner = (appel) => {
-      if (appel.methode === 'GET') throw new TypeError('réseau coupé')
-      serveur.contas = [jumelle({ fournisseur: null })]
+      if (creation(appel)) serveur.contas = [jumelle({ fournisseur: fournisseur || null })]
       throw new TypeError('réseau coupé')
     }
-    const envoi = envoyer('montant-seul')
-    expect(await envoi(sansFournisseur, [])).toEqual({ ok: false, code: 'reseau' })
+    const envoi = envoyer(cas)
+    expect(await envoi(partie, [])).toEqual({ ok: false, code: 'reseau' })
     serveur.detourner = undefined
-    expect(await envoi({ ...sansFournisseur, valeur: '5.4' }, [])).toMatchObject({ ok: true })
-    expect(serveur.contas.map(({ valeur }) => valeur)).toEqual([5.4])
+    expect(await envoi({ ...partie, ...correction }, [])).toMatchObject({ ok: true })
+    expect(serveur.contas.map(({ valeur }) => valeur)).toEqual(attendues)
+  })
+
+  it.each([
+    ['enregistrée', async (compte: string) => { const serveur = installerServeurContas([]); await envoyer(compte)(SAISIE, []); return serveur }],
+    ['perdue puis vue dans la liste', perdreSansTicket],
+  ])('une seconde pareille, commencée puis laissée : la première, %s, ne la fait pas oublier', async (cas, enregistrer) => {
+    const serveur = await enregistrer(cas)
+    voir(cas, serveur.contas)
+    const seconde = gardeDuBrouillon(cas, null, '2026-12-04', { origine: {} })
+    seconde.garder(brouillon())
+    voir(cas, serveur.contas)
+    expect(seconde.lire()?.champs.valeur).toBe('4,50')
   })
 
   describe('écran quitté pendant un envoi qui traîne', () => {
@@ -461,11 +560,13 @@ describe('création d’une dépense', () => {
     await chargerMois('2026-11')
   })
 
-  it('un refus n’est pas une perte : rien n’est relu', async () => {
+  it('un refus n’est pas une perte : rien n’est relu, ni maintenant, ni au nouvel essai', async () => {
     const serveur = installerServeurContas([])
     serveur.detourner = () => enJson({ error: 'date_future' }, 400)
     expect(await envoyer('refus')(SAISIE, [])).toEqual({ ok: false, code: 'date_future' })
-    expect(serveur.appels).toHaveLength(1)
+    serveur.detourner = undefined
+    expect(await envoyer('refus')(SAISIE, [])).toMatchObject({ ok: true })
+    expect(serveur.appels.map(({ methode }) => methode)).toEqual(['POST', 'POST'])
   })
 
   it('une réponse sans liste ne fait pas croire à une dépense enregistrée', async () => {
@@ -510,4 +611,71 @@ it('une fenêtre ouverte sur rien ne prend pas, en se fermant, la saisie revenue
   expect(suivante.lire()?.champs.valeur).toBe('2')
   suivante.oublier()
   expect(derniere.lire()?.champs.valeur).toBe('1')
+})
+
+describe('une photo encore en préparation', () => {
+  const ouvrir = (compte: string) => {
+    const fenetre = nouvelleFenetre(compte, null)
+    return { origine: fenetre.origine, ...gardeDuBrouillon(compte, null, '2026-12-04', fenetre) }
+  }
+  const photo = (nom: string, taille: number) => new File([new Uint8Array(taille)], nom, { type: 'image/jpeg' })
+
+  it('la saisie enregistrée qui l’attend ne se propose plus, et la suivante commence à part ; refusée, elle revient', () => {
+    const premiere = ouvrir('en-attente')
+    premiere.garder(brouillon(), true)
+    const suivante = ouvrir('en-attente')
+    expect(suivante.lire()).toBeUndefined()
+    expect(suivante.origine).not.toBe(premiere.origine)
+    premiere.garder(brouillon())
+    expect(ouvrir('en-attente').lire()?.champs.valeur).toBe('4,50')
+  })
+
+  it.each([
+    ['une note ajoutée : elle revient avec la note', { description: 'retour' }, { valeur: '4,50', description: 'retour' }],
+    ['une tout autre dépense, tapée par-dessus : elle revient avec les siens', { valeur: '22', fournisseur: 'Quincaillerie' }, { valeur: '4,50', fournisseur: SAISIE.fournisseur }],
+  ])('sa saisie reprise entre-temps dans une autre fenêtre, %s', (compte, changes, attendus) => {
+    const premiere = ouvrir(compte)
+    premiere.garder(brouillon())
+    const reprise = ouvrir(compte)
+    expect(reprise.lire()?.champs.valeur).toBe('4,50')
+    reprise.garder(brouillon(changes))
+    reprise.oublier()
+    premiere.garder(brouillon({}, [photo('lente.jpg', 55)]))
+    expect(ouvrir(compte).lire()).toMatchObject({ champs: attendus, photos: [{ cle: 'lente.jpg' }] })
+  })
+
+  /** Saisie reprise dans une seconde fenêtre, corrigée, enregistrée ; ni sa réponse, ni la relecture n'arrivent. */
+  const corrigerPuisPerdre = async (compte: string) => {
+    const premiere = ouvrir(compte)
+    premiere.garder(brouillon())
+    const reprise = ouvrir(compte)
+    reprise.lire()
+    reprise.garder(brouillon({ valeur: '5,40' }))
+    const serveur = installerServeurContas([])
+    serveur.detourner = (appel) => {
+      if (creation(appel)) serveur.contas = [jumelle({ valeur: 5.4 })]
+      return Promise.reject<Response>(new TypeError('réseau coupé'))
+    }
+    reprise.oublier()
+    expect(await envoyer(compte, reprise)({ ...SAISIE, valeur: '5.4' }, [])).toEqual({ ok: false, code: 'reseau' })
+    serveur.detourner = undefined
+    return { premiere, serveur }
+  }
+
+  it('la liste montre la dépense corrigée : la photo, revenue avec les anciens champs, la complète au lieu d’en faire une seconde', async () => {
+    const { premiere, serveur } = await corrigerPuisPerdre('photo-revenue')
+    premiere.garder(brouillon({}, [photo('lente.jpg', 55)]))
+    voir('photo-revenue', serveur.contas)
+    const suivante = ouvrir('photo-revenue')
+    expect(suivante.lire()).toMatchObject({ champs: { valeur: '5,40' }, photos: [{ cle: 'lente.jpg' }] })
+    expect(await envoyer('photo-revenue', suivante)({ ...SAISIE, valeur: '5.4' }, [photo('lente.jpg', 55)])).toMatchObject({ ok: true })
+    expect(serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[5.4, 1]])
+  })
+
+  it('la liste montre la dépense corrigée : la première version, restée dans sa fenêtre, ne se propose plus', async () => {
+    const { premiere, serveur } = await corrigerPuisPerdre('ancienne-version')
+    premiere.garder(brouillon())
+    voir('ancienne-version', serveur.contas)
+    expect(ouvrir('ancienne-version').lire()).toBeUndefined()
+  })
 })

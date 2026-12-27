@@ -32,7 +32,8 @@ export interface BrouillonConta {
 /** Où l'écran garde une saisie quittée sans l'envoyer, photos comprises. */
 export interface GardeDuBrouillon {
   lire: () => BrouillonConta | undefined
-  garder: (brouillon: BrouillonConta) => void
+  /** `enRoute` : la personne a enregistré ; la saisie attend la fin d'une photo pour partir, et ne se propose plus. */
+  garder: (brouillon: BrouillonConta, enRoute?: boolean) => void
   oublier: () => void
 }
 
@@ -117,7 +118,7 @@ export function useSaisieConta({
   }
   const poser = (suivante: BrouillonConta) => {
     montrer(suivante)
-    garde?.garder(suivante)
+    garde?.garder(suivante, attente.current)
   }
   const poserPhotos = (suivantes: readonly PhotoChoisie[]) => poser({ ...actuelle.current, photos: suivantes })
   const poserFichiers = (contaId: string, liste: FichierContaEcran[]) => {
@@ -172,8 +173,10 @@ export function useSaisieConta({
     if (prepares.some((f) => f.size > TAILLE_MAX_FICHIER_CONTA)) { toast.error(messageContas('fichier_trop_lourd', isPt)); return }
     const nouvelles = prepares.map(photoChoisie)
     apercus.current.push(...nouvelles)
-    if (conta) await deposer(conta.id, [...actuelle.current.photos, ...nouvelles])
-    else poserPhotos([...actuelle.current.photos, ...nouvelles])
+    if (!conta) { poserPhotos([...actuelle.current.photos, ...nouvelles]); return }
+    // Ceux qui attendaient ici : la fiche, quittée puis rouverte, a pu les reprendre ; c'est de là-bas qu'ils repartent.
+    const restants = garde ? garde.lire()?.photos ?? [] : actuelle.current.photos
+    await deposer(conta.id, [...restants, ...nouvelles])
   }
 
   /** Un échec imprévu (lecture du fichier, envoi) se dit à l'écran au lieu de laisser le choix sans effet. */
@@ -185,7 +188,7 @@ export function useSaisieConta({
     preparation.current = preparation.current.then(() => preparer(choisis)).catch((err: unknown) => {
       console.warn('[btp/contas] justificatif non ajouté :', err instanceof Error ? err.message : err)
       occuper(false)
-      garde?.garder(actuelle.current)
+      garde?.garder(actuelle.current, attente.current)
       toast.error(messageContas('photo_illisible', isPt))
     }).finally(() => setEnPreparation((n) => n - 1))
   }
@@ -203,27 +206,28 @@ export function useSaisieConta({
   // Avec un brouillon, la fiche s'ouvre sur les justificatifs refusés, prêts à repartir ; sans lui, c'est à la personne de l'ouvrir.
   const avisDesRefus = garde ? 'justificatifs_a_renvoyer' : 'justificatifs_non_envoyes'
 
-  /** Partie, une nouvelle dépense n'est plus un brouillon : l'écran quitté puis rouvert ne la propose pas une seconde fois. */
-  const quitterLeBrouillon = () => { if (!conta) garde?.oublier() }
-
   const envoyer = async () => {
     // Une photo en cours de réduction fait partie de la dépense : l'envoi l'attend. Il a déjà l'air parti : laissée libre, la
     // fenêtre se fermerait sur une dépense qui s'enregistre quand même, et que l'on saisirait une seconde fois.
     attendre(enPreparation > 0)
-    quitterLeBrouillon()
+    // L'écran quitté pendant cette attente, puis rouvert, ne propose pas une seconde fois ce qui va partir.
+    garde?.garder(actuelle.current, attente.current)
     await preparation.current
     attendre(false)
     if (occupe.current) return
     const { champs: aEnvoyer, photos: jointes } = actuelle.current
     const refuse = champRefuse(aEnvoyer)
-    if (refuse) { toast.error(refuse === 'date' ? T.dateInvalide : T.valeurInvalide); return }
+    if (refuse) {
+      garde?.garder(actuelle.current)
+      toast.error(refuse === 'date' ? T.dateInvalide : T.valeurInvalide)
+      return
+    }
     const corps = saisieDe(aEnvoyer, gestion ? aEnvoyer.membreId : (conta?.membreId ?? ''))
     enregistre.current = true
     // Conta existante : ses justificatifs en attente partent avec elle, au lieu de rester oubliés dans une fiche refermée.
     if (conta && jointes.length > 0) await deposer(conta.id, jointes)
     occuper(true)
-    // La photo attendue l'a remis en brouillon.
-    quitterLeBrouillon()
+    if (!conta) garde?.oublier()
     const reponse = conta
       ? { nonEnvoyes: actuelle.current.photos.map((p) => p.fichier), ...await modifierConta(conta.id, corps) }
       : await creer(corps, jointes.map((p) => p.fichier))

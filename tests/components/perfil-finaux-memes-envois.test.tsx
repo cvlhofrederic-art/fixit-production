@@ -146,7 +146,7 @@ describe('devis et factures préparés après un enregistrement', () => {
     )
     const lire = () => (JSON.parse(localStorage.getItem(`fixit_drafts_${GERANT.id}`) ?? '[]') as Array<Record<string, unknown>>)[0]
     await waitFor(() => expect(lire()?.iban).toBeTruthy(), { timeout: 5000 })
-    const { savedAt: _date, id: _id, updatedAt: _maj, ...document } = lire()
+    const { savedAt: _date, versionBrouillon: _version, id: _id, updatedAt: _maj, ...document } = lire()
     cleanup()
     return document
   }

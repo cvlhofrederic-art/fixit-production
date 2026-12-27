@@ -103,10 +103,10 @@ export function chiffrer(champ: HTMLElement, valeur: string) {
 export const cliquer = (nom: string | RegExp, dans: Pick<typeof screen, 'getByRole'> = screen) => fireEvent.click(dans.getByRole('button', { name: nom }))
 export const choixDe = (liste: HTMLElement): (string | undefined)[] => [...(liste as HTMLSelectElement).options].map(({ textContent }) => propre(textContent))
 
-/** Brouillon enregistré tout seul par l'éditeur ouvert, sans ce qui change à chaque ouverture (identifiants, heures). */
+/** Brouillon enregistré tout seul par l'éditeur ouvert, sans ce qui change à chaque ouverture (identifiants, heures, numéro de version). */
 export async function brouillonEnregistre(): Promise<unknown> {
   await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
   const [brouillon] = JSON.parse(localStorage.getItem(`fixit_drafts_${COMPTE}`) || '[]') as unknown[]
   const variables = new Set(['id', 'savedAt', 'updatedAt', 'createdAt'])
-  return JSON.parse(JSON.stringify(brouillon, (cle, valeur: unknown) => (variables.has(cle) && typeof valeur === 'string' ? undefined : valeur)))
+  return JSON.parse(JSON.stringify(brouillon, (cle, valeur: unknown) => (cle === 'versionBrouillon' || (variables.has(cle) && typeof valeur === 'string') ? undefined : valeur)))
 }
