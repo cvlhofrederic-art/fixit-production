@@ -19,8 +19,9 @@ const pareils = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.
 export const paiementChange = ({ reglages, enregistres }: Pick<PaiementDuPro, 'reglages' | 'enregistres'>): boolean =>
   enregistres !== null && !pareils(reglages, enregistres)
 
-export const zonesChangees = ({ zones, enregistrees }: Pick<ZonesDuPro, 'zones' | 'enregistrees'>): boolean =>
-  enregistrees !== null && !pareils(zones, enregistrees)
+/** Changées à la main : la carte du Rétro s'ouvre parfois sur la copie du poste, que la fiche n'a pas. */
+export const zonesChangees = ({ zones, depart }: Pick<ZonesDuPro, 'zones' | 'depart'>): boolean =>
+  depart !== null && !pareils(zones, depart)
 
 /** « 50 » et « 50,00 » disent le même prix : la saisie se compare aussi une fois lue. */
 export function conditionsChangees({ pret, formulaire, apercu, enregistrees }: Pick<ConditionsDuPro, 'pret' | 'formulaire' | 'apercu' | 'enregistrees'>): boolean {

@@ -750,14 +750,24 @@ describe('tableau de bord BTP — une panne d’écran reste dans son écran', (
     }
   })
 
-  // Le design se choisit dans Mon profil : son écran en panne ne doit pas retenir la société dans le design final.
-  it('design final, Mon profil en panne : la carte « Design » reste, et le Rétro s’ouvre aussitôt', async () => {
-    const { container } = await ouvrir(utilisateur('pro_societe'), { adresse: 'p=settings', sectionQuiPlante: 'PerfilFinal' })
+  // Le design se choisit dans Mon profil : son écran en panne ne doit retenir la société dans aucun des deux.
+  it.each([
+    ['final', 'PerfilFinal', 'retro', 'SettingsSection'],
+    ['retro', 'SettingsSection', 'final', 'PerfilFinal'],
+  ] as const)('design %s, Mon profil en panne : la carte « Design » reste, et l’autre design s’ouvre aussitôt', async (design, enPanne, autre, ecran) => {
+    choisirDesign(design)
+    const { container } = await ouvrir(utilisateur('pro_societe'), { adresse: 'p=settings', sectionQuiPlante: enPanne })
     expect(screen.getByText('Erreur dans les paramètres')).toBeInTheDocument()
     expect(proprietesRecues(mocks.etat, 'CarteDesign')).toEqual({ isPt: false, espace: 'societe' })
-    act(() => { enregistrerDesignPro('retro', 'societe') })
+    act(() => { enregistrerDesignPro(autre, 'societe') })
     expect(screen.queryByText('Erreur dans les paramètres')).toBeNull()
-    expect(container.querySelector('[data-dynamique*="SettingsSection"]')).not.toBeNull()
+    expect(container.querySelector(`[data-dynamique*="${ecran}"]`)).not.toBeNull()
+  })
+
+  it('artisan, Mon profil en panne : le message seul, comme avant', async () => {
+    const { container } = await ouvrir(utilisateur('artisan'), { adresse: 'p=settings', sectionQuiPlante: 'SettingsSection' })
+    expect(screen.getByText('Erreur dans les paramètres')).toBeInTheDocument()
+    expect(container.querySelector('[data-dynamique*="CarteDesign"]')).toBeNull()
   })
 
   it('artisan, Mon profil : changer de design garde l’écran ouvert, et la saisie avec lui', async () => {

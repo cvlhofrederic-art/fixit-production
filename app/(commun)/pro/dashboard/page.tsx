@@ -1594,10 +1594,10 @@ function DashboardPage() {
 
           {/* ────── PARAMETRES ────── */}
           {activePage === 'settings' && (
-            // C'est d'ici qu'une société revient au Rétro : si cet écran du design final tombe en panne, sa carte « Design » reste.
+            // C'est d'ici qu'une société change de design : si l'écran tombe en panne, sa carte « Design » reste.
             <SectionErrorBoundary
               key={designFinal ? 'final' : 'settings'} locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nas definições' : 'Erreur dans les paramètres'}
-              secours={designFinal && <CarteDesign isPt={isPt} espace="societe" />}
+              secours={orgRole === 'pro_societe' && <CarteDesign isPt={isPt} espace="societe" />}
             >
             {designFinal && artisan && paysSociete ? (
               <PerfilFinal

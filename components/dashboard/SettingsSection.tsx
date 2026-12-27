@@ -422,8 +422,8 @@ function ZonesInterventionCard({ isV5, artisanId, pays, zonesDeLaSociete, lectur
   const textes = TEXTES_ZONES[pays][isPt ? 'pt' : 'fr']
 
   const [mode, setMode] = useState<'region' | 'dept' | 'city'>('region')
-  const { zones, enregistrees, saving, ajouter, retirer, vider, enregistrer } = useZonesIntervention({ artisanId, zonesDeLaSociete, isPt })
-  useSignalerLaSaisie('zones', zonesChangees({ zones, enregistrees }))
+  const { zones, depart, saving, ajouter, retirer, vider, enregistrer } = useZonesIntervention({ artisanId, zonesDeLaSociete, isPt })
+  useSignalerLaSaisie('zones', zonesChangees({ zones, depart }))
   const { regions: selectedRegions, departments: selectedDepts, cities: selectedCities } = zones
 
   // Autocomplete state (département / distrito)

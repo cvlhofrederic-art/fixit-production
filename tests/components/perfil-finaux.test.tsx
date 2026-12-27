@@ -714,19 +714,24 @@ describe('quitter l’écran', () => {
     expect(autre).not.toBeChecked()
   })
 
-  it.each([
-    ['paiement', () => screen.getByDisplayValue(String(MODES[0].iban)), (champ: Element) => saisir(champ, 'PT00'), '💾 Enregistrer'],
-    ['zones', () => screen.getAllByRole('button', { name: '×' })[0], (croix: Element) => fireEvent.click(croix), '💾 Enregistrer les zones'],
-    ['conditions', () => screen.getByLabelText('Délai pour faire la visite'), (champ: Element) => saisir(champ, '12'), '💾 Enregistrer les conditions'],
-  ] as const)('en Rétro, %s : changer de design le dit d’abord ; une fois enregistré, il ne demande rien', async (nom, trouver, modifier, enregistrer) => {
-    serveurDuProfil()
+  /** Mon profil en Rétro ; à la question du navigateur, la réponse est « Annuler ». */
+  const ouvrirEnRetro = async () => {
     oublierChoixDeLaPage()
     definirCompteDesignPro('compte-du-design')
     localStorage.setItem(cleDesignPro('compte-du-design', 'societe'), 'retro')
     const confirmer = vi.fn(() => false)
     vi.stubGlobal('confirm', confirmer)
     await ouvrirMonProfil({ ancien: true })
-    const nouveau = () => screen.getByRole('radio', { name: /^Nouveau/ })
+    return { confirmer, nouveau: () => screen.getByRole('radio', { name: /^Nouveau/ }) }
+  }
+
+  it.each([
+    ['paiement', () => screen.getByDisplayValue(String(MODES[0].iban)), (champ: Element) => saisir(champ, 'PT00'), '💾 Enregistrer'],
+    ['zones', () => screen.getAllByRole('button', { name: '×' })[0], (croix: Element) => fireEvent.click(croix), '💾 Enregistrer les zones'],
+    ['conditions', () => screen.getByLabelText('Délai pour faire la visite'), (champ: Element) => saisir(champ, '12'), '💾 Enregistrer les conditions'],
+  ] as const)('en Rétro, %s : changer de design le dit d’abord ; une fois enregistré, il ne demande rien', async (nom, trouver, modifier, enregistrer) => {
+    serveurDuProfil()
+    const { confirmer, nouveau } = await ouvrirEnRetro()
     const aModifier = trouver()
     const carte = within(aModifier.closest<HTMLElement>('.v5-card')!)
     modifier(aModifier)
@@ -739,6 +744,30 @@ describe('quitter l’écran', () => {
     fireEvent.click(nouveau())
     expect(confirmer).toHaveBeenCalledTimes(1)
     expect(nouveau()).toBeChecked()
+    oublierChoixDeLaPage()
+  })
+
+  const D_UN_AUTRE_COMPTE = JSON.stringify({ regions: ['Norte'], depts: [], cities: [] })
+  it('en Rétro, zones d’un autre compte gardées sur le poste : montrées sans qu’on y touche, elles ne demandent rien', async () => {
+    serveurDuProfil()
+    services.colonnes = { intervention_zones: null, conditions_intervention: null }
+    localStorage.setItem('vitfix_intervention_zones', D_UN_AUTRE_COMPTE)
+    const { confirmer, nouveau } = await ouvrirEnRetro()
+    expect(screen.getByRole('checkbox', { name: 'Norte' })).toBeChecked()
+    fireEvent.click(nouveau())
+    expect(confirmer).not.toHaveBeenCalled()
+    expect(nouveau()).toBeChecked()
+    oublierChoixDeLaPage()
+  })
+
+  it('en Rétro, fiche illisible : une zone choisie ne se perd pas sans question', async () => {
+    serveurDuProfil()
+    services.colonnes = null
+    const { confirmer, nouveau } = await ouvrirEnRetro()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Norte' }))
+    fireEvent.click(nouveau())
+    expect(confirmer.mock.calls).toEqual([['Changer de design sans enregistrer ? Changements qui n’ont pas été enregistrés : zones.']])
+    expect(nouveau()).not.toBeChecked()
     oublierChoixDeLaPage()
   })
 
