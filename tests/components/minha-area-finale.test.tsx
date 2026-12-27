@@ -1,6 +1,7 @@
 // « Mon espace (A minha área) » du design final : ce que voit un salarié de sa fiche, de ses documents, de ses heures et de ses
 // droits. Rien n'est supposé : une donnée non transmise ne s'affiche pas, une lecture en échec se dit.
 
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
@@ -127,6 +128,7 @@ describe('en-tête et indicateurs', () => {
     const { container } = await ouvrir()
     expect([...container.querySelectorAll('.ma-sub > *')].map((e) => e.textContent)).toEqual(['Ana Costa', 'Ouvrier'])
     expect(indicateurs(container)).toEqual(['À consulter 0 aucun document', 'Heures enregistrées 0 h 14 derniers jours', 'Contrat — Non indiqué', 'Dernier bulletin — aucun bulletin'])
+    expect(container.querySelector('.kpi-ic')).toHaveClass('k-n')
     expect(screen.getAllByText('Aucun document.')).toHaveLength(4)
     expect(within(carte('Bulletins de salaire')).getByRole('button')).toBeDisabled()
     onglet(/^Mon contrat/)
@@ -151,7 +153,7 @@ describe('lecture', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }))
     await screen.findByText('Paie essai')
     expect(screen.queryByText(/Connexion impossible/)).toBeNull()
-    expect(onNouveauxChange).toHaveBeenLastCalledWith(2)
+    await waitFor(() => expect(onNouveauxChange).toHaveBeenLastCalledWith(2))
   })
 
   it('documents pas encore en service : le dit, et n’annonce pas « 0 à consulter »', async () => {
@@ -161,6 +163,9 @@ describe('lecture', () => {
     expect(indicateurs(container)[0]).toBe('À consulter — Non chargé')
     expect(indicateurs(container)[3]).toBe('Dernier bulletin — Non chargé')
     expect(screen.queryByRole('heading', { name: 'Envoyer un justificatif' })).toBeNull()
+    onglet(/^Mon contrat/)
+    expect(within(carte('Contrat et avenants')).getByText(/pas encore activés/)).toBeInTheDocument()
+    expect(screen.queryByText(/pas encore été ajouté/)).toBeNull()
   })
 })
 
@@ -178,14 +183,15 @@ describe('documents', () => {
 
   it('ouvrir le marque consulté, à l’onglet et au menu ; un refus, non', async () => {
     vi.mocked(api.ouvrirDocument).mockResolvedValueOnce({ ok: false, code: 'introuvable' })
-    const { onNouveauxChange } = await ouvrir()
+    const { container, onNouveauxChange } = await ouvrir()
+    expect(container.querySelector('.kpi-ic')).toHaveClass('k-warn')
     const ouvrirPaie = () => fireEvent.click(screen.getByRole('button', { name: /^Ouvrir.*Paie essai/ }))
     ouvrirPaie()
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
     expect(documentsDe('Bulletins de salaire')[0]).toBe('Paie essai | Nouveau')
     ouvrirPaie()
     await waitFor(() => expect(documentsDe('Bulletins de salaire')[0]).toBe('Paie essai | Consulté le 14/03/2031'))
-    expect(onNouveauxChange).toHaveBeenLastCalledWith(1)
+    await waitFor(() => expect(onNouveauxChange).toHaveBeenLastCalledWith(1))
     expect(screen.getByRole('tab', { name: 'Documents1' })).toBeInTheDocument()
   })
 
@@ -219,6 +225,21 @@ describe('documents', () => {
     expect(api.telechargerTout).not.toHaveBeenCalled()
   })
 
+  it('tout consulté : en vert ; un second clic pendant l’archive n’en demande pas une autre', async () => {
+    rendre({ documents: [PAIE_LUE] })
+    let finir = (_r: { ok: true; telecharges: number; echecs: string[] }) => {}
+    vi.mocked(api.telechargerDocuments).mockReturnValue(new Promise((ok) => { finir = ok }))
+    const { container } = await ouvrir()
+    expect(container.querySelector('.kpi-ic')).toHaveClass('k-ok')
+    const archive = screen.getByRole('button', { name: 'Tout télécharger (ZIP) · Bulletins de salaire' })
+    fireEvent.click(archive)
+    fireEvent.click(archive)
+    expect(archive).toHaveAttribute('aria-busy', 'true')
+    await act(async () => { finir({ ok: true, telecharges: 1, echecs: [] }) })
+    expect(api.telechargerDocuments).toHaveBeenCalledTimes(1)
+    expect(archive).toHaveAttribute('aria-busy', 'false')
+  })
+
   it('application mobile : pas d’archive, chaque document se télécharge encore', async () => {
     etat.archives = false
     await ouvrir()
@@ -248,7 +269,14 @@ describe('justificatifs', () => {
     expect(vi.mocked(api.retirerDocument).mock.calls).toEqual([['d-envoye'], ['d-envoye']])
   })
 
-  it('envoi : le fichier choisi attend même en changeant d’onglet, puis se range avec les autres', async () => {
+  it('un justificatif ajouté par la société ne se retire pas d’ici', async () => {
+    rendre({ documents: [ENVOYE, doc('d-societe', 'Certificat reçu', { categorie: 'justificatif' })] })
+    await ouvrir()
+    expect(documentsDe('Justificatifs envoyés')).toEqual(['Arrêt essai', 'Certificat reçu | Nouveau'])
+    expect(screen.getAllByRole('button', { name: /^Retirer/ })).toHaveLength(1)
+  })
+
+  it('envoi : le fichier choisi attend même en changeant d’onglet, part une seule fois, puis se range avec les autres', async () => {
     const neuf = doc('d-neuf', 'Certificat essai', { categorie: 'justificatif', deposeParSalarie: true, creeLe: '2031-03-14T11:00:00Z' })
     vi.mocked(api.deposerDocument).mockResolvedValue({ ok: true, document: neuf })
     const { container } = await ouvrir()
@@ -259,10 +287,29 @@ describe('justificatifs', () => {
     onglet(/^Mes droits/)
     onglet(/^Documents/)
     fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
     await waitFor(() => expect(documentsDe('Justificatifs envoyés')).toEqual(['Certificat essai', 'Arrêt essai']))
+    expect(api.deposerDocument).toHaveBeenCalledTimes(1)
     expect(vi.mocked(api.deposerDocument).mock.calls[0][0]).toMatchObject({ membreId: FICHE, categorie: 'justificatif', titre: 'Certificat', mois: undefined })
-    expect(screen.getByRole('button', { name: /Téléverser/ })).toHaveFocus()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Téléverser/ })).toHaveFocus())
   })
+})
+
+it('envoi en cours : le titre ne se change plus, et un refus rend la saisie entière', async () => {
+  let repondre = (_r: { ok: false; code: string }) => {}
+  vi.mocked(api.deposerDocument).mockReturnValue(new Promise((ok) => { repondre = ok }))
+  const { container } = await ouvrir()
+  fireEvent.change(container.querySelector('input[type=file]')!, { target: { files: [new File(['x'], 'c.pdf', { type: 'application/pdf' })] } })
+  const titre = screen.getByLabelText('Titre (facultatif)')
+  fireEvent.change(titre, { target: { value: 'Certificat' } })
+  expect(titre).not.toHaveAttribute('readonly')
+  fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+  expect(titre).toHaveAttribute('readonly')
+  await act(async () => { repondre({ ok: false, code: 'reseau' }) })
+  expect(toast.error).toHaveBeenCalledTimes(1)
+  expect(titre).not.toHaveAttribute('readonly')
+  expect(titre).toHaveValue('Certificat')
+  expect(screen.getByText('c.pdf')).toBeInTheDocument()
 })
 
 describe('contrat', () => {
@@ -295,6 +342,14 @@ describe('heures', () => {
     expect(within(carte('14 derniers jours')).getByText(/enregistrées/)).toHaveTextContent('8 h enregistrées')
   })
 
+  it('un pointage ouvert ne compte pas, même s’il porte des heures : le total, le jour et le mois disent la même chose', async () => {
+    poserLesMiniGraphiques()
+    pointages([pointage('p2', '2031-03-14', { heureDepart: null, heuresTravaillees: 6 }), pointage('p1', '2031-03-14', { heuresTravaillees: 3.25 }), pointage('p0', '2031-03-13', { heuresTravaillees: -2 })])
+    const { container } = await ouvrir()
+    expect(indicateurs(container)[1]).toBe('Heures enregistrées 3,25 h 14 derniers jours')
+    expect(bulles(container.querySelectorAll('.kpi')[1])[14][1]).toBe('Ven 14/03 · 3,25 h')
+  })
+
   it('non lues : « Non chargé », pas zéro ; le reste de l’écran marche ; réessayer relit', async () => {
     const relire = pointages(null, 'acces')
     const { container } = await ouvrir()
@@ -313,6 +368,13 @@ describe('heures', () => {
     expect(indicateurs(container)[1]).toBe('Heures enregistrées — Liste incomplète')
     onglet(/^Mes heures/)
     expect(within(carte('14 derniers jours')).getByText('Liste incomplète')).toBeInTheDocument()
+    expect(readFileSync('app/api/btp/pointage/route.ts', 'utf8')).toMatch(/order\('heure_arrivee', \{ ascending: false \}\)\s*\.limit\(100\)/)
+  })
+
+  it('cent pointages, dont un plus ancien que les 14 jours : ceux-là sont entiers, le total s’affiche', async () => {
+    pointages(Array.from({ length: 100 }, (_, i) => pointage(`p${i}`, i === 99 ? '2031-02-27' : '2031-03-13', { heuresTravaillees: 0.5 })))
+    const { container } = await ouvrir()
+    expect(indicateurs(container)[1]).toBe('Heures enregistrées 49,5 h 14 derniers jours')
   })
 
   it('aucune heure : le dit, dans les deux tableaux', async () => {
