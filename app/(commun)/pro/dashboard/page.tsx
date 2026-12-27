@@ -155,6 +155,7 @@ const TableauDeBordFinal = dynamic(() => import('@/components/dashboard/final/ta
 const ChantiersFinal = dynamic(() => import('@/components/dashboard/final/chantiers/ChantiersFinal'), { ssr: false, loading: SectionLoader })
 const BolsaFinal = dynamic(() => import('@/components/dashboard/final/bolsa/BolsaFinal'), { ssr: false, loading: SectionLoader })
 const RecrutarFinal = dynamic(() => import('@/components/dashboard/final/recrutar/RecrutarFinal'), { ssr: false, loading: SectionLoader })
+const AjudaFinal = dynamic(() => import('@/components/dashboard/final/ajuda/AjudaFinal'), { ssr: false, loading: SectionLoader })
 const DicionarioFinal = dynamic(() => import('@/components/dashboard/final/dicionario/DicionarioFinal'), { ssr: false, loading: SectionLoader })
 const ClientsFinal = dynamic(() => import('@/components/dashboard/final/clients/ClientsFinal'), { ssr: false, loading: SectionLoader })
 const ComptesFinal = dynamic(() => import('@/components/dashboard/final/comptes/ComptesFinal'), { ssr: false, loading: SectionLoader })
@@ -170,6 +171,7 @@ const GanttFinal = dynamic(() => import('@/components/dashboard/final/gantt/Gant
 const HorairesFinal = dynamic(() => import('@/components/dashboard/final/horaires/HorairesFinal'), { ssr: false, loading: SectionLoader })
 const PhotosFinal = dynamic(() => import('@/components/dashboard/final/photos/PhotosFinal'), { ssr: false, loading: SectionLoader })
 const MeteoFinal = dynamic(() => import('@/components/dashboard/final/meteo/MeteoFinal'), { ssr: false, loading: SectionLoader })
+const ParrainageFinal = dynamic(() => import('@/components/dashboard/final/parrainage/ParrainageFinal'), { ssr: false, loading: SectionLoader })
 const PipelineFinal = dynamic(() => import('@/components/dashboard/final/pipeline/PipelineFinal'), { ssr: false, loading: SectionLoader })
 const OutillageFinal = dynamic(() => import('@/components/dashboard/final/outillage/OutillageFinal'), { ssr: false, loading: SectionLoader })
 const PointageFinal = dynamic(() => import('@/components/dashboard/final/pointage/PointageFinal'), { ssr: false, loading: SectionLoader })
@@ -183,7 +185,11 @@ const DevisFinal = dynamic(() => import('@/components/dashboard/final/devis/Devi
 const EditeurFinal = dynamic(() => import('@/components/dashboard/final/editeur/EditeurFinal'), { ssr: false, loading: SectionLoader })
 const PortalClienteFinal = dynamic(() => import('@/components/dashboard/final/portal-cliente/PortalClienteFinal'), { ssr: false, loading: SectionLoader })
 const RfqFinal = dynamic(() => import('@/components/dashboard/final/rfq/RfqFinal'), { ssr: false, loading: SectionLoader })
+const MensagensFinal = dynamic(() => import('@/components/dashboard/final/mensagens/MensagensFinal'), { ssr: false, loading: SectionLoader })
+const MessagesRendezVous = dynamic(() => import('@/components/dashboard/final/mensagens/MessagesRendezVous'), { ssr: false })
+const ContabilidadeIaFinal = dynamic(() => import('@/components/dashboard/final/contabilidade-ia/ContabilidadeIaFinal'), { ssr: false, loading: SectionLoader })
 const MarketplaceFinal = dynamic(() => import('@/components/dashboard/final/marketplace/MarketplaceFinal'), { ssr: false, loading: SectionLoader })
+const ModulosFinal = dynamic(() => import('@/components/dashboard/final/modulos/ModulosFinal'), { ssr: false, loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
 const RappelsAgendaBtp = dynamic(() => import('@/components/dashboard/btp/agenda/RappelsAgendaBtp'), { ssr: false })
 
@@ -278,7 +284,7 @@ function DashboardPage() {
   const creationServie = useCallback(() => setCreationDemandee(null), [])
   // Chantier qu'un écran du design final demande de montrer dans la liste des chantiers.
   const [chantierDemande, setChantierDemande] = useState<string | null>(null)
-  // Barre du bas de l'éditeur, au téléphone (design final) : le bouton de Fixy se pose au-dessus.
+  // Bas de l'écran pris par un champ ou une barre (Messages et éditeur, design final) : le bouton de Fixy se pose au-dessus.
   const [basOccupe, setBasOccupe] = useState(0)
   const chantierServi = useCallback(() => setChantierDemande(null), [])
 
@@ -1016,6 +1022,54 @@ function DashboardPage() {
     ouvrirChantier: designFinal && droitsDuCompte.ouvre('chantiers') ? ouvrirChantier : undefined,
     rubrique: menuNouveau.groupes.find(groupe => groupe.id === idRubrique)?.nom,
   }
+  // Messages d'un rendez-vous dans le design final : la fenêtre lit et envoie elle-même (components/dashboard/final/mensagens).
+  const [rendezVousAuxMessages, setRendezVousAuxMessages] = useState<Booking | null>(null)
+  // ── Ordre de mission reçu dans la messagerie → devis, ou facture quand le travail est fait (design final) ──
+  const preremplirDepuisLaMission = (
+    missionData: { titre?: string; description?: string; adresse?: string; date_souhaitee?: string; contactName?: string },
+    docType: 'devis' | 'facture',
+  ): Record<string, unknown> => {
+    // ── Motif de la mission → prestation du catalogue (prix, unité) : lib/devis-prerempli.ts. Motif vide :
+    // aucune (la première du catalogue était prise) ; un mot doit être identique, pas seulement contenu.
+    const matchedService = prestationPourMotif(missionData.description || missionData.titre || '', services)
+
+    // ── Matching client : chercher email/téléphone dans bookings existants ──
+    const contactLower = (missionData.contactName || '').toLowerCase()
+    const matchedBooking = contactLower.length > 2 ? bookings.find((b: Booking) => (b.notes || '').toLowerCase().includes(contactLower)) : null
+    const clientEmail = matchedBooking?.client_email || ''
+    const clientPhone = matchedBooking?.client_phone || ''
+
+    // Notes de l'artisan, inchangées ; société BTP : notesOrdreDeMission, dans la langue de ses documents.
+    const notesArtisan = `Mission : ${missionData.description || missionData.titre || ''}${missionData.adresse ? '\nLieu d\'intervention : ' + missionData.adresse : ''}${missionData.date_souhaitee ? '\nDate souhaitée : ' + new Date(missionData.date_souhaitee + 'T12:00:00').toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''}`
+
+    // ── Pré-remplir le document avec TOUTES les données de la mission ──
+    return {
+      docType,
+      docTitle: matchedService?.name || missionData.titre || missionData.description || '',
+      clientName: missionData.contactName || '',
+      clientEmail,
+      clientPhone,
+      // Adresse du donneur d'ordre inconnue : laissée à saisir (le nom du contact y était recopié). Le lieu
+      // de la mission est le lieu d'intervention.
+      interventionAddress: missionData.adresse || '',
+      // Société BTP : la date souhaitée par le donneur d'ordre n'est pas le début du chantier de son devis
+      // (« Início da obra », 03/12/2026) ; elle reste dans les notes (« Date souhaitée »). Artisan inchangé.
+      prestationDate: orgRole === 'pro_societe' ? '' : missionData.date_souhaitee || '',
+      // Société BTP : notes visibles par le client sur le PDF, dans la langue de ses documents (03/12/2026).
+      notes: orgRole === 'pro_societe' ? notesOrdreDeMission(missionData, langueDocumentsSociete) : notesArtisan,
+      // Ligne au format du formulaire (ProductLine) : un identifiant et `qty`, pas `quantity`. Prix unique
+      // de la prestation du catalogue, au taux normal (pays des documents de la société, de l'écran pour
+      // l'artisan) ; une fourchette reste à chiffrer. Son maximum était posé comme prix HT, à 0 % (09/12/2026).
+      lines: [lignePreremplie({
+        id: 1,
+        description: matchedService?.name || missionData.description || missionData.titre || '',
+        unite: matchedService ? uniteDuCatalogue(matchedService) : 'f',
+        tauxTva: orgRole === 'pro_societe' ? tauxTvaSociete : tauxTvaParDefaut(localeTva(locale)),
+        prestation: matchedService,
+      })],
+    }
+  }
+
   // Prestations et bibliothèque : le même écran pour une société BTP.
   const catalogueBtp = designFinal && artisan ? <PrestationsFinal artisan={artisan} {...entreeEcranFinal} />
     : <PrestationsBTPSection artisan={artisan!} orgRole={orgRole} navigateTo={navigateTo} />
@@ -1350,7 +1404,7 @@ function DashboardPage() {
               showAbsenceModal={showAbsenceModal} setShowAbsenceModal={setShowAbsenceModal}
               newAbsence={newAbsence} setNewAbsence={setNewAbsence} createAbsence={createAbsence}
               updateBookingStatus={updateBookingStatus}
-              openDashMessages={openDashMessages} transformBookingToDevis={handleTransformBookingToDevis}
+              openDashMessages={setRendezVousAuxMessages} transformBookingToDevis={handleTransformBookingToDevis}
               showNewRdv={showNewRdv} setShowNewRdv={setShowNewRdv} newRdv={newRdv}
               showBookingDetail={showBookingDetail} setShowBookingDetail={setShowBookingDetail}
               selectedBooking={selectedBooking} setSelectedBooking={setSelectedBooking} {...entreeEcranFinal}
@@ -1435,7 +1489,13 @@ function DashboardPage() {
           {/* ────── MESSAGERIE V2 ────── */}
           {(activePage === 'messages' || activePage === 'comm_pro') && artisan && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas mensagens' : 'Erreur dans la messagerie'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="animate-fadeIn" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 64px)' }}>
+            {designFinal ? <MensagensFinal
+              artisan={artisan} documentsEnregistres={savedDocuments} onConversationRead={refreshUnreadMsgCount}
+              reservations={bookings} lectureReservations={lectureReservations} relireReservations={relireReservations} isDateAbsent={isDateAbsent}
+              ouvrirMessagesDuRendezVous={setRendezVousAuxMessages} degagerLeBas={setBasOccupe}
+              proposerDevis={(mission) => ouvrirDevisPrerempli(preremplirDepuisLaMission(mission, 'devis'))}
+              facturer={(mission) => ouvrirFacturePreremplie(preremplirDepuisLaMission(mission, 'facture'))} {...entreeEcranFinal}
+            /> : <div className="animate-fadeIn" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 64px)' }}>
               {!isV5 && (
               <div className="v22-page-header" style={{ flexShrink: 0 }}>
                 <div className="v22-page-title">💬 {t('proDash.modules.messaging')}</div>
@@ -1449,50 +1509,10 @@ function DashboardPage() {
               navigateTo={navigateTo}
               onConversationRead={refreshUnreadMsgCount}
               documentsEnregistres={savedDocuments}
-              onProposerDevis={(missionData) => {
-                // ── Motif de la mission → prestation du catalogue (prix, unité) : lib/devis-prerempli.ts. Motif vide :
-                // aucune (la première du catalogue était prise) ; un mot doit être identique, pas seulement contenu.
-                const matchedService = prestationPourMotif(missionData.description || missionData.titre || '', services)
-
-                // ── Matching client : chercher email/téléphone dans bookings existants ──
-                const contactLower = (missionData.contactName || '').toLowerCase()
-                const matchedBooking = contactLower.length > 2 ? bookings.find((b: Booking) => (b.notes || '').toLowerCase().includes(contactLower)) : null
-                const clientEmail = matchedBooking?.client_email || ''
-                const clientPhone = matchedBooking?.client_phone || ''
-
-                // Notes de l'artisan, inchangées ; société BTP : notesOrdreDeMission, dans la langue de ses documents.
-                const notesArtisan = `Mission : ${missionData.description || missionData.titre || ''}${missionData.adresse ? '\nLieu d\'intervention : ' + missionData.adresse : ''}${missionData.date_souhaitee ? '\nDate souhaitée : ' + new Date(missionData.date_souhaitee + 'T12:00:00').toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''}`
-
-                // ── Pré-remplir le devis avec TOUTES les données de la mission ──
-                ouvrirDevisPrerempli({
-                  docType: 'devis',
-                  docTitle: matchedService?.name || missionData.titre || missionData.description || '',
-                  clientName: missionData.contactName || '',
-                  clientEmail,
-                  clientPhone,
-                  // Adresse du donneur d'ordre inconnue : laissée à saisir (le nom du contact y était recopié). Le lieu
-                  // de la mission est le lieu d'intervention.
-                  interventionAddress: missionData.adresse || '',
-                  // Société BTP : la date souhaitée par le donneur d'ordre n'est pas le début du chantier de son devis
-                  // (« Início da obra », 03/12/2026) ; elle reste dans les notes (« Date souhaitée »). Artisan inchangé.
-                  prestationDate: orgRole === 'pro_societe' ? '' : missionData.date_souhaitee || '',
-                  // Société BTP : notes visibles par le client sur le PDF, dans la langue de ses documents (03/12/2026).
-                  notes: orgRole === 'pro_societe' ? notesOrdreDeMission(missionData, langueDocumentsSociete) : notesArtisan,
-                  // Ligne au format du formulaire (ProductLine) : un identifiant et `qty`, pas `quantity`. Prix unique
-                  // de la prestation du catalogue, au taux normal (pays des documents de la société, de l'écran pour
-                  // l'artisan) ; une fourchette reste à chiffrer. Son maximum était posé comme prix HT, à 0 % (09/12/2026).
-                  lines: [lignePreremplie({
-                    id: 1,
-                    description: matchedService?.name || missionData.description || missionData.titre || '',
-                    unite: matchedService ? uniteDuCatalogue(matchedService) : 'f',
-                    tauxTva: orgRole === 'pro_societe' ? tauxTvaSociete : tauxTvaParDefaut(localeTva(locale)),
-                    prestation: matchedService,
-                  })],
-                })
-              }}
+              onProposerDevis={(missionData) => ouvrirDevisPrerempli(preremplirDepuisLaMission(missionData, 'devis'))}
             />
               </div>
-            </div>
+            </div>}
             </FiletSocieteBtp>
           )}
 
@@ -1593,21 +1613,28 @@ function DashboardPage() {
           {/* ────── MODULES ────── */}
           {activePage === 'modules' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nos módulos' : 'Erreur dans les modules'}>
-            <ModulesSection
-              orgRole={orgRole}
-              ALL_MODULES={ALL_MODULES}
-              modulesConfig={modulesConfig}
-              saveModulesConfig={saveModulesConfig}
-              moveModule={moveModule}
-              categoriesOrder={categoriesOrder}
-              saveCategoriesOrder={saveCategoriesOrder}
-              moveCategory={moveCategory}
-              reorderModuleTo={reorderModuleTo}
-              reorderCategoryTo={reorderCategoryTo}
-              CATEGORIES_DEFAULT={CATEGORIES_DEFAULT}
-              categories={moduleCategories}
-              setCategories={setModuleCategories}
-            />
+            {designFinal && artisan ? (
+              <ModulosFinal
+                artisan={artisan} {...entreeEcranFinal} definitions={ALL_MODULES} modulesConfig={modulesConfig} saveModulesConfig={saveModulesConfig}
+                categories={moduleCategories} setCategories={setModuleCategories} rubriquesLues={rubriquesLues}
+              />
+            ) : (
+              <ModulesSection
+                orgRole={orgRole}
+                ALL_MODULES={ALL_MODULES}
+                modulesConfig={modulesConfig}
+                saveModulesConfig={saveModulesConfig}
+                moveModule={moveModule}
+                categoriesOrder={categoriesOrder}
+                saveCategoriesOrder={saveCategoriesOrder}
+                moveCategory={moveCategory}
+                reorderModuleTo={reorderModuleTo}
+                reorderCategoryTo={reorderCategoryTo}
+                CATEGORIES_DEFAULT={CATEGORIES_DEFAULT}
+                categories={moduleCategories}
+                setCategories={setModuleCategories}
+              />
+            )}
             </SectionErrorBoundary>
           )}
 
@@ -1823,9 +1850,11 @@ function DashboardPage() {
           {/* ────── COMPTA INTELLIGENTE BTP ────── */}
           {activePage === 'compta_btp' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na contabilidade IA' : 'Erreur dans la comptabilité IA'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <ComptaBTPSection artisan={artisan!} orgRole={orgRole} />
-            </div>
+            {designFinal && artisan ? <ContabilidadeIaFinal artisan={artisan} {...entreeEcranFinal} /> : (
+              <div className="p-4 lg:p-5 animate-fadeIn">
+                <ComptaBTPSection artisan={artisan!} orgRole={orgRole} />
+              </div>
+            )}
             </FiletSocieteBtp>
           )}
 
@@ -2000,7 +2029,7 @@ function DashboardPage() {
           {/* ────── PARRAINAGE ────── */}
           {activePage === 'parrainage' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro no programa de recomendação' : 'Erreur dans le module parrainage'}>
-              <ParrainageSection artisan={artisan!} orgRole={orgRole} />
+              {designFinal && artisan ? <ParrainageFinal artisan={artisan} {...entreeEcranFinal} /> : <ParrainageSection artisan={artisan!} orgRole={orgRole} />}
             </SectionErrorBoundary>
           )}
 
@@ -2046,7 +2075,8 @@ function DashboardPage() {
           {/* ────── AIDE ────── */}
           {activePage === 'help' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na ajuda' : 'Erreur dans l’aide'} locale={isPt ? 'pt' : 'fr'}>
-            <AideSection navigateTo={navigateTo} orgRole={orgRole} pays={paysSociete} />
+            {designFinal && artisan ? <AjudaFinal artisan={artisan} {...entreeEcranFinal} />
+              : <AideSection navigateTo={navigateTo} orgRole={orgRole} pays={paysSociete} />}
             </FiletSocieteBtp>
           )}
 
@@ -2170,6 +2200,13 @@ function DashboardPage() {
           <Image src={dashMsgFullscreenImg} alt="Photo" width={1200} height={800} className="max-w-full max-h-full object-contain rounded-lg" sizes="100vw" />
           <button onClick={() => setDashMsgFullscreenImg(null)} className="absolute top-4 right-4 text-white text-base bg-black/50 rounded-full w-8 h-8 flex items-center justify-center">✕</button>
         </div>
+      )}
+
+      {designFinal && rendezVousAuxMessages && artisan && (
+        <MessagesRendezVous
+          key={rendezVousAuxMessages.id} rendezVous={rendezVousAuxMessages} compte={artisan.user_id} fermer={() => setRendezVousAuxMessages(null)}
+          bloquerAgenda={(message) => void handleBlockAgendaFromDevis(message)} enBlocage={dashMsgBlockingAgenda}
+        />
       )}
 
       {/* ── Modal Messagerie Artisan Dashboard ── */}

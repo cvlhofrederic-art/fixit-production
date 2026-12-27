@@ -25,6 +25,8 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   equipes: () => import('./equipes/EquipesFinal'),
   photos_chantier: () => import('./photos/PhotosFinal'),
   calendar: () => import('./agenda/AgendaFinal'),
+  messages: () => import('./mensagens/MensagensFinal'),
+  comm_pro: () => import('./mensagens/MensagensFinal'),
   outillage: () => import('./outillage/OutillageFinal'),
   gantt: () => import('./gantt/GanttFinal'),
   pointage: () => import('./pointage/PointageFinal'),
@@ -39,8 +41,12 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   sous_traitance_offres: () => import('./recrutar/RecrutarFinal'),
   rentabilite: () => import('./rentabilidade/RentabilidadeFinal'),
   marketplace_btp: () => import('./marketplace/MarketplaceFinal'),
+  compta_btp: () => import('./contabilidade-ia/ContabilidadeIaFinal'),
   estimation_materiaux: () => import('./estimativa/EstimativaFinal'),
   dictionnaire_materiaux: () => import('./dicionario/DicionarioFinal'),
+  parrainage: () => import('./parrainage/ParrainageFinal'),
+  help: () => import('./ajuda/AjudaFinal'),
+  modules: () => import('./modulos/ModulosFinal'),
 }
 
 /** Un écran refait a son propre en-tête, avec son fil « Tableau de bord › rubrique ». */

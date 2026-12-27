@@ -1078,6 +1078,8 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['photos_chantier', 'PhotosFinal', 'PhotosChantierSection'],
     ['gantt', 'GanttFinal', 'GanttSection'],
     ['calendar', 'AgendaFinal', 'AgendaBtpSection'],
+    ['messages', 'MensagensFinal', 'MessagerieArtisan'],
+    ['comm_pro', 'MensagensFinal', 'MessagerieArtisan'],
     ['outillage', 'OutillageFinal', 'OutillageSection'],
     ['pointage', 'PointageFinal', 'PointageGeoSection'],
     ['horaires', 'HorairesFinal', 'HorairesSection'],
@@ -1092,10 +1094,14 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['marketplace_btp', 'MarketplaceFinal', 'MarketplaceProBTPSection'],
     ['estimation_materiaux', 'EstimativaFinal', 'EstimationMateriauxSection'],
     ['dictionnaire_materiaux', 'DicionarioFinal', 'DictionnaireMateriauxSection'],
+    ['modules', 'ModulosFinal', 'ModulesSection'],
+    ['compta_btp', 'ContabilidadeIaFinal', 'ComptaBTPSection'],
+    ['help', 'AjudaFinal', 'AideSection'],
+    ['parrainage', 'ParrainageFinal', 'ParrainageSection'],
   ] as const
 
   it.each(ECRANS_REFAITS)('écran %s : %s et son propre fil dans le design final ; sinon %s, sous le fil de la page', async (ecran, final, actuel) => {
-    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'devis', 'factures', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline', 'marches', 'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'marketplace_btp', 'estimation_materiaux', 'dictionnaire_materiaux', 'portail_client', 'rentabilite']), name: 'Pilotage' }]
+    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'devis', 'factures', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline', 'marches', 'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'marketplace_btp', 'estimation_materiaux', 'dictionnaire_materiaux', 'portail_client', 'rentabilite', 'modules', 'messages', 'compta_btp', 'help', 'parrainage']), name: 'Pilotage' }]
     mocks.useModuleCategories.mockReturnValue({ categories: menu, setCategories: () => {} })
     const options = ecran === 'home' ? {} : { adresse: `p=${ecran}` }
     choisirDesign('final')
@@ -1648,6 +1654,29 @@ describe('devis prérempli depuis un ordre de mission', () => {
     const devis = await devisPrerempli()
     expect(devis.prestationDate).toBe('')
     expect(devis.notes).toBe('Mission : Fuite toiture\nLieu d\'intervention : 1 rue Exemple\nDate souhaitée : 20/12/2026')
+  })
+
+  it.each([['proposerDevis', 'devis'], ['facturer', 'facture']] as const)('design final, %s : le même document prérempli, de type %s', async (geste, docType) => {
+    choisirDesign('final')
+    await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: 'p=messages' })
+    const chiffrer = proprietesRecues(mocks.etat, 'MensagensFinal')?.[geste] as (m: unknown) => void
+    act(() => { chiffrer(MISSION) })
+    const { useBookings } = await import('@/hooks/dashboard')
+    const page = (useBookings as unknown as () => { setConvertingDevis: Mock; setShowDevisForm: Mock; setShowFactureForm: Mock })()
+    expect(page.setConvertingDevis.mock.lastCall?.[0]).toMatchObject({ docType, clientName: 'Syndic Exemple', prestationDate: '', interventionAddress: '1 rue Exemple' })
+    expect(docType === 'devis' ? page.setShowDevisForm : page.setShowFactureForm).toHaveBeenCalledWith(true)
+  })
+
+  it.each([['calendar', 'AgendaFinal', 'openDashMessages'], ['messages', 'MensagensFinal', 'ouvrirMessagesDuRendezVous']])('design final, ?p=%s : les messages d’un rendez-vous s’ouvrent dans la fenêtre du design, une seule', async (section, ecran, geste) => {
+    const ancienne = vi.fn()
+    messagerieSimulee.valeur = { openDashMessages: ancienne }
+    choisirDesign('final')
+    await ouvrir(utilisateur('pro_societe', DEMONSTRATION), { adresse: `p=${section}` })
+    const rendezVous = { id: 'rdv-1' }
+    act(() => { (proprietesRecues(mocks.etat, ecran)?.[geste] as (r: unknown) => void)(rendezVous) })
+    const recues = proprietesRecues(mocks.etat, 'MessagesRendezVous')
+    expect(recues).toMatchObject({ rendezVous, compte: 'compte-1' })
+    expect(ancienne).not.toHaveBeenCalled()
   })
 
   it('artisan : inchangé, la date souhaitée reste la date de prestation', async () => {

@@ -26,8 +26,11 @@ interface OngletsProps<T extends string> {
    * - `affichage` : réglage d'un graphique ou d'une carte, qui ne change pas de contenu.
    */
   genre?: 'ecran' | 'partie' | 'vue' | 'affichage'
-  /** `fp-tabs` : dans la fenêtre d'un paiement, avec ses marges ; `se-sub` : un choix sous les onglets d'un écran. */
-  classe?: 'fp-tabs' | 'se-sub'
+  /**
+   * `fp-tabs` : dans la fenêtre d'un paiement, avec ses marges ; `se-sub` : un choix sous les onglets d'un écran ;
+   * `mg-tabs` : au-dessus de la liste des conversations.
+   */
+  classe?: 'fp-tabs' | 'se-sub' | 'mg-tabs'
 }
 
 const PAS: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }

@@ -80,6 +80,7 @@ const IGNORES = [
 const EXCEPTIONS: ReadonlyArray<{ fichier: RegExp; texte: RegExp; raison: string }> = [
   // Société française dont l'écran est en portugais (24/12/2026) : ces noms officiels n'ont pas d'équivalent portugais.
   { fichier: /btp\/SousTraitanceDC4Section\.tsx$/, texte: /^DC4( gerados)?$/, raison: 'formulaire français de sous-traitance' },
+  { fichier: /ajuda\/questions\.ts$/, texte: /(?:^Como preencher um formulário DC4\?|com os elementos do DC4, para assinar\.)$/, raison: 'formulaire français de sous-traitance' },
   { fichier: /comptabilite-textes-fiscaux\.ts$/, texte: /^URSSAF est\. \(/, raison: 'organisme français des cotisations' },
   { fichier: /contas\/textes\.ts$/, texte: /^Sem fatura em nome da empresa, a TVA não se recupera/, raison: 'taxe française' },
   { fichier: /contas\/textes\.ts$/, texte: /^Esta conta não tem comprovativo: .* a URSSAF pode sujeitar/, raison: 'organisme français des cotisations' },

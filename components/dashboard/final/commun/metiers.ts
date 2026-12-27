@@ -45,14 +45,16 @@ const METIERS: readonly { icone: LucideIcon; teinte: Exclude<TeinteTuile, 'r'>; 
   { icone: Construction, teinte: 'a', mots: ['andaime', 'echafaud'] },
   { icone: Wrench, teinte: 'm', mots: ['guarda corpos', 'serralh', 'linha de vida', 'garde corps', 'serrurerie', 'metallerie', 'ligne de vie'] },
   { icone: Layers, teinte: 'v', mots: ['capoto', 'etics', 'isolamento', ' eps ', 'malha', 'isolation', ' ite ', ' pse ', 'treillis'] },
+  // Avant la salle de bains (« loiça ») et la cuisine : l'évier qui fuit est de la plomberie, où qu'il soit.
+  { icone: Droplets, teinte: 'b', mots: ['lava loica', 'fuite sous l evier', 'fuite d evier', 'fuite a l evier', 'fuite de l evier'] },
   { icone: Bath, teinte: 'p', mots: ['casa de banho', 'casas de banho', 'duche', 'balnear', 'vestiaire', 'loica', 'sanitari', 'salle de bain', 'salles de bain', 'salle d eau', 'douche', 'sanitaire'] },
   { icone: PaintRoller, teinte: 'p', mots: ['pintura', 'tinta', 'esmalte', 'peinture', 'peindre'] },
   { icone: House, teinte: 't', mots: ['caleira', 'cobertura', 'telha', 'beirad', 'sandwich', 'gouttiere', 'couverture', 'couvreur', 'toiture', 'tuile', 'zinguerie', 'bac acier'] },
   { icone: Building, teinte: 'a', mots: ['fachada', 'facade', 'varanda', 'ravalement', 'balcon'] },
   { icone: Layers, teinte: 'v', mots: ['pladur', ' teto', 'divisori', 'interiores', 'placo', 'plafond', 'cloison', ' interieurs '] },
   { icone: DoorOpen, teinte: 'v', mots: ['pavimento ', 'soalho', 'caixilh', 'carpint', 'cozinha', ' porta', 'janela', ' estore', 'persiana', 'fechadura', 'parquet', 'plancher', ' sol ', 'menuiserie', 'cuisine', ' porte ', ' portes ', 'fenetre', ' volet', 'serrure'] },
-  { icone: Zap, teinte: 'y', mots: ['eletric', 'tomada', 'quadro', 'ilumina', 'electri', ' prises ', ' prise simple', ' prise encastree', ' tableau ', 'eclairage'] },
-  { icone: Droplets, teinte: 'b', mots: ['canaliz', ' agua', 'esgoto', 'torneira', 'plombi', 'plomberie', 'canalisation', 'assainissement', 'robinet', 'mitigeur', 'debouchage d evac', 'reseau d eau', 'reseaux d eau', 'fuite d eau', 'raccordement de l eau', 'eaux pluviales', 'eaux usees'] },
+  { icone: Zap, teinte: 'y', mots: ['eletric', 'tomada', 'quadro', 'ilumina', 'luminaria', 'candeeiro', 'electri', ' prises ', ' prise simple', ' prise encastree', ' tableau ', 'eclairage', 'luminaire'] },
+  { icone: Droplets, teinte: 'b', mots: ['canaliz', ' fuga ', ' fuite ', ' agua', 'esgoto', 'torneira', 'plombi', 'plomberie', 'canalisation', 'assainissement', 'robinet', 'mitigeur', 'debouchage d evac', 'reseau d eau', 'reseaux d eau', 'fuite d eau', 'raccordement de l eau', 'eaux pluviales', 'eaux usees'] },
   { icone: BrickWall, teinte: 'a', mots: ['muro', 'alvenaria', 'estrutura', 'betao', 'tijolo', 'calceta', ' laje', ' patio', 'pavimentacao', 'logradouro', 'escavac', 'fundac', ' mur de ', ' mur d ', ' mur en ', ' mur porteur', ' d un mur ', 'muret', 'soutenement', 'maconnerie', 'structure', 'charpente', 'ossature', ' beton ', ' brique', 'parpaing', ' dalle', ' terrasse ', 'terrassement', 'pavage', 'fondation'] },
   { icone: Hammer, teinte: 'm', mots: ['remodela', 'reabilita', 'apartamento', ' loja', 'requalifica', 'renovac', 'renovation', 'rehabilitation', 'amenagement', 'appartement', 'boutique', 'magasin', 'evacuation des gravats'] },
 ]

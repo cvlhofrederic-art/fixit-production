@@ -17,6 +17,11 @@ export function rendreLeFocus(depart: Element | null, options?: FocusOptions): v
   })
 }
 
+/** Grisé pendant l'envoi, le bouton a perdu le focus ; `null` s'il est parti avec le changement. */
+export function reprendreLeFocus(bouton: HTMLButtonElement | null): void {
+  requestAnimationFrame(() => { if (document.activeElement === document.body) rendreLeFocus(bouton) })
+}
+
 /** Le bouton qui vient de changer d'onglet a disparu avec son contenu : le focus va à l'onglet ouvert, et l'écran repart du haut. */
 export function suivreLOnglet(): void {
   requestAnimationFrame(() => {

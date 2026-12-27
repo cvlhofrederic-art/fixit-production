@@ -1,7 +1,7 @@
 /** Cartes chiffrées des écrans de liste (barres, anneau), métier d'un intitulé et pastille aux initiales. */
 import { describe, expect, it } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { Bath, BrickWall, Construction, Fan, HardHat, House, ShieldCheck, Truck, Umbrella, Warehouse, Wrench, Zap } from 'lucide-react'
+import { Bath, BrickWall, Construction, DoorOpen, Droplets, Fan, HardHat, House, ShieldCheck, Truck, Umbrella, Warehouse, Wrench, Zap } from 'lucide-react'
 import { Avatar, initiales } from '@/components/dashboard/final/commun/Avatar'
 import { CarteAnneau } from '@/components/dashboard/final/commun/CarteAnneau'
 import { CarteBarres } from '@/components/dashboard/final/commun/CarteBarres'
@@ -104,6 +104,15 @@ describe('metierDe', () => {
     [Wrench, ['Linha de vida na cobertura', 'Serrurerie']], [House, ['Tela asfáltica APP', 'Membrane bitumineuse APP']], [Umbrella, ['Membrana de EPDM', 'Membrane EPDM']],
     [Bath, ['Remodelação de balneários', 'Rénovation des vestiaires']],
   ])('l’icône de ce qui a la sienne, la même dans les deux langues (%#)', (icone, intitules) => {
+    expect(intitules.map((intitule) => metierDe(intitule).icone)).toEqual([icone, icone])
+  })
+
+  it.each([
+    [Droplets, ['Fuga no lava-loiça da cozinha', 'Fuite sous l’évier de la cuisine']], [Droplets, ['Fuga na garagem', 'Fuite dans le garage']],
+    [Zap, ['Substituição de luminárias', 'Remplacement des luminaires']],
+    // Une fuite se range avec ce qui fuit ; un évier qui n'est qu'une pièce de la cuisine n'en fait pas de la plomberie.
+    [House, ['Fuga no telhado', 'Fuite de toiture']], [DoorOpen, ['Cozinha equipada', 'Cuisine équipée avec évier']], [Bath, ['Loiça sanitária', 'Appareils sanitaires']],
+  ])('fuites, évier et luminaires (%#)', (icone, intitules) => {
     expect(intitules.map((intitule) => metierDe(intitule).icone)).toEqual([icone, icone])
   })
 

@@ -98,7 +98,8 @@ interface InfobulleProps {
   children: ReactNode
 }
 
-function Infobulle({ graphique, abscisse, visible, cacher, children }: Readonly<InfobulleProps>) {
+/** Bulle posée au-dessus d'un point d'un graphique, dans un cadre en `position: relative`. */
+export function Infobulle({ graphique, abscisse, visible, cacher, children }: Readonly<InfobulleProps>) {
   const infobulle = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     if (visible && graphique.current && infobulle.current) placerInfobulle(graphique.current, infobulle.current, abscisse())

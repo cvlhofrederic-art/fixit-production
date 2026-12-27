@@ -5,7 +5,7 @@ import { ClipboardList, Clock, Link, MapPin, Trash2 } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
 import { Statut } from '../commun/Etiquettes'
 import type { LignePhoto, RendezVousPhoto } from './lignes'
-import { useImageDePhoto } from './useImageDePhoto'
+import { useImageDePhoto } from '../commun/useImageDePhoto'
 
 type Geste = (ligne: LignePhoto) => void
 

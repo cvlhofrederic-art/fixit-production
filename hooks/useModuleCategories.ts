@@ -243,15 +243,18 @@ export function useModuleCategories(ALL_MODULES: ModuleDef[], compteId?: string)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cle])
 
-  const setCategories = useCallback((next: ModCategory[]) => {
+  /** Rend `false` si le navigateur n'a pas pu enregistrer (stockage plein ou bloqué). */
+  const setCategories = useCallback((next: ModCategory[]): boolean => {
     setCategoriesState(next)
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem(cle, JSON.stringify(remettreLesMasques(next, masques.current)))
       } catch (e) {
         console.warn('[storage] modules categories', e)
+        return false
       }
     }
+    return true
   }, [cle])
 
   // Au rendu où l'identifiant du compte arrive, l'organisation est encore celle d'avant : pas prête.
