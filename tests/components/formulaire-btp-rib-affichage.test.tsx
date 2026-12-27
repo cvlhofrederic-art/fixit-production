@@ -28,8 +28,9 @@ const VIREMENT = { type: 'virement', actif: true, iban: 'IBAN-EXEMPLE', bic: 'BI
 const AJOUTE = 'Le RIB sera ajouté automatiquement au pied du PDF (depuis vos paramètres entreprise).'
 const MASQUE = 'Le RIB ne sera pas ajouté : son affichage est décoché dans Mon profil.'
 
-/** Dernier brouillon enregistré tout seul par le formulaire. */
-const ribEnregistre = () => (JSON.parse(localStorage.getItem(`fixit_drafts_${SOCIETE.id}`) || '[]') as Array<{ iban?: string }>)[0]?.iban
+/** RIB du brouillon enregistré tout seul par le formulaire : le devis et la facture sont deux documents. */
+const ribEnregistre = (docType = 'devis') =>
+  (JSON.parse(localStorage.getItem(`fixit_drafts_${SOCIETE.id}`) || '[]') as Array<{ docType: string; iban?: string }>).find((d) => d.docType === docType)?.iban
 
 const ouvrir = (cases: Record<string, unknown>) => {
   vi.stubGlobal('fetch', vi.fn(async (adresse: string) => Response.json(
@@ -63,7 +64,7 @@ describe('formulaire BTP : le RIB suit les cases de Mon profil', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Facture proforma' }))
     expect(screen.getByText(AJOUTE)).toBeInTheDocument()
-    await waitFor(() => expect(ribEnregistre()).toBe('IBAN-EXEMPLE'), { timeout: 5000 })
+    await waitFor(() => expect(ribEnregistre('facture')).toBe('IBAN-EXEMPLE'), { timeout: 5000 })
   })
 
   it('« Afficher sur les factures » décochée : le devis garde son RIB, la facture non', async () => {
@@ -71,7 +72,7 @@ describe('formulaire BTP : le RIB suit les cases de Mon profil', () => {
     await waitFor(() => expect(ribEnregistre()).toBe('IBAN-EXEMPLE'), { timeout: 5000 })
     fireEvent.click(screen.getByRole('button', { name: 'Facture proforma' }))
     expect(screen.getByText(MASQUE)).toBeInTheDocument()
-    await waitFor(() => expect(ribEnregistre()).toBe(''), { timeout: 5000 })
+    await waitFor(() => expect(ribEnregistre('facture')).toBe(''), { timeout: 5000 })
   })
 
   it('écran en portugais : la phrase est en portugais', async () => {

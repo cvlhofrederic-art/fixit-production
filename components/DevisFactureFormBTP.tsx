@@ -79,7 +79,7 @@ export default function DevisFactureFormBTP({
   // composant n'en garde que l'affichage.
   const ed = useEditeurDevisBtp({ artisan, services, bookings, initialDocType, initialData, onBack, onSave })
   const {
-    locale, tx, langueDoc, paysTva, docType, setDocType, docNumber, chantierId, setChantierId,
+    locale, tx, langueDoc, paysTva, docType, changerDeType, ongletFige, docNumber, chantierId, setChantierId,
     chantierChoisiRef, docTitle, setDocTitle, docDate, setDocDate, docValidity, setDocValidity, executionDelayDays,
     setExecutionDelayDays, executionDelayType, setExecutionDelayType, prestationDate, setPrestationDate,
     statutJuridique, companyName, companySiret, companyAddress, setCompanyAddress, companyRCS,
@@ -166,6 +166,7 @@ export default function DevisFactureFormBTP({
         .dv-doc-type-switch button { border: none; background: none; padding: 5px 12px; font-size: 11px; font-weight: 600; color: #888; cursor: pointer; border-radius: 4px; font-family: inherit; transition: all .15s; }
         .dv-doc-type-switch button.active { background: #fff; color: var(--primary-yellow-dark); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
         .dv-doc-type-switch button:not(.active):hover { color: #555; }
+        .dv-doc-type-switch button:disabled { opacity: .5; cursor: not-allowed; }
 
         /* Layout */
         .devis-layout { display: grid; grid-template-columns: 1fr 320px; gap: 1.25rem; align-items: start; }
@@ -347,8 +348,8 @@ export default function DevisFactureFormBTP({
         </div>
         <div className="devis-top-right">
           <span className="dv-doc-type-switch" role="tablist">
-            <button type="button" className={docType === 'devis' ? 'active' : ''} onClick={() => setDocType('devis')}>{tx('Devis')}</button>
-            <button type="button" className={docType === 'facture' ? 'active' : ''} onClick={() => setDocType('facture')}>{tx('Facture proforma')}</button>
+            <button type="button" className={docType === 'devis' ? 'active' : ''} onClick={() => changerDeType('devis')} {...ongletFige('devis')}>{tx('Devis')}</button>
+            <button type="button" className={docType === 'facture' ? 'active' : ''} onClick={() => changerDeType('facture')} {...ongletFige('facture')}>{tx('Facture proforma')}</button>
           </span>
         </div>
       </div>
