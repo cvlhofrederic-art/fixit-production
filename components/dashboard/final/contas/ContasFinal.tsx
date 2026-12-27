@@ -9,6 +9,7 @@ import { useContas, type SuiviDesContas } from '@/hooks/dashboard/useContas'
 import { dateDuJour, dateParDefautConta, moisDe, moisVoisin, type ContaEcran, type FichierContaEcran } from '@/lib/btp/contas'
 import { paysDeLaSociete } from '@/lib/btp/pays-societe'
 import type { Country } from '@/lib/config/companyTypes'
+import { estSousCompteSociete } from '@/lib/documents/identite-documents'
 import { useLocale } from '@/lib/i18n/context'
 import { BarreOutils } from '../commun/BarreOutils'
 import { COUPER } from '../commun/classes'
@@ -38,8 +39,10 @@ export default function ContasFinal({ artisan, droits, rubrique, aller }: Readon
   const isPt = useLocale() === 'pt'
   const pays = paysDeLaSociete(artisan, isPt)
   const T = motsDesContas(isPt, pays)
-  const compte = artisan.user_id ?? artisan.id
-  const suivi = useContas({ userId: artisan.id, authUserId: compte, pays, isPt })
+  const societe = artisan.user_id ?? artisan.id
+  // À qui sont les saisies gardées : chez un salarié invité, `user_id` est le compte de sa société.
+  const compte = estSousCompteSociete(artisan) ? artisan.id : societe
+  const suivi = useContas({ userId: artisan.id, authUserId: societe, pays, isPt })
   const { mois, donnees, erreur, contas } = suivi
   // Avant la réponse du serveur, le droit du compte : le titre et les colonnes ne changent pas sous les yeux.
   const gestion = donnees ? suivi.gestion : droits.modifie('contas')

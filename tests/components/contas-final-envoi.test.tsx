@@ -102,6 +102,24 @@ describe('une nouvelle dépense', () => {
     ecrire(rouverte, /Montant payé/, '')
   })
 
+  it('deux salariés d’une même société sur le même poste : la saisie de l’un ne s’ouvre pas chez l’autre', async () => {
+    const montant = async (salarie: string) => {
+      const { unmount } = await montrer([], { identite: { id: salarie, user_id: 'societe', fiche_societe_id: 'fiche-societe' } })
+      const fenetre = await ouvrirFenetre(NOUVELLE)
+      const champ = within(fenetre).getByLabelText<HTMLInputElement>(/Montant payé/)
+      const trouve = champ.value
+      return { trouve, quitter: async (saisi: string) => { ecrire(fenetre, /Montant payé/, saisi); await cliquer(within(fenetre).getByRole('button', { name: 'Annuler' })); unmount() } }
+    }
+    const premier = await montant('salarie-un')
+    await premier.quitter('77,70')
+    const second = await montant('salarie-deux')
+    expect(second.trouve).toBe('')
+    await second.quitter('')
+    const retour = await montant('salarie-un')
+    expect(retour.trouve).toBe('77,70')
+    await retour.quitter('')
+  })
+
   it('fermée pendant qu’une photo se prépare, elle l’attend et la garde', async () => {
     await montrer()
     const fenetre = await ouvrirFenetre(NOUVELLE)

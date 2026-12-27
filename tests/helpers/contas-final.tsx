@@ -26,11 +26,13 @@ interface Reglages {
   fiche?: Langue
   reglages?: Record<string, unknown>
   droits?: EntreeEcran['droits']
+  /** Compte connecté, à la place du gérant. */
+  identite?: Partial<EntreeEcran['artisan']>
 }
 
-export async function montrer(contas: ContaEcran[] = uneListe(), { langue = 'fr', fiche = langue, reglages = GESTION, droits = toutOuvrir as EntreeEcran['droits'] }: Reglages = {}) {
+export async function montrer(contas: ContaEcran[] = uneListe(), { langue = 'fr', fiche = langue, reglages = GESTION, droits = toutOuvrir as EntreeEcran['droits'], identite }: Reglages = {}) {
   const serveur = installerServeurContas(contas, reglages)
-  const entree = { artisan: { id: 'fiche', user_id: 'compte', language: fiche }, droits, rubrique: 'Rubrique', aller: () => {} } as unknown as EntreeEcran
+  const entree = { artisan: { id: 'fiche', user_id: 'compte', language: fiche, ...identite }, droits, rubrique: 'Rubrique', aller: () => {} } as unknown as EntreeEcran
   const rendu = render(<LanguageProvider initialLocale={langue}><ContasFinal {...entree} /></LanguageProvider>)
   await waitFor(() => { if (serveur.appels.length < 2) throw new Error('mois et année pas encore lus') })
   await act(async () => { await new Promise((r) => { setTimeout(r, 0) }) })

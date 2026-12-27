@@ -55,7 +55,7 @@ export function IndicateursContas({ contas, annee, mois, totaux, gestion, pays, 
       <Indicateur icone={Receipt} libelle={T.total} fiches={fiches(lues)} {...(absent ?? totalDuMois(lues, isPt))} graphique={douzeMois(totaux, annee, mois)} />
       {gestion
         ? <Indicateur icone={HandCoins} libelle={T.aRembourser} fiches={fiches(dues)} {...(absent ?? aRembourserParEmploye(dues, isPt))} />
-        : surLesDepenses(HandCoins, T.aRembourser, dues, aMeRembourser(dues, isPt))}
+        : surLesDepenses(HandCoins, T.aRembourser, dues, aRembourserParDepense(dues, isPt))}
       {surLesDepenses(FileX, T.sansJustificatif, sansJustificatif, incompletes(sansJustificatif, lues, { ton: 'bad', pastille: 'r', claire: legendes.justifiees }, isPt))}
       {surLesDepenses(FileWarning, T.sansNif, sansFacture, incompletes(sansFacture, lues, { ton: 'warn', pastille: 'a', claire: legendes.facturees }, isPt))}
     </RangeeIndicateurs>
@@ -89,11 +89,11 @@ function aRembourserParEmploye(dues: readonly ContaEcran[], isPt: boolean): Chif
   }
 }
 
-/** Ce qui est dû au compte connecté, dépense par dépense. */
-function aMeRembourser(dues: readonly ContaEcran[], isPt: boolean): Chiffres {
+/** Ce que la société doit, dépense par dépense. Le bureau a pu en mettre une au nom d'un collègue : l'employé ne lit pas qu'elle lui est due. */
+function aRembourserParDepense(dues: readonly ContaEcran[], isPt: boolean): Chiffres {
   if (dues.length === 0) return rienADevoir(isPt)
   return {
-    ton: 'warn', valeur: totalDe(dues), legende: isPt ? 'adiantado por si' : 'avancé par vous',
+    ton: 'warn', valeur: totalDe(dues), legende: depensesEnMots(dues.length, isPt),
     graphique: { type: 'parts', elements: dues.map((conta) => ({ valeur: conta.valeur, ...repereDe(conta, isPt) })) },
   }
 }

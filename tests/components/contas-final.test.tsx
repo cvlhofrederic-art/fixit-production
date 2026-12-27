@@ -189,7 +189,8 @@ describe('la liste', () => {
 describe('les droits', () => {
   it('l’employé : ses dépenses, sans export, sans remboursement, sans rien des autres', async () => {
     const { container } = await montrer([uneConta({ payePar: 'employe', valeur: 7, propre: false, modifiable: false, retirable: false }), uneConta({ fournisseur: 'Sienne' })], { reglages: EMPLOYE })
-    expect(indicateurs(container)[1]).toBe('À rembourser 7 € avancé par vous')
+    // Le bureau a pu mettre au nom d'un collègue une dépense qu'il a enregistrée : l'écran ne dit pas que la somme lui est due.
+    expect(indicateurs(container)[1]).toBe('À rembourser 7 € 1 dépense')
     expect(screen.queryByRole('button', { name: /Exporter|Télécharger|remboursé/ })).toBeNull()
     expect(screen.queryByRole('columnheader', { name: 'Employé' })).toBeNull()
     expect(screen.queryByRole('combobox', { name: 'Employé' })).toBeNull()
