@@ -214,7 +214,7 @@ describe('interrupteur', () => {
   })
 })
 
-type Reglages = Partial<Pick<ComponentProps<typeof Fenetre>, 'action' | 'avecAnnuler' | 'suppression' | 'pret' | 'erreur' | 'valider'>>
+type Reglages = Partial<Pick<ComponentProps<typeof Fenetre>, 'action' | 'avecAnnuler' | 'suppression' | 'pret' | 'erreur' | 'valider' | 'gardeAuVoile'>>
 
 /** Un écran dont le bouton « Ouvrir » ouvre une fenêtre, comme dans l'espace pro. */
 function Ecran({ children }: Readonly<{ children: (fermer: () => void) => ReactNode }>) {
@@ -418,6 +418,17 @@ describe('fenêtre', () => {
     lire(<><p>Un long formulaire</p><input aria-label="Nom" /></>)
     act(() => { observes.forEach((prevenir) => { prevenir() }) })
     expect(screen.getByText('Un long formulaire').parentElement).not.toHaveAttribute('tabindex')
+  })
+
+  it.each([
+    ['la touche Échap', () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })],
+    ['la croix', () => fireEvent.click(bouton('Fermer'))],
+  ])('`gardeAuVoile` : un appui à côté ne la ferme pas, %s si', async (_, fermer) => {
+    ouvrir(rendezVous({ gardeAuVoile: true }))
+    await act(async () => { fireEvent.mouseDown(voile()) })
+    expect(fenetre()).not.toBeNull()
+    await act(async () => { fermer() })
+    expect(fenetre()).toBeNull()
   })
 
   it('un texte sélectionné depuis un champ jusque sur le voile ne ferme rien', () => {

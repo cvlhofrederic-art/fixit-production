@@ -28,6 +28,8 @@ type FenetreProps = Repere & {
   avecAnnuler?: boolean
   /** Geste sans retour : bouton principal rouge, qui a le focus à l'ouverture. */
   suppression?: boolean
+  /** Un appui à côté ne ferme pas : la fenêtre tient des photos ou un texte qu'on ne retrouverait pas sans la rouvrir. */
+  gardeAuVoile?: boolean
   /** Message au-dessus des boutons, annoncé par les lecteurs d'écran. */
   erreur?: string
   fermer: () => void
@@ -57,7 +59,7 @@ let ouverte = false
  */
 export function Fenetre({
   icone: Icone, couleur, avatar, titre, ecran, large = false, action, pret = true, avecAnnuler = false, suppression = false,
-  erreur, fermer, valider, children,
+  gardeAuVoile = false, erreur, fermer, valider, children,
 }: Readonly<FenetreProps>) {
   const isPt = useLocale() === 'pt'
   const id = useId()
@@ -149,7 +151,7 @@ export function Fenetre({
   const surVoile = (e: MouseEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return
     e.preventDefault()
-    if (!enCours) fermerAuClic(e)
+    if (!enCours && !gardeAuVoile) fermerAuClic(e)
   }
 
   const presser = (e: KeyboardEvent<HTMLDivElement>) => {
