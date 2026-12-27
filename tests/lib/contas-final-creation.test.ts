@@ -10,6 +10,7 @@ import { gardeDuBrouillon } from '@/components/dashboard/final/contas/brouillons
 import { creationSure, noterCellesVues } from '@/components/dashboard/final/contas/creationSure'
 import { champsDeLaConta, type BrouillonConta } from '@/hooks/dashboard/useSaisieConta'
 import { chargerMois, type SaisieConta } from '@/components/dashboard/btp/contas/api-contas'
+import { moisDe, type ContaEcran } from '@/lib/btp/contas'
 import { enJson, installerServeurContas, uneConta, type AppelConta } from '../helpers/serveur-contas'
 
 const SAISIE: SaisieConta = {
@@ -17,6 +18,8 @@ const SAISIE: SaisieConta = {
 }
 const jumelle = () => uneConta({ date: SAISIE.date, valeur: 4.5, fournisseur: SAISIE.fournisseur, fichiers: [], creeLe: new Date().toISOString() })
 const creation = ({ methode }: AppelConta) => methode === 'POST'
+/** La personne a la liste du mois sous les yeux. */
+const voir = (compte: string, contas: readonly ContaEcran[]) => noterCellesVues(compte, moisDe(SAISIE.date), contas)
 
 beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}) })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
@@ -119,8 +122,8 @@ describe('création d’une dépense', () => {
     it('déjà vue dans la liste, elle ne devient pas une autre dépense, même depuis un autre mois', async () => {
       const serveur = await perdre('vue')
       serveur.detourner = undefined
-      noterCellesVues('vue', serveur.contas)
-      noterCellesVues('vue', [])
+      voir('vue', serveur.contas)
+      voir('vue', [])
       expect(await creationSure('vue', [])(corrigee, [])).toMatchObject({ ok: true })
       expect(serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[5.4, 0], [4.5, 1]])
     })
@@ -133,9 +136,9 @@ describe('création d’une dépense', () => {
           champs: { ...champsDeLaConta(null, SAISIE.date), valeur, fournisseur: SAISIE.fournisseur },
           photos: fichiers.map((fichier) => ({ cle: fichier.name, fichier, apercu: null })),
         })
-        noterCellesVues(compte, [])
+        voir(compte, [])
         expect(garde.lire()?.champs.valeur).toBe(valeur)
-        noterCellesVues(compte, serveur.contas)
+        voir(compte, serveur.contas)
         return garde.lire()?.champs.valeur
       }
       expect(await propose('telle', '4,50')).toBeUndefined()
@@ -146,7 +149,7 @@ describe('création d’une dépense', () => {
     it('vue sans son second justificatif : l’essai suivant l’ajoute à la même', async () => {
       const serveur = await perdre('incomplete', [ticket, autre])
       serveur.detourner = undefined
-      noterCellesVues('incomplete', serveur.contas)
+      voir('incomplete', serveur.contas)
       expect(await creationSure('incomplete', [])(SAISIE, [ticket, autre])).toMatchObject({ ok: true, nonEnvoyes: [] })
       expect(serveur.contas.map(({ fichiers }) => fichiers.map(({ nom }) => nom))).toEqual([['ticket.jpg', 'autre.jpg']])
     })
@@ -159,7 +162,7 @@ describe('création d’une dépense', () => {
       serveur.detourner = ({ methode }) => (methode === 'PATCH' ? Promise.reject<Response>(new TypeError('réseau coupé')) : undefined)
       expect(await creationSure(cas, [])(corrigee, [ticket])).toEqual({ ok: false, code: 'reseau' })
       serveur.detourner = undefined
-      noterCellesVues(cas, serveur.contas)
+      voir(cas, serveur.contas)
       expect(await creationSure(cas, [])({ ...corrigee, valeur }, [ticket])).toMatchObject({ ok: true })
       expect(serveur.contas.map((conta) => conta.valeur)).toEqual(attendues)
     })
@@ -167,7 +170,7 @@ describe('création d’une dépense', () => {
     it('vue, puis une pareille avec un autre ticket : deux dépenses, chacune le sien', async () => {
       const serveur = await perdre('seconde')
       serveur.detourner = undefined
-      noterCellesVues('seconde', serveur.contas)
+      voir('seconde', serveur.contas)
       await creationSure('seconde', [])(SAISIE, [autre])
       expect(serveur.contas.map(({ fichiers }) => fichiers.map(({ nom }) => nom))).toEqual([['autre.jpg'], ['ticket.jpg']])
     })

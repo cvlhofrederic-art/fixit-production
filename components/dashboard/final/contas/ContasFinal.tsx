@@ -53,7 +53,7 @@ export default function ContasFinal({ artisan, droits, rubrique, aller }: Readon
   const patienceEpuisee = usePatienceEpuisee()
   const pret = useUneFoisVrai(patienceEpuisee || donnees !== null || erreur !== null)
   // Sans fenêtre par-dessus, la liste se lit : une dépense dont la réponse s'était perdue y est peut-être.
-  useEffect(() => { if (!ouverte && noterCellesVues(compte, contas)) relireLesTotaux() }, [compte, contas, ouverte, relireLesTotaux])
+  useEffect(() => { if (donnees && !ouverte && noterCellesVues(compte, mois, contas)) relireLesTotaux() }, [compte, mois, donnees, contas, ouverte, relireLesTotaux])
 
   const changerMois = (nouveau: string) => {
     setFrappe('')

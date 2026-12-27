@@ -27,8 +27,9 @@ interface Tentative {
 /** Envois perdus de chaque compte, le dernier d'abord ; hors de l'écran, que l'on peut quitter entre deux essais. */
 const perdus = new Map<string, readonly Tentative[]>()
 const envoisPerdus = (compte: string): readonly Tentative[] => perdus.get(compte) ?? []
-/** Dernière liste que chaque compte a eue sous les yeux. */
+/** Dernière liste de chaque mois que chaque compte a eue sous les yeux. */
 const montrees = new Map<string, readonly ContaEcran[]>()
+const cleDuMois = (compte: string, mois: string): string => `${compte}/${mois}`
 /** Dépenses déjà rendues à l'écran : aucune n'est la réponse d'un autre envoi. */
 const rendues = new Set<string>()
 
@@ -94,12 +95,12 @@ function rendre(compte: string, tentative: Tentative, id: string): void {
 }
 
 /**
- * Dépenses que la personne a sous les yeux. Si celle dont la réponse s'était perdue y est, sa saisie ne se propose plus ;
+ * Dépenses du mois que la personne a sous les yeux. Si celle dont la réponse s'était perdue y est, sa saisie ne se propose plus ;
  * sauf quand il lui manque un justificatif ou qu'une correction s'est perdue : un nouvel essai les fait partir. Vrai la
  * première fois qu'on l'y voit : les totaux lus avant sont à relire.
  */
-export function noterCellesVues(compte: string, contas: readonly ContaEcran[]): boolean {
-  montrees.set(compte, contas)
+export function noterCellesVues(compte: string, mois: string, contas: readonly ContaEcran[]): boolean {
+  montrees.set(cleDuMois(compte, mois), contas)
   let premiere = false
   for (const tentative of envoisPerdus(compte)) {
     const vue = contas.find((conta) => estCelleDe(tentative, conta))
@@ -120,8 +121,9 @@ export function noterCellesVues(compte: string, contas: readonly ContaEcran[]): 
  * liste, rouverte entre-temps, l'a peut-être montrée.
  */
 async function retrouver(compte: string, tentative: Tentative): Promise<ReponseContas<{ trouvee: ContaEcran | null }>> {
-  const mois = await chargerMois(moisDe(tentative.saisie.date))
-  const trouvee = (mois.ok ? mois.contas : montrees.get(compte))?.find((conta) => estCelleDe(tentative, conta)) ?? null
+  const sonMois = moisDe(tentative.saisie.date)
+  const mois = await chargerMois(sonMois)
+  const trouvee = (mois.ok ? mois.contas : montrees.get(cleDuMois(compte, sonMois)))?.find((conta) => estCelleDe(tentative, conta)) ?? null
   return mois.ok || trouvee ? { ok: true, trouvee } : mois
 }
 

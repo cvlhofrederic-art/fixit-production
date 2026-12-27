@@ -20,6 +20,7 @@ import { enJson, enSuspens, uneConta } from '../helpers/serveur-contas'
 const NOUVELLE = 'Nouvelle dépense'
 const enregistrer = (fenetre: HTMLElement) => cliquer(within(fenetre).getByRole('button', { name: 'Enregistrer' }))
 const fermee = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+const allerAu = async (nom: string, mois: string) => { await cliquer(screen.getByRole('button', { name: nom })); await screen.findByRole('heading', { name: mois }) }
 type Serveur = Awaited<ReturnType<typeof montrer>>['serveur']
 const creations = (serveur: Serveur) => serveur.ecritures().filter(({ methode, url }) => methode === 'POST' && url.endsWith('/contas'))
 
@@ -354,7 +355,6 @@ describe('jamais deux fois la même dépense', () => {
     await cliquer(within(fenetre).getByRole('button', { name: 'Annuler' }))
     await fermee()
     coupe = false
-    const allerAu = async (nom: string, mois: string) => { await cliquer(screen.getByRole('button', { name: nom })); await screen.findByRole('heading', { name: mois }) }
     await allerAu('Mois précédent', 'Novembre 2026')
     await allerAu('Mois suivant', 'Décembre 2026')
     expect(await screen.findByRole('row', { name: /47\s€/ })).toBeTruthy()
@@ -373,9 +373,10 @@ describe('jamais deux fois la même dépense', () => {
 
   const PANNE = () => enJson({ error: 'erreur_serveur' }, 500)
   it.each([
-    ['la relecture arrive ensuite', (serveur: Serveur) => enJson({ disponible: true, contas: serveur.contas })],
-    ['la relecture échoue aussi', PANNE],
-  ])('réponse perdue, écran quitté puis rouvert sur la liste qui la montre ; %s : elle est dite enregistrée, et ne se propose plus', async (_cas, relire) => {
+    ['la relecture arrive ensuite', (serveur: Serveur) => enJson({ disponible: true, contas: serveur.contas }), false],
+    ['la relecture échoue aussi', PANNE, false],
+    ['un autre mois s’ouvre, puis la relecture échoue', PANNE, true],
+  ])('réponse perdue, écran quitté puis rouvert sur la liste qui la montre ; %s : elle est dite enregistrée, et ne se propose plus', async (_cas, relire, autreMois) => {
     const { serveur, unmount } = await montrer([])
     const fenetre = await remplir(serveur, '48')
     const relecture = enSuspens()
@@ -384,6 +385,7 @@ describe('jamais deux fois la même dépense', () => {
     unmount()
     await montrer(serveur.contas)
     expect(screen.getAllByRole('row', { name: /48\s€/ })).not.toHaveLength(0)
+    if (autreMois) await allerAu('Mois précédent', 'Novembre 2026')
     await act(async () => { relecture.partir(relire(serveur)) })
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
     expect(toast.error).not.toHaveBeenCalled()
