@@ -474,6 +474,17 @@ describe('dépôt', () => {
     expect(synchros()).toEqual([])
   })
 
+  it.each(['{oups', '[]', '"texto"'])('copie qui ne se lit pas (%s) : le dépôt le dit, et ne l’efface pas', async (copie) => {
+    vi.spyOn(console, 'error').mockReturnValue()
+    localStorage.setItem(cle(), copie)
+    ouvrir()
+    await deposer(RC, pdf())
+    await waitFor(() => expect(etat.erreur).toHaveBeenCalledWith(expect.stringContaining('stockage plein ou bloqué')))
+    expect(localStorage.getItem(cle())).toBe(copie)
+    expect(dit(RC).at(-1)).toBe('Manquant')
+    expect(synchros()).toEqual([])
+  })
+
   it('changé dans un autre onglet : relu avant d’écrire, et affiché dès que c’est signalé', async () => {
     ranger({ kbis: depose('a.pdf') })
     ouvrir()

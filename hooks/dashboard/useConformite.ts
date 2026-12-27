@@ -40,11 +40,18 @@ const ARRIVEES = [EVENEMENT_CONFORMITE, EVENEMENT_STOCKAGE_RESTAURE, 'storage']
 
 type Changement = (documents: DocumentsDeposes) => DocumentsDeposes
 
+/** Une copie qui ne se lit pas compte pour vide à l'écran ; écrire par-dessus perdrait les documents qu'elle contient. */
+function refuserUneCopieIllisible(cle: string): void {
+  const copie: unknown = JSON.parse(localStorage.getItem(cle) || '{}')
+  if (typeof copie !== 'object' || copie === null || Array.isArray(copie)) throw new Error('liste des documents illisible')
+}
+
 /**
  * Change les documents gardés dans ce navigateur, à partir de ce qu'il contient à cet instant, et prévient l'écran ouvert.
- * Lève l'erreur du navigateur s'il refuse d'écrire (stockage plein).
+ * Lève une erreur, sans rien écrire, si la copie ne se lit pas ou si le navigateur refuse d'écrire (stockage plein).
  */
 export function changerLesDocuments(cle: string, changer: Changement): DocumentsDeposes {
+  refuserUneCopieIllisible(cle)
   const documents = changer(lireDocumentsDeposes(cle))
   localStorage.setItem(cle, JSON.stringify(documents))
   globalThis.dispatchEvent(new Event(EVENEMENT_CONFORMITE))
