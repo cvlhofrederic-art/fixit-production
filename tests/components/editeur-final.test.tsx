@@ -23,7 +23,7 @@ import { delaiEcrit, tailleDuTotalDuBas } from '@/components/dashboard/final/edi
 import { arreterLesMinuteurs, attendre, cadre, cliquer, faire, ouvrir } from '../helpers/editeur-final'
 import { ferme, indicateurs, paroles, propre } from '../helpers/ecran-final'
 import { valider } from '../helpers/gestes-de-liste'
-import { ACOMPTE, BROUILLON, EMISE, envois, PAYEE, preparerLeReleve, SOCIETE, type Doc } from '../helpers/factures-envois'
+import { ACOMPTE, BROUILLON, EMISE, envois, languesDeSynchro, PAYEE, preparerLeReleve, SOCIETE, type Doc } from '../helpers/factures-envois'
 import { lire } from '../helpers/stockage-documents'
 
 beforeEach(() => {
@@ -424,6 +424,7 @@ describe('fermer pendant la saisie', () => {
     act(() => { window.dispatchEvent(new Event('pagehide')) })
     await attendre(5000)
     expect(synchros()).toHaveLength(1)
+    expect(languesDeSynchro).toEqual(['fr'])
     expect(lire('drafts')[0]).toMatchObject({ notes: 'Accès par la cour' })
   })
 })

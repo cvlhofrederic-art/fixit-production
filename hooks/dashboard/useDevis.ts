@@ -6,6 +6,7 @@ import { estDevisTerminal, isDocDraftStatus, useDocumentCancel } from '@/compone
 import { buildAcompteParTauxPrefill, formaterMontantCents } from '@/lib/acompte-par-taux'
 import { buildAcomptePrefill, type AcompteParams } from '@/lib/acompte-prefill'
 import { adresseSiegeProfil, appliquerAdresseSiegeCourante } from '@/lib/btp/adresse-siege-courante'
+import { langueDesMessages } from '@/lib/btp/erreurs-base-btp'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { traducteurDevisBtp } from '@/lib/devis-btp-traduction'
 import { numeroPorteParUnAutreDocument, stableDocId } from '@/lib/devis-utils'
@@ -66,6 +67,8 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
   // Documents BTP émis en un clic (facture totale, acompte) : dans la langue de la société, pas dans celle de l'écran
   // (lib/btp/langue-documents.ts). Les messages affichés restent dans celle de l'écran (isPt).
   const langueDocuments = langueDocumentsBtp(artisan, locale)
+  // Un échec s'annonce dans la langue de l'écran pour une société ; l'artisan garde ses messages.
+  const synchroniser = estBtp ? (doc: Record<string, unknown>, ficheId: string) => syncDocumentSafe(doc, ficheId, langueDesMessages(locale)) : syncDocumentSafe
 
   const [pendingDraftDelete, setPendingDraftDelete] = useState<DevisDocument | null>(null)
 
@@ -258,7 +261,7 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
         // Numéro du serveur seulement, place du navigateur vérifiée avant de le tirer (lib/emission-hors-serveur.ts).
         // `uidSerie` : la série est celle de la société, jamais une seconde série ouverte par le salarié.
         getNumber: () => fetchNextDocNumber('facture', artisan.id, { repliLocal: false, uidSerie: artisan.user_id }),
-        sync: syncDocumentSafe,
+        sync: synchroniser,
         verifierPlaceAvantNumero: true,
       })
       setSavedDocuments(prev => [...prev, emitted as unknown as DevisDocument])
@@ -326,7 +329,7 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
         getNumber: estBtp
           ? () => fetchNextDocNumber('acompte', artisan.id, { repliLocal: false, uidSerie: artisan.user_id })
           : () => fetchNextDocNumber('acompte', artisan.id, { portugais: fichePortugaise(artisan) }),
-        sync: syncDocumentSafe,
+        sync: synchroniser,
         ...(estBtp ? { verifierPlaceAvantNumero: true } : {}),
       })
       setSavedDocuments(prev => [...prev, emitted as unknown as DevisDocument])

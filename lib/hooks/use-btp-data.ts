@@ -12,7 +12,7 @@ import { RAYON_PAR_DEFAUT_M } from '@/lib/btp/pointage-geo'
 import { lireEquipeParJour } from '@/lib/btp/equipe-par-jour'
 import { formeEnregistree } from '@/lib/btp/calendrier-obra'
 import { estDepenseDeConta, type DepenseObra } from '@/lib/btp/rentabilite-obra'
-import { langueDeLEcran, type Traductions } from '@/lib/btp/erreurs-base-btp'
+import { langueDeLEcran, type LangueMessages, type Traductions } from '@/lib/btp/erreurs-base-btp'
 import { cleDate } from '@/lib/agenda/dates'
 
 function safeJsonParse(val: unknown, fallback: any = []) {
@@ -632,10 +632,10 @@ const _plafonds: Record<string, number | undefined> = {}
 const _plafondsSignales = new Set<string>()
 
 /** Prévient une fois par session que la liste `liste` est coupée à `plafond` lignes (rien si elle est complète). */
-export function signalerPlafondAtteint(liste: string, plafond: number | null | undefined): void {
+export function signalerPlafondAtteint(liste: string, plafond: number | null | undefined, langue: LangueMessages = langueAffichee()): void {
   if (!plafond || _plafondsSignales.has(liste)) return
   _plafondsSignales.add(liste)
-  toast.warning(messagePlafondAtteint(liste, plafond), { id: `btp-plafond-${liste}`, duration: 10_000 })
+  toast.warning(messagePlafondAtteint(liste, plafond, langue), { id: `btp-plafond-${liste}`, duration: 10_000 })
 }
 
 /** Pour un écran qui lit GET /api/btp sans ce hook : prévient pour chaque liste coupée de la réponse. */
@@ -661,9 +661,12 @@ function localeDuCookie(): string | undefined {
   return /(?:^|;\s*)locale=([^;]*)/.exec(document.cookie)?.[1]
 }
 
-/** Le message dans la langue de l'écran : chemin de la page, puis cookie, même règle que /api/btp (langueDeLEcran). */
-const dansLaLangue = (message: Traductions): string =>
-  message[langueDeLEcran(typeof window === 'undefined' ? null : window.location.pathname, localeDuCookie())]
+/** Langue de l'écran : chemin de la page, puis cookie, même règle que /api/btp (langueDeLEcran). */
+function langueAffichee(): LangueMessages {
+  return langueDeLEcran(typeof window === 'undefined' ? null : window.location.pathname, localeDuCookie())
+}
+
+const dansLaLangue = (message: Traductions): string => message[langueAffichee()]
 
 const ECHEC_ECRITURE = {
   creation: {
@@ -933,10 +936,11 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
   }, [table, artisanId, autoImport, tableName])
 
   // Liste coupée par la route : prévenir quand la section qui l'affiche est à l'écran, y compris si la liste a été
-  // chargée d'avance par le tableau de bord (une seule fois par liste et par session).
+  // chargée d'avance par le tableau de bord (une seule fois par liste et par session). L'accueil de l'artisan garde son
+  // texte français d'avant.
   useEffect(() => {
-    if (annoncerEchecs) signalerPlafondAtteint(table, _plafonds[cacheKey])
-  }, [items, table, cacheKey, annoncerEchecs])
+    if (annoncerEchecs) signalerPlafondAtteint(table, _plafonds[cacheKey], ecranBTP ? undefined : 'fr')
+  }, [items, table, cacheKey, annoncerEchecs, ecranBTP])
 
   // ── CRUD operations ─────────────────────────────────────────────────────
 
