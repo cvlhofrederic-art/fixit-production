@@ -1462,7 +1462,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
               expenses={expenses}
               annualHT={quarterDataAssistant.reduce((s, v) => s + v, 0)}
               annualCA={bookings.filter(b => b.status === 'completed' && b.booking_date && lireDateLocale(b.booking_date).getFullYear() === currentYear).reduce((s, b) => s + (b.price_ttc || 0), 0)}
-              totalExpenses={expenses.filter(e => e.date && lireDateLocale(e.date).getFullYear() === currentYear).reduce((s, e) => s + parseFloat(String(e.amount || 0)), 0)}
+              totalExpenses={expenses.filter(e => e.date && lireDateLocale(e.date).getFullYear() === currentYear).reduce((s, e) => s + Number.parseFloat(String(e.amount || 0)), 0)}
               quarterData={quarterDataAssistant}
               currentMonth={currentMonth}
               currentYear={currentYear}

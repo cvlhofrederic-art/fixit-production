@@ -54,12 +54,6 @@ function getInitials(name: string): string {
   return '??'
 }
 
-/** Numéro de semaine ISO, celui de la France et du Portugal : du lundi au dimanche, dans l'année de son jeudi. */
-function getWeekNumber(d: Date): number {
-  const jeudi = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 4 - (d.getDay() || 7))
-  return 1 + Math.floor(joursEntre(`${jeudi.getFullYear()}-01-01`, cleDate(jeudi)) / 7)
-}
-
 interface LigneAlerteBtp { level: 'err' | 'warn' | 'info'; icon: string; text: string; page: string }
 
 /** Assurances expirées ou à renouveler dans les 30 jours (module Seguros, 05/12/2026) : deux lignes au plus. */
@@ -178,8 +172,7 @@ export default function HomeSection({
   const tv = useThemeVars(true)
 
   const now = new Date()
-  // Société : semaine du calendrier (ISO). L'espace artisan garde son calcul d'origine.
-  const weekNum = orgRole === 'pro_societe' ? semaineIso(now) : getWeekNumber(now)
+  const weekNum = semaineIso(now)
   const monthYear = now.toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })
 
   // Today's bookings for agenda
