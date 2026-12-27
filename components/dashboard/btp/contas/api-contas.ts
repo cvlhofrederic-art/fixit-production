@@ -39,7 +39,8 @@ async function requete<T>(adresse: string, options: RequestInit = {}): Promise<R
   // Trop de demandes : la limite de débit répond par une phrase, pas par un code.
   if (reponse.status === 429) return { ok: false, code: 'http_429' }
   const corps = (await reponse.json().catch(() => null)) as Record<string, unknown> | null
-  if (reponse.ok) return { ok: true, ...(corps ?? {}) } as ReponseContas<T>
+  // Accord dont le contenu s'est perdu en route : la réponse n'est pas arrivée.
+  if (reponse.ok) return corps ? { ok: true, ...corps } as ReponseContas<T> : { ok: false, code: 'reseau' }
   // Refus du périmètre : `code` ; autres refus : leur code dans `error`.
   const code = [corps?.code, corps?.error].find((v): v is string => typeof v === 'string') ?? `http_${reponse.status}`
   return { ok: false, code }
@@ -84,21 +85,25 @@ export interface SaisieConta {
  * envoie les suivants un par un. `nonEnvoyes` : justificatifs refusés après la création ; la conta existe, ils se
  * rajoutent en la modifiant.
  */
-export async function creerConta(saisie: SaisieConta, fichiers: readonly File[]): Promise<ReponseContas<{ conta: ContaEcran; nonEnvoyes: number }>> {
+export async function creerConta(saisie: SaisieConta, fichiers: readonly File[]): Promise<ReponseContas<{ conta: ContaEcran; nonEnvoyes: File[] }>> {
   const premiers = premierEnvoiConta(fichiers.map(f => f.size))
   const formulaire = new FormData()
   for (const [cle, valeur] of Object.entries(saisie)) formulaire.set(cle, valeur)
   for (const fichier of fichiers.slice(0, premiers)) formulaire.append('fichier', fichier, fichier.name)
   const reponse = await requete<{ conta: ContaEcran }>(BASE, { method: 'POST', body: formulaire })
-  if (!reponse.ok) return reponse
-  let conta = reponse.conta
-  let nonEnvoyes = 0
-  for (const fichier of fichiers.slice(premiers)) {
+  return reponse.ok ? { ok: true, ...await joindre(reponse.conta, fichiers.slice(premiers)) } : reponse
+}
+
+/** Joint des justificatifs à une conta enregistrée, un par un ; ceux que le serveur refuse sont rendus. */
+export async function joindre(enregistree: ContaEcran, fichiers: readonly File[]): Promise<{ conta: ContaEcran; nonEnvoyes: File[] }> {
+  let conta = enregistree
+  const nonEnvoyes: File[] = []
+  for (const fichier of fichiers) {
     const ajout = await ajouterFichier(conta.id, fichier)
     if (ajout.ok) conta = { ...conta, fichiers: [...conta.fichiers, ajout.fichier] }
-    else nonEnvoyes += 1
+    else nonEnvoyes.push(fichier)
   }
-  return { ok: true, conta, nonEnvoyes }
+  return { conta, nonEnvoyes }
 }
 
 export const modifierConta = (id: string, saisie: SaisieConta) =>
