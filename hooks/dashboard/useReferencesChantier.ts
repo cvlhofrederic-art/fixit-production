@@ -35,7 +35,9 @@ export interface ReferencesDuCompte {
   retirer: (id: string) => boolean
 }
 
-const ARRIVEES = [EVENEMENT_STOCKAGE_RESTAURE, 'storage']
+/** Annonce à l'écran rouvert pendant un envoi : `storage` ne prévient que les autres onglets. */
+const EVENEMENT_LISTE_CHANGEE = 'fixit:references-changees'
+const ARRIVEES = [EVENEMENT_STOCKAGE_RESTAURE, EVENEMENT_LISTE_CHANGEE, 'storage']
 
 /** Liste rangée dans ce navigateur ; undefined si elle ne se lit pas. */
 function lire(cle: string): ReferenceChantier[] | undefined {
@@ -77,7 +79,8 @@ export function useReferencesChantier({ artisan, liensFrais, relire = false }: E
   const [lue, setLue] = useState<ReferenceChantier[] | undefined>(() => (globalThis.window === undefined ? [] : lireLaListe(cle)))
   const [uploading, setUploading] = useState(false)
   const photos = lue ?? []
-  const lienPhoto = useLiensFrais(liensFrais, photos.map((p) => p.url))
+  // Une liste abîmée peut contenir un vide : il ne bloque ni l'affichage, ni un retrait.
+  const lienPhoto = useLiensFrais(liensFrais, photos.map((p) => p?.url))
 
   useEffect(() => {
     if (!relire) return
@@ -100,6 +103,7 @@ export function useReferencesChantier({ artisan, liensFrais, relire = false }: E
       return false
     }
     setLue(liste)
+    if (relire) globalThis.dispatchEvent(new Event(EVENEMENT_LISTE_CHANGEE))
     return true
   }
 
@@ -119,6 +123,6 @@ export function useReferencesChantier({ artisan, liensFrais, relire = false }: E
   return {
     photos, lienPhoto, uploading, ajouter,
     illisible: lue === undefined,
-    retirer: (id) => ecrire((liste) => liste.filter((p) => p.id !== id)),
+    retirer: (id) => ecrire((liste) => liste.filter((p) => p?.id !== id)),
   }
 }

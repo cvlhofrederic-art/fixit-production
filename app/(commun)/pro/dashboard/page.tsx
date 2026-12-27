@@ -170,6 +170,7 @@ const AgendaFinal = dynamic(() => import('@/components/dashboard/final/agenda/Ag
 const GanttFinal = dynamic(() => import('@/components/dashboard/final/gantt/GanttFinal'), { ssr: false, loading: SectionLoader })
 const HorairesFinal = dynamic(() => import('@/components/dashboard/final/horaires/HorairesFinal'), { ssr: false, loading: SectionLoader })
 const PhotosFinal = dynamic(() => import('@/components/dashboard/final/photos/PhotosFinal'), { ssr: false, loading: SectionLoader })
+const ReferencesFinal = dynamic(() => import('@/components/dashboard/final/referencias/ReferencesFinal'), { ssr: false, loading: SectionLoader })
 const MeteoFinal = dynamic(() => import('@/components/dashboard/final/meteo/MeteoFinal'), { ssr: false, loading: SectionLoader })
 const ParrainageFinal = dynamic(() => import('@/components/dashboard/final/parrainage/ParrainageFinal'), { ssr: false, loading: SectionLoader })
 const PipelineFinal = dynamic(() => import('@/components/dashboard/final/pipeline/PipelineFinal'), { ssr: false, loading: SectionLoader })
@@ -1723,9 +1724,9 @@ function DashboardPage() {
           {/* ────── CARNET DE VISITE / PORTFOLIO ────── */}
           {activePage === 'portfolio' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas referências' : 'Erreur dans les références'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="animate-fadeIn">
+            {designFinal && artisan ? <ReferencesFinal artisan={artisan} {...entreeEcranFinal} /> : <div className="animate-fadeIn">
               <CarnetDeVisiteSection artisan={artisan!} orgRole={orgRole} />
-            </div>
+            </div>}
             </FiletSocieteBtp>
           )}
 
