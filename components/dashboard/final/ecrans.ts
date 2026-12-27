@@ -49,6 +49,11 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   parrainage: () => import('./parrainage/ParrainageFinal'),
   help: () => import('./ajuda/AjudaFinal'),
   modules: () => import('./modulos/ModulosFinal'),
+  agent_fixy: () => import('./agentes/AgentesFinal'),
+  agent_max: () => import('./agentes/AgentesFinal'),
+  agent_lea: () => import('./agentes/AgentesFinal'),
+  agent_alfredo: () => import('./agentes/AgentesFinal'),
+  agent_tempo: () => import('./agentes/AgentesFinal'),
 }
 
 /** Un écran refait a son propre en-tête, avec son fil « Tableau de bord › rubrique ». */

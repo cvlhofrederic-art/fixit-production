@@ -190,6 +190,7 @@ const RfqFinal = dynamic(() => import('@/components/dashboard/final/rfq/RfqFinal
 const MensagensFinal = dynamic(() => import('@/components/dashboard/final/mensagens/MensagensFinal'), { ssr: false, loading: SectionLoader })
 const MessagesRendezVous = dynamic(() => import('@/components/dashboard/final/mensagens/MessagesRendezVous'), { ssr: false })
 const ContabilidadeIaFinal = dynamic(() => import('@/components/dashboard/final/contabilidade-ia/ContabilidadeIaFinal'), { ssr: false, loading: SectionLoader })
+const AgentesFinal = dynamic(() => import('@/components/dashboard/final/agentes/AgentesFinal'), { ssr: false, loading: SectionLoader })
 const MarketplaceFinal = dynamic(() => import('@/components/dashboard/final/marketplace/MarketplaceFinal'), { ssr: false, loading: SectionLoader })
 const ModulosFinal = dynamic(() => import('@/components/dashboard/final/modulos/ModulosFinal'), { ssr: false, loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
@@ -1872,7 +1873,9 @@ function DashboardPage() {
               Ni pour le salarié de terrain (comme la bulle Fixy), ni pour un autre métier. ────── */}
           {(activePage === 'agent_fixy' || activePage === 'agent_max' || activePage === 'agent_lea' || activePage === 'agent_alfredo' || activePage === 'agent_tempo') && orgRole === 'pro_societe' && artisan && !salarieDeTerrain && (
             <FiletSocieteBtp actif titre={isPt ? 'Erro nos agentes IA' : 'Erreur dans les agents IA'} locale={isPt ? 'pt' : 'fr'}>
-              <AgentsIaBtp agent={agentDeLaSection(activePage) ?? 'fixy'} isPt={isPt} artisanId={artisan.id} userId={artisan.user_id || ''} pays={paysSociete} />
+              {designFinal
+                ? <AgentesFinal {...entreeEcranFinal} artisan={artisan} agent={agentDeLaSection(activePage) ?? 'fixy'} pays={paysSociete} menu={menuNouveau.groupes} modules={ALL_MODULES} />
+                : <AgentsIaBtp agent={agentDeLaSection(activePage) ?? 'fixy'} isPt={isPt} artisanId={artisan.id} userId={artisan.user_id || ''} pays={paysSociete} />}
             </FiletSocieteBtp>
           )}
 

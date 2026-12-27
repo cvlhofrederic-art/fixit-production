@@ -7,7 +7,7 @@ import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import {
-  animer, compter, declarerEntree, entrerBlocs, entrerEnTete, entrerFrise, lireNombre, mesurerAvecTexteFinal,
+  animer, arriverReponse, compter, declarerEntree, entrerAgent, entrerBlocs, entrerEnTete, entrerFrise, lireNombre, mesurerAvecTexteFinal,
 } from '@/components/dashboard/final/commun/mouvement'
 import { CarteAnneau } from '@/components/dashboard/final/commun/CarteAnneau'
 import { CarteBarres } from '@/components/dashboard/final/commun/CarteBarres'
@@ -320,6 +320,21 @@ describe('entrée d’un écran', () => {
     const montrees = [vue.querySelector('.kcount')?.textContent]
     vi.advanceTimersByTime(5000)
     expect([...montrees, vue.querySelector('.kcount')?.textContent]).toEqual(['0', '9'])
+  })
+
+  it('agent IA : portrait, phrase, puis chaque question ; sinon ses huit dernières bulles, chacune de son côté', () => {
+    entrerAgent(poser('<section><div class="agt-ola"><span class="agt-av"></span><p>Bonjour</p><button class="agt-q"></button><button class="agt-q"></button></div></section>'), 0)
+    expect(jouees.map(({ element, options }) => [element.className || element.tagName, options.delay])).toEqual([['agt-av', 0], ['P', 320], ['agt-q', 900], ['agt-q', 990]])
+    jouees.length = 0
+    entrerAgent(poser(`<section>${'<div class="agt-m eu"></div><div class="agt-m ia"></div>'.repeat(5)}</section>`), 0)
+    expect(jouees).toHaveLength(8)
+    expect(jouees.slice(0, 2).map(({ etapes }) => etapes[0].transform)).toEqual(['translate(18px,10px) scale(.96)', 'translate(-18px,10px) scale(.96)'])
+  })
+
+  it('réponse d’un agent IA : ses lignes arrivent l’une après l’autre, 26 au plus', () => {
+    arriverReponse(poser(`<div><div class="agt-b">${'<p>Ligne</p>'.repeat(40)}</div></div>`))
+    expect(jouees.map(({ element }) => element.tagName).filter((nom) => nom === 'P')).toHaveLength(26)
+    expect(jouees.slice(1, 3).map(({ options }) => options.delay)).toEqual([60, 115])
   })
 
   it('le masque du titre part à la fin de son entrée', async () => {

@@ -1100,10 +1100,15 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['help', 'AjudaFinal', 'AideSection'],
     ['parrainage', 'ParrainageFinal', 'ParrainageSection'],
     ['seguros', 'SegurosFinal', 'SegurosSection'],
+    ['agent_fixy', 'AgentesFinal', 'AgentsIaBtp'],
+    ['agent_max', 'AgentesFinal', 'AgentsIaBtp'],
+    ['agent_lea', 'AgentesFinal', 'AgentsIaBtp'],
+    ['agent_alfredo', 'AgentesFinal', 'AgentsIaBtp'],
+    ['agent_tempo', 'AgentesFinal', 'AgentsIaBtp'],
   ] as const
 
   it.each(ECRANS_REFAITS)('écran %s : %s et son propre fil dans le design final ; sinon %s, sous le fil de la page', async (ecran, final, actuel) => {
-    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'devis', 'factures', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline', 'marches', 'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'marketplace_btp', 'estimation_materiaux', 'dictionnaire_materiaux', 'portail_client', 'rentabilite', 'modules', 'messages', 'compta_btp', 'help', 'parrainage', 'portfolio', 'seguros']), name: 'Pilotage' }]
+    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'devis', 'factures', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline', 'marches', 'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'marketplace_btp', 'estimation_materiaux', 'dictionnaire_materiaux', 'portail_client', 'rentabilite', 'modules', 'messages', 'compta_btp', 'help', 'parrainage', 'portfolio', 'seguros', 'agent_fixy', 'agent_max', 'agent_lea', 'agent_alfredo', 'agent_tempo']), name: 'Pilotage' }]
     mocks.useModuleCategories.mockReturnValue({ categories: menu, setCategories: () => {} })
     const options = ecran === 'home' ? {} : { adresse: `p=${ecran}` }
     choisirDesign('final')
@@ -1111,7 +1116,7 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     expect(sectionsAffichees(vueFinale)).toEqual([expect.stringContaining(final)])
     expect(vueFinale.querySelector('.dn-crumb')).toBeNull()
     // L'écran reçoit la rubrique où le menu le range, sous le nom de la maquette.
-    expect(proprietesRecues(mocks.etat, final)).toMatchObject({ rubrique: 'Gestion', artisan: expect.objectContaining({ id: 'fiche-1' }) })
+    expect(proprietesRecues(mocks.etat, final)).toMatchObject({ rubrique: ecran.startsWith('agent_') ? 'Agents IA' : 'Gestion', artisan: expect.objectContaining({ id: 'fiche-1' }) })
     cleanup()
 
     choisirDesign('nouveau')
