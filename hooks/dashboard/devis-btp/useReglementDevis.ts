@@ -52,7 +52,7 @@ export function useReglementDevis({ initialData, docType, langueDoc }: {
   const [notes, setNotes] = useState(initialData?.notes || '')
 
   return {
-    ribMasque, profileIban, profileBic, paymentMode, setPaymentMode, paymentDelay, setPaymentDelay,
+    ribLu: infosPaiement !== null, ribMasque, profileIban, profileBic, paymentMode, setPaymentMode, paymentDelay, setPaymentDelay,
     penaltyRate, setPenaltyRate, recoveryFee, setRecoveryFee, escompte, setEscompte, notes, setNotes,
   }
 }

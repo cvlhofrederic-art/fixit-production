@@ -638,7 +638,8 @@ function DashboardPage() {
         // Cloud prime sur le local à identité stable égale (cf. dedupeDocsByIdentity), puis le cache
         // localStorage des docs émis est hydraté (même clé que la lecture ci-dessus : user.id sur ce chemin
         // admin/sans-profil) → le fallback de numérotation voit les docs DB-only. Brouillons exclus. Société
-        // BTP : deux documents distincts au même numéro restent tous les deux (optionsFusionPourRole).
+        // BTP : deux documents distincts au même numéro restent tous les deux, et le brouillon plus récent de
+        // ce navigateur passe devant la base (optionsFusionPourRole).
         setSavedDocuments(prev => fusionnerDocumentsDeLaBase(user.id, prev, sbDocs as typeof prev, optionsFusionPourRole(role)))
       })
       prefetchBTPTables(['chantiers', 'membres', 'equipes', 'pointages', 'situations', 'retenues', 'dc4', 'dpgf'], user.id)

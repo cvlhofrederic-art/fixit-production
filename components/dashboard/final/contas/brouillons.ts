@@ -1,6 +1,7 @@
 import type { SaisieConta } from '@/components/dashboard/btp/contas/api-contas'
 import { champsDeLaConta, libererLesApercus, photoChoisie, saisieDe, type BrouillonConta, type ChampsConta, type GardeDuBrouillon } from '@/hooks/dashboard/useSaisieConta'
 import type { ContaEcran } from '@/lib/btp/contas'
+import { leCorrige, memeSaisie, poidsDuFichier, type SaisiePesee } from './memeDepense'
 
 /** Fenêtre où l'on saisit. */
 export interface FenetreDeSaisie {
@@ -15,6 +16,8 @@ interface Gardee {
   /** Fenêtre qui l'écrit ; la suivante la reprend. */
   fenetre: FenetreDeSaisie
   origine: object
+  /** Enregistrée, elle attend une photo pour partir : elle ne se propose plus, mais c'est encore la saisie de sa dépense. */
+  enRoute: boolean
 }
 
 /**
@@ -27,10 +30,25 @@ const gardees = new Map<string, readonly Gardee[]>()
 /** Une fiche partagée entre deux comptes du même appareil : chacun garde sa saisie. */
 const cleDe = (compte: string, conta: ContaEcran | null): string => `${compte}/${conta?.id ?? 'nouvelle'}`
 
-const identiques = <T extends ChampsConta | SaisieConta>(a: T, b: T): boolean => (Object.keys(a) as (keyof T)[]).every((champ) => a[champ] === b[champ])
+const aProposer = (toutes: readonly Gardee[]): Gardee | undefined => toutes.find(({ enRoute }) => !enRoute)
 
 export const nouvelleFenetre = (compte: string, conta: ContaEcran | null): FenetreDeSaisie =>
-  ({ origine: gardees.get(cleDe(compte, conta))?.[0]?.origine ?? {} })
+  ({ origine: aProposer(gardees.get(cleDe(compte, conta)) ?? [])?.origine ?? {} })
+
+const peser = ({ champs, photos }: BrouillonConta): SaisiePesee => ({ saisie: saisieDe(champs, champs.membreId), partis: photos.map(({ fichier }) => poidsDuFichier(fichier)) })
+
+/** Ce que la dernière fenêtre à tenir une saisie en a fait, par origine ; sans ses photos, trop lourdes pour rester après l'envoi. */
+const dernieres = new WeakMap<object, SaisiePesee & { fenetre: FenetreDeSaisie; champs: ChampsConta }>()
+const noterLaDerniere = (fenetre: FenetreDeSaisie, brouillon: BrouillonConta): void => {
+  dernieres.set(fenetre.origine, { ...peser(brouillon), champs: brouillon.champs, fenetre })
+}
+
+/** Une photo prête une fois sa saisie reprise dans une autre fenêtre revient avec les champs de celle-ci, si c'est la même dépense. */
+function aJour({ brouillon, fenetre, origine }: Gardee): BrouillonConta {
+  const derniere = dernieres.get(origine)
+  const reprise = derniere !== undefined && derniere.fenetre !== fenetre && leCorrige(peser(brouillon), derniere)
+  return reprise ? { ...brouillon, champs: derniere.champs } : brouillon
+}
 
 /**
  * D'une nouvelle dépense, tout se garde dès qu'un champ a bougé ou qu'une photo est choisie. D'une dépense enregistrée,
@@ -43,15 +61,17 @@ export function gardeDuBrouillon(compte: string, conta: ContaEcran | null, dateP
   const desAutres = () => toutes().filter((gardee) => gardee.fenetre !== fenetre)
   return {
     lire: () => {
-      const gardee = toutes().find((une) => une.fenetre === fenetre) ?? (fenetre.ouverte ? undefined : toutes()[0])
+      const gardee = toutes().find((une) => une.fenetre === fenetre) ?? (fenetre.ouverte ? undefined : aProposer(toutes()))
       fenetre.ouverte = true
       if (!gardee) return undefined
-      gardee.fenetre = fenetre
+      Object.assign(gardee, { brouillon: aJour(gardee), fenetre })
+      noterLaDerniere(fenetre, gardee.brouillon)
       return conta ? { champs: vierge, photos: gardee.brouillon.photos } : gardee.brouillon
     },
-    garder: (brouillon) => {
-      const intact = brouillon.photos.length === 0 && (conta !== null || identiques(brouillon.champs, vierge))
-      gardees.set(cle, intact ? desAutres() : [{ brouillon, fenetre, origine: fenetre.origine }, ...desAutres()])
+    garder: (brouillon, enRoute = false) => {
+      const intact = brouillon.photos.length === 0 && (conta !== null || memeSaisie(brouillon.champs, vierge))
+      gardees.set(cle, intact ? desAutres() : [{ brouillon, fenetre, origine: fenetre.origine, enRoute }, ...desAutres()])
+      if ((dernieres.get(fenetre.origine)?.fenetre ?? fenetre) === fenetre) noterLaDerniere(fenetre, brouillon)
     },
     oublier: () => { gardees.set(cle, desAutres()) },
   }
@@ -62,12 +82,12 @@ export function garderLesJustificatifs(compte: string, conta: ContaEcran, fichie
   gardeDuBrouillon(compte, conta, conta.date, nouvelleFenetre(compte, conta)).garder({ champs: champsDeLaConta(conta), photos: fichiers.map(photoChoisie) })
 }
 
-const saisieDuBrouillon = ({ brouillon: { champs } }: Gardee): SaisieConta => saisieDe(champs, champs.membreId)
-
-/** Nouvelle dépense qui attend encore d'être envoyée ; elle a commencé là. */
-export function saisieGardee(compte: string, origine: object): { saisie: SaisieConta; fichiers: readonly File[] } | undefined {
+/** Nouvelle dépense qui n'est pas encore partie ; elle a commencé là. La photo qu'elle attend est déjà un ticket : aucun autre ne pèse comme elle. */
+export function saisieGardee(compte: string, origine: object): SaisiePesee | undefined {
   const gardee = gardees.get(cleDe(compte, null))?.find((une) => une.origine === origine)
-  return gardee && { saisie: saisieDuBrouillon(gardee), fichiers: gardee.brouillon.photos.map(({ fichier }) => fichier) }
+  if (!gardee) return undefined
+  const { saisie, partis } = peser(aJour(gardee))
+  return { saisie, partis: gardee.enRoute ? [...partis, -1] : partis }
 }
 
 /** Une nouvelle dépense qu'on sait maintenant enregistrée : la saisie qui l'a créée, si rien n'y a changé, ne se propose plus. */
@@ -75,7 +95,7 @@ export function oublierLaSaisie(compte: string, saisie: SaisieConta, fichiers: r
   const cle = cleDe(compte, null)
   const estPartie = (gardee: Gardee) => {
     const { photos } = gardee.brouillon
-    return identiques(saisieDuBrouillon(gardee), saisie) && photos.length === fichiers.length && photos.every(({ fichier }, i) => fichier === fichiers[i])
+    return !gardee.enRoute && memeSaisie(peser(aJour(gardee)).saisie, saisie) && photos.length === fichiers.length && photos.every(({ fichier }, i) => fichier === fichiers[i])
   }
   const toutes = gardees.get(cle) ?? []
   for (const { brouillon } of toutes.filter(estPartie)) libererLesApercus(brouillon.photos)

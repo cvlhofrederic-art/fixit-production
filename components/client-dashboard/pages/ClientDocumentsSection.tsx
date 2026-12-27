@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react'
 import { FileText, FileSearch, Check } from 'lucide-react'
+import { noteArtisan } from '@/lib/note-artisan'
 
 type Booking = {
   id: string; booking_date: string; booking_time: string; status: string; address: string
@@ -117,7 +118,11 @@ export default function ClientDocumentsSection(props: ClientDocumentsSectionProp
                   </tr>
                   <tr>
                     <td className="py-2.5 px-3 text-gray-500">{locale === 'pt' ? 'Nota artesão' : 'Note artisan'}</td>
-                    {selected.map(d => <td key={d.id} className="py-2.5 px-3 text-center">⭐ {(d as any).booking?.profiles_artisan?.rating_avg || '5.0'}</td>)}
+                    {selected.map(d => {
+                      const note = noteArtisan(d.booking?.profiles_artisan)
+                      const sansAvis = locale === 'pt' ? 'Ainda sem avaliações' : 'Pas encore d\'avis'
+                      return <td key={d.id} className="py-2.5 px-3 text-center">{note === null ? sansAvis : `⭐ ${note}`}</td>
+                    })}
                   </tr>
                 </tbody>
               </table>
