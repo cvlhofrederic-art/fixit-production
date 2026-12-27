@@ -9,9 +9,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { chargerEspaceSalarie, retirerDocument } from '@/components/dashboard/btp/espace-salarie/api-documents'
+import { useContextePointage } from '@/components/dashboard/btp/pointage/useContextePointage'
 import { comparerDocuments, type DocumentSalarieEcran } from '@/lib/btp/documents-salaries'
 import { droitsDuPays } from '@/lib/btp/droits-salaries'
 import { messageDocumentsSalaries, type EspaceSalarie } from '@/lib/btp/espace-salarie'
+import type { PointageEcran } from '@/lib/btp/pointage-regles'
 
 /** `onNouveauxChange` : le menu reprend le nombre de documents que le salarié n'a pas encore ouverts. */
 export function useMinhaArea(isPt: boolean, onNouveauxChange?: (nouveaux: number) => void) {
@@ -62,4 +64,20 @@ export function useMinhaArea(isPt: boolean, onNouveauxChange?: (nouveaux: number
   const droits = useMemo(() => droitsDuPays(pays), [pays])
 
   return { espace, erreur, charger, documents, nouveaux, marquerOuvert, marquerToutOuvert, retirer, ajouter, droits }
+}
+
+export interface MesPointagesLus {
+  /** null tant que rien n'est lu. */
+  pointages: readonly PointageEcran[] | null
+  enEchec: boolean
+  relire: () => Promise<void>
+}
+
+/**
+ * Ses pointages récents, par la route de l'écran Pointage. Une lecture, rien de plus : ni pointage automatique ni suivi en
+ * arrière-plan ne partent d'ici, le téléphone du salarié ne donne pas sa position en ouvrant « Mon espace ».
+ */
+export function useMesPointages(): MesPointagesLus {
+  const { contexte, erreur, recharger } = useContextePointage()
+  return { pointages: contexte?.historique ?? null, enEchec: erreur !== null && !contexte, relire: recharger }
 }

@@ -195,6 +195,7 @@ const ContabilidadeIaFinal = dynamic(() => import('@/components/dashboard/final/
 const AgentesFinal = dynamic(() => import('@/components/dashboard/final/agentes/AgentesFinal'), { ssr: false, loading: SectionLoader })
 const MarketplaceFinal = dynamic(() => import('@/components/dashboard/final/marketplace/MarketplaceFinal'), { ssr: false, loading: SectionLoader })
 const ModulosFinal = dynamic(() => import('@/components/dashboard/final/modulos/ModulosFinal'), { ssr: false, loading: SectionLoader })
+const MinhaAreaFinal = dynamic(() => import('@/components/dashboard/final/minha-area/MinhaAreaFinal'), { ssr: false, loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
 const RappelsAgendaBtp = dynamic(() => import('@/components/dashboard/btp/agenda/RappelsAgendaBtp'), { ssr: false })
 
@@ -1826,9 +1827,8 @@ function DashboardPage() {
           {/* ────── MON ESPACE SALARIÉ (employé invité d'une société BTP) — fiches de paie, contrat, heures, droits ────── */}
           {activePage === 'espace_salarie' && orgRole === 'pro_societe' && espaceSalarie && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na sua área' : 'Erreur dans votre espace'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <EspaceSalarieSection onNouveauxChange={setNouveauxDocumentsSalarie} />
-            </div>
+            {designFinal && artisan ? <MinhaAreaFinal artisan={artisan} {...entreeEcranFinal} onNouveauxChange={setNouveauxDocumentsSalarie} />
+              : <div className="p-4 lg:p-5 animate-fadeIn"><EspaceSalarieSection onNouveauxChange={setNouveauxDocumentsSalarie} /></div>}
             </FiletSocieteBtp>
           )}
 

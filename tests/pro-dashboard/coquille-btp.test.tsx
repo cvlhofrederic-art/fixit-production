@@ -600,6 +600,20 @@ describe('tableau de bord BTP — ce qu’un salarié ouvre par l’adresse', ()
     expect(coquilleRecue(design)).toMatchObject({ espaceSalarie: true })
   })
 
+  it('design final, ?p=espace_salarie : le même écran refait, sa rubrique, et la pastille du menu qu’il tient à jour', async () => {
+    choisirDesign('final')
+    droitsDe('OUVRIER')
+    const salarie = utilisateur('pro_societe', { ...DEMONSTRATION, pro_team_role: 'OUVRIER', company_id: 'compte-gerant' })
+    const { container } = await ouvrir(salarie, { adresse: 'p=espace_salarie' })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('MinhaAreaFinal')])
+    expect(container.querySelector('.dn-crumb')).toBeNull()
+    const recues = proprietesRecues(mocks.etat, 'MinhaAreaFinal')
+    expect(recues).toMatchObject({ rubrique: 'Compte', artisan: expect.objectContaining({ id: 'fiche-1' }) })
+    act(() => { (recues?.onNouveauxChange as (n: number) => void)(3) })
+    const groupes = proprietesRecues(mocks.etat, 'MenuNouveau')?.groupes as GroupeMenuNouveau[]
+    expect(groupes.flatMap(({ entrees }) => entrees).find(({ id }) => id === 'espace_salarie')).toMatchObject({ badge: 3, badgeDocuments: true })
+  })
+
   it('rôle pas encore lu (premier rendu de usePermissions), ?p=espace_salarie : aucun renvoi', async () => {
     // Comme le vrai hook au premier rendu : rôle vide, que isGerant compte comme gérant.
     Object.assign(droitsSimules, { isGerant: true, proTeamRole: null, loading: false })
