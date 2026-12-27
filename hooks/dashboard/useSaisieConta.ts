@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ajouterFichier, creerConta, modifierConta, preparerFichier, retirerFichier } from '@/components/dashboard/btp/contas/api-contas'
+import { ajouterFichier, creerConta, modifierConta, preparerFichier, retirerFichier, type SaisieConta } from '@/components/dashboard/btp/contas/api-contas'
 import { messageContas, textesContas } from '@/components/dashboard/btp/contas/textes'
 import {
   dateDuJour, dateValide, lireMontant, MAX_FICHIERS_PAR_CONTA, TAILLE_MAX_FICHIER_CONTA, type CategorieConta, type ContaEcran, type FichierContaEcran, type PayeurConta,
@@ -44,6 +44,11 @@ export const champsDeLaConta = (conta: ContaEcran | null, dateParDefaut?: string
   fournisseur: conta?.fournisseur ?? '', description: conta?.description ?? '',
 })
 
+/** Ce qui part au serveur. */
+export const saisieDe = (champs: ChampsConta, membreId: string): SaisieConta => ({
+  ...champs, valeur: String(lireMontant(champs.valeur)), membreId, nifEmpresa: champs.nifEmpresa ? 'true' : 'false',
+})
+
 /** Premier champ qui empêche d'envoyer. */
 export function champRefuse({ date, valeur }: Pick<ChampsConta, 'date' | 'valeur'>): 'date' | 'valeur' | null {
   if (!dateValide(date)) return 'date'
@@ -60,7 +65,7 @@ export function photoChoisie(fichier: File): PhotoChoisie {
   rangs.photo += 1
   return { cle: `photo-${rangs.photo}`, fichier, apercu: fichier.type.startsWith('image/') ? URL.createObjectURL(fichier) : null }
 }
-const liberer = (photos: readonly PhotoChoisie[]) => { for (const { apercu } of photos) if (apercu) URL.revokeObjectURL(apercu) }
+export const libererLesApercus = (photos: readonly PhotoChoisie[]): void => { for (const { apercu } of photos) if (apercu) URL.revokeObjectURL(apercu) }
 
 interface Options {
   isPt: boolean
@@ -94,6 +99,7 @@ export function useSaisieConta({
   const [saisie, setSaisie] = useState<BrouillonConta>(() => garde?.lire() ?? { champs: champsDeLaConta(conta, dateParDefaut), photos: [] })
   const [fichiers, setFichiers] = useState<FichierContaEcran[]>(conta?.fichiers ?? [])
   const [envoi, setEnvoi] = useState(false)
+  const [enAttente, setEnAttente] = useState(false)
   const [enPreparation, setEnPreparation] = useState(0)
   const { champs, photos } = saisie
   const nombreFichiers = fichiers.length + photos.length
@@ -126,7 +132,7 @@ export function useSaisieConta({
   useEffect(() => () => {
     if (occupe.current) return
     const gardees = new Set(enGarde.current?.lire()?.photos.map(({ cle }) => cle))
-    liberer(apercus.current.filter(({ cle }) => !gardees.has(cle)))
+    libererLesApercus(apercus.current.filter(({ cle }) => !gardees.has(cle)))
   }, [])
 
   // Employé ou obra d'une conta existante absents des listes (fiche désactivée, obra terminée) : gardés en option.
@@ -193,16 +199,16 @@ export function useSaisieConta({
   }
 
   const envoyer = async () => {
-    // Une photo en cours de réduction fait partie de la dépense : l'envoi l'attend.
+    // Une photo en cours de réduction fait partie de la dépense : l'envoi l'attend. Il a déjà l'air parti : laissée libre, la
+    // fenêtre se fermerait sur une dépense qui s'enregistre quand même, et que l'on saisirait une seconde fois.
+    if (enPreparation > 0) setEnAttente(true)
     await preparation.current
+    setEnAttente(false)
     if (occupe.current) return
     const { champs: aEnvoyer, photos: jointes } = actuelle.current
     const refuse = champRefuse(aEnvoyer)
     if (refuse) { toast.error(refuse === 'date' ? T.dateInvalide : T.valeurInvalide); return }
-    const corps = {
-      ...aEnvoyer, valeur: String(lireMontant(aEnvoyer.valeur)), membreId: gestion ? aEnvoyer.membreId : (conta?.membreId ?? ''),
-      nifEmpresa: aEnvoyer.nifEmpresa ? 'true' : 'false',
-    } as const
+    const corps = saisieDe(aEnvoyer, gestion ? aEnvoyer.membreId : (conta?.membreId ?? ''))
     enregistre.current = true
     // Conta existante : ses justificatifs en attente partent avec elle, au lieu de rester oubliés dans une fiche refermée.
     if (conta && jointes.length > 0) await deposer(conta.id, jointes)
@@ -220,13 +226,13 @@ export function useSaisieConta({
       onRefus?.(reponse.code)
       return
     }
-    if (reponse.nonEnvoyes.length > 0) toast.warning(messageContas('justificatifs_non_envoyes', isPt))
+    if (reponse.nonEnvoyes.length > 0) toast.warning(messageContas(garde ? 'justificatifs_a_renvoyer' : 'justificatifs_non_envoyes', isPt))
     else toast.success(conta ? T.modifiee : T.enregistree)
     onEnregistree(reponse.conta, reponse.nonEnvoyes)
   }
 
   return {
-    champs, photos, fichiers, envoi, enPreparation: enPreparation > 0, nombreFichiers, optionsMembres, optionsChantiers,
+    champs, photos, fichiers, envoi: envoi || enAttente, enPreparation: enPreparation > 0, nombreFichiers, optionsMembres, optionsChantiers,
     // Conta remboursée (décision du 06/12/2026) : montant, date, payeur et personne figés ; le reste se reclasse.
     fige: !!conta?.rembourseLe,
     // Avec un brouillon, la saisie ne change plus pendant qu'elle s'enregistre : ce qui part est ce qui est montré. Pendant

@@ -13,6 +13,7 @@ vi.mock('@/lib/images/redimensionner-image', () => ({ redimensionnerImage: async
 
 import { useContas } from '@/hooks/dashboard/useContas'
 import { useSaisieConta, type BrouillonConta } from '@/hooks/dashboard/useSaisieConta'
+import { dateDuJour, moisDe, moisVoisin } from '@/lib/btp/contas'
 import { enJson, enSuspens, installerServeurContas, uneConta } from '../helpers/serveur-contas'
 
 const photo = new File([new Uint8Array(10)], 'ticket.jpg', { type: 'image/jpeg' })
@@ -82,6 +83,64 @@ it('les totaux de l’année lus avant une suppression n’effacent pas ceux d�
   await waitFor(() => expect(result.current.annee.totaux).toEqual(Array(12).fill(0)))
   await act(async () => { premiere.partir(enJson({ disponible: true, totaux: Array(12).fill(30) })) })
   expect(result.current.annee.totaux).toEqual(Array(12).fill(0))
+})
+
+describe('une écriture ou une lecture qui finit après un changement de mois', () => {
+  const mois = moisDe(dateDuJour())
+  const ouvrir = () => renderHook(() => useContas({ userId: 'fiche', pays: 'FR', isPt: false }))
+  /** Une dépense de ce mois, dont le remboursement attend sa réponse. */
+  const rembourserEnSuspens = async () => {
+    const conta = uneConta({ date: `${mois}-01`, payePar: 'employe' })
+    const serveur = installerServeurContas([conta], { gestion: true })
+    const { result } = ouvrir()
+    await waitFor(() => expect(result.current.contas).toHaveLength(1))
+    const suspens = enSuspens()
+    serveur.detourner = ({ methode }) => (methode === 'PATCH' ? suspens.reponse : undefined)
+    let fini = Promise.resolve(false)
+    act(() => { fini = result.current.rembourser(conta, true) })
+    const aboutir = () => act(async () => { suspens.partir(enJson({ conta: { ...conta, rembourseLe: `${mois}-01` } })); await fini })
+    return { result, serveur, conta, aboutir }
+  }
+
+  it('remboursement parti, mois changé avant la réponse : rien ne s’ajoute au mois affiché', async () => {
+    const { result, aboutir } = await rembourserEnSuspens()
+    act(() => { result.current.changerMois(moisVoisin(mois, -1)) })
+    await waitFor(() => expect(result.current.donnees).not.toBeNull())
+    await aboutir()
+    expect(result.current.contas).toEqual([])
+  })
+
+  it('année changée avant la réponse : les totaux affichés restent ceux de l’année choisie', async () => {
+    const { result, aboutir } = await rembourserEnSuspens()
+    act(() => { result.current.changerMois(`${Number(mois.slice(0, 4)) - 1}-05`) })
+    await waitFor(() => expect(result.current.annee.totaux).toEqual(Array(12).fill(0)))
+    await aboutir()
+    await waitFor(() => expect(result.current.annee).toMatchObject({ totaux: Array(12).fill(0), nonLue: false }))
+  })
+
+  it('mois relu pendant qu’une dépense se rembourse : la lecture partie avant n’efface pas le remboursement', async () => {
+    const conta = uneConta({ date: `${mois}-01`, payePar: 'employe' })
+    const serveur = installerServeurContas([conta], { gestion: true })
+    const { result } = ouvrir()
+    await waitFor(() => expect(result.current.contas).toHaveLength(1))
+    const ancienne = enSuspens()
+    let premiere = true
+    serveur.detourner = ({ url }) => { if (!url.includes('mois=') || !premiere) return undefined; premiere = false; return ancienne.reponse }
+    act(() => { void result.current.relire() })
+    await act(async () => { await result.current.rembourser(conta, true) })
+    await act(async () => { ancienne.partir(enJson({ disponible: true, gestion: true, contas: [conta] })) })
+    await waitFor(() => expect(result.current.contas[0].rembourseLe).not.toBeNull())
+  })
+
+  it('lecture en panne, puis autre mois : l’erreur du mois quitté ne reste pas', async () => {
+    const serveur = installerServeurContas([], { gestion: true })
+    serveur.detourner = ({ url }) => (url.includes('mois=') ? enJson({ error: 'erreur_serveur' }, 500) : undefined)
+    const { result } = ouvrir()
+    await waitFor(() => expect(result.current.erreur).toBe('erreur_serveur'))
+    serveur.detourner = ({ url }) => (url.includes('mois=') ? enSuspens().reponse : undefined)
+    act(() => { result.current.changerMois(moisVoisin(mois, -1)) })
+    expect(result.current.erreur).toBeNull()
+  })
 })
 
 it('écran quitté pendant une écriture, puis rouvert : le nouveau se relit quand elle aboutit', async () => {

@@ -4,7 +4,7 @@
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ContaEcran } from '@/lib/btp/contas'
 import { enJson, enSuspens, installerServeurContas, uneConta } from '../helpers/serveur-contas'
 
@@ -13,7 +13,8 @@ vi.mock('@/lib/i18n/context', () => ({ useLocale: () => 'fr', useTranslation: ()
 vi.mock('@/lib/auth/jeton-acces', () => ({ jetonAcces: async () => 'tok' }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 vi.mock('@/lib/hooks/use-btp-data', () => ({ oublierDepensesBTP: vi.fn(), useBTPData: () => ({ items: [] }) }))
-vi.mock('@/lib/images/redimensionner-image', () => ({ redimensionnerImage: async () => ({ dataUrl: '', redimensionnee: false }) }))
+const reduction = vi.hoisted(() => ({ attendre: async () => {} }))
+vi.mock('@/lib/images/redimensionner-image', () => ({ redimensionnerImage: async () => { await reduction.attendre(); return { dataUrl: '', redimensionnee: false } } }))
 vi.mock('@/lib/app-mobile', async (io) => ({ ...(await io<typeof import('@/lib/app-mobile')>()), estAppMobile: () => false }))
 vi.mock('@/lib/security/safe-url', () => ({ originesSupabase: () => ['https://fichiers.test'], toSafeUrl: (url?: string) => (url ? new URL(url) : null) }))
 vi.mock('@/lib/pdf/apercu-pdf', () => ({ DELAI_REVOCATION_TELECHARGEMENT_MS: 0, telechargerParLien: (_url: string, nom: string) => { telecharges.push(nom) } }))
@@ -42,6 +43,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-12-04T12:00:00Z'))
   telecharges.length = 0
+  reduction.attendre = async () => {}
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:apercu'), revokeObjectURL: vi.fn() }))
 })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks() })
@@ -179,6 +181,56 @@ describe('une nouvelle dépense', () => {
     fireEvent.change(within(fenetre).getByLabelText(/Montant payé/), { target: { value: '12,50' } })
     return fenetre
   }
+
+  /** La réduction de la photo n'aboutit qu'à l'appel de ce qui est rendu. */
+  const retenirLaPhoto = () => {
+    let finir = () => {}
+    const attente = new Promise<void>((r) => { finir = r })
+    reduction.attendre = () => attente
+    return finir
+  }
+
+  it('« Enregistrer » pendant qu’une photo se prépare : l’attente se voit, la fenêtre reste, la dépense part une fois avec sa photo', async () => {
+    const fenetre = await nouvelle()
+    const finir = retenirLaPhoto()
+    fireEvent.change(fenetre.querySelector('input[capture]') as HTMLInputElement, { target: { files: [photo('lente.jpg')] } })
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Enregistrer' }))
+    expect(within(fenetre).getByRole('button', { name: 'Enregistrement…' })).toBeDisabled()
+    for (const nom of ['Annuler', 'Fermer', 'Prendre une photo', 'Choisir un fichier']) expect(within(fenetre).getByRole('button', { name: nom })).toBeDisabled()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByRole('dialog')).toBe(fenetre)
+    expect(serveur.ecritures()).toEqual([])
+    await act(async () => { finir() })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(serveur.ecritures()).toHaveLength(1)
+    expect(serveur.contas.filter(({ valeur }) => valeur === 12.5).map(({ fichiers }) => fichiers.map(({ nom }) => nom))).toEqual([['lente.jpg']])
+  })
+
+  it('un montant à corriger pendant cette attente : rien ne part, et la fenêtre se rend', async () => {
+    const fenetre = await nouvelle()
+    const finir = retenirLaPhoto()
+    fireEvent.change(fenetre.querySelector('input[capture]') as HTMLInputElement, { target: { files: [photo('lente.jpg')] } })
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Enregistrer' }))
+    fireEvent.change(within(fenetre).getByLabelText(/Montant payé/), { target: { value: '' } })
+    await act(async () => { finir() })
+    await waitFor(() => expect(within(fenetre).getByRole('button', { name: 'Enregistrer' })).toBeEnabled())
+    expect(within(fenetre).getByRole('button', { name: 'Annuler' })).toBeEnabled()
+    expect(serveur.ecritures()).toEqual([])
+  })
+
+  it('enregistrée, mais la réponse arrive coupée : cela se dit, la fenêtre se ferme et le mois relu la montre', async () => {
+    const fenetre = await nouvelle()
+    serveur.detourner = ({ methode }) => {
+      if (methode !== 'POST') return undefined
+      serveur.contas = [uneConta({ fournisseur: 'Arrivée', valeur: 12.5 }), ...serveur.contas]
+      return new Response('{"conta":{"id":', { status: 201 })
+    }
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Enregistrer' }))
+    expect(await screen.findByText(/^Arrivée/)).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(serveur.ecritures()).toHaveLength(1)
+    expect(vi.mocked(toast.error).mock.calls).toEqual([['Dépense enregistrée, mais la réponse du serveur est arrivée incomplète : vérifiez la liste.']])
+  })
 
   it('créée, mais un justificatif refusé ensuite : elle existe, et cela se dit', async () => {
     const fenetre = await nouvelle()

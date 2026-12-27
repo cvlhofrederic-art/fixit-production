@@ -14,10 +14,11 @@ interface ChantierListe { id: string; titre?: string | null; statut?: string | n
 /**
  * Refus dus à un changement fait ailleurs (autre poste, autre personne) entre l'affichage et l'action : la conta a été
  * remboursée, son remboursement annulé, ou elle a été retirée. L'écran relit alors le mois pour montrer l'état réel
- * (sinon « Annulez d'abord le remboursement » s'affiche sur une carte sans bouton « Anular reembolso »).
+ * (sinon « Annulez d'abord le remboursement » s'affiche sur une carte sans bouton « Anular reembolso »). De même pour une
+ * dépense créée dont la réponse est arrivée incomplète : la liste relue la montre.
  */
-const CODES_CONTA_CHANGEE = new Set([
-  'deja_rembourse', 'rembourse_montant_fige', 'rembourse_paye_societe', 'rembourse_annuler_avant', 'rien_a_rembourser', 'introuvable',
+export const CODES_CONTA_CHANGEE: ReadonlySet<string> = new Set([
+  'deja_rembourse', 'rembourse_montant_fige', 'rembourse_paye_societe', 'rembourse_annuler_avant', 'rien_a_rembourser', 'introuvable', 'creee_sans_reponse',
 ])
 
 const texte = (valeur: unknown): string => (typeof valeur === 'string' || typeof valeur === 'number' ? String(valeur) : '')
@@ -49,17 +50,23 @@ function useAnnee(annee: number) {
   const [lue, setLue] = useState<{ annee: number; totaux: number[] } | null>(null)
   const [echec, setEchec] = useState<number | null>(null)
   const derniere = useRef(0)
+  // L'année affichée à l'instant de la lecture : une écriture partie avant un changement d'année la relit, elle aussi.
+  const affichee = useRef(annee)
   const relire = useCallback(() => {
     const rang = ++derniere.current
-    return chargerAnnee(annee).then((reponse) => {
+    const demandee = affichee.current
+    return chargerAnnee(demandee).then((reponse) => {
       // La réponse d'une année quittée, ou d'avant une écriture, n'efface pas la plus récente.
       if (rang !== derniere.current) return
       const bonne = reponse.ok && reponse.disponible && Array.isArray(reponse.totaux)
-      if (bonne) setLue({ annee, totaux: reponse.totaux.map((total) => Number(total) || 0) })
-      setEchec(bonne ? null : annee)
+      if (bonne) setLue({ annee: demandee, totaux: reponse.totaux.map((total) => Number(total) || 0) })
+      setEchec(bonne ? null : demandee)
     })
-  }, [annee])
-  useEffect(() => { void relire() }, [relire])
+  }, [])
+  useEffect(() => {
+    affichee.current = annee
+    void relire()
+  }, [annee, relire])
   return { totaux: lue?.annee === annee ? lue.totaux : null, nonLue: echec === annee, relire }
 }
 

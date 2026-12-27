@@ -28,7 +28,14 @@ export type ReponseContas<T> = ({ ok: true } & T) | { ok: false; code: string }
 
 const BASE = '/api/btp/contas'
 
-async function requete<T>(adresse: string, options: RequestInit = {}): Promise<ReponseContas<T>> {
+/** De combien l'appareil avance sur le serveur, d'après sa dernière réponse. */
+const horloge = { avance: 0 }
+
+/** L'heure du serveur, même sur un appareil mal réglé. */
+export const heureDuServeur = (): number => Date.now() - horloge.avance
+
+/** `coupee` : code d'un accord dont le contenu s'est perdu en route ; la réponse n'est pas arrivée. */
+async function requete<T>(adresse: string, options: RequestInit = {}, coupee = 'reseau'): Promise<ReponseContas<T>> {
   let reponse: Response
   try {
     reponse = await fetch(adresse, { ...options, cache: 'no-store', headers: { ...(options.headers ?? {}), ...(await enTetes()) } })
@@ -36,11 +43,12 @@ async function requete<T>(adresse: string, options: RequestInit = {}): Promise<R
     console.warn('[btp/contas] serveur injoignable :', err instanceof Error ? err.message : err)
     return { ok: false, code: 'reseau' }
   }
+  const dite = Date.parse(reponse.headers.get('date') ?? '')
+  if (Number.isFinite(dite)) horloge.avance = Date.now() - dite
   // Trop de demandes : la limite de débit répond par une phrase, pas par un code.
   if (reponse.status === 429) return { ok: false, code: 'http_429' }
   const corps = (await reponse.json().catch(() => null)) as Record<string, unknown> | null
-  // Accord dont le contenu s'est perdu en route : la réponse n'est pas arrivée.
-  if (reponse.ok) return corps ? { ok: true, ...corps } as ReponseContas<T> : { ok: false, code: 'reseau' }
+  if (reponse.ok) return corps ? { ok: true, ...corps } as ReponseContas<T> : { ok: false, code: coupee }
   // Refus du périmètre : `code` ; autres refus : leur code dans `error`.
   const code = [corps?.code, corps?.error].find((v): v is string => typeof v === 'string') ?? `http_${reponse.status}`
   return { ok: false, code }
@@ -90,7 +98,7 @@ export async function creerConta(saisie: SaisieConta, fichiers: readonly File[])
   const formulaire = new FormData()
   for (const [cle, valeur] of Object.entries(saisie)) formulaire.set(cle, valeur)
   for (const fichier of fichiers.slice(0, premiers)) formulaire.append('fichier', fichier, fichier.name)
-  const reponse = await requete<{ conta: ContaEcran }>(BASE, { method: 'POST', body: formulaire })
+  const reponse = await requete<{ conta: ContaEcran }>(BASE, { method: 'POST', body: formulaire }, 'creee_sans_reponse')
   return reponse.ok ? { ok: true, ...await joindre(reponse.conta, fichiers.slice(premiers)) } : reponse
 }
 
