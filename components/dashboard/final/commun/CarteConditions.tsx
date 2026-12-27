@@ -8,9 +8,9 @@ import { DELAI_VISITE_MAX, formaterDelaiVisite, UNITES_DELAI_VISITE, type UniteD
 import { dateDansTroisAns, type ErreurFormulaireConditions, type FormulaireConditions } from '@/lib/conditions-intervention-formulaire'
 import { messageDeLIssue } from '@/lib/conditions-intervention-messages'
 import { useLocale } from '@/lib/i18n/context'
-import { Champ } from '../commun/Champ'
-import { apostropheDroite } from '../commun/formats'
-import { apercuDeLaSaisie, phrasesDesConditions } from './lignes'
+import { Champ } from './Champ'
+import { apercuDeLaSaisie, phrasesDesConditions } from './conditions'
+import { apostropheDroite } from './formats'
 
 interface CarteConditionsProps {
   conditions: ConditionsDuPro
@@ -55,7 +55,7 @@ export default function CarteConditions({ conditions, modifiable }: Readonly<Car
   }
   const surEnvoi = (e: FormEvent) => {
     e.preventDefault()
-    void envoyer()
+    if (ouvert) void envoyer()
   }
 
   const champs = { formulaire, modifier, enFaute, desactive: !ouvert, isPt }

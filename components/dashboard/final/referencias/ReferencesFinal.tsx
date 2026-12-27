@@ -9,10 +9,11 @@ import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite
 import { useLocale } from '@/lib/i18n/context'
 import { refusDuFichier } from '@/lib/references-chantier'
 import type { Artisan } from '@/lib/types'
+import CarteConditions from '../commun/CarteConditions'
+import { conditionsRecues } from '../commun/conditions'
 import { EcranFinal, EnLecture, EnTeteEcran, type EntreeEcran } from '../commun/EcranFinal'
 import { rendreLeFocus } from '../commun/focus'
 import { usePatienceEpuisee } from '../commun/useFacturation'
-import CarteConditions from './CarteConditions'
 import FenetreReference from './FenetreReference'
 import GalerieReferences from './GalerieReferences'
 import IndicateursDesReferences from './IndicateursDesReferences'
@@ -24,12 +25,6 @@ import RetirerReference from './RetirerReference'
 
 /** La clé d'une référence, pas sa ligne : le lien frais de sa photo arrive parfois après l'ouverture, et elle peut être retirée dans un autre onglet. */
 type Ouverte = { vue: 'ajout' } | { vue: 'détail' | 'retrait'; cle: string }
-
-/** Conditions de la société reçues avec le tableau de bord d'un membre de l'équipe ; le titulaire relit les siennes. */
-function conditionsRecues(artisan: Artisan): unknown {
-  if (!estSousCompteSociete(artisan) || !('conditions_intervention' in artisan)) return undefined
-  return artisan.conditions_intervention ?? null
-}
 
 /** Écran Références de chantier du design final : le portfolio du compte, et ce que la page publique dit de la société. */
 export default function ReferencesFinal({ artisan, droits, rubrique, aller }: Readonly<EntreeEcran>) {

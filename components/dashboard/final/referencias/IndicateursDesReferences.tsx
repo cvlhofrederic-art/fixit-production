@@ -2,12 +2,11 @@
 
 import { CalendarClock, Camera, Euro, Images } from 'lucide-react'
 import type { ConditionsDuPro } from '@/hooks/dashboard/useConditionsIntervention'
-import { formaterDelaiVisite, formaterPrixVisite, type ConditionsIntervention } from '@/lib/conditions-intervention'
 import { useLocale } from '@/lib/i18n/context'
-import { ABSENT, compte, euros, INSECABLE, jourCourt, jourMois, jourMoisAnnee, joursEntre, POINT } from '../commun/formats'
+import { disponibilite } from '../commun/conditions'
+import { ABSENT, compte, euros, POINT } from '../commun/formats'
 import { Indicateur, RangeeIndicateurs, type Chiffres } from '../commun/Indicateurs'
-import { indicateurAbsent } from '../commun/manque'
-import { debutDesTravaux, type LigneReference } from './lignes'
+import type { LigneReference } from './lignes'
 
 type Lignes = readonly LigneReference[]
 
@@ -73,43 +72,4 @@ const completEnMots = (isPt: boolean): string => (isPt ? 'portefólio completo' 
 function nomDeLaPhoto(presente: boolean, isPt: boolean): string {
   if (presente) return isPt ? 'fotografia' : 'photo'
   return isPt ? 'sem fotografia' : 'sans photo'
-}
-
-function disponibilite({ pret, enregistrees, aujourdhui }: IndicateursDesReferencesProps['conditions'], isPt: boolean): Chiffres {
-  if (!pret) return indicateurAbsent('non lue', isPt)
-  const debut = enregistrees ? debutDesTravaux(enregistrees, aujourdhui) : undefined
-  const legende = enregistrees ? visiteEnBref(enregistrees, isPt) : undefined
-  if (!debut) return { valeur: isPt ? 'Não indicado' : 'Non indiqué', absent: true, legende }
-  if (debut === 'immédiat') return { valeur: isPt ? 'De imediato' : 'Dès maintenant', legende, graphique: joursAVenir(new Date(), isPt) }
-  // À plus d'un an, le jour et le mois seuls tromperaient d'année.
-  return { valeur: joursEntre(new Date(), debut) < 365 ? jourMois(debut) : jourMoisAnnee(debut), legende, graphique: joursAVenir(debut, isPt) }
-}
-
-/** « visite sous 48 h, gratuite » : ce que le pro a renseigné, et rien d'autre. */
-function visiteEnBref({ delai_visite: delai, visite, visite_prix_ttc: prix }: ConditionsIntervention, isPt: boolean): string | undefined {
-  const nom = isPt ? 'visita' : 'visite'
-  const tarif = visite && (visite === 'gratuite' ? gratuite(isPt) : payante(prix, isPt))
-  if (!delai) return tarif ? `${nom} ${tarif}` : undefined
-  const sousDelai = `${nom} ${isPt ? 'em' : 'sous'} ${formaterDelaiVisite(delai, isPt ? 'pt' : 'fr')}`
-  return tarif ? `${sousDelai}, ${tarif}` : sousDelai
-}
-
-const gratuite = (isPt: boolean): string => (isPt ? 'gratuita' : 'gratuite')
-const payante = (prix: number | null, isPt: boolean): string => (isPt ? 'paga' : 'payante') + (prix === null ? '' : ` (${formaterPrixVisite(prix)})`)
-
-const JOURS = 14
-
-/** Les quatorze prochains jours ; celui du début des travaux est marqué de son initiale. */
-function joursAVenir(debut: Date, isPt: boolean): NonNullable<Chiffres['graphique']> {
-  const aujourdhui = new Date()
-  const elements = Array.from({ length: JOURS }, (_, rang) => {
-    const jour = new Date(aujourdhui.getFullYear(), aujourdhui.getMonth(), aujourdhui.getDate() + rang)
-    const nom = jourCourt(jour, isPt)
-    const libre = joursEntre(jour, debut) === 0
-    return {
-      couleur: libre ? 'b' : undefined, texte: libre ? nom.slice(0, 1) : undefined,
-      bulle: <>{`${nom}${INSECABLE}${jourMois(jour)}`}{libre && <>{POINT}<b>{isPt ? 'disponível' : 'disponible'}</b></>}</>,
-    }
-  })
-  return { type: 'cases', elements }
 }

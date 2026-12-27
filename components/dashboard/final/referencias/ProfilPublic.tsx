@@ -9,7 +9,7 @@ import type { Artisan } from '@/lib/types'
 import { getProfilePath } from '@/lib/utils'
 import { initiales } from '../commun/Avatar'
 import { COUPER } from '../commun/classes'
-import { phrasesDesConditions } from './lignes'
+import { phrasesDesConditions } from '../commun/conditions'
 
 interface ProfilPublicProps {
   artisan: Artisan

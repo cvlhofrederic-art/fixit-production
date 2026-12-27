@@ -1,10 +1,7 @@
 import type { ReferencesDuCompte } from '@/hooks/dashboard/useReferencesChantier'
-import { dateDeCle } from '@/lib/agenda/dates'
-import { texteVisite, type ConditionsIntervention } from '@/lib/conditions-intervention'
-import { conditionsDepuisFormulaire, type ErreurFormulaireConditions, type FormulaireConditions } from '@/lib/conditions-intervention-formulaire'
 import { CATEGORIES_REFERENCES, CATEGORIES_REFERENCES_PT, type CategorieReference, type ReferenceChantier } from '@/lib/references-chantier'
 import type { TeinteTuile } from '../commun/Etiquettes'
-import { apostropheDroite, euros, INSECABLE, jourMoisAnnee } from '../commun/formats'
+import { euros, INSECABLE } from '../commun/formats'
 
 /** Une référence telle que l'écran la montre. Un champ vide ou illisible est absent. */
 export interface LigneReference {
@@ -92,39 +89,6 @@ export const horsTaxe = (montant: number, isPt: boolean): string => `${euros(mon
 
 /** « Ajouté en 2030 » : l'année des travaux, elle, n'est pas connue. */
 export const ajouteEn = (ajout: Date, isPt: boolean): string => `${isPt ? 'Adicionado em' : 'Ajouté en'} ${ajout.getFullYear()}`
-
-/** Début possible des travaux : tout de suite, à une date à venir, ou non indiqué. */
-export function debutDesTravaux({ debut_travaux: debut }: ConditionsIntervention, aujourdhui: string): 'immédiat' | Date | undefined {
-  if (!debut) return undefined
-  return debut === 'immediat' || debut <= aujourdhui ? 'immédiat' : dateDeCle(debut)
-}
-
-function phraseDuDebut(conditions: ConditionsIntervention, aujourdhui: string, isPt: boolean): string | undefined {
-  const debut = debutDesTravaux(conditions, aujourdhui)
-  if (debut === 'immédiat') return isPt ? 'Disponível de imediato para iniciar a obra' : 'Disponible dès maintenant pour démarrer les travaux'
-  if (!debut) return undefined
-  return isPt ? `Disponível a partir de ${jourMoisAnnee(debut)} para iniciar a obra` : `Disponible à partir du ${jourMoisAnnee(debut)} pour démarrer les travaux`
-}
-
-/** Phrases que lit le client : la visite, le début des travaux, le rapport technique. Vide si le pro n'a rien indiqué. */
-export function phrasesDesConditions(conditions: ConditionsIntervention | null, aujourdhui: string, isPt: boolean): string[] {
-  if (!conditions) return []
-  const visite = texteVisite(conditions, isPt ? 'pt' : 'fr')
-  const rapport = isPt ? 'Relatório técnico para a sua seguradora' : 'Rapport technique pour votre assureur'
-  return [visite && apostropheDroite(visite), phraseDuDebut(conditions, aujourdhui, isPt), conditions.rapport_assurance && rapport].filter((phrase) => typeof phrase === 'string')
-}
-
-const SANS_LE_CHAMP: Readonly<Record<ErreurFormulaireConditions, Partial<FormulaireConditions>>> = {
-  delai: { delaiValeur: '' }, prix: { visite: '' }, date: { debutMode: '' },
-}
-
-/** Ce que donnerait la saisie en cours, sans le champ encore à corriger : l'aperçu ne disparaît pas le temps de taper un prix. */
-export function apercuDeLaSaisie(formulaire: FormulaireConditions, aujourdhui: string): ConditionsIntervention {
-  const lu = conditionsDepuisFormulaire(formulaire, aujourdhui)
-  if (lu.ok) return lu.conditions
-  const reste = apercuDeLaSaisie({ ...formulaire, ...SANS_LE_CHAMP[lu.erreur] }, aujourdhui)
-  return lu.erreur === 'prix' ? { ...reste, visite: 'payante' } : reste
-}
 
 /** Nom d'un fichier ou d'une référence, entre les guillemets de la langue. */
 export const entreGuillemets = (nom: string, isPt: boolean): string => (isPt ? `«${nom}»` : `«${INSECABLE}${nom}${INSECABLE}»`)
