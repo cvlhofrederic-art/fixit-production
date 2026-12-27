@@ -2,7 +2,7 @@
 
 import { useId, useLayoutEffect, useReducer, useState, type ComponentProps, type ElementType, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { classes } from './classes'
+import { CASE_ANCREE, classes, LIBELLE_ANCRE } from './classes'
 import type { TeinteTuile } from './Etiquettes'
 
 /**
@@ -157,14 +157,17 @@ interface InterrupteurProps extends Omit<ComponentProps<'input'>, 'type' | 'chil
   aide?: ReactNode
 }
 
+/** En ligne, l'aide d'un interrupteur se colle au dernier mot de son libellé. */
+const SUR_SA_LIGNE = { display: 'block' } as const
+
 /** Interrupteur : vert allumé, rouge éteint. `className` et `title` vont à l'ensemble, le reste à la case à cocher. */
 export function Interrupteur({ libelle, aide, className, title, ...attributs }: Readonly<InterrupteurProps>) {
   const texte = <b>{libelle}</b>
   return (
-    <label className={className ? `${className} bo-sw` : 'bo-sw'} title={title}>
-      <input {...attributs} type="checkbox" role="switch" />
+    <label className={className ? `${className} bo-sw` : 'bo-sw'} title={title} style={LIBELLE_ANCRE}>
+      <input {...attributs} type="checkbox" role="switch" style={CASE_ANCREE} />
       <span className="sw" />
-      {aide ? <span>{texte}<small className="cap">{aide}</small></span> : texte}
+      {aide ? <span>{texte}<small className="cap" style={SUR_SA_LIGNE}>{aide}</small></span> : texte}
     </label>
   )
 }

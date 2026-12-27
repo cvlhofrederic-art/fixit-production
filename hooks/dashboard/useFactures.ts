@@ -7,6 +7,7 @@ import type { PaiementSaisi } from '@/hooks/dashboard/usePaiementFacture'
 import { buildAcompteParTauxPrefill } from '@/lib/acompte-par-taux'
 import { buildAcomptePrefill, type AcompteParams } from '@/lib/acompte-prefill'
 import { appliquerAdresseSiegeCourante } from '@/lib/btp/adresse-siege-courante'
+import { langueDesMessages } from '@/lib/btp/erreurs-base-btp'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { traducteurDevisBtp } from '@/lib/devis-btp-traduction'
 import { computeDocumentTotalHT } from '@/lib/devis-totals'
@@ -68,6 +69,8 @@ export function useFactures({ artisan, savedDocuments, setSavedDocuments, openFa
   // Messages écrits en français : portugais sur /pt (lib/devis-btp-traduction-pt.json), français tel quel sinon.
   const tx = traducteurDevisBtp(locale)
   const estBtp = orgRole === 'pro_societe'
+  // Un échec s'annonce dans la langue de l'écran pour une société ; l'artisan garde ses messages.
+  const synchroniser = estBtp ? (doc: Record<string, unknown>, ficheId: string) => syncDocumentSafe(doc, ficheId, langueDesMessages(locale)) : syncDocumentSafe
 
   const [pendingDraftDelete, setPendingDraftDelete] = useState<PersistedDocument | null>(null)
 
@@ -245,7 +248,7 @@ export function useFactures({ artisan, savedDocuments, setSavedDocuments, openFa
         getNumber: estBtp
           ? () => fetchNextDocNumber('acompte', artisan.id, { repliLocal: false, uidSerie: artisan.user_id })
           : () => fetchNextDocNumber('acompte', artisan.id, { portugais: fichePortugaise(artisan) }),
-        sync: syncDocumentSafe,
+        sync: synchroniser,
         ...(estBtp ? { verifierPlaceAvantNumero: true } : {}),
       })
       setSavedDocuments(prev => [...prev, emitted as unknown as PersistedDocument])

@@ -13,6 +13,9 @@ export type Doc = Record<string, unknown>
 /** Relevé, dans l'ordre : ce qui est parti, puis ses détails. */
 export const envois: unknown[][] = []
 
+/** Langue donnée à chaque synchronisation pour annoncer un échec : celle de l'écran pour une société, aucune pour l'artisan. */
+export const languesDeSynchro: Array<string | undefined> = []
+
 /** Réponses du serveur, par adresse ; sans réponse prévue : { success: true }. `archive` : le téléchargement groupé échoue. */
 export const reponses: Record<string, { statut: number; corps: unknown }> = {}
 
@@ -55,7 +58,10 @@ export const supabaseReleve = () => ({
 
 /** La synchronisation vers la base est relevée, pas faite. */
 export const synchroRelevee = () => ({
-  syncDocumentSafe: (doc: Doc, fiche: string) => { envois.push(['synchro', fiche, structuredClone(doc)]) },
+  syncDocumentSafe: (doc: Doc, fiche: string, langue?: string) => {
+    envois.push(['synchro', fiche, structuredClone(doc)])
+    languesDeSynchro.push(langue)
+  },
 })
 
 const contexteDuPdf = ({ artisan, locale, useBtpDesign }: { artisan: unknown; locale: string; useBtpDesign?: boolean; action?: string }) => ({ artisan, locale, useBtpDesign })
@@ -76,6 +82,7 @@ export const archiveRelevee = () => ({
 /** Requêtes et messagerie relevées, stockage vidé, horloge arrêtée. */
 export function preparerLeReleve(): void {
   envois.length = 0
+  languesDeSynchro.length = 0
   for (const adresse of Object.keys(reponses)) delete reponses[adresse]
   localStorage.clear()
   vi.useFakeTimers({ toFake: ['Date'] })

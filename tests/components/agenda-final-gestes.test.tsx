@@ -491,6 +491,16 @@ describe('agendas', () => {
     expect(etat.gestes).toEqual([['creer agenda', { nom: 'Dépôt', couleur: '#DB2777', membreId: null }]])
     await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Dépôt' })).toBeTruthy())
   })
+  it('chaque couleur ne répond que sous sa pastille : sa case invisible allait jusqu’au bord de la fenêtre', async () => {
+    await ouvrirAgenda()
+    await cliquer(bouton('Nouvel agenda'))
+    const couleurs = fenetre().getAllByRole('radio')
+    expect(couleurs.length).toBeGreaterThan(1)
+    for (const couleur of couleurs) {
+      expect(couleur.closest('label')).toHaveStyle({ position: 'relative' })
+      expect(couleur).toHaveStyle({ top: '0px', left: '0px', width: '100%', height: '100%' })
+    }
+  })
   it("modifier garde l'employé de l'agenda ; retirer se confirme", async () => {
     await ouvrirAgenda()
     await cliquer(bouton('Modifier un agenda'))

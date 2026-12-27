@@ -25,7 +25,7 @@ vi.mock('sonner', async () => (await import('../helpers/mocks-formulaires-devis'
 import { toast } from 'sonner'
 import FacturesSection from '@/components/dashboard/FacturesSection'
 import {
-  ACOMPTE, ANCIENNE, AUJOURDHUI, BROUILLON, DOCUMENTS, EMISE, envois, NUMEROTEE, NUMERO_TIRE, pageFactice, PAYEE, preparerLeReleve, reponses, SOCIETE, type Doc,
+  ACOMPTE, ANCIENNE, AUJOURDHUI, BROUILLON, DOCUMENTS, EMISE, envois, languesDeSynchro, NUMEROTEE, NUMERO_TIRE, pageFactice, PAYEE, preparerLeReleve, reponses, SOCIETE, type Doc,
 } from '../helpers/factures-envois'
 
 type Props = Parameters<typeof FacturesSection>[0]
@@ -90,6 +90,7 @@ describe('émettre un acompte', () => {
     const emis = page.liste[page.liste.length - 1]
     // Le même document part en base, entre dans la liste et reste dans le navigateur.
     expect(envois[envois.length - 1]).toEqual(['synchro', SOCIETE.id, emis])
+    expect(languesDeSynchro).toEqual([quel === 'pro_societe' ? ecran.locale : undefined])
     expect(JSON.parse(JSON.stringify(emis))).toEqual(page.stockage().documents.slice(-1)[0])
     return { page, emis }
   }
@@ -129,6 +130,12 @@ describe('émettre un acompte', () => {
       customTables: [{ id: 't1', lines: [{ priceHT: 50, totalHT: 100 }] }],
       notes: "Acompte 50% (N°2 sur 3) sur facture FACT-2026-001. Déclencheur : À la signature. TVA exigible à l'encaissement (art. 289 CGI + BOFIP-TVA-DECLA-30-10-20).",
     })
+  })
+
+  // La langue donnée à la synchronisation est vérifiée dans emettre().
+  it.each(LES_DEUX)('%s, écran portugais : un échec d’enregistrement s’annonce en portugais pour une société seulement', async (quel) => {
+    ecran.locale = 'pt'
+    await emettre(quel)
   })
 
   it('société portugaise : document et échéance en portugais, quel que soit l’écran', async () => {
