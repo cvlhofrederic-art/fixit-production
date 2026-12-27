@@ -12,7 +12,7 @@ import { Champ, Interrupteur } from '../commun/Champ'
 import { Tuile, type TeinteTuile } from '../commun/Etiquettes'
 import { Fenetre } from '../commun/Fenetre'
 import { ABSENT, apostropheDroite, grouperMilliers, INSECABLE } from '../commun/formats'
-import { gardeDuBrouillon } from './brouillons'
+import { gardeDuBrouillon, nouvelleFenetre } from './brouillons'
 import { creationSure } from './creationSure'
 import { JustificatifsDeLaSaisie } from './JustificatifsDeLaSaisie'
 import { useRefus, type Refus } from './saisie'
@@ -47,10 +47,10 @@ export function FenetreConta({
 }: Readonly<FenetreContaProps>) {
   const isPt = useLocale() === 'pt'
   const T = motsDesContas(isPt, pays)
-  const [fenetre] = useState(() => ({}))
+  const [fenetre] = useState(() => nouvelleFenetre(compte, conta))
   const garde = useMemo(() => gardeDuBrouillon(compte, conta, dateParDefaut, fenetre), [compte, conta, dateParDefaut, fenetre])
   const saisie = useSaisieConta({
-    isPt, pays, conta, gestion, membres: mois.membres ?? [], chantiers, dateParDefaut, garde, creer: creationSure(compte, contas),
+    isPt, pays, conta, gestion, membres: mois.membres ?? [], chantiers, dateParDefaut, garde, creer: creationSure(compte, contas, fenetre.origine),
     onEnregistree: enregistree, onRefus: refusee, onFichiersChanges: fichiersChanges,
   })
   const { refus, verifier } = useRefus(saisie.champs, T, isPt)

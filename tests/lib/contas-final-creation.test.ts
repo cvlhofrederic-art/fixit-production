@@ -16,8 +16,12 @@ import { enJson, installerServeurContas, uneConta, type AppelConta } from '../he
 const SAISIE: SaisieConta = {
   date: '2026-11-20', categorie: 'peage', valeur: '4.5', fournisseur: 'Autoroute', description: '', chantierId: '', payePar: 'societe', membreId: '', nifEmpresa: 'true',
 }
-const jumelle = () => uneConta({ date: SAISIE.date, valeur: 4.5, fournisseur: SAISIE.fournisseur, fichiers: [], creeLe: new Date().toISOString() })
+const jumelle = (autre: Partial<ContaEcran> = {}) => uneConta({ date: SAISIE.date, valeur: 4.5, fournisseur: SAISIE.fournisseur, fichiers: [], creeLe: new Date().toISOString(), ...autre })
 const creation = ({ methode }: AppelConta) => methode === 'POST'
+/** Chaque compte n'a ici qu'une saisie, reprise d'un essai à l'autre. */
+const origines: Record<string, object> = {}
+const fenetreDe = (compte: string) => ({ origine: (origines[compte] ??= {}) })
+const envoyer = (compte: string, { origine } = fenetreDe(compte)) => creationSure(compte, [], origine)
 /** La personne a la liste du mois sous les yeux. */
 const voir = (compte: string, contas: readonly ContaEcran[]) => noterCellesVues(compte, moisDe(SAISIE.date), contas)
 
@@ -32,19 +36,18 @@ describe('création d’une dépense', () => {
       serveur.contas = [jumelle()]
       return enJson({ error: 'erreur_serveur' }, 500)
     }
-    const reponse = await creationSure('panne', [])(SAISIE, [])
+    const reponse = await envoyer('panne')(SAISIE, [])
     expect(reponse).toMatchObject({ ok: true, conta: { id: serveur.contas[0].id }, nonEnvoyes: [] })
     expect(serveur.appels.filter(creation)).toHaveLength(1)
   })
 
   it('deux péages pareils, coup sur coup, dans un mois que l’écran ne montre pas : le premier ne passe pas pour le second', async () => {
     const serveur = installerServeurContas([])
-    const creer = creationSure('pareils', [])
-    const premiere = await creer(SAISIE, [])
+    const premiere = await envoyer('pareils')(SAISIE, [])
     serveur.contas = serveur.contas.map((conta) => ({ ...conta, creeLe: new Date().toISOString() }))
     serveur.detourner = (appel) => (creation(appel) ? Promise.reject<Response>(new TypeError('réseau coupé')) : undefined)
     expect(premiere).toMatchObject({ ok: true })
-    expect(await creer(SAISIE, [])).toEqual({ ok: false, code: 'reseau' })
+    expect(await envoyer('pareils', { origine: {} })(SAISIE, [])).toEqual({ ok: false, code: 'reseau' })
   })
 
   it('l’accord du serveur arrive tronqué : elle est retrouvée', async () => {
@@ -54,7 +57,7 @@ describe('création d’une dépense', () => {
       serveur.contas = [jumelle()]
       return new Response('{"conta":{"id":', { status: 201 })
     }
-    expect(await creationSure('tronquee', [])(SAISIE, [])).toMatchObject({ ok: true, conta: { id: serveur.contas[0].id } })
+    expect(await envoyer('tronquee')(SAISIE, [])).toMatchObject({ ok: true, conta: { id: serveur.contas[0].id } })
     expect(serveur.appels.filter(creation)).toHaveLength(1)
   })
 
@@ -65,7 +68,7 @@ describe('création d’une dépense', () => {
       if (creation(appel)) serveur.contas = [jumelle()]
       return Promise.reject<Response>(new TypeError('réseau coupé'))
     }
-    expect(await creationSure(compte, [])(SAISIE, [])).toEqual({ ok: false, code: 'reseau' })
+    expect(await envoyer(compte)(SAISIE, [])).toEqual({ ok: false, code: 'reseau' })
     return serveur
   }
 
@@ -80,42 +83,50 @@ describe('création d’une dépense', () => {
         if (creation(appel)) serveur.contas = [{ ...jumelle(), fichiers: [{ id: 'depose', nom: 'ticket.jpg', type: 'image/jpeg', taille: ticket.size }] }]
         return Promise.reject<Response>(new TypeError('réseau coupé'))
       }
-      expect(await creationSure(compte, [])(SAISIE, fichiers)).toEqual({ ok: false, code: 'reseau' })
+      expect(await envoyer(compte)(SAISIE, fichiers)).toEqual({ ok: false, code: 'reseau' })
       return serveur
     }
 
     it('la même change : pas de seconde, et ses justificatifs sont ceux de la saisie', async () => {
       const serveur = await perdre('corrigee')
       serveur.detourner = undefined
-      expect(await creationSure('corrigee', [])(corrigee, [autre])).toMatchObject({ ok: true, nonEnvoyes: [] })
-      expect(serveur.contas.map(({ valeur, description, fichiers }) => [valeur, description, fichiers.map(({ nom }) => nom)])).toEqual([[5.4, 'retour', ['autre.jpg']]])
+      expect(await envoyer('corrigee')({ ...SAISIE, description: 'retour' }, [autre])).toMatchObject({ ok: true, nonEnvoyes: [] })
+      expect(serveur.contas.map(({ valeur, description, fichiers }) => [valeur, description, fichiers.map(({ nom }) => nom)])).toEqual([[4.5, 'retour', ['autre.jpg']]])
     })
 
     it('le bureau y a joint un justificatif entre-temps : il reste, à côté de ceux de la saisie', async () => {
       const serveur = await perdre('bureau')
       serveur.detourner = undefined
       serveur.contas = serveur.contas.map((conta) => ({ ...conta, fichiers: [...conta.fichiers, { id: 'joint-au-bureau', nom: 'bureau.pdf', type: 'application/pdf', taille: 77 }] }))
-      expect(await creationSure('bureau', [])(corrigee, [autre])).toMatchObject({ ok: true, nonEnvoyes: [] })
+      expect(await envoyer('bureau')({ ...SAISIE, description: 'retour' }, [autre])).toMatchObject({ ok: true, nonEnvoyes: [] })
       expect(serveur.contas[0].fichiers.map(({ nom }) => nom)).toEqual(['bureau.pdf', 'autre.jpg'])
+    })
+
+    it('enregistrée sans sa photo, et le bureau y a joint un justificatif : c’est elle, et sa photo s’y ajoute', async () => {
+      const serveur = await perdre('interrompue')
+      serveur.detourner = undefined
+      serveur.contas = serveur.contas.map((conta) => ({ ...conta, fichiers: [{ id: 'joint-au-bureau', nom: 'bureau.pdf', type: 'application/pdf', taille: 77 }] }))
+      expect(await envoyer('interrompue')(SAISIE, [ticket])).toMatchObject({ ok: true, nonEnvoyes: [] })
+      expect(serveur.contas.map(({ fichiers }) => fichiers.map(({ nom }) => nom))).toEqual([['bureau.pdf', 'ticket.jpg']])
     })
 
     it('un justificatif que le serveur ne retire pas reste compté', async () => {
       const serveur = await perdre('garde')
       serveur.detourner = ({ methode }) => (methode === 'DELETE' ? enJson({ error: 'erreur_serveur' }, 500) : undefined)
-      const reponse = await creationSure('garde', [])(corrigee, [])
+      const reponse = await envoyer('garde')(corrigee, [])
       expect(reponse).toMatchObject({ ok: true, conta: { fichiers: [{ nom: 'ticket.jpg' }] } })
     })
 
     it('deux photos du même poids sont deux photos : la seconde part', async () => {
       const serveur = await perdre('jumelles')
       serveur.detourner = undefined
-      await creationSure('jumelles', [])(SAISIE, [ticket, new File([new Uint8Array(33)], 'verso.jpg', { type: 'image/jpeg' })])
+      await envoyer('jumelles')(SAISIE, [ticket, new File([new Uint8Array(33)], 'verso.jpg', { type: 'image/jpeg' })])
       expect(serveur.contas[0].fichiers).toHaveLength(2)
     })
 
     it('tant que le mois ne se relit pas, rien ne part', async () => {
       const serveur = await perdre('illisible')
-      expect(await creationSure('illisible', [])(corrigee, [ticket])).toEqual({ ok: false, code: 'reseau' })
+      expect(await envoyer('illisible')(corrigee, [ticket])).toEqual({ ok: false, code: 'reseau' })
       expect(serveur.appels.filter(creation)).toHaveLength(1)
     })
 
@@ -124,14 +135,14 @@ describe('création d’une dépense', () => {
       serveur.detourner = undefined
       voir('vue', serveur.contas)
       voir('vue', [])
-      expect(await creationSure('vue', [])(corrigee, [])).toMatchObject({ ok: true })
+      expect(await envoyer('vue')(corrigee, [])).toMatchObject({ ok: true })
       expect(serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[5.4, 0], [4.5, 1]])
     })
 
     it('vue dans la liste, sa saisie ne se propose plus ; changée depuis, ou un justificatif non parti, elle reste', async () => {
       const propose = async (compte: string, valeur: string, fichiers = [ticket]) => {
         const serveur = await perdre(compte, fichiers)
-        const garde = gardeDuBrouillon(compte, null, '2026-12-04', {})
+        const garde = gardeDuBrouillon(compte, null, '2026-12-04', fenetreDe(compte))
         garde.garder({
           champs: { ...champsDeLaConta(null, SAISIE.date), valeur, fournisseur: SAISIE.fournisseur },
           photos: fichiers.map((fichier) => ({ cle: fichier.name, fichier, apercu: null })),
@@ -150,8 +161,53 @@ describe('création d’une dépense', () => {
       const serveur = await perdre('incomplete', [ticket, autre])
       serveur.detourner = undefined
       voir('incomplete', serveur.contas)
-      expect(await creationSure('incomplete', [])(SAISIE, [ticket, autre])).toMatchObject({ ok: true, nonEnvoyes: [] })
+      expect(await envoyer('incomplete')(SAISIE, [ticket, autre])).toMatchObject({ ok: true, nonEnvoyes: [] })
       expect(serveur.contas.map(({ fichiers }) => fichiers.map(({ nom }) => nom))).toEqual([['ticket.jpg', 'autre.jpg']])
+    })
+
+    it.each([
+      ['corrigée avant qu’on la voie dans la liste : la même, à jour', ['5,40'], [[5.4, 2]]],
+      ['changée après : une autre', ['4,50', '5,40'], [[5.4, 2], [4.5, 1]]],
+    ])('écran quitté, sa saisie gardée est %s', async (cas, valeurs, attendues) => {
+      const serveur = await perdre(cas, [ticket, autre])
+      serveur.detourner = undefined
+      for (const valeur of valeurs) {
+        gardeDuBrouillon(cas, null, '2026-12-04', fenetreDe(cas)).garder({
+          champs: { ...champsDeLaConta(null, SAISIE.date), valeur, fournisseur: SAISIE.fournisseur },
+          photos: [ticket, autre].map((fichier) => ({ cle: fichier.name, fichier, apercu: null })),
+        })
+        voir(cas, serveur.contas)
+      }
+      expect(await envoyer(cas)({ ...SAISIE, valeur: '5.4' }, [ticket, autre])).toMatchObject({ ok: true, nonEnvoyes: [] })
+      expect(serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual(attendues)
+    })
+
+    it('vue dans la liste, elle garde ses justificatifs, même retirés ensuite de la saisie qui la corrige', async () => {
+      const serveur = await perdre('garde-les-siens')
+      serveur.detourner = undefined
+      gardeDuBrouillon('garde-les-siens', null, '2026-12-04', fenetreDe('garde-les-siens')).garder({
+        champs: { ...champsDeLaConta(null, SAISIE.date), valeur: '5,40', fournisseur: SAISIE.fournisseur }, photos: [],
+      })
+      voir('garde-les-siens', serveur.contas)
+      await envoyer('garde-les-siens')({ ...SAISIE, valeur: '5.4' }, [])
+      expect(serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[5.4, 1]])
+    })
+
+    it.each([
+      ['enregistrée', async (compte: string) => { const serveur = installerServeurContas([]); await envoyer(compte)(SAISIE, [ticket]); return serveur }],
+      ['vue dans la liste', async (compte: string) => { const serveur = await perdre(compte); serveur.detourner = undefined; voir(compte, serveur.contas); return serveur }],
+    ])('une photo choisie avant de quitter l’écran finit de se préparer une fois la dépense %s : elle s’y ajoute, sans défaire ce que le bureau y a corrigé', async (compte, jusque) => {
+      const serveur = await jusque(compte)
+      serveur.contas = serveur.contas.map((conta) => ({ ...conta, categorie: 'transport' }))
+      expect(await envoyer(compte)(SAISIE, [autre])).toMatchObject({ ok: true, nonEnvoyes: [] })
+      expect(serveur.contas.map(({ categorie, fichiers }) => [categorie, fichiers.map(({ nom }) => nom)])).toEqual([['transport', ['ticket.jpg', 'autre.jpg']]])
+    })
+
+    it('une autre saisie, commencée à part, ne la corrige pas', async () => {
+      const serveur = await perdre('a-part')
+      serveur.detourner = undefined
+      expect(await envoyer('a-part', { origine: {} })(corrigee, [])).toMatchObject({ ok: true })
+      expect(serveur.contas.map(({ valeur }) => valeur)).toEqual([5.4, 4.5])
     })
 
     it.each([
@@ -160,25 +216,67 @@ describe('création d’une dépense', () => {
     ])('vue sans sa correction, qui n’est jamais arrivée : %s', async (cas, valeur, attendues) => {
       const serveur = await perdre(cas)
       serveur.detourner = ({ methode }) => (methode === 'PATCH' ? Promise.reject<Response>(new TypeError('réseau coupé')) : undefined)
-      expect(await creationSure(cas, [])(corrigee, [ticket])).toEqual({ ok: false, code: 'reseau' })
+      expect(await envoyer(cas)(corrigee, [ticket])).toEqual({ ok: false, code: 'reseau' })
       serveur.detourner = undefined
       voir(cas, serveur.contas)
-      expect(await creationSure(cas, [])({ ...corrigee, valeur }, [ticket])).toMatchObject({ ok: true })
+      expect(await envoyer(cas)({ ...corrigee, valeur }, [ticket])).toMatchObject({ ok: true })
       expect(serveur.contas.map((conta) => conta.valeur)).toEqual(attendues)
     })
 
-    it('vue, puis une pareille avec un autre ticket : deux dépenses, chacune le sien', async () => {
+    it('vue, puis une pareille commencée à part, avec un autre ticket : deux dépenses, chacune le sien', async () => {
       const serveur = await perdre('seconde')
       serveur.detourner = undefined
       voir('seconde', serveur.contas)
-      await creationSure('seconde', [])(SAISIE, [autre])
+      await envoyer('seconde', { origine: {} })(SAISIE, [autre])
       expect(serveur.contas.map(({ fichiers }) => fichiers.map(({ nom }) => nom))).toEqual([['autre.jpg'], ['ticket.jpg']])
+    })
+
+    it('une pareille avec un autre ticket, qui n’est jamais partie : chacune retrouve la sienne', async () => {
+      const serveur = await perdre('chacune-le-sien')
+      const seconde = envoyer('chacune-le-sien', { origine: {} })
+      serveur.detourner = (appel) => (creation(appel) ? Promise.reject<Response>(new TypeError('réseau coupé')) : undefined)
+      expect(await seconde(SAISIE, [autre])).toEqual({ ok: false, code: 'reseau' })
+      serveur.detourner = undefined
+      voir('chacune-le-sien', serveur.contas)
+      expect(await seconde(SAISIE, [autre])).toMatchObject({ ok: true })
+      expect(serveur.contas.map(({ fichiers }) => fichiers.map(({ nom }) => nom))).toEqual([['autre.jpg'], ['ticket.jpg']])
+    })
+
+    it('une pareille sans ticket, qui n’est jamais partie : elle ne prend pas celle qui en porte un', async () => {
+      const serveur = await perdre('sans-le-sien')
+      const seconde = envoyer('sans-le-sien', { origine: {} })
+      serveur.detourner = (appel) => (creation(appel) ? Promise.reject<Response>(new TypeError('réseau coupé')) : undefined)
+      expect(await seconde(SAISIE, [])).toEqual({ ok: false, code: 'reseau' })
+      serveur.detourner = undefined
+      expect(await envoyer('sans-le-sien')(SAISIE, [ticket])).toMatchObject({ ok: true })
+      expect(await seconde(SAISIE, [])).toMatchObject({ ok: true })
+      expect(serveur.contas.map(({ fichiers }) => fichiers.map(({ nom }) => nom))).toEqual([[], ['ticket.jpg']])
+    })
+
+    it('une photo ajoutée avant de la voir dans la liste, puis le bureau la reclasse : la photo s’y joint, le classement reste', async () => {
+      const serveur = await perdre('reclassee')
+      serveur.detourner = undefined
+      gardeDuBrouillon('reclassee', null, '2026-12-04', fenetreDe('reclassee')).garder({
+        champs: { ...champsDeLaConta(null, SAISIE.date), valeur: '4,50', fournisseur: SAISIE.fournisseur },
+        photos: [ticket, autre].map((fichier) => ({ cle: fichier.name, fichier, apercu: null })),
+      })
+      voir('reclassee', serveur.contas)
+      serveur.contas = serveur.contas.map((conta) => ({ ...conta, categorie: 'transport' }))
+      expect(await envoyer('reclassee')(SAISIE, [ticket, autre])).toMatchObject({ ok: true, nonEnvoyes: [] })
+      expect(serveur.contas.map(({ categorie, fichiers }) => [categorie, fichiers.length])).toEqual([['transport', 2]])
+    })
+
+    it('même fournisseur, mais ni le montant ni le ticket : une autre, tapée par-dessus', async () => {
+      const serveur = await perdre('autre-achat')
+      serveur.detourner = undefined
+      expect(await envoyer('autre-achat')({ ...SAISIE, valeur: '35' }, [autre])).toMatchObject({ ok: true })
+      expect(serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.map(({ nom }) => nom)])).toEqual([[35, ['autre.jpg']], [4.5, ['ticket.jpg']]])
     })
 
     it('la photo seule changée : la nouvelle remplace l’ancienne', async () => {
       const serveur = await perdre('photo')
       serveur.detourner = undefined
-      await creationSure('photo', [])(SAISIE, [autre])
+      await envoyer('photo')(SAISIE, [autre])
       expect(serveur.contas.map(({ fichiers }) => fichiers.map(({ nom }) => nom))).toEqual([['autre.jpg']])
     })
 
@@ -192,8 +290,8 @@ describe('création d’une dépense', () => {
         serveur.contas = serveur.contas.map((c) => ({ ...c, valeur: Number(conta.valeur), description: conta.description }))
         return Promise.reject<Response>(new TypeError('réseau coupé'))
       }
-      expect(await creationSure('deux-fois', [])(corrigee, [ticket])).toEqual({ ok: false, code: 'reseau' })
-      expect(await creationSure('deux-fois', [])({ ...corrigee, valeur: '6' }, [ticket])).toMatchObject({ ok: true })
+      expect(await envoyer('deux-fois')(corrigee, [ticket])).toEqual({ ok: false, code: 'reseau' })
+      expect(await envoyer('deux-fois')({ ...corrigee, valeur: '6' }, [ticket])).toMatchObject({ ok: true })
       expect(serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[6, 1]])
     })
 
@@ -205,18 +303,111 @@ describe('création d’une dépense', () => {
         coupee = false
         return Promise.reject<Response>(new TypeError('réseau coupé'))
       }
-      expect(await creationSure('supprimee', [])(corrigee, [ticket])).toEqual({ ok: false, code: 'reseau' })
+      expect(await envoyer('supprimee')(corrigee, [ticket])).toEqual({ ok: false, code: 'reseau' })
       serveur.contas = []
-      expect(await creationSure('supprimee', [])(corrigee, [ticket])).toMatchObject({ ok: true })
+      expect(await envoyer('supprimee')(corrigee, [ticket])).toMatchObject({ ok: true })
       expect(serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[5.4, 1]])
     })
   })
 
-  it('remboursée avant sa correction : le refus se dit, et la dépense suivante part sans attendre', async () => {
+  it('deux pareilles voulues : la saisie de la seconde a retrouvé la première, celle de la première en fait une autre', async () => {
+    const serveur = await perdreSansTicket('deux-voulues')
+    serveur.detourner = undefined
+    await envoyer('deux-voulues', { origine: {} })(SAISIE, [])
+    expect(serveur.contas).toHaveLength(1)
+    await envoyer('deux-voulues')(SAISIE, [])
+    expect(serveur.contas).toHaveLength(2)
+  })
+
+  it('deux pareilles perdues ensemble : chaque saisie reprend la sienne, même changée', async () => {
+    const serveur = installerServeurContas([])
+    const premiereReponse = Promise.withResolvers<Response>()
+    const coupure = () => Promise.reject<Response>(new TypeError('réseau coupé'))
+    let parties = 0
+    serveur.detourner = (appel) => {
+      if (creation(appel)) { parties += 1; return parties === 1 ? premiereReponse.promise : coupure() }
+      return parties === 1 ? undefined : coupure()
+    }
+    const [premiere, seconde] = [{}, {}].map((origine) => envoyer('ensemble', { origine }))
+    const premierEnvoi = premiere(SAISIE, [])
+    await vi.waitFor(() => expect(parties).toBe(1))
+    expect(await seconde(SAISIE, [])).toEqual({ ok: false, code: 'reseau' })
+    premiereReponse.reject(new TypeError('réseau coupé'))
+    expect(await premierEnvoi).toEqual({ ok: false, code: 'reseau' })
+    expect(parties).toBe(2)
+    serveur.detourner = undefined
+    serveur.contas = [jumelle(), jumelle()]
+    await seconde(SAISIE, [])
+    await premiere({ ...SAISIE, valeur: '5.4' }, [])
+    expect(serveur.contas.map(({ valeur }) => valeur).sort((x, y) => x - y)).toEqual([4.5, 5.4])
+  })
+
+  it.each([
+    ['sans qu’on l’ait vue', false],
+    ['vue ensuite dans la liste', true],
+  ])('une tout autre saisie, tapée par-dessus la sienne %s : les deux restent', async (cas, vue) => {
+    const serveur = await perdreSansTicket(cas)
+    serveur.detourner = undefined
+    gardeDuBrouillon(cas, null, '2026-12-04', fenetreDe(cas)).garder({ champs: { ...champsDeLaConta(null, SAISIE.date), valeur: '120', fournisseur: 'Quincaillerie' }, photos: [] })
+    if (vue) voir(cas, serveur.contas)
+    expect(await envoyer(cas)({ ...SAISIE, valeur: '120', fournisseur: 'Quincaillerie' }, [])).toMatchObject({ ok: true })
+    expect(serveur.contas.map(({ valeur }) => valeur)).toEqual([120, 4.5])
+  })
+
+  it('sans fournisseur ni ticket, seul le montant corrigé : c’est la même', async () => {
+    const sansFournisseur = { ...SAISIE, fournisseur: '' }
+    const serveur = installerServeurContas([])
+    serveur.detourner = (appel) => {
+      if (appel.methode === 'GET') throw new TypeError('réseau coupé')
+      serveur.contas = [jumelle({ fournisseur: null })]
+      throw new TypeError('réseau coupé')
+    }
+    const envoi = envoyer('montant-seul')
+    expect(await envoi(sansFournisseur, [])).toEqual({ ok: false, code: 'reseau' })
+    serveur.detourner = undefined
+    expect(await envoi({ ...sansFournisseur, valeur: '5.4' }, [])).toMatchObject({ ok: true })
+    expect(serveur.contas.map(({ valeur }) => valeur)).toEqual([5.4])
+  })
+
+  describe('écran quitté pendant un envoi qui traîne', () => {
+    /** Enregistrée ; sa réponse n'est pas encore là. */
+    const enRoute = async (compte: string) => {
+      const serveur = installerServeurContas([])
+      const reponse = Promise.withResolvers<Response>()
+      serveur.detourner = (appel) => {
+        if (!creation(appel)) return undefined
+        serveur.contas = [jumelle()]
+        return reponse.promise
+      }
+      const envoi = envoyer(compte)(SAISIE, [])
+      await vi.waitFor(() => expect(serveur.contas).toHaveLength(1))
+      serveur.detourner = undefined
+      return { serveur, envoi, perdre: () => { reponse.reject(new TypeError('réseau coupé')) } }
+    }
+
+    it('vue dans la liste et modifiée là, puis sa réponse se perd : la même, telle qu’on l’a laissée', async () => {
+      const { serveur, envoi, perdre } = await enRoute('modifiee-en-route')
+      voir('modifiee-en-route', serveur.contas)
+      serveur.contas = serveur.contas.map((conta) => ({ ...conta, description: 'retour' }))
+      perdre()
+      expect(await envoi).toMatchObject({ ok: true, conta: { description: 'retour' } })
+      expect(serveur.contas).toHaveLength(1)
+    })
+
+    it('pas encore vue, la même saisie recommencée : une seule', async () => {
+      const { serveur, envoi, perdre } = await enRoute('recommencee')
+      expect(await envoyer('recommencee', { origine: {} })(SAISIE, [])).toMatchObject({ ok: true })
+      perdre()
+      expect(await envoi).toMatchObject({ ok: true })
+      expect(serveur.contas).toHaveLength(1)
+    })
+  })
+
+  it('remboursée avant sa correction : le refus se dit, autant de fois qu’on insiste, et la dépense suivante part', async () => {
     const serveur = await perdreSansTicket('remboursee')
     serveur.detourner = ({ methode }) => (methode === 'PATCH' ? enJson({ error: 'deja_rembourse' }, 403) : undefined)
-    expect(await creationSure('remboursee', [])({ ...SAISIE, valeur: '5' }, [])).toEqual({ ok: false, code: 'deja_rembourse' })
-    expect(await creationSure('remboursee', [])({ ...SAISIE, valeur: '80' }, [])).toMatchObject({ ok: true })
+    for (let essai = 0; essai < 2; essai += 1) expect(await envoyer('remboursee')({ ...SAISIE, valeur: '5' }, [])).toEqual({ ok: false, code: 'deja_rembourse' })
+    expect(await envoyer('remboursee')({ ...SAISIE, valeur: '80' }, [])).toMatchObject({ ok: true })
     expect(serveur.contas.map(({ valeur }) => valeur)).toEqual([80, 4.5])
   })
 
@@ -227,8 +418,30 @@ describe('création d’une dépense', () => {
       serveur.contas = [{ ...jumelle(), membreId: 'm1' }]
       return Promise.reject<Response>(new TypeError('réseau coupé'))
     }
-    expect(await creationSure('autre-employe', [])({ ...SAISIE, membreId: 'm2' }, [])).toEqual({ ok: false, code: 'reseau' })
-    expect(await creationSure('meme-employe', [])({ ...SAISIE, membreId: 'm1' }, [])).toMatchObject({ ok: true })
+    expect(await envoyer('autre-employe')({ ...SAISIE, membreId: 'm2' }, [])).toEqual({ ok: false, code: 'reseau' })
+    expect(await envoyer('meme-employe')({ ...SAISIE, membreId: 'm1' }, [])).toMatchObject({ ok: true })
+  })
+
+  it.each([
+    ['celle d’un collègue, arrivée entre-temps', () => ({ propre: false })],
+    ['la sienne, enregistrée la veille depuis un autre appareil', () => ({ creeLe: new Date(Date.now() - 86_400_000).toISOString() })],
+  ])('une pareille n’est pas prise pour elle : %s ; jamais arrivée, elle repart', async (cas, autrement) => {
+    const serveur = installerServeurContas([{ ...jumelle(), ...autrement() }])
+    serveur.detourner = (appel) => (creation(appel) ? Promise.reject<Response>(new TypeError('réseau coupé')) : undefined)
+    expect(await envoyer(cas)(SAISIE, [])).toEqual({ ok: false, code: 'reseau' })
+    serveur.detourner = undefined
+    expect(await envoyer(cas)(SAISIE, [])).toMatchObject({ ok: true })
+    expect(serveur.contas).toHaveLength(2)
+  })
+
+  it('une panne du serveur sans réponse lisible, après l’enregistrement : elle est retrouvée', async () => {
+    const serveur = installerServeurContas([])
+    serveur.detourner = (appel) => {
+      if (!creation(appel)) return undefined
+      serveur.contas = [jumelle()]
+      return new Response('<html>délai dépassé</html>', { status: 504 })
+    }
+    expect(await envoyer('illisible-504')(SAISIE, [])).toMatchObject({ ok: true, conta: { id: serveur.contas[0].id } })
   })
 
   it('appareil en avance d’une heure : l’heure est celle du serveur, la dépense est retrouvée', async () => {
@@ -241,7 +454,7 @@ describe('création d’une dépense', () => {
       return Promise.reject<Response>(new TypeError('réseau coupé'))
     }
     await chargerMois('2026-11')
-    expect(await creationSure('avance', [])(SAISIE, [])).toMatchObject({ ok: true, conta: { id: serveur.contas[0].id } })
+    expect(await envoyer('avance')(SAISIE, [])).toMatchObject({ ok: true, conta: { id: serveur.contas[0].id } })
     expect(serveur.appels.filter(creation)).toHaveLength(1)
     // L'appareil remis à l'heure, une dépense pareille de la veille n'est pas prise pour elle.
     serveur.detourner = () => { const reponse = enJson({ disponible: true, contas: [] }); reponse.headers.set('date', new Date().toUTCString()); return reponse }
@@ -251,20 +464,20 @@ describe('création d’une dépense', () => {
   it('un refus n’est pas une perte : rien n’est relu', async () => {
     const serveur = installerServeurContas([])
     serveur.detourner = () => enJson({ error: 'date_future' }, 400)
-    expect(await creationSure('refus', [])(SAISIE, [])).toEqual({ ok: false, code: 'date_future' })
+    expect(await envoyer('refus')(SAISIE, [])).toEqual({ ok: false, code: 'date_future' })
     expect(serveur.appels).toHaveLength(1)
   })
 
   it('une réponse sans liste ne fait pas croire à une dépense enregistrée', async () => {
     const serveur = installerServeurContas([])
     serveur.detourner = (appel) => (creation(appel) ? enJson({ error: 'erreur_serveur' }, 500) : enJson({ disponible: true }))
-    expect(await creationSure('sansListe', [])(SAISIE, [])).toEqual({ ok: false, code: 'erreur_serveur' })
+    expect(await envoyer('sansListe')(SAISIE, [])).toEqual({ ok: false, code: 'erreur_serveur' })
   })
 })
 
 it('deux comptes sur le même appareil : la saisie de l’un ne s’ouvre pas chez l’autre', () => {
-  const fenetres: Record<string, object> = { un: {}, deux: {} }
-  const garde = (compte: string) => gardeDuBrouillon(compte, null, '2026-12-04', fenetres[compte])
+  const fenetres = { un: { origine: {} }, deux: { origine: {} } }
+  const garde = (compte: keyof typeof fenetres) => gardeDuBrouillon(compte, null, '2026-12-04', fenetres[compte])
   const champs = { date: '2026-12-04', categorie: 'peage', valeur: '8', payePar: 'societe', nifEmpresa: true, chantierId: '', membreId: '', fournisseur: '', description: '' } as const
   garde('un').garder({ champs, photos: [] })
   expect(garde('deux').lire()).toBeUndefined()
@@ -274,14 +487,27 @@ it('deux comptes sur le même appareil : la saisie de l’un ne s’ouvre pas ch
 })
 
 it('une saisie refusée après coup n’efface pas celle qui a commencé entre-temps : chacune se rouvre à son tour', () => {
-  const garde = (fenetre: object) => gardeDuBrouillon('relais', null, '2026-12-04', fenetre)
+  const garde = () => gardeDuBrouillon('relais', null, '2026-12-04', { origine: {} })
   const saisie = (valeur: string): BrouillonConta => ({ champs: { ...champsDeLaConta(null, '2026-12-04'), valeur }, photos: [] })
-  const [partie, suivante, derniere] = [garde({}), garde({}), garde({})]
+  const [partie, suivante, derniere] = [garde(), garde(), garde()]
   suivante.garder(saisie('2'))
   partie.garder(saisie('1'))
   suivante.garder(saisie('22'))
   suivante.oublier()
   expect(derniere.lire()?.champs.valeur).toBe('1')
   derniere.oublier()
-  expect(garde({}).lire()).toBeUndefined()
+  expect(garde().lire()).toBeUndefined()
+})
+
+it('une fenêtre ouverte sur rien ne prend pas, en se fermant, la saisie revenue entre-temps : les deux attendent', () => {
+  const garde = () => gardeDuBrouillon('revenue', null, '2026-12-04', { origine: {} })
+  const saisie = (valeur: string): BrouillonConta => ({ champs: { ...champsDeLaConta(null, '2026-12-04'), valeur }, photos: [] })
+  const [partie, ouverte, suivante, derniere] = [garde(), garde(), garde(), garde()]
+  expect(ouverte.lire()).toBeUndefined()
+  partie.garder(saisie('1'))
+  expect(ouverte.lire()).toBeUndefined()
+  ouverte.garder(saisie('2'))
+  expect(suivante.lire()?.champs.valeur).toBe('2')
+  suivante.oublier()
+  expect(derniere.lire()?.champs.valeur).toBe('1')
 })

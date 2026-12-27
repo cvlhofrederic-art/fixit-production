@@ -491,6 +491,25 @@ describe('jamais deux fois la même dépense', () => {
     expect(enBase(suivant)).toEqual([[44, 1]])
   })
 
+  it('photo ajoutée après une réponse perdue, puis « Annuler » ; la liste montre la dépense sans elle : la saisie reprise la complète', async () => {
+    const { serveur, unmount } = await montrer([])
+    const fenetre = await ouvrirFenetre(NOUVELLE)
+    ecrire(fenetre, /Montant payé/, '39')
+    serveur.detourner = ({ methode }) => (methode === 'POST' ? perdreLaReponse(serveur, 39, []) : PANNE())
+    await enregistrer(fenetre)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    await choisir(fenetre, photo('ticket.jpg', 33))
+    await cliquer(within(fenetre).getByRole('button', { name: 'Annuler' }))
+    await fermee()
+    unmount()
+    const { serveur: suivant } = await montrer(serveur.contas)
+    const reprise = await ouvrirFenetre(NOUVELLE)
+    expect(within(reprise).getByAltText('ticket.jpg')).toBeTruthy()
+    await enregistrer(reprise)
+    await fermee()
+    expect(enBase(suivant)).toEqual([[39, 1]])
+  })
+
   it('jamais arrivée au serveur : elle repart', async () => {
     const { serveur } = await montrer()
     const fenetre = await remplir(serveur, '44')
