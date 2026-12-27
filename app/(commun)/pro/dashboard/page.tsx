@@ -21,13 +21,13 @@ import { SectionErrorBoundary } from '@/components/common/SectionErrorBoundary'
 import { useDashboardMessaging } from '@/hooks/useDashboardMessaging'
 import { useModulesConfig } from '@/hooks/useModulesConfig'
 import { useModuleCategories } from '@/hooks/useModuleCategories'
-import { useDesignPro } from '@/hooks/useDesignPro'
-import { definirCompteDesignPro, espaceDuDesign } from '@/lib/design-pro/preference'
+import { useDesignDeLEcran } from '@/hooks/useDesignPro'
+import { definirCompteDesignPro, espaceDuDesign, lireDesignPro } from '@/lib/design-pro/preference'
 import { executerActionRapide, libelleDuRole, sectionDuModuleSelonLeRole, useMenuNouveau } from '@/components/dashboard/nouveau/useMenuNouveau'
 import { groupeDeLaSection, type CreationDemandee, type IdActionRapide } from '@/components/dashboard/nouveau/menu-nouveau'
 import { estUnEcranFinal } from '@/components/dashboard/final/ecrans'
 import type { BookingBasic, DevisFactureData, ServiceBasic } from '@/lib/devis-types'
-import { nomDeLaPersonne, personneEtRole } from '@/components/dashboard/final/noms-menu'
+import { nomDeLaPersonne, nomDeModuleFinal, personneEtRole } from '@/components/dashboard/final/noms-menu'
 // Chargée avec la page, pas au premier clic : après un déploiement, un onglet ancien ne trouverait plus son code et
 // rechargerait la page au lieu de demander confirmation.
 import FenetreDeconnexion from '@/components/dashboard/nouveau/FenetreDeconnexion'
@@ -788,8 +788,10 @@ function DashboardPage() {
     }
     const titles = locale === 'pt' ? PAGE_TITLES_PT : PAGE_TITLES_FR
     const sectionName = titles[page] || page.charAt(0).toUpperCase() + page.slice(1).replace(/_/g, ' ')
-    document.title = `Vitfix - ${sectionName}`
-  }, [setShowDevisForm, setShowFactureForm, locale])
+    // Dans le design final, le nom que porte son menu.
+    const titre = lireDesignPro(espaceDuDesign(orgRole), page) === 'final' ? nomDeModuleFinal(page, sectionName, locale === 'pt') : sectionName
+    document.title = `Vitfix - ${titre}`
+  }, [setShowDevisForm, setShowFactureForm, locale, orgRole])
   // Un devis envoyé en cours de modification (éditeur du design final) demande d'abord s'il faut quitter sans enregistrer.
   const navigateTo = useCallback((page: string, options?: { remplacer?: boolean }) => {
     quitterLEcran(() => changerDEcran(page, options))
@@ -993,7 +995,7 @@ function DashboardPage() {
 
   // ── Design du tableau de bord (choix dans Mon profil, 06/12/2026) : « final » par défaut pour une société BTP depuis
   // le 27/12/2026, « nouveau » pour un artisan ; « retro » = coquille V5 ──
-  const [designPro] = useDesignPro(espaceDuDesign(orgRole))
+  const designPro = useDesignDeLEcran(espaceDuDesign(orgRole), activePage, !loading)
   // Design final (23/12/2026) : la coquille du nouveau design, avec les écrans refaits d'après la maquette. Un écran que
   // la maquette ne montre pas garde le nouveau design.
   const designFinal = designPro === 'final'

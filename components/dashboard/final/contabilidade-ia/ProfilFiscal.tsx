@@ -70,9 +70,9 @@ function Champs({ donnees: { pays }, artisan, reglages: { settings, enregistres 
     onBlur: ({ target }: FocusEvent<HTMLInputElement>) => saisie.quitter(champ, target.validity.badInput),
   })
   const impot = nomDeLImpot(pays)
-  const ancienEcran = isPt
-    ? 'Só altera o cartão Margem do ecrã anterior: o imposto deste ecrã segue a tabela do ano.'
-    : "Ne change que la carte Marge de l'ancien écran : l'impôt de cet écran suit le barème de l'année."
+  const enRetroSeulement = isPt
+    ? 'Só altera o cartão Margem do design Retro: o imposto deste ecrã segue a tabela do ano.'
+    : "Ne change que la carte Marge du design Rétro : l'impôt de cet écran suit le barème de l'année."
   return (
     <div className="oc-g2">
       <Champ {...chiffre('salaire_patron_mensuel')} libelle={isPt ? 'Salário mensal' : 'Salaire mensuel'} icone={Euro} couleur="g" />
@@ -94,7 +94,7 @@ function Champs({ donnees: { pays }, artisan, reglages: { settings, enregistres 
         {aChoisir}
         {REGIMES_TVA[pays].map(({ cle, pt, fr }) => <option key={cle} value={cle}>{isPt ? pt : fr}</option>)}
       </Champ>
-      <Champ {...chiffre('taux_is')} max="100" title={ancienEcran} libelle={isPt ? `Taxa de ${impot} (%)` : `Taux ${impot} (%)`} icone={Landmark} couleur="g" />
+      <Champ {...chiffre('taux_is')} max="100" title={enRetroSeulement} libelle={isPt ? `Taxa de ${impot} (%)` : `Taux ${impot} (%)`} icone={Landmark} couleur="g" />
       {!formeDeLaFiche(artisan, pays) && (
         <Champ
           genre="liste" value={choixDe(settings.company_type)} libelle={isPt ? 'Tipo de empresa' : "Type d'entreprise"} icone={Building2} couleur="m"

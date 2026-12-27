@@ -1,5 +1,6 @@
 'use client'
 
+import { saisiesAPerdre } from '@/hooks/dashboard/saisiesDuProfil'
 import { useChoixDuDesign } from '@/hooks/dashboard/useChoixDuDesign'
 import type { DesignPro, EspaceDesign } from '@/lib/design-pro/preference'
 
@@ -13,13 +14,26 @@ function Apercu({ valeur }: Readonly<{ valeur: DesignPro }>) {
   )
 }
 
+/** Vrai si changer d'écran ne perd aucune saisie de Mon profil, ou si la personne l'accepte. */
+function quitterSansEnregistrer(isPt: boolean): boolean {
+  const perdues = saisiesAPerdre(isPt ? 'pt' : 'fr').join(', ')
+  if (!perdues) return true
+  return globalThis.confirm(isPt
+    ? `Mudar de design sem guardar? Alterações que não foram guardadas: ${perdues}.`
+    : `Changer de design sans enregistrer ? Changements qui n’ont pas été enregistrés : ${perdues}.`)
+}
+
 /**
  * Carte « Design » de Mon profil (artisan et société BTP, 06/12/2026) : le nouveau design de l'espace (celui de la
  * maquette « Vitfix Pro Painel » pour l'artisan, le design final pour la société) ou le design Rétro (V5). Le choix vaut
- * pour le compte connecté, sur tous ses appareils, et s'applique tout de suite.
+ * pour le compte connecté, sur tous ses appareils, et s'applique tout de suite. Une société change alors d'écran Mon
+ * profil : une saisie à enregistrer se dit d'abord. L'artisan garde le même écran, et sa saisie avec lui.
  */
 export default function CarteDesign({ isPt, espace }: Readonly<{ isPt: boolean; espace: EspaceDesign }>) {
-  const { design, choix: proposes, choisir } = useChoixDuDesign(isPt, espace)
+  const { design, choix: proposes, choisir, coche } = useChoixDuDesign(isPt, espace)
+  const changer = (valeur: DesignPro) => {
+    if (espace === 'artisan' || quitterSansEnregistrer(isPt)) choisir(valeur)
+  }
 
   return (
     <div className="v5-card">
@@ -36,11 +50,12 @@ export default function CarteDesign({ isPt, espace }: Readonly<{ isPt: boolean; 
             return (
               <label key={choix.valeur} className={`choix-design-option${actif ? ' actif' : ''}`}>
                 <input
+                  ref={actif ? coche : undefined}
                   type="radio"
                   name="design-tableau-de-bord"
                   value={choix.valeur}
                   checked={actif}
-                  onChange={() => choisir(choix.valeur)}
+                  onChange={() => changer(choix.valeur)}
                 />
                 <Apercu valeur={choix.valeur} />
                 <span className="choix-design-texte">

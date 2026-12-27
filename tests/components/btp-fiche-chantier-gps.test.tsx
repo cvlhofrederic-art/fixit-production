@@ -212,7 +212,7 @@ describe('fiche chantier — modification d’un chantier existant', () => {
     await enregistrer()
     expect(confirmer).toHaveBeenCalledTimes(2)
     expect(String(confirmer.mock.calls[1][0])).toContain('Retirer la position GPS du chantier « Villa » (le chantier a changé d’endroit) ?')
-    expect(String(confirmer.mock.calls[1][0])).toContain('écran Pointage équipes, onglet Affectations')
+    expect(String(confirmer.mock.calls[1][0])).toContain('écran Pointage, onglet Affectations')
     expect(etat.modifications).toEqual([{ id: 'c-villa', changes: { ville: 'Aubagne', latitude: null, longitude: null } }])
   })
 

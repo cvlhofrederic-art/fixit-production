@@ -46,6 +46,12 @@ let compteCourant: string | null = null
 /** Choix fait dans cette page quand le stockage l'a refusé : il prime pour ce compte et cet espace tant que la page vit. */
 let choixDeLaPage: { compte: string | null; espace: EspaceDesign; design: DesignPro } | null = null
 
+/** Design que garde l'écran ouvert, dès qu'on s'en sert (retenirDesignPro). */
+let retenu: { compte: string | null; espace: EspaceDesign; ecran: string; design: DesignPro } | null = null
+
+/** Un design vient d'être choisi dans la carte de Mon profil (focusDuChoixAReprendre). */
+let choixVientDEtreFait = false
+
 function stockage(): Storage | null {
   try {
     return globalThis.localStorage ?? null
@@ -64,10 +70,10 @@ export function definirCompteDesignPro(compte: string | null): void {
 }
 
 /**
- * Design en vigueur dans un espace : le choix du compte connecté, sinon le design par défaut. Une valeur que l'espace ne
- * propose pas (inconnue, « final » côté artisan, « nouveau » côté société) compte comme absente.
+ * Choix du compte connecté dans un espace, sinon le design par défaut. Une valeur que l'espace ne propose pas (inconnue,
+ * « final » côté artisan, « nouveau » côté société) compte comme absente.
  */
-export function lireDesignPro(espace: EspaceDesign): DesignPro {
+function choixDuCompte(espace: EspaceDesign): DesignPro {
   const parDefaut = designParDefaut(espace)
   if (choixDeLaPage?.compte === compteCourant && choixDeLaPage.espace === espace) return choixDeLaPage.design
   if (!compteCourant) return parDefaut
@@ -79,6 +85,34 @@ export function lireDesignPro(espace: EspaceDesign): DesignPro {
     valeur = null
   }
   return ESPACES[espace].designs.find((design) => design === valeur) ?? parDefaut
+}
+
+/** Design en vigueur dans un espace : celui que retient l'écran ouvert (`ecran`, sinon celui de la page), ou le choix du compte. */
+export function lireDesignPro(espace: EspaceDesign, ecran?: string): DesignPro {
+  if (retenu?.compte === compteCourant && retenu.espace === espace && (ecran ?? retenu.ecran) === retenu.ecran) return retenu.design
+  return choixDuCompte(espace)
+}
+
+/** L'écran ouvert garde le design qu'il a, quoi qu'on choisisse dans un autre onglet ou sur un autre appareil. */
+export function retenirDesignPro(espace: EspaceDesign, ecran: string): void {
+  if (retenu?.compte === compteCourant && retenu.espace === espace && retenu.ecran === ecran) return
+  retenu = { compte: compteCourant, espace, ecran, design: choixDuCompte(espace) }
+}
+
+/** L'écran se ferme : le suivant prend le choix du compte, et la carte de Mon profil n'attend plus le focus. */
+export function relacherDesignPro(): void {
+  retenu = null
+  choixVientDEtreFait = false
+}
+
+/**
+ * La carte « Design » qui s'ouvre remplace-t-elle celle où le choix vient d'être fait ? Oui une seule fois, et dans
+ * l'espace de la société seulement : ses deux designs ont chacun leur carte, l'artisan garde la même.
+ */
+export function focusDuChoixAReprendre(): boolean {
+  const aReprendre = choixVientDEtreFait
+  choixVientDEtreFait = false
+  return aReprendre
 }
 
 /**
@@ -102,6 +136,8 @@ export function enregistrerDesignPro(design: DesignPro, espace: EspaceDesign): b
     }
   }
   choixDeLaPage = enregistre ? null : { compte, espace, design }
+  retenu = null
+  choixVientDEtreFait = espace === 'societe'
   globalThis.dispatchEvent?.(new Event(EVENEMENT_DESIGN))
   return enregistre
 }
@@ -132,8 +168,9 @@ export function abonnerDesignPro(rappel: () => void): () => void {
   }
 }
 
-/** Remet l'état de la page à zéro (tests) : ni compte connu, ni choix gardé. */
+/** Remet l'état de la page à zéro (tests) : ni compte connu, ni choix gardé, ni design retenu. */
 export function oublierChoixDeLaPage(): void {
   choixDeLaPage = null
   compteCourant = null
+  relacherDesignPro()
 }

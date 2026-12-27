@@ -9,6 +9,7 @@ import { annoncer, type Annonce } from '@/hooks/dashboard/annonce'
 import { formatIban, isValidIban, useModesDePaiement } from '@/hooks/dashboard/useModesDePaiement'
 import { useLienDeReservation } from '@/hooks/dashboard/useMonProfil'
 import { useMotDePasse } from '@/hooks/dashboard/useMotDePasse'
+import { paiementChange, useSignalerLaSaisie, zonesChangees } from '@/hooks/dashboard/saisiesDuProfil'
 import { useZonesIntervention } from '@/hooks/dashboard/useZonesIntervention'
 import { SITE_URL } from '@/lib/constants'
 import type { Artisan } from '@/lib/types'
@@ -100,7 +101,8 @@ function PaymentInfoCard({ artisanId, isV5, lectureSeule = false }: { artisanId:
   const locale = useLocale()
   const isPt = locale === 'pt'
   const MODE_LABELS = isPt ? MODE_LABELS_PT : MODE_LABELS_FR
-  const { reglages, saving, saved, loading, illisible, modifier, updateMode, enregistrer } = useModesDePaiement(artisanId, isPt)
+  const { reglages, enregistres, saving, saved, loading, illisible, modifier, updateMode, enregistrer } = useModesDePaiement(artisanId, isPt)
+  useSignalerLaSaisie('paiement', paiementChange({ reglages, enregistres }))
   const { paiement_modes: modes, paiement_mention_devis: mentionDevis, paiement_mention_facture: mentionFacture } = reglages
   const handleSave = async () => annoncer(await enregistrer())
 
@@ -420,7 +422,8 @@ function ZonesInterventionCard({ isV5, artisanId, pays, zonesDeLaSociete, lectur
   const textes = TEXTES_ZONES[pays][isPt ? 'pt' : 'fr']
 
   const [mode, setMode] = useState<'region' | 'dept' | 'city'>('region')
-  const { zones, saving, ajouter, retirer, vider, enregistrer } = useZonesIntervention({ artisanId, zonesDeLaSociete, isPt })
+  const { zones, enregistrees, saving, ajouter, retirer, vider, enregistrer } = useZonesIntervention({ artisanId, zonesDeLaSociete, isPt })
+  useSignalerLaSaisie('zones', zonesChangees({ zones, enregistrees }))
   const { regions: selectedRegions, departments: selectedDepts, cities: selectedCities } = zones
 
   // Autocomplete state (département / distrito)

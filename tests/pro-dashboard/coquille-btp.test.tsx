@@ -108,6 +108,7 @@ import { laisserSortir, useSortieGardee } from '@/components/dashboard/final/com
 import { droitsSimules, messagerieSimulee, proprietesRecues, remettreDroitsSimules, remettreMessagerieSimulee } from '../helpers/tableau-de-bord-pro-simule'
 import { canAccess, canWrite, getDefaultPermissionsForRole, type ProTeamRole } from '@/lib/permissions'
 import { cleDesignPro, enregistrerDesignPro, oublierChoixDeLaPage, type DesignPro } from '@/lib/design-pro/preference'
+import { EVENEMENT_STOCKAGE_RESTAURE } from '@/lib/storage-sync-evenement'
 import type TableauDeBordFinal from '@/components/dashboard/final/tableau-de-bord/TableauDeBordFinal'
 import type { GroupeMenuNouveau } from '@/components/dashboard/nouveau/menu-nouveau'
 import { SECTIONS_AGENTS_BTP } from '@/lib/btp/agents/agents'
@@ -1106,6 +1107,39 @@ describe('tableau de bord — design de chaque espace, au choix du compte', () =
     expect(racine()).toBe('v5-app')
     cleanup()
     expect((await ouvrir(utilisateur('pro_societe'))).container.querySelector('#artisan-dashboard-v5')?.className).toBe('v5-app')
+  })
+
+  it.each([
+    ['un autre onglet', () => new StorageEvent('storage', { key: cleDesignPro('compte-1', 'societe') })],
+    ['un autre appareil', () => new Event(EVENEMENT_STOCKAGE_RESTAURE)],
+  ] as const)('société, design changé depuis %s pendant qu’on se sert d’un écran : il reste ouvert avec sa saisie, le suivant change', async (_cas, evenement) => {
+    const { container } = await ouvrir(utilisateur('pro_societe'), { adresse: 'p=clients' })
+    const ecran = () => container.querySelector('main [data-dynamique]') as HTMLElement
+    const clients = ecran()
+    expect(clients.dataset.dynamique).toContain('ClientsFinal')
+    fireEvent.pointerDown(clients)
+    localStorage.setItem(cleDesignPro('compte-1', 'societe'), 'retro')
+    act(() => { globalThis.dispatchEvent(evenement()) })
+    // Le même élément, jamais refermé : ce qui y était tapé est toujours là.
+    expect(ecran()).toBe(clients)
+    await aller('devis', 'final')
+    expect(container.querySelector('#artisan-dashboard-v5')?.className).toBe('v5-app')
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('DevisSection')])
+  })
+
+  it.each([
+    ['pro_societe', 'final', ['Recettes', "Bourse d'opportunités", 'Pointage des heures', 'Factures']],
+    ['pro_societe', 'retro', ['Revenus', 'Marchés', 'Pointage', 'Factures']],
+    ['artisan', 'nouveau', ['Revenus', 'Marchés', 'Pointage', 'Factures']],
+  ] as const)('titre de l’onglet, %s en %s : le nom que l’écran porte dans son menu', async (role, design, titres) => {
+    choisirDesign(design)
+    await ouvrir(utilisateur(role))
+    const lus: string[] = []
+    for (const page of ['revenus', 'marches', 'pointage', 'factures']) {
+      await aller(page, design)
+      lus.push(document.title)
+    }
+    expect(lus).toEqual(titres.map((titre) => `Vitfix - ${titre}`))
   })
 
   /** Écrans refaits d'après la maquette : leur composant, et celui d'avant, gardé en Rétro. */

@@ -105,7 +105,7 @@ export function OngletAffectations({
       <div className="v5-al info">
         {isPt
           ? 'Cada colaborador regista o ponto a partir do seu telemóvel, ligado com a sua própria conta (Contas de utilizadores), com o mesmo e-mail da sua ficha em Equipas. Depois de iniciar sessão, abre « Registo de horas » no menu, ou esta ligação: '
-          : 'Chaque employé pointe depuis son téléphone, connecté avec son propre compte (Comptes utilisateurs), avec la même adresse e-mail que sur sa fiche Équipes. Une fois connecté, il ouvre « Pointage équipes » dans le menu, ou ce lien : '}
+          : 'Chaque employé pointe depuis son téléphone, connecté avec son propre compte (Comptes utilisateurs), avec la même adresse e-mail que sur sa fiche Équipes. Une fois connecté, il ouvre « Pointage » dans le menu, ou ce lien : '}
         <strong style={{ wordBreak: 'break-all' }}>{lienEmployes}</strong>
       </div>
       {!affectationIndividuelle && (

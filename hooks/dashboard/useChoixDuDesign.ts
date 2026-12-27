@@ -1,20 +1,15 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { useLibelleRaccourciRecherche } from '@/components/dashboard/menu-pro/raccourci-recherche'
 import { useDesignPro } from '@/hooks/useDesignPro'
-import type { DesignPro, EspaceDesign } from '@/lib/design-pro/preference'
+import { focusDuChoixAReprendre, type DesignPro, type EspaceDesign } from '@/lib/design-pro/preference'
 
 interface ChoixDesign {
   valeur: DesignPro
   fr: { nom: string; description: string }
   pt: { nom: string; description: string }
-}
-
-const RETRO: ChoixDesign = {
-  valeur: 'retro',
-  fr: { nom: 'Rétro', description: 'Le design d’avant : menu clair, en-tête simple.' },
-  pt: { nom: 'Retro', description: 'O design anterior: menu claro, cabeçalho simples.' },
 }
 
 /** Designs proposés dans chaque espace, dans l'ordre de la carte : le nouveau de cet espace, puis le Rétro. */
@@ -25,7 +20,11 @@ const CHOIX: Readonly<Record<EspaceDesign, readonly ChoixDesign[]>> = {
       fr: { nom: 'Nouveau', description: 'Menu noir, cartes blanches, recherche rapide Ctrl K.' },
       pt: { nom: 'Novo', description: 'Menu preto, cartões brancos, pesquisa rápida Ctrl K.' },
     },
-    RETRO,
+    {
+      valeur: 'retro',
+      fr: { nom: 'Rétro', description: 'Le design d’avant : menu clair, en-tête simple.' },
+      pt: { nom: 'Retro', description: 'O design anterior: menu claro, cabeçalho simples.' },
+    },
   ],
   societe: [
     {
@@ -33,11 +32,19 @@ const CHOIX: Readonly<Record<EspaceDesign, readonly ChoixDesign[]>> = {
       fr: { nom: 'Nouveau', description: 'Le nouveau design de Vitfix Pro, sur ordinateur et sur téléphone.' },
       pt: { nom: 'Novo', description: 'O novo design do Vitfix Pro, no computador e no telemóvel.' },
     },
-    RETRO,
+    // Le premier, pas celui de la veille : avant le final, une société avait celui au menu noir.
+    {
+      valeur: 'retro',
+      fr: { nom: 'Rétro', description: 'Le premier design : menu clair, en-tête simple.' },
+      pt: { nom: 'Retro', description: 'O primeiro design: menu claro, cabeçalho simples.' },
+    },
   ],
 }
 
-/** Designs proposés à ce compte, celui qu'il voit, et de quoi en changer. */
+/**
+ * Designs proposés à ce compte, celui qu'il voit, et de quoi en changer. `coche` se pose sur le bouton coché : quand le
+ * choix a fermé la carte de l'autre design, celle qui s'ouvre à sa place y rend le focus, donc y ramène la page.
+ */
 export function useChoixDuDesign(isPt: boolean, espace: EspaceDesign) {
   const [design, choisirDesign] = useDesignPro(espace)
   // ⌘K sur Mac, Ctrl K ailleurs : le raccourci que la barre du haut du nouveau design accepte.
@@ -53,8 +60,14 @@ export function useChoixDuDesign(isPt: boolean, espace: EspaceDesign) {
     }
   }
 
+  const coche = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const libre = !document.activeElement || document.activeElement === document.body
+    if (focusDuChoixAReprendre() && libre) coche.current?.focus()
+  }, [])
+
   return {
-    design, choisir,
+    design, choisir, coche,
     choix: CHOIX[espace].map(({ valeur, fr, pt }) => {
       const { nom, description } = isPt ? pt : fr
       return { valeur, nom, description: description.replace('Ctrl K', raccourci) }

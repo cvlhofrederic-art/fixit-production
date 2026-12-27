@@ -714,6 +714,34 @@ describe('quitter l’écran', () => {
     expect(autre).not.toBeChecked()
   })
 
+  it.each([
+    ['paiement', () => screen.getByDisplayValue(String(MODES[0].iban)), (champ: Element) => saisir(champ, 'PT00'), '💾 Enregistrer'],
+    ['zones', () => screen.getAllByRole('button', { name: '×' })[0], (croix: Element) => fireEvent.click(croix), '💾 Enregistrer les zones'],
+    ['conditions', () => screen.getByLabelText('Délai pour faire la visite'), (champ: Element) => saisir(champ, '12'), '💾 Enregistrer les conditions'],
+  ] as const)('en Rétro, %s : changer de design le dit d’abord ; une fois enregistré, il ne demande rien', async (nom, trouver, modifier, enregistrer) => {
+    serveurDuProfil()
+    oublierChoixDeLaPage()
+    definirCompteDesignPro('compte-du-design')
+    localStorage.setItem(cleDesignPro('compte-du-design', 'societe'), 'retro')
+    const confirmer = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirmer)
+    await ouvrirMonProfil({ ancien: true })
+    const nouveau = () => screen.getByRole('radio', { name: /^Nouveau/ })
+    const aModifier = trouver()
+    const carte = within(aModifier.closest<HTMLElement>('.v5-card')!)
+    modifier(aModifier)
+    fireEvent.click(nouveau())
+    expect(confirmer.mock.calls).toEqual([[`Changer de design sans enregistrer ? Changements qui n’ont pas été enregistrés : ${nom}.`]])
+    expect(nouveau()).not.toBeChecked()
+
+    fireEvent.click(carte.getByRole('button', { name: enregistrer }))
+    await laisserFinir()
+    fireEvent.click(nouveau())
+    expect(confirmer).toHaveBeenCalledTimes(1)
+    expect(nouveau()).toBeChecked()
+    oublierChoixDeLaPage()
+  })
+
   it('le même prix écrit autrement n’est pas une saisie à enregistrer', async () => {
     serveurDuProfil()
     services.colonnes = { ...services.colonnes, conditions_intervention: { visite: 'payante', visite_prix_ttc: 50 } }

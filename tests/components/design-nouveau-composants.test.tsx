@@ -24,6 +24,7 @@ vi.mock('@/components/dashboard/menu-pro/prechargement', () => ({
 }))
 
 import CarteDesign from '@/components/dashboard/CarteDesign'
+import CarteDesignFinale from '@/components/dashboard/final/perfil/Design'
 import EnTeteNouveau from '@/components/dashboard/nouveau/EnTeteNouveau'
 import { ligneDeconnexion } from '@/components/dashboard/final/noms-menu'
 import FenetreDeconnexion from '@/components/dashboard/nouveau/FenetreDeconnexion'
@@ -40,6 +41,9 @@ import {
   abonnerDesignPro, cleDesignPro, definirCompteDesignPro, enregistrerDesignPro, espaceDuDesign, lireDesignPro,
   oublierChoixDeLaPage,
 } from '@/lib/design-pro/preference'
+import { useSignalerLaSaisie, type CarteDuProfil } from '@/hooks/dashboard/saisiesDuProfil'
+import { useDesignDeLEcran } from '@/hooks/useDesignPro'
+import { LanguageProvider } from '@/lib/i18n/context'
 import { EVENEMENT_STOCKAGE_RESTAURE } from '@/lib/storage-sync-evenement'
 
 /** Deux comptes qui se partagent un appareil. */
@@ -228,6 +232,167 @@ describe('préférence de design, un espace face à l’autre', () => {
     enregistrerDesignPro('nouveau', 'artisan')
     enregistrerDesignPro('retro', 'societe')
     expect([lireDesignPro('artisan'), lireDesignPro('societe')]).toEqual(['nouveau', 'retro'])
+  })
+})
+
+describe('design de l’écran ouvert, quand le choix vient d’ailleurs', () => {
+  /** Le tableau de bord réduit à son design ; `affiche` : sa coquille est à l'écran, chargement fini. */
+  function Page({ espace, ecran, affiche = true }: Readonly<{ espace: 'artisan' | 'societe'; ecran: string; affiche?: boolean }>) {
+    return <main data-design={useDesignDeLEcran(espace, ecran, affiche)}><input aria-label="Nom" /></main>
+  }
+  const montre = () => screen.getByRole('main').dataset.design
+  const enregistreAilleurs = (espace: 'artisan' | 'societe', design: string) => localStorage.setItem(cleDesignPro(COMPTE_A, espace), design)
+  /** Par où arrive un choix fait ailleurs : un autre onglet, ou un autre appareil par la restauration du miroir. */
+  const ARRIVEES = [
+    ['un autre onglet', (espace: 'artisan' | 'societe') => new StorageEvent('storage', { key: cleDesignPro(COMPTE_A, espace) })],
+    ['un autre appareil', () => new Event(EVENEMENT_STOCKAGE_RESTAURE)],
+  ] as const
+  const choisirAilleurs = (espace: 'artisan' | 'societe', design: string, evenement: (espace: 'artisan' | 'societe') => Event) => {
+    enregistreAilleurs(espace, design)
+    act(() => { globalThis.dispatchEvent(evenement(espace)) })
+  }
+  beforeEach(() => { definirCompteDesignPro(COMPTE_A) })
+
+  it.each(ARRIVEES)('société, choix venu d’%s : il attend l’écran suivant si l’on se sert de celui-ci, saisie comprise', (_origine, evenement) => {
+    const { rerender } = render(<Page espace="societe" ecran="clients" />)
+    fireEvent.input(screen.getByLabelText('Nom'), { target: { value: 'Mairie' } })
+    choisirAilleurs('societe', 'retro', evenement)
+    expect(montre()).toBe('final')
+    // Un second événement et un autre rendu ne le font pas passer non plus.
+    choisirAilleurs('societe', 'retro', evenement)
+    rerender(<Page espace="societe" ecran="clients" />)
+    expect([montre(), screen.getByLabelText<HTMLInputElement>('Nom').value]).toEqual(['final', 'Mairie'])
+
+    rerender(<Page espace="societe" ecran="devis" />)
+    expect(montre()).toBe('retro')
+    // Revenir sur le premier écran n'y ramène pas l'ancien design.
+    rerender(<Page espace="societe" ecran="clients" />)
+    expect(montre()).toBe('retro')
+  })
+
+  it.each(['pointerDown', 'keyDown', 'input', 'drop'] as const)('société : %s suffit à montrer qu’on se sert de l’écran', (geste) => {
+    render(<Page espace="societe" ecran="clients" />)
+    fireEvent[geste](screen.getByLabelText('Nom'))
+    choisirAilleurs('societe', 'retro', ARRIVEES[0][1])
+    expect(montre()).toBe('final')
+  })
+
+  it.each(ARRIVEES)('société, choix venu d’%s, écran auquel on n’a pas touché : il s’applique aussitôt', (_origine, evenement) => {
+    const { rerender } = render(<Page espace="societe" ecran="clients" />)
+    fireEvent.pointerDown(screen.getByLabelText('Nom'))
+    rerender(<Page espace="societe" ecran="devis" />)
+    choisirAilleurs('societe', 'retro', evenement)
+    expect(montre()).toBe('retro')
+  })
+
+  it('société : un geste pendant le chargement ne retient pas le design par défaut', () => {
+    const { rerender } = render(<Page espace="societe" ecran="home" affiche={false} />)
+    fireEvent.pointerDown(document.body)
+    rerender(<Page espace="societe" ecran="home" />)
+    choisirAilleurs('societe', 'retro', ARRIVEES[1][1])
+    expect(montre()).toBe('retro')
+  })
+
+  it('société : le choix fait dans cette page s’applique aussitôt, même après une saisie ; il tient ensuite face à un autre', () => {
+    render(<Page espace="societe" ecran="settings" />)
+    fireEvent.keyDown(screen.getByLabelText('Nom'))
+    act(() => { enregistrerDesignPro('retro', 'societe') })
+    expect(montre()).toBe('retro')
+    fireEvent.input(screen.getByLabelText('Nom'), { target: { value: 'Mairie' } })
+    choisirAilleurs('societe', 'final', ARRIVEES[0][1])
+    expect(montre()).toBe('retro')
+  })
+
+  it('société : un autre compte connecté sur l’appareil a son propre design', () => {
+    render(<Page espace="societe" ecran="clients" />)
+    fireEvent.pointerDown(screen.getByLabelText('Nom'))
+    localStorage.setItem(cleDesignPro(COMPTE_B, 'societe'), 'retro')
+    act(() => { definirCompteDesignPro(COMPTE_B) })
+    expect(montre()).toBe('retro')
+  })
+
+  it.each(ARRIVEES)('artisan, choix venu d’%s : il s’applique aussitôt, comme avant (mêmes écrans, la saisie reste)', (_origine, evenement) => {
+    render(<Page espace="artisan" ecran="clients" />)
+    fireEvent.input(screen.getByLabelText('Nom'), { target: { value: 'Mairie' } })
+    choisirAilleurs('artisan', 'retro', evenement)
+    expect([montre(), screen.getByLabelText<HTMLInputElement>('Nom').value]).toEqual(['retro', 'Mairie'])
+  })
+})
+
+describe('carte « Design » d’une société : chaque design a la sienne', () => {
+  /** Mon profil réduit à sa carte « Design » (`carte` faux : pas encore chargée), et à des saisies pas encore enregistrées. */
+  function MonProfil({ langue = 'fr', ecran = 'settings', carte = true, aEnregistrer = [] }: Readonly<{
+    langue?: 'fr' | 'pt'; ecran?: string; carte?: boolean; aEnregistrer?: CarteDuProfil[]
+  }>) {
+    const design = useDesignDeLEcran('societe', ecran, true)
+    useSignalerLaSaisie('paiement', aEnregistrer.includes('paiement'))
+    useSignalerLaSaisie('zones', aEnregistrer.includes('zones'))
+    useSignalerLaSaisie('conditions', aEnregistrer.includes('conditions'))
+    if (!carte) return null
+    return (
+      <LanguageProvider initialLocale={langue}>
+        {design === 'retro' ? <CarteDesign isPt={langue === 'pt'} espace="societe" /> : <CarteDesignFinale />}
+      </LanguageProvider>
+    )
+  }
+  const bouton = (nom: RegExp) => screen.getByRole<HTMLInputElement>('radio', { name: nom })
+  beforeEach(() => { definirCompteDesignPro(COMPTE_A) })
+
+  it('choisir l’autre design : le focus reste sur le choix, dans la carte qui s’ouvre ; dans les deux sens', () => {
+    render(<MonProfil />)
+    bouton(/^Nouveau/).focus()
+    fireEvent.click(bouton(/^Rétro/))
+    expect(document.activeElement).toBe(bouton(/^Rétro/))
+    expect(bouton(/^Rétro/).closest('.choix-design')).not.toBeNull()
+    fireEvent.click(bouton(/^Nouveau/))
+    expect(document.activeElement).toBe(bouton(/^Nouveau/))
+    expect(bouton(/^Nouveau/).closest('.pf-card')).not.toBeNull()
+  })
+
+  it('ouvrir Mon profil ne prend pas le focus : ni la première fois, ni après un choix quitté avant l’arrivée de l’autre carte', () => {
+    const { rerender } = render(<MonProfil />)
+    expect(document.activeElement).toBe(document.body)
+    rerender(<MonProfil carte={false} />)
+    act(() => { enregistrerDesignPro('retro', 'societe') })
+    rerender(<MonProfil carte={false} ecran="devis" />)
+    rerender(<MonProfil />)
+    expect(bouton(/^Rétro/)).toBeChecked()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('un champ pris entre-temps garde le focus', () => {
+    render(<><input aria-label="Recherche" /><MonProfil /></>)
+    screen.getByLabelText('Recherche').focus()
+    fireEvent.click(bouton(/^Rétro/))
+    expect(document.activeElement).toBe(screen.getByLabelText('Recherche'))
+  })
+
+  it.each([
+    ['fr', /^Nouveau/, 'Changer de design sans enregistrer ? Changements qui n’ont pas été enregistrés : paiement, conditions.'],
+    ['pt', /^Novo/, 'Mudar de design sem guardar? Alterações que não foram guardadas: pagamento, condições.'],
+  ] as const)('Rétro (%s), saisie à enregistrer dans Mon profil : la question d’abord ; refuser garde l’écran, accepter en change', (langue, nouveau, question) => {
+    localStorage.setItem(cleDesignPro(COMPTE_A, 'societe'), 'retro')
+    const confirmer = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+    vi.stubGlobal('confirm', confirmer)
+    render(<MonProfil langue={langue} aEnregistrer={['conditions', 'paiement']} />)
+    fireEvent.click(bouton(nouveau))
+    expect(confirmer).toHaveBeenLastCalledWith(question)
+    expect(localStorage.getItem(cleDesignPro(COMPTE_A, 'societe'))).toBe('retro')
+    expect(bouton(/^R[eé]tro/)).toBeChecked()
+    fireEvent.click(bouton(nouveau))
+    expect(confirmer).toHaveBeenCalledTimes(2)
+    expect(localStorage.getItem(cleDesignPro(COMPTE_A, 'societe'))).toBe('final')
+  })
+
+  it('Rétro, tout est enregistré : pas de question', () => {
+    localStorage.setItem(cleDesignPro(COMPTE_A, 'societe'), 'retro')
+    const confirmer = vi.fn()
+    vi.stubGlobal('confirm', confirmer)
+    const { rerender } = render(<MonProfil aEnregistrer={['zones']} />)
+    rerender(<MonProfil />)
+    fireEvent.click(bouton(/^Nouveau/))
+    expect(confirmer).not.toHaveBeenCalled()
+    expect(localStorage.getItem(cleDesignPro(COMPTE_A, 'societe'))).toBe('final')
   })
 })
 

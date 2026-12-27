@@ -10,7 +10,7 @@ import { quitterLEcran } from '../commun/sortieGardee'
 /** Design du tableau de bord : le changer quitte cet écran, qui prévient d'abord d'une saisie à enregistrer. */
 export default function Design() {
   const isPt = useLocale() === 'pt'
-  const { design, choix, choisir } = useChoixDuDesign(isPt, 'societe')
+  const { design, choix, choisir, coche } = useChoixDuDesign(isPt, 'societe')
   return (
     <article className="card pf-card">
       <h2 className="oc-h">Design</h2>
@@ -20,7 +20,10 @@ export default function Design() {
           return (
             <div className="pf-pm" key={valeur}>
               <label className="ck-c pf-l">
-                <input type="radio" name="design-du-tableau-de-bord" value={valeur} checked={design === valeur} onChange={() => quitterLEcran(() => choisir(valeur))} />
+                <input
+                  ref={design === valeur ? coche : undefined} type="radio" name="design-du-tableau-de-bord" value={valeur}
+                  checked={design === valeur} onChange={() => quitterLEcran(() => choisir(valeur))}
+                />
                 <Tuile icone={retro ? History : Sparkles} teinte={retro ? 'm' : 'v'} />
                 <span><b>{nom}</b><small>{apostropheDroite(description)}</small></span>
               </label>
