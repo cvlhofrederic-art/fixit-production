@@ -213,6 +213,14 @@ export function messageErreurPointage(code: string, isPt: boolean): string {
   return isPt ? 'O registo não foi guardado. Tente novamente.' : 'Le pointage n’a pas été enregistré. Réessayez.'
 }
 
+/** Refus d'un pointage fait à la main : sans réseau, rien ne le renvoie, contrairement à une arrivée ou un départ automatique. */
+export function messageErreurPointageManuel(code: string, isPt: boolean): string {
+  if (code !== 'reseau') return messageErreurPointage(code, isPt)
+  return isPt
+    ? 'Sem rede: nada foi registado. Verifique a ligação e tente de novo.'
+    : 'Pas de réseau : rien n’a été enregistré. Vérifiez la connexion et réessayez.'
+}
+
 /** Durée en heures décimales → « 7 h 30 ». */
 export function formatHeures(heures: number): string {
   const minutes = Math.max(0, Math.round(heures * 60))
