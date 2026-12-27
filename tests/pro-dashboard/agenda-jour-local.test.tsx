@@ -10,6 +10,7 @@
  * Puis, le 23/12/2026, les jours encore écrits en UTC (relevé du 19/12/2026) : passé le changement d'heure du 29 mars, la
  * semaine commençait un dimanche, la case du lundi 30 préparait un rendez-vous du 29 et la vue Jour restait au 29 ; entre
  * 0 h et 1 h (2 h l'été), l'agenda s'ouvrait sur la veille.
+ * Puis, le 25/12/2026, la carte « Revenus du mois », qui montrait le total de toutes les années.
  * Fuseau Europe/Paris. Données fictives.
  */
 import type { ComponentProps } from 'react'
@@ -38,7 +39,7 @@ function Agenda(props: Partial<ComponentProps<typeof CalendarSection>>) {
   const rien = vi.fn()
   return (
     <CalendarSection
-      artisan={null} bookings={[]} services={[]} pendingBookings={[]} completedBookings={[]} totalRevenue={0}
+      artisan={null} bookings={[]} services={[]} pendingBookings={[]} completedBookings={[]}
       calendarView="day" setCalendarView={rien} selectedDay="2026-12-16" setSelectedDay={rien}
       showNewRdv={false} setShowNewRdv={rien} newRdv={{ client_name: '', service_id: '', date: '', time: '', address: '', notes: '', phone: '', duration: '' }} setNewRdv={rien}
       showAbsenceModal={false} setShowAbsenceModal={rien} newAbsence={{ start_date: '', end_date: '', reason: '', label: '' }} setNewAbsence={rien}
@@ -135,6 +136,26 @@ describe('agenda branché sur ses hooks, comme dans le tableau de bord', () => {
       cliquer('Suivant')
       expect(screen.getByText('mercredi 23 décembre 2026')).toBeInTheDocument()
     })
+  })
+})
+
+describe('carte « Revenus du mois »', () => {
+  const FICHE = { id: 'fiche-1', legal_form: 'SARL', language: 'fr' }
+  afterEach(() => { vi.useRealTimers() })
+
+  // La société BTP a un autre agenda (AgendaBtpSection), sans cette carte.
+  it.each(['artisan', 'pro_conciergerie', 'pro_gestionnaire'] as const)('%s : le mois seulement, montant hors taxe et nombre', (orgRole) => {
+    const { result } = renderHook(() => useBookings(FICHE, [], false))
+    act(() => result.current.setBookings(['2026-01-20', '2026-12-31', '2027-01-01'].map((jour) => ({ ...RESA, id: jour, booking_date: jour, status: 'completed', price_ttc: 120 }))))
+    const carteLe = (jour: Date) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: jour })
+      const { unmount } = render(<Agenda {...result.current} artisan={FICHE as never} orgRole={orgRole} />)
+      const lue = screen.getByText('proDash.calendar.revenusMois').parentElement?.textContent?.replaceAll(/\s/g, ' ')
+      unmount()
+      return lue
+    }
+    expect(carteLe(new Date(2027, 0, 1, 0, 30))).toBe('proDash.calendar.revenusMois100 €1 proDash.home.terminees')
+    expect(carteLe(new Date(2027, 1, 1, 0, 30))).toBe('proDash.calendar.revenusMois0 €0 proDash.home.terminees')
   })
 })
 

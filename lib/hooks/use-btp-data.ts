@@ -617,6 +617,14 @@ export interface OptionsModification {
   keepalive?: boolean
 }
 
+export interface OptionsCreation {
+  /**
+   * Création sans suite, déjà annoncée par un message qui s'efface : pour un écran qui garde la raison sous les yeux.
+   * `refusee` : le serveur l'a dit. Sinon (coupure, erreur 5xx), la ligne est peut-être enregistrée.
+   */
+  surEchec?: (raison: string, refusee: boolean) => void
+}
+
 // ── Listes coupées par la route (constat donnees-btp-10) : GET /api/btp ne renvoie que les N premières lignes d'une
 // liste trop longue et le dit dans `plafondsAtteints`. Plafond atteint par la dernière lecture de chaque clé de cache,
 // et listes déjà signalées pendant cette session (un seul avertissement par liste).
@@ -693,11 +701,12 @@ async function raisonDuRefus(res: Response, parDefaut: string): Promise<string> 
 
 /**
  * Prévient que le serveur a refusé une écriture, avec la raison qu'il donne (sinon `parDefaut`). Sert aussi aux écrans
- * BTP qui écrivent sans ce hook. `id` regroupe des refus identiques en un seul message.
+ * BTP qui écrivent sans ce hook. `id` regroupe des refus identiques en un seul message. Rend cette raison.
  */
-export async function signalerEcritureRefusee(res: Response, parDefaut: string, id?: string): Promise<void> {
+export async function signalerEcritureRefusee(res: Response, parDefaut: string, id?: string): Promise<string> {
   const message = await raisonDuRefus(res, parDefaut)
   toast.error(message, id ? { id } : undefined)
+  return message
 }
 
 /** Refus du serveur déjà annoncé à l'utilisateur : le catch des écritures n'en ajoute pas un second message. */
@@ -931,7 +940,7 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
 
   // ── CRUD operations ─────────────────────────────────────────────────────
 
-  const add = useCallback(async (item: Partial<T>): Promise<T | null> => {
+  const add = useCallback(async (item: Partial<T>, options?: OptionsCreation): Promise<T | null> => {
     try {
       const mapped = mapToSupabase(table, item)
       const res = await fetch('/api/btp', {
@@ -940,7 +949,8 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
         body: JSON.stringify({ table: tableName, action: 'insert', data: mapped }),
       })
       if (!res.ok) {
-        await signalerEcritureRefusee(res, dansLaLangue(ECHEC_ECRITURE.creation), `btp-ecriture-${tableName}`)
+        const raison = await signalerEcritureRefusee(res, dansLaLangue(ECHEC_ECRITURE.creation), `btp-ecriture-${tableName}`)
+        options?.surEchec?.(raison, res.status < 500)
         throw new EcritureRefusee(`Insert ${tableName} failed: ${res.status}`)
       }
       // Écriture confirmée : refresh ne réutilise pas un GET parti avant elle.
@@ -953,7 +963,10 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
       console.error(`[btp] add ${tableName}:`, err)
       setError('Erreur lors de la création')
       // Coupure réseau, réponse illisible : annoncée aussi (un refus du serveur l'est déjà, avec sa raison).
-      if (!(err instanceof EcritureRefusee)) toast.error(dansLaLangue(ECHEC_ECRITURE.creation), { id: `btp-ecriture-${tableName}` })
+      if (!(err instanceof EcritureRefusee)) {
+        toast.error(dansLaLangue(ECHEC_ECRITURE.creation), { id: `btp-ecriture-${tableName}` })
+        options?.surEchec?.(dansLaLangue(ECHEC_ECRITURE.creation), false)
+      }
       return null
     }
   }, [table, tableName, cacheKey, refresh])

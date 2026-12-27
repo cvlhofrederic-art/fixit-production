@@ -600,6 +600,20 @@ describe('tableau de bord BTP — ce qu’un salarié ouvre par l’adresse', ()
     expect(coquilleRecue(design)).toMatchObject({ espaceSalarie: true })
   })
 
+  it('design final, ?p=espace_salarie : le même écran refait, sa rubrique, et la pastille du menu qu’il tient à jour', async () => {
+    choisirDesign('final')
+    droitsDe('OUVRIER')
+    const salarie = utilisateur('pro_societe', { ...DEMONSTRATION, pro_team_role: 'OUVRIER', company_id: 'compte-gerant' })
+    const { container } = await ouvrir(salarie, { adresse: 'p=espace_salarie' })
+    expect(sectionsAffichees(container)).toEqual([expect.stringContaining('MinhaAreaFinal')])
+    expect(container.querySelector('.dn-crumb')).toBeNull()
+    const recues = proprietesRecues(mocks.etat, 'MinhaAreaFinal')
+    expect(recues).toMatchObject({ rubrique: 'Compte', artisan: expect.objectContaining({ id: 'fiche-1' }) })
+    act(() => { (recues?.onNouveauxChange as (n: number) => void)(3) })
+    const groupes = proprietesRecues(mocks.etat, 'MenuNouveau')?.groupes as GroupeMenuNouveau[]
+    expect(groupes.flatMap(({ entrees }) => entrees).find(({ id }) => id === 'espace_salarie')).toMatchObject({ badge: 3, badgeDocuments: true })
+  })
+
   it('rôle pas encore lu (premier rendu de usePermissions), ?p=espace_salarie : aucun renvoi', async () => {
     // Comme le vrai hook au premier rendu : rôle vide, que isGerant compte comme gérant.
     Object.assign(droitsSimules, { isGerant: true, proTeamRole: null, loading: false })
@@ -1063,6 +1077,7 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['stats', 'StatistiquesFinal', 'StatsRevenusSection'],
     ['devis', 'DevisFinal', 'DevisSection'],
     ['factures', 'FacturesFinal', 'FacturesSection'],
+    ['comptabilite', 'ContabilidadeFinal', 'ComptabiliteSection'],
     ['situations', 'SituationsFinal', 'SituationsTravaux'],
     ['garanties', 'RetenuesFinal', 'RetenuesGarantieSection'],
     ['rentabilite', 'RentabilidadeFinal', 'RentabiliteChantierSection'],
@@ -1076,6 +1091,7 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['chantiers', 'ChantiersFinal', 'ChantiersBTPV2'],
     ['equipes', 'EquipesFinal', 'EquipesBTPV2'],
     ['photos_chantier', 'PhotosFinal', 'PhotosChantierSection'],
+    ['portfolio', 'ReferencesFinal', 'CarnetDeVisiteSection'],
     ['gantt', 'GanttFinal', 'GanttSection'],
     ['calendar', 'AgendaFinal', 'AgendaBtpSection'],
     ['messages', 'MensagensFinal', 'MessagerieArtisan'],
@@ -1098,10 +1114,18 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     ['compta_btp', 'ContabilidadeIaFinal', 'ComptaBTPSection'],
     ['help', 'AjudaFinal', 'AideSection'],
     ['parrainage', 'ParrainageFinal', 'ParrainageSection'],
+    ['seguros', 'SegurosFinal', 'SegurosSection'],
+    ['agent_fixy', 'AgentesFinal', 'AgentsIaBtp'],
+    ['agent_max', 'AgentesFinal', 'AgentsIaBtp'],
+    ['agent_lea', 'AgentesFinal', 'AgentsIaBtp'],
+    ['agent_alfredo', 'AgentesFinal', 'AgentsIaBtp'],
+    ['agent_tempo', 'AgentesFinal', 'AgentsIaBtp'],
+    ['wallet', 'ConformidadeFinal', 'WalletConformiteSection'],
+    ['settings', 'PerfilFinal', 'SettingsSection'],
   ] as const
 
   it.each(ECRANS_REFAITS)('écran %s : %s et son propre fil dans le design final ; sinon %s, sous le fil de la page', async (ecran, final, actuel) => {
-    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'devis', 'factures', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline', 'marches', 'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'marketplace_btp', 'estimation_materiaux', 'dictionnaire_materiaux', 'portail_client', 'rentabilite', 'modules', 'messages', 'compta_btp', 'help', 'parrainage']), name: 'Pilotage' }]
+    const menu = [{ ...rubrique('cat-pilotage', ['home', 'chantiers', 'revenus', 'stats', 'devis', 'factures', 'garanties', 'contrats', 'motifs', 'rapports', 'clients', 'equipes', 'outillage', 'horaires', 'gestion_comptes', 'photos_chantier', 'meteo', 'gantt', 'pointage', 'calendar', 'situations', 'dpgf', 'pipeline', 'marches', 'sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'marketplace_btp', 'estimation_materiaux', 'dictionnaire_materiaux', 'portail_client', 'rentabilite', 'modules', 'messages', 'compta_btp', 'help', 'parrainage', 'portfolio', 'seguros', 'agent_fixy', 'agent_max', 'agent_lea', 'agent_alfredo', 'agent_tempo', 'wallet', 'comptabilite', 'settings']), name: 'Pilotage' }]
     mocks.useModuleCategories.mockReturnValue({ categories: menu, setCategories: () => {} })
     const options = ecran === 'home' ? {} : { adresse: `p=${ecran}` }
     choisirDesign('final')
@@ -1109,7 +1133,7 @@ describe('tableau de bord — nouveau design par défaut, design Rétro au choix
     expect(sectionsAffichees(vueFinale)).toEqual([expect.stringContaining(final)])
     expect(vueFinale.querySelector('.dn-crumb')).toBeNull()
     // L'écran reçoit la rubrique où le menu le range, sous le nom de la maquette.
-    expect(proprietesRecues(mocks.etat, final)).toMatchObject({ rubrique: 'Gestion', artisan: expect.objectContaining({ id: 'fiche-1' }) })
+    expect(proprietesRecues(mocks.etat, final)).toMatchObject({ rubrique: ecran.startsWith('agent_') ? 'Agents IA' : 'Gestion', artisan: expect.objectContaining({ id: 'fiche-1' }) })
     cleanup()
 
     choisirDesign('nouveau')

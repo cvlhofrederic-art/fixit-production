@@ -26,6 +26,8 @@ interface ColonnesProps {
   detail: (rang: number) => DetailDeColonne
   /** Ouvre la fiche d'une colonne : un clic sur son nom (`.ax-abre`), ou Entrée quand le clavier la montre. */
   onOuvrir?: (rang: number, ancre: HTMLElement) => void
+  /** Choisit une colonne (un mois) : un clic, ou Entrée quand le clavier la montre. */
+  onChoisir?: (rang: number) => void
   /** Distance de l'infobulle au haut du graphique. */
   haut?: number
   className: string
@@ -70,7 +72,7 @@ function entrer(graphique: HTMLElement, retard: number): void {
  * Graphique en colonnes : celle que montrent la souris, le doigt ou le clavier se détache, avec son infobulle. Pour un
  * lecteur d'écran, c'est un curseur qui va d'une colonne à l'autre.
  */
-export function Colonnes({ libelle, nombre, enCours, detail, onOuvrir, haut = 0, className, children }: Readonly<ColonnesProps>) {
+export function Colonnes({ libelle, nombre, enCours, detail, onOuvrir, onChoisir, haut = 0, className, children }: Readonly<ColonnesProps>) {
   const graphique = useRef<HTMLDivElement>(null)
   const { rang, visible, cacher, auClavier, gestes } = useSurvol(nombre, (e) => plusProche(colonnesDe(e.currentTarget), e.clientX))
   useEntree(graphique, entrer)
@@ -91,11 +93,12 @@ export function Colonnes({ libelle, nombre, enCours, detail, onOuvrir, haut = 0,
     onOuvrir(choisi, nom)
   }
   const auClic = (e: MouseEvent<HTMLElement>) => {
+    if (onChoisir) { onChoisir(plusProche(colonnesDe(e.currentTarget), e.clientX)); return }
     const nom = e.target instanceof Element ? e.target.closest('.ax-abre') : null
     if (nom) ouvrir(colonnesDe(e.currentTarget).findIndex((colonne) => colonne.contains(nom)))
   }
   const surTouche = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key === 'Enter' && visible && !e.repeat) ouvrir(rang)
+    if (e.key === 'Enter' && visible && !e.repeat) (onChoisir ?? ouvrir)(rang)
     auClavier(e)
   }
   const montre = rang >= 0 && rang < nombre ? detail(rang) : null
@@ -103,7 +106,7 @@ export function Colonnes({ libelle, nombre, enCours, detail, onOuvrir, haut = 0,
     <div
       className={classes(className, 'ax-cg', visible && 'hov')} tabIndex={0} role="slider" aria-label={libelle} ref={graphique}
       aria-valuemin={1} aria-valuemax={nombre} aria-valuenow={(montre ? rang : enCours) + 1} aria-valuetext={enPhrase(montre ?? detail(enCours))}
-      {...gestes} onBlur={cacher} onClick={onOuvrir && auClic} onKeyDown={onOuvrir ? surTouche : auClavier}
+      {...gestes} onBlur={cacher} onClick={onChoisir || onOuvrir ? auClic : undefined} onKeyDown={surTouche}
     >
       {children((i) => classes('ax-cc', visible && rang === i && 'ax-h'))}
       <div className={classes('ax-tip', visible && 'on')} aria-hidden="true" ref={infobulle}>
