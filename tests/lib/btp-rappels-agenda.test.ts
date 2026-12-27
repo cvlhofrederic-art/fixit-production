@@ -10,6 +10,7 @@ import {
   lireAgendasMasques,
   marquerMontre,
   rappelsAVenir,
+  rappelsDuJour,
   rappelsEchus,
   synchroniserRappelsTelephone,
   type OutilsRappel,
@@ -75,6 +76,26 @@ describe('ce qui sonne', () => {
     // À 6 h le 15/12, le rappel J-7 (15/12 à 8 h) est encore à venir.
     const tot = rappelsAVenir(sources({ chantiers: [jalon({ dateFin: '2026-12-22' })] }), new Date(2026, 11, 15, 6, 0), false)
     expect(tot.map(x => x.cle.split(':').slice(0, 4).join(':'))).toEqual(['fin-chantier:c1:2026-12-22:7', 'fin-chantier:c1:2026-12-22:1'])
+  })
+
+  it('rappels du jour (Tableau de bord final) : tous ceux d’aujourd’hui, même déjà sonnés, dans l’ordre des heures', () => {
+    const r = rappelsDuJour(sources({
+      agendasMasques: new Set(['a2']),
+      evenements: [
+        evt({ id: 'veille', heureDebut: '10:00', rappelMinutes: 1440 }), // mercredi 10 h, rappelé aujourd'hui à 10 h
+        evt({ id: 'tot', date: '2026-12-15', heureDebut: '06:30', rappelMinutes: 30 }),
+        evt({ id: 'demain', heureDebut: '11:00', rappelMinutes: 60 }),
+        evt({ id: 'masque', agendaId: 'a2', date: '2026-12-15' }),
+      ],
+      chantiers: [
+        jalon({ dateFin: '2026-12-16' }), jalon({ chantierId: 'c2', dateFin: '2026-12-22', statut: 'En attente' }),
+        jalon({ chantierId: 'c3', dateFin: '2026-12-16', statut: 'Terminé' }), jalon({ chantierId: 'c4', dateFin: null }),
+        jalon({ chantierId: 'c5', dateFin: '2026-12-20' }),
+      ],
+    }), MAINTENANT)
+    expect(r.map(x => [x.a.getHours(), x.genre === 'evenement' ? x.evenement.id : `${x.chantier.chantierId} J-${x.jours}`])).toEqual([
+      [6, 'tot'], [8, 'c1 J-1'], [8, 'c2 J-7'], [10, 'veille'],
+    ])
   })
 
   it('montre dans le navigateur un rappel échu depuis moins de 15 min, une seule fois', () => {

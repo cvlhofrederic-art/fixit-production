@@ -5,64 +5,37 @@
 // et la description en langage naturel avec photos (route /api/dictionnaire-materiaux/analyse).
 // Les matériaux affichés viennent toujours du catalogue du pays : même la réponse de l'IA n'en sort pas.
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import Image from 'next/image'
-import { toast } from 'sonner'
-import { useLocale } from '@/lib/i18n/context'
-import { fetchAuthentifie } from '@/lib/fetch-authentifie'
-import { redimensionnerImage } from '@/lib/images/redimensionner-image'
 import {
-  dictionnairePour,
+  copierListe,
+  useAnalyseDuDictionnaire,
+  useDictionnaireMateriaux,
+  useRechercheDictionnaire,
+  type Fiche,
+} from '@/hooks/dashboard/useDictionnaireMateriaux'
+import { useLocale } from '@/lib/i18n/context'
+import {
   lienVersEnseigne,
   listeEnTexte,
-  paysDeLaLangue,
-  rechercher,
   resoudreEtapes,
   situationsUtilisant,
   type Dictionnaire,
   type EtapeResolue,
   type Materiau,
+  type Pays,
   type Situation,
 } from '@/lib/dictionnaire-materiaux'
-import {
-  DESCRIPTION_MAX,
-  DESCRIPTION_MIN,
-  TOURS_HISTORIQUE_MAX,
-  analyseEnTexte,
-  etapesPourAffichage,
-  type AnalyseIA,
-  type TourHistorique,
-} from '@/lib/dictionnaire-materiaux/ia/analyse'
-import { COTE_MAX_PHOTO, PHOTOS_MAX, QUALITE_JPEG_PHOTO, verifierPhoto } from '@/lib/dictionnaire-materiaux/ia/photos'
-import { libellesPour, type LibellesDictionnaire } from '@/lib/dictionnaire-materiaux/libelles'
+import { SITUATIONS_VISIBLES, dateLisible, extrait } from '@/lib/dictionnaire-materiaux/affichage'
+import { DESCRIPTION_MAX, etapesPourAffichage, type AnalyseIA } from '@/lib/dictionnaire-materiaux/ia/analyse'
+import { PHOTOS_MAX } from '@/lib/dictionnaire-materiaux/ia/photos'
+import type { LibellesDictionnaire } from '@/lib/dictionnaire-materiaux/libelles'
 import './dictionnaire-materiaux.css'
-
-type Mode = 'manuel' | 'ia'
-type Fiche = { type: 'situation'; id: string } | { type: 'materiau'; id: string }
 
 interface Contexte {
   dico: Dictionnaire
   libelles: LibellesDictionnaire
   ouvrir: (fiche: Fiche) => void
-}
-
-/** AAAA-MM-JJ → JJ/MM/AAAA, sans dépendre du fuseau ni de la langue du navigateur. */
-function dateLisible(iso: string): string {
-  const [annee, mois, jour] = iso.split('-')
-  return jour && mois && annee ? `${jour}/${mois}/${annee}` : iso
-}
-
-function extrait(texte: string, max = 110): string {
-  return texte.length > max ? `${texte.slice(0, max - 1).trimEnd()}…` : texte
-}
-
-async function copierListe(texte: string, libelles: LibellesDictionnaire) {
-  try {
-    await navigator.clipboard.writeText(texte)
-    toast.success(libelles.copie)
-  } catch {
-    toast.error(libelles.copieImpossible)
-  }
 }
 
 /* ── Liens vers la recherche des magasins ── */
@@ -165,9 +138,6 @@ function FicheSituation({ situation, contexte, idTitre }: Readonly<{ situation: 
 }
 
 /* ── Fiche d'un matériau ── */
-/** Situations montrées d'emblée sur la fiche d'un matériau : un matériau courant (lunettes, gants) sert dans des dizaines. */
-export const SITUATIONS_VISIBLES = 12
-
 function FicheMateriau({ materiau, contexte, idTitre }: Readonly<{ materiau: Materiau; contexte: Contexte; idTitre: string }>) {
   const { dico, libelles, ouvrir } = contexte
   const famille = dico.familles.find((f) => f.id === materiau.famille)
@@ -346,19 +316,9 @@ function Volet({ ouvert, basculer, icone, nom, compte, children }: Readonly<{
 
 function ModeManuel({ contexte }: Readonly<{ contexte: Contexte }>) {
   const { dico, libelles } = contexte
-  const [saisie, setSaisie] = useState('')
+  const { saisie, setSaisie, requete, resultats, rienTrouve, annonce } = useRechercheDictionnaire(dico, libelles)
   const [domaineOuvert, setDomaineOuvert] = useState<string | null>(null)
   const [familleOuverte, setFamilleOuverte] = useState<string | null>(null)
-  const requete = saisie.trim()
-  const resultats = useMemo(() => rechercher(dico, requete), [dico, requete])
-  const rienTrouve = requete !== '' && resultats.situations.length === 0 && resultats.materiaux.length === 0
-  // Annonce des lecteurs d'écran : une zone présente dès l'affichage (une zone créée déjà remplie n'est pas lue),
-  // avec le seul nombre de résultats plutôt que toute la liste à chaque lettre.
-  let annonce = ''
-  if (rienTrouve) annonce = libelles.aucunResultat(requete)
-  else if (requete !== '') {
-    annonce = `${libelles.nombreSituations(resultats.situations.length)}, ${libelles.nombreMateriaux(resultats.materiaux.length)}`
-  }
 
   return (
     <>
@@ -458,29 +418,6 @@ function ModeManuel({ contexte }: Readonly<{ contexte: Contexte }>) {
 }
 
 /* ── Mode langage naturel : description, photos, réponse limitée au catalogue ── */
-interface Tour {
-  cle: number
-  description: string
-  photos: string[]
-  analyse: AnalyseIA
-}
-
-function codeErreur(statut: number, corps: unknown): string {
-  if (statut === 401) return 'non_connecte'
-  if (statut === 429) return 'trop_de_demandes'
-  const code = corps && typeof corps === 'object' ? (corps as { error?: unknown }).error : null
-  return typeof code === 'string' ? code : 'defaut'
-}
-
-/** L'analyse rendue par la route, si elle en a bien la forme (une réponse d'un autre genre ne doit pas casser l'écran). */
-function analyseDe(corps: unknown): AnalyseIA | null {
-  const analyse = corps && typeof corps === 'object' ? (corps as { analyse?: unknown }).analyse : null
-  if (!analyse || typeof analyse !== 'object') return null
-  const a = analyse as Record<string, unknown>
-  const listes = [a.situations, a.etapes, a.conseils, a.attention, a.questions, a.horsCatalogue]
-  return typeof a.resume === 'string' && listes.every(Array.isArray) ? (analyse as AnalyseIA) : null
-}
-
 function ReponseIA({ analyse, contexte }: Readonly<{ analyse: AnalyseIA; contexte: Contexte }>) {
   const { dico, libelles, ouvrir } = contexte
   const etapes = useMemo(() => resoudreEtapes(dico, etapesPourAffichage(analyse)), [dico, analyse])
@@ -528,101 +465,10 @@ function ReponseIA({ analyse, contexte }: Readonly<{ analyse: AnalyseIA; context
 
 function ModeIA({ contexte }: Readonly<{ contexte: Contexte }>) {
   const { dico, libelles } = contexte
-  const [tours, setTours] = useState<Tour[]>([])
-  const [brouillon, setBrouillon] = useState('')
-  const [photos, setPhotos] = useState<string[]>([])
-  /** Photos choisies encore en préparation (redimensionnement) : tant qu'il en reste, rien ne part. */
-  const [enPreparation, setEnPreparation] = useState(0)
-  const [enCours, setEnCours] = useState(false)
-  const [erreur, setErreur] = useState<string | null>(null)
-  /** Texte lu par les lecteurs d'écran : analyse en cours, puis réponse reçue. */
-  const [annonce, setAnnonce] = useState('')
+  const {
+    tours, brouillon, setBrouillon, photos, ajouterPhotos, retirerPhoto, enPreparation, enCours, erreur, annonce, rienAEnvoyer, envoyer, recommencer,
+  } = useAnalyseDuDictionnaire(dico, libelles)
   const champFichier = useRef<HTMLInputElement>(null)
-  const prochaineCle = useRef(1)
-
-  // Une photo à la fois, ajoutée dès qu'elle est prête. Pendant la préparation, « Juntar fotos » et « Analisar »
-  // restent inactifs : une photo encore en cours ne peut ni partir sans le message, ni dépasser le maximum.
-  const ajouterPhotos = useCallback(async (fichiers: File[]) => {
-    const places = PHOTOS_MAX - photos.length
-    if (fichiers.length > places) toast.info(libelles.photosMax(PHOTOS_MAX))
-    const retenus = fichiers.slice(0, Math.max(0, places))
-    if (retenus.length === 0) return
-    // L'annonce précédente (« Resposta recebida. ») ne doit pas revenir une fois les photos prêtes.
-    setAnnonce('')
-    setEnPreparation(retenus.length)
-    for (const fichier of retenus) {
-      try {
-        // JPEG, 1568 px au plus : lisible par le modèle, léger sur le réseau d'un chantier.
-        const { dataUrl } = await redimensionnerImage(fichier, COTE_MAX_PHOTO, undefined, { type: 'image/jpeg', qualite: QUALITE_JPEG_PHOTO })
-        const controle = verifierPhoto(dataUrl)
-        if (controle.ok) setPhotos((p) => [...p, dataUrl].slice(0, PHOTOS_MAX))
-        else toast.error(controle.raison === 'taille' ? libelles.erreurs.photo_trop_volumineuse : libelles.photoIllisible)
-      } catch {
-        // Image que le navigateur ne sait pas lire (format inconnu, fichier abîmé) : on le dit, les autres suivent.
-        toast.error(libelles.photoIllisible)
-      }
-      setEnPreparation((n) => n - 1)
-    }
-  }, [photos.length, libelles])
-
-  const envoyer = async () => {
-    if (enCours || enPreparation > 0) return
-    const envoyees = photos
-    // Des photos sans un mot : la question va de soi sur un chantier.
-    const description = brouillon.trim() || (envoyees.length > 0 ? libelles.descriptionPhotosSeules : '')
-    if (description.length < DESCRIPTION_MIN) {
-      setErreur(libelles.descriptionTropCourte)
-      return
-    }
-    const historique: TourHistorique[] = tours
-      .flatMap((tour): TourHistorique[] => [
-        { role: 'user', texte: tour.description },
-        { role: 'assistant', texte: analyseEnTexte(tour.analyse, dico) },
-      ])
-      .slice(-TOURS_HISTORIQUE_MAX)
-    setEnCours(true)
-    setErreur(null)
-    setAnnonce(libelles.analyseEnCours)
-    // Une erreur s'annonce d'elle-même (role="alert") : l'annonce ne parle que d'une réponse reçue.
-    let annonceFinale = ''
-    try {
-      const reponse = await fetchAuthentifie('/api/dictionnaire-materiaux/analyse', {
-        method: 'POST',
-        body: JSON.stringify({ pays: dico.pays, description, photos: envoyees, historique }),
-      })
-      const corps: unknown = await reponse.json().catch(() => null)
-      if (!reponse.ok) {
-        const code = codeErreur(reponse.status, corps)
-        setErreur(libelles.erreurs[code] ?? libelles.erreurs.defaut)
-        return
-      }
-      const analyse = analyseDe(corps)
-      if (!analyse) {
-        setErreur(libelles.erreurs.reponse_invalide)
-        return
-      }
-      const cle = prochaineCle.current++
-      setTours((t) => [...t, { cle, description, photos: envoyees, analyse }])
-      setBrouillon('')
-      setPhotos((p) => p.filter((photo) => !envoyees.includes(photo)))
-      annonceFinale = libelles.reponseRecue
-    } catch {
-      setErreur(libelles.erreurs.reseau)
-    } finally {
-      setEnCours(false)
-      setAnnonce(annonceFinale)
-    }
-  }
-
-  const recommencer = () => {
-    setTours([])
-    setBrouillon('')
-    setPhotos([])
-    setErreur(null)
-    setAnnonce('')
-  }
-
-  const rienAEnvoyer = brouillon.trim() === '' && photos.length === 0
 
   return (
     <div className="v5-card dico-ia">
@@ -667,7 +513,7 @@ function ModeIA({ contexte }: Readonly<{ contexte: Contexte }>) {
                 <Image src={photo} alt={libelles.photoNumero(i + 1)} width={56} height={56} unoptimized />
                 <button
                   type="button"
-                  onClick={() => setPhotos((p) => p.filter((_, j) => j !== i))}
+                  onClick={() => retirerPhoto(i)}
                   aria-label={libelles.retirerPhoto(i + 1)}
                   disabled={enCours}
                 >
@@ -722,16 +568,9 @@ function ModeIA({ contexte }: Readonly<{ contexte: Contexte }>) {
 }
 
 /* ── Section ── */
-export default function DictionnaireMateriauxSection() {
-  const langue = useLocale()
-  const libelles = libellesPour(langue)
-  const dico = dictionnairePour(paysDeLaLangue(langue))
-  const [mode, setMode] = useState<Mode>('manuel')
-  const [pile, setPile] = useState<Fiche[]>([])
-
-  const ouvrir = useCallback((fiche: Fiche) => setPile((p) => [...p, fiche]), [])
-  const retour = useCallback(() => setPile((p) => p.slice(0, -1)), [])
-  const fermer = useCallback(() => setPile([]), [])
+/** `pays` : pays de la fiche d'une société BTP ; absent pour l'artisan, dont le dictionnaire suit la langue. */
+export default function DictionnaireMateriauxSection({ pays }: Readonly<{ pays?: Pays }>) {
+  const { libelles, dico, mode, setMode, pile, ouvrir, retour, fermer } = useDictionnaireMateriaux(pays)
 
   if (!dico) {
     return (

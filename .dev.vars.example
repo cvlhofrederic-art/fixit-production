@@ -13,3 +13,7 @@ INDEXNOW_KEY=
 # Administrateur judiciaire : identifiants (UUID) des comptes titulaires des cabinets autorisés, séparés par des
 # virgules (lib/administrateur-judiciaire/acces-cabinet.ts). Vide = module fermé à tous les cabinets (super admin vérifié seul).
 AJ_CABINETS_AUTORISES=
+# IA du module, par cabinet et en deux niveaux (lib/administrateur-judiciaire/autorisation-ia.ts) : même format.
+# TEXTE = assistants et projet de PV ; PIECES = lecture de factures et analyse de devis. Vide = IA fermée pour tous.
+AJ_CABINETS_IA_TEXTE=
+AJ_CABINETS_IA_PIECES=

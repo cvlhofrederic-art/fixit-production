@@ -14,10 +14,11 @@
 // expirée ou un refus, et l'écran traduit le code renvoyé par la route au lieu de l'afficher brut.
 import { supabase } from './supabase'
 import { ErreurApi, ErreurReseau, erreurDeReseau, STATUT_SESSION } from './erreurs'
+import { demander, LIMITE_MS, limiter } from './reseau'
 
 /** Jeton de la session en cours, rafraîchi au besoin par le client Supabase. */
 async function jetonActuel(): Promise<string> {
-  const { data, error } = await supabase.auth.getSession()
+  const { data, error } = await limiter(supabase.auth.getSession())
   // Jeton expiré et serveur injoignable : la session n'est pas perdue, elle sera rafraîchie au retour du réseau.
   if (error !== null && erreurDeReseau(error)) throw new ErreurReseau()
   const jeton = data.session?.access_token
@@ -38,22 +39,21 @@ interface Options {
 export async function appelApi<T>(chemin: string, options: Options = {}): Promise<T> {
   const { methode = 'GET', corps, requete } = options
   const parametres = requete === undefined ? '' : `?${new URLSearchParams(requete).toString()}`
+  const debut = Date.now()
   const jeton = await jetonActuel()
+  // Téléphone rangé pendant cette attente : ses minuteurs dorment avec lui, la limite n'a pas joué. Une entrée ou une
+  // sortie envoyée au réveil serait datée du réveil par le serveur : elle ne part pas, et l'échec se dit.
+  if (methode === 'POST' && Date.now() - debut > LIMITE_MS) throw new ErreurReseau()
 
-  let reponse: Response
-  try {
-    reponse = await fetch(`${__BASE_API__}${chemin}${parametres}`, {
-      method: methode,
-      headers: {
-        Authorization: `Bearer ${jeton}`,
-        ...(corps === undefined ? {} : { 'Content-Type': 'application/json' }),
-      },
-      body: corps === undefined ? undefined : JSON.stringify(corps),
-    })
-  } catch {
-    // fetch ne rejette que si la requête n'a pas abouti (pas de réseau, coupure, délai) : jamais sur un statut HTTP.
-    throw new ErreurReseau()
-  }
+  // Ne rejette (ErreurReseau) que si la requête n'a pas abouti : pas de réseau, coupure, délai. Jamais sur un statut HTTP.
+  const reponse = await demander(`${__BASE_API__}${chemin}${parametres}`, {
+    method: methode,
+    headers: {
+      Authorization: `Bearer ${jeton}`,
+      ...(corps === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    body: corps === undefined ? undefined : JSON.stringify(corps),
+  })
 
   const texte = await reponse.text()
   let charge: unknown = null

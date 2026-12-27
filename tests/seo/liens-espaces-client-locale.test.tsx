@@ -82,6 +82,16 @@ function rendreReservations(locale: 'fr' | 'pt', activeTab: 'upcoming' | 'past' 
   )
 }
 
+// Relevé du 22/12/2026, même section : une demande « Sur devis » (0 en base) s'affichait « 0 € TTC » au client.
+describe('montant d’une réservation du tableau de bord client', () => {
+  it('sans montant : « Sur devis », pas « 0 € TTC »', () => {
+    rendreReservations('fr')
+    expect(screen.getByText('proDash.onQuote')).toBeInTheDocument()
+    expect(screen.queryByText('0 €')).toBeNull()
+    expect(screen.queryByText('clientDash.bookings.ttc')).toBeNull()
+  })
+})
+
 describe('« Re-réserver » du tableau de bord client', () => {
   it.each([
     ['pt', '/pt/pesquisar/?artisan=artisan-42'],

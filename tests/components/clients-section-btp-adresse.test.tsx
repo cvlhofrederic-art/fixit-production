@@ -1,7 +1,7 @@
 // tests/components/clients-section-btp-adresse.test.tsx
 //
-// Base clients d'une société BTP (`orgRole === 'pro_societe'`) : enregistrement d'une fiche (ClientsSection.tsx,
-// `composeBtpForm`). La fenêtre BTP ne montre que les champs détaillés de l'adresse (rue, étage, appartement, code
+// Base clients d'une société BTP (`orgRole === 'pro_societe'`) : enregistrement d'une fiche (lib/base-clients.ts,
+// `composerFicheSociete`). La fenêtre BTP ne montre que les champs détaillés de l'adresse (rue, étage, appartement, code
 // postal, ville, pays) ; une fiche qui n'en a pas (client créé par un rendez-vous, ancienne fiche) garde son adresse
 // sur une ligne, qui ne s'y voit pas.
 // Défaut constaté le 09/12/2026 : au pays autre que la France, le pays seul était pris pour une adresse, et l'adresse
@@ -98,6 +98,14 @@ describe('base clients BTP : le pays seul ne remplace plus l’adresse sur une l
       mainAddress: 'Rua de Santa Margarida 5, 4710-306 Braga, Portugal',
     })
     for (const exemple of ['14 rue Colbert', 'Code postal', 'Ville']) saisir(f, exemple, '')
+    expect(enregistrer(f).mainAddress).toBe('')
+  })
+
+  it.each([
+    ['street', '14 rue Colbert'], ['floor', 'Étage (ex: 3)'], ['apartmentNumber', 'N° appartement (ex: 12)'], ['postalCode', 'Code postal'], ['city', 'Ville'],
+  ])('un seul champ détaillé (%s) suffit : vidé, il emporte l’adresse composée', async (champ, exemple) => {
+    const f = await ouvrirFiche({ ...FICHE, [champ]: '5' })
+    saisir(f, exemple, '')
     expect(enregistrer(f).mainAddress).toBe('')
   })
 })

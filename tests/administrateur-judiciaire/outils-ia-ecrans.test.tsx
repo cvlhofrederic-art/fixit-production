@@ -11,6 +11,7 @@ import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-stor
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { AUJOURDHUI_ISO, CLE_STOCKAGE_MODE, dateLocaleIso } from '@/lib/administrateur-judiciaire/mode'
+import { ouvrirLesDeuxNiveauxIA } from './aide-niveaux-ia'
 
 /**
  * Écrans IA de la succursale branchés sur Claude (via /api/administrateur-judiciaire/outils) :
@@ -43,6 +44,7 @@ function routeEnAttente() {
 
 describe('Écrans IA — Claude', () => {
   beforeEach(async () => {
+    ouvrirLesDeuxNiveauxIA()
     localStorage.removeItem(CLE_STOCKAGE_MODE)
     await viderBaseLocale()
     await initialiserBaseDemo()

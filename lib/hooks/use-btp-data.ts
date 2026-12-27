@@ -13,6 +13,7 @@ import { lireEquipeParJour } from '@/lib/btp/equipe-par-jour'
 import { formeEnregistree } from '@/lib/btp/calendrier-obra'
 import { estDepenseDeConta, type DepenseObra } from '@/lib/btp/rentabilite-obra'
 import { langueDeLEcran, type Traductions } from '@/lib/btp/erreurs-base-btp'
+import { cleDate } from '@/lib/agenda/dates'
 
 function safeJsonParse(val: unknown, fallback: any = []) {
   if (typeof val !== 'string') return val || fallback
@@ -194,7 +195,7 @@ export function mapToSupabase(table: ShortName, item: any): any {
         membre_id: item.membreId || null,
         chantier_id: item.chantierId || null,
         chantier_nom: item.chantier || null,
-        date: item.date || new Date().toISOString().split('T')[0],
+        date: item.date || cleDate(new Date()),
         heure_arrivee: item.heureArrivee || '08:00',
         heure_depart: item.heureDepart || '17:00',
         pause_minutes: item.pauseMinutes ?? 60,
@@ -208,7 +209,7 @@ export function mapToSupabase(table: ShortName, item: any): any {
         label: item.label || '',
         amount: typeof item.amount === 'string' ? parseFloat(item.amount) || 0 : item.amount || 0,
         category: item.category || 'autre',
-        date: item.date || new Date().toISOString().split('T')[0],
+        date: item.date || cleDate(new Date()),
         notes: item.notes || null,
       }
     case 'situations':
@@ -217,7 +218,7 @@ export function mapToSupabase(table: ShortName, item: any): any {
         chantier: item.chantier || '',
         client: item.client || '',
         numero: item.numero || 1,
-        date: item.date || new Date().toISOString().split('T')[0],
+        date: item.date || cleDate(new Date()),
         montant_marche: item.montantMarche ?? item.montant_marche ?? 0,
         travaux: JSON.stringify(item.travaux || []),
         statut: item.statut || 'brouillon',
@@ -272,7 +273,7 @@ export function mapToSupabase(table: ShortName, item: any): any {
     case 'rapports':
       return {
         titre: item.rapportNumber || item.titre || '',
-        date: item.interventionDate || item.date || new Date().toISOString().split('T')[0],
+        date: item.interventionDate || item.date || cleDate(new Date()),
         chantier_id: item.chantier_id || null,
         contenu: (() => {
           // Store the full RapportIntervention payload as JSONB (minus fields promoted to columns)
@@ -492,7 +493,7 @@ export function mapFromSupabase(table: ShortName, item: any): any {
         chantier: item.chantier,
         client: item.client || '',
         montantMarche: item.montant_marche || 0,
-        tauxRetenue: item.taux_retenue || 5,
+        tauxRetenue: item.taux_retenue ?? 5,
         montantRetenu: item.montant_retenu || 0,
         dateFinTravaux: item.date_fin_travaux || '',
         dateLiberation: item.date_liberation || '',
@@ -512,7 +513,7 @@ export function mapFromSupabase(table: ShortName, item: any): any {
         chantier: item.chantier || '',
         lot: item.lot || '',
         montantMarche: item.montant_marche || 0,
-        tauxTVA: item.taux_tva || 20,
+        tauxTVA: item.taux_tva ?? 20,
         statut: item.statut,
         dateAgrement: item.date_agrement || '',
         dc4Genere: item.dc4_genere ?? false,
@@ -616,6 +617,14 @@ export interface OptionsModification {
   keepalive?: boolean
 }
 
+export interface OptionsCreation {
+  /**
+   * Création sans suite, déjà annoncée par un message qui s'efface : pour un écran qui garde la raison sous les yeux.
+   * `refusee` : le serveur l'a dit. Sinon (coupure, erreur 5xx), la ligne est peut-être enregistrée.
+   */
+  surEchec?: (raison: string, refusee: boolean) => void
+}
+
 // ── Listes coupées par la route (constat donnees-btp-10) : GET /api/btp ne renvoie que les N premières lignes d'une
 // liste trop longue et le dit dans `plafondsAtteints`. Plafond atteint par la dernière lecture de chaque clé de cache,
 // et listes déjà signalées pendant cette session (un seul avertissement par liste).
@@ -692,11 +701,12 @@ async function raisonDuRefus(res: Response, parDefaut: string): Promise<string> 
 
 /**
  * Prévient que le serveur a refusé une écriture, avec la raison qu'il donne (sinon `parDefaut`). Sert aussi aux écrans
- * BTP qui écrivent sans ce hook. `id` regroupe des refus identiques en un seul message.
+ * BTP qui écrivent sans ce hook. `id` regroupe des refus identiques en un seul message. Rend cette raison.
  */
-export async function signalerEcritureRefusee(res: Response, parDefaut: string, id?: string): Promise<void> {
+export async function signalerEcritureRefusee(res: Response, parDefaut: string, id?: string): Promise<string> {
   const message = await raisonDuRefus(res, parDefaut)
   toast.error(message, id ? { id } : undefined)
+  return message
 }
 
 /** Refus du serveur déjà annoncé à l'utilisateur : le catch des écritures n'en ajoute pas un second message. */
@@ -930,7 +940,7 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
 
   // ── CRUD operations ─────────────────────────────────────────────────────
 
-  const add = useCallback(async (item: Partial<T>): Promise<T | null> => {
+  const add = useCallback(async (item: Partial<T>, options?: OptionsCreation): Promise<T | null> => {
     try {
       const mapped = mapToSupabase(table, item)
       const res = await fetch('/api/btp', {
@@ -939,7 +949,8 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
         body: JSON.stringify({ table: tableName, action: 'insert', data: mapped }),
       })
       if (!res.ok) {
-        await signalerEcritureRefusee(res, dansLaLangue(ECHEC_ECRITURE.creation), `btp-ecriture-${tableName}`)
+        const raison = await signalerEcritureRefusee(res, dansLaLangue(ECHEC_ECRITURE.creation), `btp-ecriture-${tableName}`)
+        options?.surEchec?.(raison, res.status < 500)
         throw new EcritureRefusee(`Insert ${tableName} failed: ${res.status}`)
       }
       // Écriture confirmée : refresh ne réutilise pas un GET parti avant elle.
@@ -952,7 +963,10 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
       console.error(`[btp] add ${tableName}:`, err)
       setError('Erreur lors de la création')
       // Coupure réseau, réponse illisible : annoncée aussi (un refus du serveur l'est déjà, avec sa raison).
-      if (!(err instanceof EcritureRefusee)) toast.error(dansLaLangue(ECHEC_ECRITURE.creation), { id: `btp-ecriture-${tableName}` })
+      if (!(err instanceof EcritureRefusee)) {
+        toast.error(dansLaLangue(ECHEC_ECRITURE.creation), { id: `btp-ecriture-${tableName}` })
+        options?.surEchec?.(dansLaLangue(ECHEC_ECRITURE.creation), false)
+      }
       return null
     }
   }, [table, tableName, cacheKey, refresh])
@@ -1012,7 +1026,8 @@ export function useBTPData<T = any>({ table, artisanId, userId, autoImport = tru
     }
   }, [table, tableName, cacheKey, refresh])
 
-  return { items, loading, error, refresh, add, update, remove }
+  /** `coupee` : la route n'a rendu que les lignes les plus récentes ; un total ou un nombre calculé dessus serait faux. */
+  return { items, loading, error, coupee: _plafonds[cacheKey] !== undefined, refresh, add, update, remove }
 }
 
 // ── Settings hook ─────────────────────────────────────────────────────────────
@@ -1111,6 +1126,15 @@ const CHAMPS_HORS_BASE = new Set<string>(['country', 'company_type'])
 let _settingsCache: { data: BTPSettings; at: number; pays: 'FR' | 'PT'; ligne: boolean } | null = null
 const SETTINGS_CACHE_TTL = 300_000 // 5 min
 
+/** Écrans ouverts qui lisent les réglages : un enregistrement fini après la fermeture du sien leur arrive, refus compris. */
+const _lecteursDesReglages = new Set<() => void>()
+
+/** Garde les réglages et prévient les autres écrans ouverts ; `sauf` : celui qui enregistre les a déjà. */
+function garderReglages(etat: NonNullable<typeof _settingsCache>, sauf: () => void): void {
+  _settingsCache = etat
+  for (const reprendre of _lecteursDesReglages) if (reprendre !== sauf) reprendre()
+}
+
 /**
  * Réglages BTP du compte. `fiche` : la fiche de la société (profiles_artisan) chargée par le tableau de bord. Quand
  * elle est connue, le pays des réglages est le sien (lib/btp/pays-societe.ts), avec un type de société et un régime de
@@ -1123,27 +1147,48 @@ export function useBTPSettings(fiche?: unknown) {
   const hasFresh = _settingsCache !== null && Date.now() - _settingsCache.at < SETTINGS_CACHE_TTL && _settingsCache.pays === paysReglages
   const [brut, setSettings] = useState<BTPSettings>(hasFresh ? _settingsCache!.data : getDefaultSettings(paysReglages))
   const [loading, setLoading] = useState(!hasFresh)
+  /** Lecture en échec : `settings` ne porte alors que des valeurs par défaut. */
+  const [error, setError] = useState<string | null>(null)
   // Pas encore de ligne en base : le premier enregistrement la crée, et la base remplirait les colonnes non envoyées de
   // ses défauts français (sarl, 25/45/45). Il envoie donc toutes les valeurs calculées pour la société.
   const ligneEnBase = useRef<boolean>(hasFresh ? _settingsCache!.ligne : true)
+  /** La société a déjà enregistré des réglages ; sinon `settings` ne porte que les valeurs de l'application. */
+  const [enregistres, setEnregistres] = useState(hasFresh && _settingsCache!.ligne)
   const settings = useMemo(
     () => (paysFiche ? reglagesDuPays(brut, paysFiche, formeFiche) : brut),
     [brut, paysFiche, formeFiche],
   )
+  // Les derniers réglages connus, même une fois l'écran fermé : un envoi qui attendait son tour partirait sinon de ceux
+  // d'un ancien rendu, et effacerait ce que le précédent vient d'enregistrer.
+  const dernierBrut = useRef(brut)
+  const poser = useCallback((suivants: BTPSettings) => {
+    dernierBrut.current = suivants
+    setSettings(suivants)
+  }, [])
+  /** Reprend ce qu'un autre écran vient de lire ou d'enregistrer. */
+  const reprendre = useCallback(() => {
+    if (_settingsCache?.pays !== paysReglages) return
+    ligneEnBase.current = _settingsCache.ligne
+    setEnregistres(_settingsCache.ligne)
+    poser(_settingsCache.data)
+  }, [paysReglages, poser])
 
   const refresh = useCallback(async () => {
     try {
       const res = await fetch('/api/btp?table=settings', { headers: await authHeaders() })
       if (!res.ok) throw new Error()
       const json = await res.json()
+      setError(null)
       if (json.settings) {
         // settings_btp n'a ni pays ni type de société : ils viennent des valeurs par défaut du pays des réglages.
         const merged = { ...getDefaultSettings(paysReglages), ...json.settings }
         ligneEnBase.current = true
-        setSettings(merged)
+        setEnregistres(true)
+        poser(merged)
         _settingsCache = { data: merged, at: Date.now(), pays: paysReglages, ligne: true }
       } else {
         ligneEnBase.current = false
+        setEnregistres(false)
         // No saved settings yet — try to initialize from user_metadata.legal_structure
         try {
           // user_metadata est dans la session locale : pas d'aller-retour réseau ni de getUser() ici.
@@ -1153,8 +1198,8 @@ export function useBTPSettings(fiche?: unknown) {
           const country = user?.user_metadata?.country === 'PT' ? 'PT' as const : 'FR' as const
           if (legalStructure) {
             const config = resolveCompanyType(legalStructure, country)
-            setSettings(prev => ({
-              ...prev,
+            const suivants = {
+              ...dernierBrut.current,
               country,
               company_type: legalStructure,
               statut_juridique: legalStructure,
@@ -1162,7 +1207,8 @@ export function useBTPSettings(fiche?: unknown) {
               charges_patronales_pct: Math.round(config.employer_charge_rate * 100),
               taux_cotisations_patron: Math.round(config.boss_charge_rate * 100),
               taux_is: Math.round(config.default_taux_is * 100),
-            }))
+            }
+            poser(suivants)
           }
         } catch (err) {
           // Session illisible : les valeurs par défaut restent, comme pour un compte sans forme juridique connue.
@@ -1172,31 +1218,44 @@ export function useBTPSettings(fiche?: unknown) {
     } catch (err) {
       // Les valeurs par défaut restent affichées : l'utilisateur doit savoir que ce ne sont pas les siennes.
       console.warn('[btp] réglages non chargés :', err)
+      setError('Erreur de chargement')
       toast.error(dansLaLangue(MESSAGE_REGLAGES_NON_CHARGES), { id: 'btp-reglages-chargement' })
     }
     finally { setLoading(false) }
-  }, [paysReglages])
+  }, [paysReglages, poser])
+
+  useEffect(() => {
+    _lecteursDesReglages.add(reprendre)
+    return () => { _lecteursDesReglages.delete(reprendre) }
+  }, [reprendre])
 
   useEffect(() => {
     if (_settingsCache && Date.now() - _settingsCache.at < SETTINGS_CACHE_TTL && _settingsCache.pays === paysReglages) {
+      // L'écran fermé pour ouvrir celui-ci a pu enregistrer sa dernière saisie depuis le premier rendu.
+      reprendre()
       setLoading(false)
       return
     }
     refresh()
-  }, [refresh, paysReglages])
+  }, [refresh, reprendre, paysReglages])
 
-  const save = useCallback(async (changes: Partial<BTPSettings>) => {
-    const prev = brut
+  /**
+   * Vrai une fois enregistré ; un refus affiche sa raison et rend les réglages d'avant. `aLaCreation` : colonnes ajoutées au
+   * tout premier enregistrement seulement, quand il crée la ligne, à la place des valeurs que la base y mettrait.
+   */
+  const save = useCallback(async (changes: Partial<BTPSettings>, aLaCreation?: Partial<BTPSettings>): Promise<boolean> => {
+    const prev = dernierBrut.current
+    const calcules = paysFiche ? reglagesDuPays(prev, paysFiche, formeFiche) : prev
     // Valeurs calculées pour la société (type, régime, taux jamais saisis : lib/btp/pays-societe.ts) enregistrées avec la
     // modification, sinon la saisie d'un seul taux ferait revenir les autres aux défauts français de la base.
     const ligneAvant = ligneEnBase.current
-    const complet = { ...valeursCalculeesAEnregistrer(ligneAvant ? brut : {}, settings), ...changes } as Partial<BTPSettings>
-    const updated = { ...brut, ...complet }
-    setSettings(updated)
-    _settingsCache = { data: updated, at: Date.now(), pays: paysReglages, ligne: true }
+    const complet = { ...valeursCalculeesAEnregistrer(ligneAvant ? prev : {}, calcules), ...(ligneAvant ? {} : aLaCreation), ...changes } as Partial<BTPSettings>
+    const updated = { ...prev, ...complet }
+    poser(updated)
+    garderReglages({ data: updated, at: Date.now(), pays: paysReglages, ligne: true }, reprendre)
     // Pays et type de société n'ont pas de colonne : envoyés, ils faisaient refuser toute la modification (400).
     const colonnes = Object.fromEntries(Object.entries(complet).filter(([champ]) => !CHAMPS_HORS_BASE.has(champ)))
-    if (Object.keys(colonnes).length === 0) return
+    if (Object.keys(colonnes).length === 0) return true
     try {
       const res = await fetch('/api/btp', {
         method: 'POST',
@@ -1209,15 +1268,18 @@ export function useBTPSettings(fiche?: unknown) {
         throw new EcritureRefusee(`Settings save failed: ${res.status}`)
       }
       ligneEnBase.current = true
+      setEnregistres(true)
+      return true
     } catch (err) {
       console.error('[btp] settings save failed, rolling back:', err)
       if (!(err instanceof EcritureRefusee)) toast.error(dansLaLangue(MESSAGE_REGLAGES_NON_ENREGISTRES), { id: 'btp-reglages' })
-      setSettings(prev)
-      _settingsCache = { data: prev, at: Date.now(), pays: paysReglages, ligne: ligneAvant }
+      poser(prev)
+      garderReglages({ data: prev, at: Date.now(), pays: paysReglages, ligne: ligneAvant }, reprendre)
+      return false
     }
-  }, [brut, settings, paysReglages])
+  }, [paysFiche, formeFiche, paysReglages, poser, reprendre])
 
-  return { settings, loading, save, refresh }
+  return { settings, enregistres, loading, error, save, refresh }
 }
 
 // ── Charges fixes hook ────────────────────────────────────────────────────────

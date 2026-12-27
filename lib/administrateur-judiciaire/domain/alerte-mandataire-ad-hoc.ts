@@ -450,23 +450,32 @@ const seuilApplicable = (nombreLots: number, parametres: ParametresAlerte291A): 
   nombreLots > parametres.lotsGrandeCopropriete ? parametres.seuilGrandeCoproprietePourcent : parametres.seuilPourcent
 
 /**
- * J67, R32 — lots de la liste du syndicat (un lot cité deux fois compte une fois) et écart avec le nombre saisi, qui reste
- * celui du seuil ; le seuil de la liste est dit quand il diffère. Liste vide : non fournie (une copropriété compte au
- * moins deux lots ; une liste pas encore chargée ne doit pas donner un faux écart).
+ * J67, R32 — lots de la liste du syndicat (un lot cité deux fois compte une fois) comparés au nombre saisi. Liste vide :
+ * non fournie (une copropriété compte au moins deux lots ; une liste pas encore chargée ne doit pas donner un faux écart).
+ * Comptage commun à l'alerte et à l'écran « Lots & copropriétaires » (décision du 18/12/2026).
+ */
+export function comparerNombreLots(nombreSaisi: number, lots: readonly { id: string }[]): { lotsDeLaListe: number | null; ecart: boolean } {
+  if (lots.length === 0) return { lotsDeLaListe: null, ecart: false }
+  const lotsDeLaListe = new Set(lots.map((lot) => lot.id)).size
+  return { lotsDeLaListe, ecart: lotsDeLaListe !== nombreSaisi }
+}
+
+/** Phrase de l'écart, la même pour l'alerte et pour l'écran « Lots & copropriétaires ». */
+export const phraseEcartNombreLots = (nombreSaisi: number, lotsDeLaListe: number): string =>
+  `Nombre de lots saisi : ${nombreSaisi} ; liste des lots du syndicat : ${lotsDeLaListe}. Tous les lots comptent, caves et parkings compris (L. 1965 art. 1, I, et art. 29-1 A, al. 1 ; J67, R32) : vérifier le nombre saisi.`
+
+/**
+ * J67, R32 — écart avec le nombre saisi, qui reste celui du seuil (comparerNombreLots, phraseEcartNombreLots) ; le seuil
+ * de la liste est dit quand il diffère.
  */
 function controleNombreLots(entree: EntreeAlerteMandataireAdHoc, parametres: ParametresAlerte291A): Pick<AlerteMandataireAdHoc, 'lotsDeLaListe' | 'ecartLots'> {
-  const lots = entree.lots ?? []
-  if (lots.length === 0) return { lotsDeLaListe: null, ecartLots: null }
-  const lotsDeLaListe = new Set(lots.map((lot) => lot.id)).size
-  if (lotsDeLaListe === entree.nombreLots) return { lotsDeLaListe, ecartLots: null }
+  const { lotsDeLaListe, ecart } = comparerNombreLots(entree.nombreLots, entree.lots ?? [])
+  if (lotsDeLaListe === null || !ecart) return { lotsDeLaListe, ecartLots: null }
   const seuilDeLaListe = seuilApplicable(lotsDeLaListe, parametres)
   const borne = `${lotsDeLaListe > parametres.lotsGrandeCopropriete ? 'plus de' : 'au plus'} ${parametres.lotsGrandeCopropriete} lots`
   const autreSeuil =
     seuilDeLaListe === seuilApplicable(entree.nombreLots, parametres) ? '' : ` Avec la liste, le seuil serait de ${seuilDeLaListe} % (${borne}).`
-  return {
-    lotsDeLaListe,
-    ecartLots: `Nombre de lots saisi : ${entree.nombreLots} ; liste des lots du syndicat : ${lotsDeLaListe}. Tous les lots comptent, caves et parkings compris (L. 1965 art. 1, I, et art. 29-1 A, al. 1 ; J67, R32) : vérifier le nombre saisi.${autreSeuil}`,
-  }
+  return { lotsDeLaListe, ecartLots: `${phraseEcartNombreLots(entree.nombreLots, lotsDeLaListe)}${autreSeuil}` }
 }
 
 function dernierExerciceClos(exercices: readonly ExerciceAlerte[], date: string): ExerciceAlerte | null {

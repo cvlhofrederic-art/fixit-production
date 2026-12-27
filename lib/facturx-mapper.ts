@@ -15,6 +15,7 @@
 // ═══════════════════════════════════════════════
 
 import { round2, sumMoney, mulMoney } from './money'
+import { dateDuJourLocale } from './documents/date-paiement'
 
 // ── Type d'entrée strict ──
 // Tous les champs accédés par le mapper sont OBLIGATOIRES ici. Si un caller
@@ -114,7 +115,7 @@ function formatCIIDate(dateStr: string): string {
     return dateStr.substring(0, 10).replace(/-/g, '')
   }
   // Fallback : aujourd'hui
-  return new Date().toISOString().substring(0, 10).replace(/-/g, '')
+  return dateDuJourLocale().replace(/-/g, '')
 }
 
 // ── Tax breakdown by rate ──
