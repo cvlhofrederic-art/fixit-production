@@ -186,6 +186,15 @@ describe('catalogue', () => {
     expect(banc.ed.fraisLines).toMatchObject([{ id: 4, description: 'Benne', priceHT: 90 }, { id: 5, description: 'Pose de carrelage', priceHT: 45, unit: 'm2' }])
   })
 
+  it('le nom ne se coupe pas au milieu d’un mot, sauf un mot démesuré', async () => {
+    const demesure = 'Remplacementcompletdelatoiture'
+    await ouvrir({ services: [{ ...PRESTATIONS[0], id: 'p3', name: 'Rénovation de salle de bains' }, { ...PRESTATIONS[0], id: 'p4', name: demesure }] })
+    ouvrirLeCatalogue(MAIN)
+    const fenetre = within(screen.getByRole('dialog'))
+    expect(fenetre.getByText('Rénovation de salle de bains').style.overflowWrap).toBe('')
+    expect(fenetre.getByText(demesure).style.overflowWrap).toBe('anywhere')
+  })
+
   it('catalogue vide : dit où créer un élément', async () => {
     await ouvrir()
     ouvrirLeCatalogue('Matériaux')

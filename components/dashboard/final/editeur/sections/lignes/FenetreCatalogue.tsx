@@ -6,7 +6,7 @@ import { libellePrixCatalogue } from '@/lib/devis-prerempli'
 import type { ServiceBasic } from '@/lib/devis-types'
 import { useLocale } from '@/lib/i18n/context'
 import { Champ } from '../../../commun/Champ'
-import { COUPER } from '../../../commun/classes'
+import { couperUnMotLong } from '../../../commun/classes'
 import { Tuile } from '../../../commun/Etiquettes'
 import { Fenetre } from '../../../commun/Fenetre'
 import { euros } from '../../../commun/formats'
@@ -91,7 +91,7 @@ function Famille({ famille, elements, prixDe, choisir }: Readonly<FamilleProps>)
         return (
           <button key={element.id} type="button" className="oc-ci" onClick={() => choisir(element)}>
             <Tuile icone={metier.icone} teinte={metier.teinte} />
-            <span className="c2"><b style={COUPER}>{element.name}</b></span>
+            <span className="c2"><b style={couperUnMotLong(element.name)}>{element.name}</b></span>
             <span className="jn-v">{prixDe(element)}</span>
           </button>
         )
