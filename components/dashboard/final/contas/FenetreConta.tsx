@@ -81,8 +81,9 @@ export function FenetreConta({
   )
   return (
     <Fenetre
-      large gardeAuVoile avecAnnuler icone={Receipt} couleur="y" ecran={T.titre} titre={conta ? T.titreModifier : T.titreNouvelle} action={T.enregistrer}
-      pret={!saisie.envoi} erreur={refus?.message} fermer={() => { void quitter() }} valider={async () => { if (verifier()) await saisie.envoyer() }}
+      large gardeAuVoile avecAnnuler icone={Receipt} couleur="y" ecran={T.titre} titre={conta ? T.titreModifier : T.titreNouvelle}
+      action={saisie.envoi ? T.enregistrement : T.enregistrer} pret={!saisie.envoi} erreur={refus?.message}
+      fermer={() => { void quitter() }} valider={async () => { if (verifier()) await saisie.envoyer() }}
     >
       <JustificatifsDeLaSaisie {...blocs} conta={conta} voir={voir} />
       <ChoixDeLaCategorie {...blocs} />

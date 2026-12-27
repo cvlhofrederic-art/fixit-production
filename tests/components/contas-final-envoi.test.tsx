@@ -135,6 +135,20 @@ describe('une nouvelle dépense', () => {
     expect(serveur.contas.filter(({ valeur }) => valeur === 7)).toHaveLength(1)
   })
 
+  it('pendant l’envoi, le bouton dit « Enregistrement… » et les lecteurs d’écran l’entendent ; refusée, il redevient « Enregistrer »', async () => {
+    const { serveur } = await montrer()
+    const fenetre = await ouvrirFenetre(NOUVELLE)
+    ecrire(fenetre, /Montant payé/, '12,50')
+    const creation = enSuspens()
+    serveur.detourner = ({ methode }) => (methode === 'POST' ? creation.reponse : undefined)
+    await enregistrer(fenetre)
+    expect(within(fenetre).getByRole('button', { name: 'Enregistrement…' })).toBeDisabled()
+    expect(within(fenetre).getByRole('status')).toHaveTextContent('Enregistrement…')
+    await act(async () => { creation.partir(enJson({ error: 'montant_invalide' }, 400)); await creation.reponse })
+    await waitFor(() => expect(within(fenetre).getByRole('button', { name: 'Enregistrer' })).toBeEnabled())
+    expect(within(fenetre).getByRole('status')).toBeEmptyDOMElement()
+  })
+
   it('datée d’un autre mois, l’écran la suit', async () => {
     await montrer()
     const fenetre = await ouvrirFenetre(NOUVELLE)

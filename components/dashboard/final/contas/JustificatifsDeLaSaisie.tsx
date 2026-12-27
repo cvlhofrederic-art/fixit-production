@@ -69,7 +69,8 @@ export function JustificatifsDeLaSaisie({ conta, saisie, voir, T, isPt }: Readon
       )}
       {conta && photos.length > 0 && !envoi && !enPreparation && <NonPartis nombre={photos.length} renvoyer={saisie.renvoyer} isPt={isPt} />}
       {conta?.rembourseLe && fichiers.length > 0 && <small className="cap">{T.justificatifsConserves}</small>}
-      <output className={enPreparation || envoi ? 'cap' : 'ax-sr'}>{enPreparation && (isPt ? 'A preparar o comprovativo…' : 'Préparation du justificatif…')}</output>
+      {/* L'envoi se voit sur le bouton de la fenêtre ; ici, il ne fait que s'entendre. */}
+      <output className={enPreparation ? 'cap' : 'ax-sr'}>{(enPreparation && (isPt ? 'A preparar o comprovativo…' : 'Préparation du justificatif…')) || (envoi && T.enregistrement)}</output>
     </div>
   )
 }
