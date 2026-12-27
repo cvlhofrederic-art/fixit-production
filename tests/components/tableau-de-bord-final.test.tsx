@@ -744,6 +744,11 @@ describe('pendant la lecture', () => {
     await waitFor(() => { expect(indicateur('Margem média')).toHaveTextContent('22,2%') })
     unmount()
     etat.enEchec.add('pointages')
+    const premiere = await ouvrir()
+    expect(blocsOu(premiere.container)).toEqual(['Margem média'])
+    premiere.unmount()
+    // Relus en échec, la liste d'une visite d'avant reste en mémoire : la marge ne se calcule pas dessus.
+    etat.tables.pointages = [{ id: 'p1', chantier_id: 'o1', date: '2026-12-01' }]
     const { container } = await ouvrir()
     expect(blocsOu(container)).toEqual(['Margem média'])
     expect([...etat.annoncees].sort((a, b) => a.localeCompare(b))).toEqual(['chantiers', 'depenses', 'membres', 'situations'])

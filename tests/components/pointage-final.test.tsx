@@ -309,6 +309,25 @@ describe('le gérant qui pointe lui-même', () => {
     expect(indicateurs(container)[0]).toBe("Présents aujourd'hui 1/2 sur 1 chantier")
   })
 
+  // Chrome garde seul la place de ce qu'on lit ; Safari non, et « Pointer ici » part sans rien demander.
+  it.each([
+    ['en haut de l’écran : rien ne défile tout seul', 0, 0],
+    ['l’écran déjà défilé : la page suit, ses chantiers restent sous son doigt', 300, 686],
+  ])('réseau lent, les chiffres de l’équipe arrivent au-dessus de ses heures, %s', async (_, avant, apres) => {
+    vi.stubGlobal('innerWidth', 390)
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(() => (document.querySelector('.kpis') ? 486 : 100))
+    serveur.contexte = relie()
+    const liberer = listesEnAttente()
+    const { container } = await ouvrir()
+    container.className = 'v5-ct'
+    await attendre(1500)
+    container.scrollTop = avant
+    liberer()
+    await attendre(100)
+    expect(blocs().slice(0, 3)).toEqual(['indicateurs', 'onglets', SES_HEURES[0]])
+    expect(container.scrollTop).toBe(apres)
+  })
+
   it.each([
     ['à l’ordinateur', 1366, relie()],
     ['au téléphone, sans fiche dans l’équipe', 390, contexteDuGerant()],

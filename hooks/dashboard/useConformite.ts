@@ -42,9 +42,9 @@ const suivreLesArrivees = (relire: () => void) => {
   return () => ARRIVEES.forEach(arrivee => globalThis.removeEventListener(arrivee, relire))
 }
 
-/** Vrai si ce compte a lui-même des documents gardés ici ; ceux de la société sont sous la fiche du gérant. */
+/** Vrai si ce compte a lui-même déposé un fichier gardé ici ; ceux de la société sont sous la fiche du gérant. */
 export const useADesDocuments = (artisan: Artisan): boolean => useSyncExternalStore(
-  suivreLesArrivees, () => Object.keys(lireDocumentsDeposes(cleDesDocuments(artisan))).length > 0, () => false,
+  suivreLesArrivees, () => Object.values(lireDocumentsDeposes(cleDesDocuments(artisan))).some(doc => !!doc?.url), () => false,
 )
 
 type Changement = (documents: DocumentsDeposes) => DocumentsDeposes

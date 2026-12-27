@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useLayoutEffect, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useEcranPointage, type DemandeDeSaisie, type OngletPointage } from '@/components/dashboard/btp/pointage/useEcranPointage'
 import { useSaisiePointage } from '@/components/dashboard/btp/pointage/useSaisiePointage'
 import type { ContextePointage } from '@/lib/btp/pointage-regles'
@@ -71,6 +71,30 @@ const ONGLETS: readonly { id: OngletPointage; pt: string; fr: string }[] = [
 /** Au téléphone, un gérant qui pointe n'attend pas plus longtemps (en ms) les heures de l'équipe pour noter les siennes. */
 const PATIENCE_POUR_POINTER = 1500
 
+/** Le temps que le navigateur affiche ce qui vient d'arriver (en ms). */
+const TEMPS_D_AFFICHAGE = 100
+
+/**
+ * Repère à poser en tête des heures du gérant. Les chiffres de l'équipe arrivent au-dessus d'elles : s'il a déjà fait défiler
+ * l'écran, la page suit, et « Pointer ici » ne change pas de chantier sous son doigt.
+ */
+function useRepereImmobile(affichees: boolean, pret: boolean): RefObject<HTMLDivElement | null> {
+  const repere = useRef<HTMLDivElement>(null)
+  const place = useRef<number>(null)
+  useLayoutEffect(() => {
+    const zone = repere.current?.closest<HTMLElement>('.v5-ct')
+    if (!repere.current || !zone) return undefined
+    const haut = repere.current.offsetTop
+    if (place.current !== null && zone.scrollTop > 0) zone.scrollTop += haut - place.current
+    place.current = haut
+    if (pret) return undefined
+    // Chrome suit aussi, mais de travers : il laisse faire jusqu'à ce que les chiffres soient affichés.
+    zone.style.overflowAnchor = 'none'
+    return () => { setTimeout(() => { zone.style.overflowAnchor = '' }, TEMPS_D_AFFICHAGE) }
+  }, [affichees, pret])
+  return repere
+}
+
 interface EspaceDuGerantProps {
   entree: Entree
   ecran: EtatEcran
@@ -104,8 +128,9 @@ function EspaceDuGerant({ entree, ecran, contexte, signalerPret, isPt }: Readonl
     if (affectationsNonEnregistrees && !await demander(isPt ? 'As alterações às atribuições ainda não foram guardadas e serão perdidas.' : "Les changements d'affectations ne sont pas encore enregistrés et seront perdus.")) return
     setOnglet(choisi)
   }
+  const repere = useRepereImmobile(pointable, pret)
   // Une clé à chacun : quand l'ordre change (une tablette que l'on tourne), le pointage automatique en route n'est pas démonté.
-  const mesHeures = <Pointer key="moi" visible={pointable && onglet === 'pointer'} numeros={suivi.numeros} contexte={contexte} isPt={isPt} envoyer={envoyer} recharger={recharger} />
+  const mesHeures = <Pointer key="moi" repere={repere} visible={pointable && onglet === 'pointer'} numeros={suivi.numeros} contexte={contexte} isPt={isPt} envoyer={envoyer} recharger={recharger} />
   const heuresDeLEquipe = pret && onglet === 'pointer' && <Suivi key="equipe" suivi={suivi} voirChantier={entree.ouvrirChantier} apresUneCarte={pointeAuTelephone} isPt={isPt} />
   return (
     <>

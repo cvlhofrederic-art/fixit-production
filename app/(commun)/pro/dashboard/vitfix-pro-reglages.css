@@ -75,6 +75,12 @@
 .vfx :is(.ax-tip, .kx-tip):empty {
   visibility: hidden;
 }
+/* Chantiers en lecture seule, au téléphone : le nom et l'adresse laissent sa place à l'étiquette de statut, à côté d'eux. */
+@media (max-width: 760px) {
+  .vfx .tc-t .ob-n {
+    min-width: 0;
+  }
+}
 /* Pointage : tant que les heures de l'équipe ne sont pas lues, l'information du gérant suit une simple carte. */
 .vfx .view > .card + .rh-not {
   margin-top: 20px;

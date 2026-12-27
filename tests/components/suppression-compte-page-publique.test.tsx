@@ -268,7 +268,7 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'vos notes de frais avec leurs justificatifs, les documents de votre fiche (fiches de paie, contrat, justificatifs que vous avez envoyés…)',
       'Une fois votre compte supprimé, vous n’y aurez plus accès : téléchargez avant, sur vitfix.io (écran ',
       'vos fiches de paie et vos autres documents.',
-      'ajoutées aux Références chantiers', 'documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui', 'Journal de sécurité',
+      'ajoutées aux Références de chantier', 'documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui', 'Journal de sécurité',
       'adresse IP',
     ],
     dureeOuRaison: [
