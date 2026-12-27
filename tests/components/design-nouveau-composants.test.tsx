@@ -32,7 +32,7 @@ import MenuNouveau from '@/components/dashboard/nouveau/MenuNouveau'
 import PaletteNouveau from '@/components/dashboard/nouveau/PaletteNouveau'
 import { estRaccourciRecherche } from '@/components/dashboard/menu-pro/raccourci-recherche'
 import {
-  CLE_MENU_REDUIT, CLE_RUBRIQUES_REPLIEES, oublierReglagesDeLaPage, REQUETE_GRAND_ECRAN, REQUETE_TIROIR,
+  CLE_COULEUR_MENU, CLE_MENU_REDUIT, CLE_RUBRIQUES_REPLIEES, oublierReglagesDeLaPage, REQUETE_GRAND_ECRAN, REQUETE_TIROIR,
 } from '@/components/dashboard/nouveau/reglages-affichage'
 import type { ActionRapide, GroupeMenuNouveau } from '@/components/dashboard/nouveau/menu-nouveau'
 import type { ModuleCherchable } from '@/lib/btp/recherche-modules'
@@ -630,6 +630,40 @@ describe('menu latéral du nouveau design', () => {
     rendu.rerender(<MenuNouveau {...props} groupes={groupes} rubriquesLues />)
     expect(retenues()).toEqual(['principal'])
     expect(screen.getByRole('button', { name: 'Commercial' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it.each([[false, 'Menu noir', 'Menu blanc'], [true, 'Menu preto', 'Menu branco']])('design final (portugais : %s) : menu blanc par défaut ; le bouton rend le noir, gardé pour la prochaine visite', (isPt, auNoir, auBlanc) => {
+    monter({ designFinal: true, isPt })
+    expect(menu()).toHaveClass('dn-blanc')
+    fireEvent.click(screen.getByRole('button', { name: auNoir }))
+    expect(menu()).not.toHaveClass('dn-blanc')
+    expect(localStorage.getItem(CLE_COULEUR_MENU)).toBe('noir')
+    cleanup()
+    monter({ designFinal: true, isPt })
+    expect(menu()).not.toHaveClass('dn-blanc')
+    fireEvent.click(screen.getByRole('button', { name: auBlanc }))
+    expect(menu()).toHaveClass('dn-blanc')
+    expect(localStorage.getItem(CLE_COULEUR_MENU)).toBe('blanc')
+  })
+
+  it('le menu change de couleur en fondu, le temps du passage seulement', () => {
+    vi.useFakeTimers()
+    try {
+      monter({ designFinal: true })
+      expect(menu()).not.toHaveClass('dn-fondu')
+      fireEvent.click(screen.getByRole('button', { name: 'Menu noir' }))
+      expect(menu()).toHaveClass('dn-fondu')
+      act(() => { vi.advanceTimersByTime(400) })
+      expect(menu()).not.toHaveClass('dn-fondu')
+    } finally { vi.useRealTimers() }
+  })
+
+  it.each(['pro_societe', 'artisan'] as const)('hors du design final (%s) : menu noir, sans bouton, même après un choix fait dans le design final', (orgRole) => {
+    localStorage.setItem(CLE_COULEUR_MENU, 'blanc')
+    monter({ orgRole })
+    expect(menu()).toHaveClass('dn-side', { exact: true })
+    expect(screen.queryByRole('button', { name: /Menu (noir|blanc)/ })).toBeNull()
+    expect(document.querySelector('[data-famille]')).toBeNull()
   })
 
   it('réglage abîmé dans le stockage : toutes les rubriques dépliées', () => {
