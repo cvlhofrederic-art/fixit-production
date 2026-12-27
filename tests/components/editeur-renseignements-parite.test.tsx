@@ -76,11 +76,11 @@ const bouton = (nom: string | RegExp): HTMLElement => {
   return trouve
 }
 
-/** Le document que l'écran vient d'enregistrer tout seul, sans son identifiant ni l'heure. */
+/** Le document que l'écran vient d'enregistrer tout seul, sans son identifiant, son numéro de version ni l'heure. */
 async function enregistre(): Promise<Record<string, unknown>> {
   await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
   const [document] = brouillons()
-  const { id: _id, savedAt: _savedAt, ...reste } = document
+  const { id: _id, savedAt: _savedAt, versionBrouillon: _version, ...reste } = document
   return reste
 }
 
