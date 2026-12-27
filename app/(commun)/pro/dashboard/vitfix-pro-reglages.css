@@ -1,0 +1,86 @@
+/* Réglages du logiciel par-dessus la feuille du design final (vitfix-pro.css), chargés juste après elle.
+   Seul écart de couleur voulu avec la maquette : les petits textes gris prennent le gris déjà en ligne
+   (design-nouveau.css, --dn-ink-3), assez contrasté pour être lu (5,6 pour 1 au lieu de 3,5). */
+.vfx {
+  --ink-3: #686863;
+}
+/* Le détail d'une alerte : son gris est écrit en dur dans la feuille. */
+.vfx .al-t small {
+  color: var(--ink-3);
+}
+
+/* Contour de l'élément choisi au clavier : noir dans les écrans de la maquette, par une règle qui part de sa colonne
+   (.col). La colonne est ici celle du logiciel, donc la règle part de l'écran. Avec :where, elle ne pèse pas plus que
+   la règle générale de la feuille : un composant qui a son propre contour le garde. */
+.vfx :where(.vfx-main) :focus-visible {
+  outline-color: var(--ink);
+}
+
+/* L'écran prend le focus quand une fenêtre se ferme et que son bouton de départ n'existe plus : rien à encadrer. */
+.vfx .vfx-main:focus-visible {
+  outline: none;
+}
+
+/* ── Ce que la maquette ne montre pas : rien ne bouge dans ses propres écrans ── */
+
+/* Le nom d'un chantier est ici un lien. En ligne autour d'un bloc, il n'aurait pas de contour au clavier. */
+.vfx .t-obra a {
+  display: block;
+}
+/* Le bord gauche de ce contour dépasse de la zone qui défile, qui le couperait. */
+.vfx :is(div.tbl, .tbl-wrap):has(.t-obra a:focus-visible) {
+  margin-left: -4px;
+  padding-left: 4px;
+}
+/* Zone qui défile : contour à l'intérieur, car le fondu du bord efface ce qui dépasse. */
+.vfx :is(.tbl, .tbl-wrap):focus-visible {
+  outline-offset: -2px;
+}
+/* Échéance lue par un lecteur d'écran : sans repère de position, ce texte caché allongerait la page. */
+.vfx .due {
+  position: relative;
+}
+/* Jusqu'à douze mois sur un téléphone (sept dans la maquette) : chaque nom reste sous sa barre, même plus large qu'elle. */
+.vfx .ax-chart .ax-x span {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+/* Téléphone étroit (380 px et moins) : un mot de douze lettres et plus (« Collaborateurs ») se coupe en deux au lieu de
+   passer sous sa pastille. */
+@media (max-width: 380px) {
+  .vfx .card.kpi > .kpi-l {
+    -webkit-hyphens: auto;
+    hyphens: auto;
+    -webkit-hyphenate-limit-before: 5;
+    -webkit-hyphenate-limit-after: 4;
+    hyphenate-limit-chars: 12 5 4;
+  }
+}
+/* Mot sans espace (adresse e-mail, nom de fichier) : coupé dans sa carte, il n'élargit pas l'écran. */
+.vfx :is(.al-t, .pl-t, .t-obra b) {
+  overflow-wrap: anywhere;
+}
+/* Infobulle effacée : elle quitte sa dernière place. Appareil redressé ensuite, elle resterait invisible hors de l'écran,
+   qui glisserait de côté sur du vide. */
+.vfx .kx-tip:not(.on) {
+  left: 0 !important;
+  transition: opacity 0.16s, transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), left 0s 0.2s;
+}
+.vfx .ax-tip:not(.on) {
+  transform: none !important;
+  transition: opacity 0.14s, transform 0s 0.14s;
+}
+/* Infobulle vidée parce que le graphique a changé : rien à fondre. */
+.vfx :is(.ax-tip, .kx-tip):empty {
+  visibility: hidden;
+}
+/* Contraste élevé de Windows : graphiques, barres et choix en cours gardent leurs couleurs, le graphique son contour. */
+@media (forced-colors: active) {
+  .vfx :is(.ax-bar, .ax-sw, .ax-seg i, .kx i, .kx-goal, .meter, .meter i, .tog3 .on) {
+    forced-color-adjust: none;
+  }
+  .vfx .ax-area:focus-visible {
+    outline: 2px solid CanvasText;
+  }
+}

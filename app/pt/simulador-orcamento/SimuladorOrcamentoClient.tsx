@@ -163,7 +163,7 @@ export default function SimuladorOrcamentoClient() {
             Descreva as suas obras, encontre o profissional
           </h1>
           <p className="text-white/60 text-base max-w-lg mx-auto">
-            Escreva o que precisa em linguagem natural. Detetamos o serviço e a cidade.
+            Escreva aquilo de que precisa, em linguagem natural. Detetamos o serviço e a cidade.
           </p>
         </div>
       </div>
@@ -185,7 +185,7 @@ export default function SimuladorOrcamentoClient() {
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted text-sm">📍</span>
               <input
                 type="text"
-                placeholder="A sua cidade (ex: Marco de Canaveses)"
+                placeholder="A sua cidade (ex.: Marco de Canaveses)"
                 value={cityInput}
                 onChange={e => setCityInput(e.target.value)}
                 className="w-full border border-border rounded-xl pl-8 pr-4 py-3 text-sm focus:outline-none focus:border-yellow"
@@ -204,7 +204,7 @@ export default function SimuladorOrcamentoClient() {
             <div className="flex flex-wrap gap-2 pt-1">
               {svcConfig && (
                 <span className="inline-flex items-center gap-1.5 bg-dark/5 text-dark rounded-full px-3 py-1 text-xs font-semibold">
-                  {svcConfig.icon} {svcConfig.name} detetado
+                  {svcConfig.icon} Serviço detetado: {svcConfig.name}
                 </span>
               )}
               {detectedCity && (

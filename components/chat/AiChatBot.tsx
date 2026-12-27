@@ -94,13 +94,16 @@ type AiChatBotProps = {
   availability?: AvailabilitySlot[]
   dayServices?: Record<string, string[]>
   absences?: AbsenceItem[]
-  onCreateRdv: (data: { client_name: string; date: string; time: string; service_id?: string; address?: string; notes?: string }) => void
+  /** false : le rendez-vous n'a pas été enregistré. */
+  onCreateRdv: (data: { client_name: string; date: string; time: string; service_id?: string; address?: string; notes?: string }) => Promise<boolean>
   onCreateDevis: (data: Record<string, unknown>) => void
   onNavigate: (page: string) => void
   onDataRefresh?: () => void
   /** Image de Fixy (bouton, en-tête, messages) ; sans valeur, l'avatar habituel. Le tableau de bord donne celui du BTP
    *  Pro à une société (lib/btp/agents/avatars.ts) ; l'artisan garde le sien. */
   avatarFixy?: string
+  /** Hauteur à laisser libre en bas de l'écran, en pixels : le champ d'une conversation, que le bouton cacherait. */
+  basOccupe?: number
 }
 
 // Parser utilities imported from lib/chat-parsers.ts
@@ -108,7 +111,7 @@ type AiChatBotProps = {
 const ARTISAN_BTN_SIZE = 64
 const ARTISAN_BTN_KEY = 'fixy_artisan_btn_pos'
 
-export default function AiChatBot({ artisan, bookings, services, availability, dayServices, absences, onCreateRdv, onCreateDevis, onNavigate, onDataRefresh, avatarFixy }: AiChatBotProps) {
+export default function AiChatBot({ artisan, bookings, services, availability, dayServices, absences, onCreateRdv, onCreateDevis, onNavigate, onDataRefresh, avatarFixy, basOccupe = 0 }: AiChatBotProps) {
   const locale = useLocale()
   const dateFmtLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
   // Ligne du devis ou de la facture que prépare Fixy (lib/devis-prerempli.ts), réponse de l'IA comme lecture locale du
@@ -784,12 +787,15 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
     const { type, data } = pendingAction.action
     const rdvData = data as { client_name: string; date: string; time: string; service_id?: string; address?: string; notes?: string; docType?: string } | undefined
+    // Avant l'enregistrement, qui prend un instant : un second clic créerait un second rendez-vous.
+    setPendingAction(null)
 
     switch (type) {
       case 'create_rdv': {
+        setProcessing(true)
         try {
           if (!rdvData) throw new Error('Missing data')
-          onCreateRdv(rdvData)
+          if (!(await onCreateRdv(rdvData))) throw new Error('rendez-vous non enregistré')
           addMessage('assistant', locale === 'pt'
             ? `✅ **Marcação criada com sucesso!**\n\n${formatDateFr(rdvData.date, dateFmtLocale)} às ${rdvData.time} com ${rdvData.client_name}.\n\nA marcação foi adicionada à sua agenda.`
             : `✅ **RDV créé avec succès !**\n\n${formatDateFr(rdvData.date, dateFmtLocale)} à ${rdvData.time} avec ${rdvData.client_name}.\n\nLe rendez-vous a été ajouté à votre agenda.`)
@@ -797,6 +803,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           console.error('[AiChatBot] RDV creation failed:', error instanceof Error ? error.message : error)
           addMessage('assistant', locale === 'pt' ? "❌ Ocorreu um erro ao criar a marcação. Por favor tente novamente." : "❌ Une erreur est survenue lors de la création du RDV. Veuillez réessayer.")
         }
+        setProcessing(false)
         break
       }
 
@@ -810,8 +817,6 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         break
       }
     }
-
-    setPendingAction(null)
   }
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -909,7 +914,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           // Repère du nouveau design du tableau de bord pro (design-nouveau.css) : ombre portée, sans anneau jaune.
           data-fixy-bulle=""
           className="fixed z-50 bg-white hover:bg-amber-50 rounded-full shadow-lg hover:shadow-xl transition-shadow flex items-center justify-center cursor-grab active:cursor-grabbing select-none border-2 border-[#FFC107]"
-          style={{ left: btnPos.x, top: btnPos.y, width: ARTISAN_BTN_SIZE, height: ARTISAN_BTN_SIZE, touchAction: 'none' }}
+          style={{ left: btnPos.x, top: basOccupe > 0 ? Math.min(btnPos.y, window.innerHeight - ARTISAN_BTN_SIZE - basOccupe) : btnPos.y, width: ARTISAN_BTN_SIZE, height: ARTISAN_BTN_SIZE, touchAction: 'none' }}
           title={locale === 'pt' ? 'Fixy, o seu assistente' : 'Fixy — votre assistant'}
           role="button"
           tabIndex={0}

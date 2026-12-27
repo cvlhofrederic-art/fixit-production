@@ -25,6 +25,14 @@ export function vuePubliqueMarche(marche: Record<string, unknown>): Record<strin
 }
 
 /**
+ * Une ligne de `marches` rendue à qui l'a publiée (clé de gestion ou compte) : tout, sauf les comptes des entreprises prévenues.
+ * La clé s'obtient sans connexion ; avec eux, publier une annonce suffirait à relever qui travaille dans une zone.
+ */
+export function vueDuPublieur(marche: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(marche).filter(([colonne]) => colonne !== 'matched_artisans'))
+}
+
+/**
  * À l'inverse, l'en-tête `Cache-Control` de toute réponse propre à un compte sur `/api/marches` et ses sous-routes
  * (ses offres et leurs clés de gestion, ses candidatures, ses messages, ses évaluations) : elle n'est gardée par
  * aucun cache, ni navigateur ni mandataire.

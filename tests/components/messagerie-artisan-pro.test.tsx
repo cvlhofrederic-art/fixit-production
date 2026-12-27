@@ -233,4 +233,19 @@ describe('MessagerieArtisan — Envoyer un document', () => {
     await ouvrirConversation('artisan', {}, 'Mme Martin')
     expect(screen.queryByRole('group', { name: 'proDash.messagerie.envoyerDocument' })).not.toBeInTheDocument()
   })
+
+  it.each([
+    [409, 'proDash.messagerie.clientSansRendezVous'],
+    [500, 'proDash.messagerie.erreurEnvoiMessage'],
+  ])('réponse à un particulier refusée (%i) : la raison est dite', async (statut, message) => {
+    h.conversations = [{ ...conversationPro, id: 'conv-part', contact_type: 'particulier', contact_name: 'Mme Martin' }]
+    await ouvrirConversation('artisan', {}, 'Mme Martin')
+    const servie = globalThis.fetch
+    globalThis.fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) =>
+      init?.method === 'POST' ? ({ ok: false, status: statut, json: async () => ({}) }) as Response : servie(url, init)) as typeof fetch
+    fireEvent.change(screen.getByPlaceholderText('proDash.messagerie.ecrireMessage'), { target: { value: 'Je passe demain' } })
+    fireEvent.keyDown(screen.getByPlaceholderText('proDash.messagerie.ecrireMessage'), { key: 'Enter' })
+    await waitFor(() => expect(h.toast.error).toHaveBeenCalledWith(message))
+    expect(h.toast.error).toHaveBeenCalledTimes(1)
+  })
 })

@@ -6,7 +6,28 @@ import { parsePagination, logger } from '@/lib/logger'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { CACHE_PERSONNEL } from '@/lib/marches-public'
 
-// POST /api/marches/[id]/candidature — soumettre une candidature (artisan pro uniquement)
+/**
+ * L'offre vient-elle de la société de ce compte : publiée par lui, au nom de sa fiche, ou par un de ses employés ? Un employé sans
+ * fiche publie sous son propre identifiant (tableau de bord) : sa société se lit dans pro_team_members. null si c'est illisible.
+ */
+async function estSaPropreOffre(
+  offre: { publisher_user_id?: string | null; btp_company_id?: string | null }, compte: string, fiche: string,
+): Promise<boolean | null> {
+  const { publisher_user_id: auteur, btp_company_id: societe } = offre
+  if (auteur === compte || societe === fiche) return true
+  if (!auteur || societe !== auteur) return false
+  const { data, error } = await supabaseAdmin
+    .from('pro_team_members').select('company_id').eq('user_id', auteur).eq('company_id', compte).limit(1)
+  if (error) {
+    logger.error('[marches/candidature] société de l’auteur de l’offre illisible', { error: error.message })
+    return null
+  }
+  return (data ?? []).length > 0
+}
+
+// POST /api/marches/[id]/candidature — soumettre une candidature : tout compte professionnel, artisan ou société, qui a sa
+// fiche (décision de Frédéric du 23/12/2026). L'abonnement exigé avant n'était écrit nulle part, même après un paiement :
+// la route refusait tout le monde.
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const ip = getClientIP(request)
   if (!(await checkRateLimit(`marches_candidature_post_${ip}`, 10, 60_000))) return rateLimitResponse()
@@ -22,7 +43,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // Vérifier que le marché existe et est ouvert
   const { data: marche, error: marcheError } = await supabaseAdmin
     .from('marches')
-    .select('id, status, deadline, candidatures_count, max_candidatures, require_rc_pro, require_decennale, require_rge, require_qualibat')
+    .select('id, status, deadline, candidatures_count, max_candidatures, require_rc_pro, require_decennale, require_rge, require_qualibat, publisher_user_id, btp_company_id')
     .eq('id', marcheId)
     .single()
 
@@ -44,11 +65,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: 'Nombre maximum de candidatures atteint' }, { status: 409 })
   }
 
-  // Vérifier que l'utilisateur est un artisan pro. Colonnes réelles de profiles_artisan (relevé de production du
+  // Vérifier que l'utilisateur a une fiche professionnelle. Colonnes réelles de profiles_artisan (relevé de production du
   // 31/10/2026) : une colonne absente (city, par exemple : la ville est company_city) fait échouer toute la lecture.
   const { data: artisan, error: artisanError } = await supabaseAdmin
     .from('profiles_artisan')
-    .select('id, subscription_tier, company_name, rc_pro_valid, decennale_valid, rge_valid, qualibat_valid, latitude, longitude, marches_work_mode, marches_tarif_journalier, marches_tarif_horaire')
+    .select('id, company_name, rc_pro_valid, decennale_valid, rge_valid, qualibat_valid, latitude, longitude, marches_work_mode, marches_tarif_journalier, marches_tarif_horaire')
     .eq('user_id', user.id)
     .single()
 
@@ -56,22 +77,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: 'Profil artisan non trouvé' }, { status: 403 })
   }
 
-  // Vérifier l'abonnement Pro (via profil ou table subscriptions)
-  let isPro = artisan.subscription_tier === 'artisan_pro'
-  if (!isPro) {
-    const { data: sub } = await supabaseAdmin
-      .from('subscriptions')
-      .select('status, plan')
-      .eq('user_id', user.id)
-      .eq('status', 'active')
-      .single()
-
-    isPro = !!sub && sub.plan === 'artisan_pro'
-  }
-
-  if (!isPro) {
-    return NextResponse.json({ error: 'Abonnement Artisan Pro requis pour candidater' }, { status: 403 })
-  }
+  // Une société ne répond pas à l'offre qu'elle a publiée elle-même ou par un employé : elle s'accepterait et s'évaluerait.
+  const sienne = await estSaPropreOffre(marche, user.id, artisan.id)
+  if (sienne === null) return NextResponse.json({ error: 'Une erreur interne est survenue' }, { status: 500 })
+  if (sienne) return NextResponse.json({ error: 'Vous ne pouvez pas candidater à votre propre offre' }, { status: 403 })
 
   // V2: Vérifier la conformité de l'artisan aux exigences du marché
   if (marche.require_rc_pro && !artisan.rc_pro_valid) {

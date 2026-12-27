@@ -25,7 +25,7 @@ import ServiceCityPage from '@/app/pt/servicos/[slug]/page'
 import HubMetierPage from '@/app/pt/perto-de-mim/[slug]/page'
 import { BLOG_ARTICLES, CITIES, SERVICES, getAllPageCombos, type BlogArticle } from '@/lib/data/seo-pages-data'
 import { emConcelho } from '@/lib/seo/pt-artigos'
-import { comAuditoriaSeo, comPrecosSemFonte, sitemapsPt } from '@/lib/sitemap-pt-pages'
+import { comAuditoriaSeo, comFactosCidades, comPrecosSemFonte, sitemapsPt } from '@/lib/sitemap-pt-pages'
 import { DATA_AUDITORIA_SEO, DATA_FONTES_BLOG, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO } from '@/lib/seo/pt-datas'
 
 const BASE = 'https://vitfix.io'
@@ -111,7 +111,7 @@ describe('détecteur de montants', () => {
 
   it('repère les comparaisons de prix chiffrées, pas les taux d’IVA, les économies d’énergie ni les seuils de prudence', () => {
     for (const f of ['A mão de obra é tipicamente 10% a 20% mais económica.', 'O EPS é mais económico (custo 15-20% inferior).', 'O seu custo é 15-25% superior ao EPS.', 'Em preço, o PVC é geralmente 10-20% mais económico.', 'com um acréscimo de 30% a 50%']) expect(COMPARACAO_DE_PRECOS.test(f), f).toBe(true)
-    for (const f of ['a diferença entre 23% e 6% de IVA representa cerca de 3 400€', 'pode reduzir os custos de aquecimento entre 25% e 40%', 'até 70% do custo do isolamento', 'Preço 30%+ abaixo mercado']) expect(COMPARACAO_DE_PRECOS.test(f), f).toBe(false)
+    for (const f of ['a diferença entre 23% e 6% de IVA representa cerca de 3 400€', 'pode reduzir os custos de aquecimento entre 25% e 40%', 'até 70% do custo do isolamento', 'Preço mais de 30% abaixo do mercado']) expect(COMPARACAO_DE_PRECOS.test(f), f).toBe(false)
   })
 })
 
@@ -134,7 +134,7 @@ describe('simulador de /pt/simulador-orcamento/ (TDD)', () => {
     const { container } = render(<SimuladorOrcamentoClient />)
     fireEvent.change(container.querySelector('textarea') as HTMLTextAreaElement, { target: { value: pedido } })
     const antes = container.textContent ?? ''
-    expect(antes).toContain(`${servico} detetado`)
+    expect(antes).toContain(`Serviço detetado: ${servico}`)
     expect(comMontante(antes)).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: /Procurar/ }))
     const depois = container.textContent ?? ''
@@ -149,7 +149,7 @@ describe('simulador de /pt/simulador-orcamento/ (TDD)', () => {
 
   it('en-tête : le simulateur détecte le serviço et la cidade, plus « os preços em tempo real »', () => {
     const { container } = render(<SimuladorOrcamentoClient />)
-    expect(container.textContent).toContain('Escreva o que precisa em linguagem natural. Detetamos o serviço e a cidade.')
+    expect(container.textContent).toContain('Escreva aquilo de que precisa, em linguagem natural. Detetamos o serviço e a cidade.')
     expect(container.textContent).not.toMatch(/pre[çc]os em tempo real/i)
   })
 
@@ -322,11 +322,11 @@ describe('lastmod', () => {
     expect(alteradas(g.cidades)).toEqual(CITIES.map((c) => `/pt/cidade/${c.slug}/`).sort((a, b) => a.localeCompare(b)))
     expect(alteradas(g.paginas)).toEqual(['/pt/mapa-do-site/', '/pt/precos/', '/pt/precos/canalizador/', '/pt/precos/eletricista/', '/pt/precos/pintor/', '/pt/simulador-orcamento/'])
     expect(alteradas(g.blog)).toEqual(['/pt/blog/'])
-    // Le sitemap donne à chacune cette date, sauf à deux pages changées depuis : l’index du blog (introductions) et le
-    // simulateur (avantages fiscaux de sa FAQ).
+    // Le sitemap donne à chacune cette date, sauf aux pages changées depuis : l’index du blog (introductions), le simulateur
+    // (avantages fiscaux de sa FAQ), les pages ville et les introductions dont un fait a été corrigé (comFactosCidades).
     const alteradasDepois: Readonly<Record<string, string>> = { '/pt/blog/': DATA_FONTES_BLOG, '/pt/simulador-orcamento/': DATA_REGRAS_DIREITO }
     const todas = Object.values(g).flat()
-    for (const u of todas.filter((x) => comPrecosSemFonte(chemin(x), '') === DATA_PRECOS_SEM_FONTE)) expect(u.lastModified, chemin(u)).toBe(alteradasDepois[chemin(u)] ?? DATA_PRECOS_SEM_FONTE)
+    for (const u of todas.filter((x) => comPrecosSemFonte(chemin(x), '') === DATA_PRECOS_SEM_FONTE)) expect(u.lastModified, chemin(u)).toBe(alteradasDepois[chemin(u)] ?? comFactosCidades(chemin(u), DATA_PRECOS_SEM_FONTE))
     // Articles : par leur dateModified. Onze des 23 ont changé depuis : huit d’introduction (DATA_FONTES_BLOG,
     // pt-blog-fontes.test.ts), trois de règle de droit (DATA_REGRAS_DIREITO, pt-regras-direito.test.ts).
     const dataDe = (slug: string) => BLOG_ARTICLES.find((a) => a.slug === slug)?.dateModified

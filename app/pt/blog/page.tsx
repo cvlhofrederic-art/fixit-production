@@ -1,12 +1,13 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { BLOG_ARTICLES } from '@/lib/data/seo-pages-data'
+import { categoryLabelPT } from '@/lib/seo/pt-meta'
 
 export const metadata: Metadata = {
   title: 'Blog: dicas e guias para a sua casa',
   description: 'Artigos práticos sobre eletricidade, canalização, pintura e reparações domésticas. Dicas de profissionais para os problemas mais comuns da sua casa.',
   openGraph: {
-    title: 'Blog VITFIX : Dicas e Guias',
+    title: 'Blog VITFIX: Dicas e Guias',
     description: 'Artigos práticos sobre eletricidade, canalização, pintura e reparações domésticas.',
     siteName: 'VITFIX',
     locale: 'pt_PT',
@@ -19,27 +20,12 @@ export const metadata: Metadata = {
   },
 }
 
-const categoryLabelPT = (cat: string) => {
-  switch (cat) {
-    case 'eletricidade': return 'Eletricidade'
-    case 'canalizacao': return 'Canalização'
-    case 'pintura': return 'Pintura'
-    case 'pladur': return 'Pladur'
-    case 'obras': return 'Obras'
-    case 'isolamento': return 'Isolamento'
-    case 'impermeabilizacao': return 'Impermeabilização'
-    case 'desentupimento': return 'Desentupimento'
-    case 'manutencao': return 'Manutenção'
-    default: return cat
-  }
-}
-
 const ptJsonLd = {
   '@context': 'https://schema.org',
   '@graph': [
     {
       '@type': 'CollectionPage',
-      name: 'Blog VITFIX : Dicas e Guias para a Sua Casa',
+      name: 'Blog VITFIX: Dicas e Guias para a Sua Casa',
       description: 'Artigos práticos sobre eletricidade, canalização, pintura e reparações domésticas.',
       url: 'https://vitfix.io/pt/blog/',
       inLanguage: 'pt-PT',
