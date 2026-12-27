@@ -4,7 +4,7 @@
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ContaEcran } from '@/lib/btp/contas'
 import { enJson, enSuspens, installerServeurContas, uneConta } from '../helpers/serveur-contas'
 
@@ -20,6 +20,7 @@ vi.mock('@/lib/security/safe-url', () => ({ originesSupabase: () => ['https://fi
 vi.mock('@/lib/pdf/apercu-pdf', () => ({ DELAI_REVOCATION_TELECHARGEMENT_MS: 0, telechargerParLien: (_url: string, nom: string) => { telecharges.push(nom) } }))
 
 import { toast } from 'sonner'
+import { oublierDepensesBTP } from '@/lib/hooks/use-btp-data'
 import { ContasSection } from '@/components/dashboard/btp/ContasSection'
 
 let serveur: ReturnType<typeof installerServeurContas>
@@ -157,6 +158,23 @@ describe("les justificatifs d'une dépense déjà enregistrée", () => {
     expect(screen.getAllByText('Sans justificatif', { selector: '.v5-badge' })).toHaveLength(2)
   })
 
+  it('un accord sans contenu suffit : le justificatif est retiré, la dépense supprimée', async () => {
+    const fenetre = await modifier()
+    serveur.detourner = ({ methode, url }) => {
+      if (methode !== 'DELETE') return undefined
+      serveur.contas = serveur.contas.filter(({ id }) => !url.endsWith(id))
+      return new Response('', { status: 200 })
+    }
+    fireEvent.click(within(fenetre).getByRole('button', { name: /^Retirer ticket/ }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Justificatif retiré.'))
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Annuler' }))
+    fireEvent.click(screen.getAllByRole('button', { name: /Supprimer/ })[0])
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Supprimer' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Dépense supprimée.'))
+    expect(montres()).toHaveLength(2)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
   it('plus de six, ou plus de 10 Mo : aucun ne part', async () => {
     const fenetre = await modifier()
     choisir(fenetre, ...Array.from({ length: 6 }, (_, i) => photo(`${i}.jpg`)))
@@ -218,18 +236,40 @@ describe('une nouvelle dépense', () => {
     expect(serveur.ecritures()).toEqual([])
   })
 
-  it('enregistrée, mais la réponse arrive coupée : cela se dit, la fenêtre se ferme et le mois relu la montre', async () => {
+  const COUPEE = () => new Response('{"conta":{"id":', { status: 201 })
+  const DITE = [['Dépense enregistrée, mais la réponse du serveur est arrivée incomplète : vérifiez-la dans la liste, avec ses justificatifs.']]
+
+  it.each([
+    ['du mois affiché', '2026-12-03', 'déc. 2026'], ['d’un autre mois, où l’écran passe', '2026-11-20', 'nov. 2026'],
+  ])('enregistrée, mais la réponse arrive coupée, dépense %s : cela se dit, la fenêtre se ferme, la liste et l’année la montrent', async (_cas, date, mois) => {
     const fenetre = await nouvelle()
+    fireEvent.change(within(fenetre).getByLabelText(/^Date/), { target: { value: date } })
     serveur.detourner = ({ methode }) => {
       if (methode !== 'POST') return undefined
-      serveur.contas = [uneConta({ fournisseur: 'Arrivée', valeur: 12.5 }), ...serveur.contas]
-      return new Response('{"conta":{"id":', { status: 201 })
+      serveur.contas = [uneConta({ fournisseur: 'Arrivée', valeur: 1000, date }), ...serveur.contas]
+      return COUPEE()
     }
     fireEvent.click(within(fenetre).getByRole('button', { name: 'Enregistrer' }))
     expect(await screen.findByText(/^Arrivée/)).toBeTruthy()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(serveur.ecritures()).toHaveLength(1)
-    expect(vi.mocked(toast.error).mock.calls).toEqual([['Dépense enregistrée, mais la réponse du serveur est arrivée incomplète : vérifiez la liste.']])
+    expect(vi.mocked(toast.error).mock.calls).toEqual(DITE)
+    expect(await screen.findByRole('button', { name: new RegExp(`^${mois}.*1\\s?0\\d\\d,00`) })).toHaveAttribute('aria-current', 'date')
+    expect(oublierDepensesBTP).toHaveBeenCalled()
+  })
+
+  it('écran quitté pendant l’envoi, puis rouvert : la réponse coupée la montre aussi', async () => {
+    const fenetre = await nouvelle()
+    const creation = enSuspens()
+    serveur.detourner = ({ methode }) => (methode === 'POST' ? creation.reponse : undefined)
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Enregistrer' }))
+    await waitFor(() => expect(serveur.ecritures()).toHaveLength(1))
+    cleanup()
+    await ouvrir()
+    serveur.contas = [uneConta({ fournisseur: 'Arrivée', valeur: 12.5 }), ...serveur.contas]
+    await act(async () => { creation.partir(COUPEE()) })
+    expect(await screen.findByText(/^Arrivée/)).toBeTruthy()
+    expect(vi.mocked(toast.error).mock.calls).toEqual(DITE)
   })
 
   it('créée, mais un justificatif refusé ensuite : elle existe, et cela se dit', async () => {

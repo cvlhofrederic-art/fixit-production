@@ -137,7 +137,7 @@ export function ContasSection({ userId, authUserId, pays }: Readonly<Props>) {
           dateParDefaut={dateParDefautConta(mois, dateDuJour())}
           nifSociete={donnees?.nifSociete ?? null}
           onEnregistree={conta => { setFormulaire(null); enregistree(conta) }}
-          onRefus={code => { if (relireSiChangee(code)) setFormulaire(null) }}
+          onRefus={(code, date) => { if (relireSiChangee(code, date)) setFormulaire(null) }}
           onFichiersChanges={fichiersChanges} />
       )}
 

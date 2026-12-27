@@ -187,7 +187,7 @@ const MESSAGES: Record<string, { pt: string; fr: string }> = {
   justificatifs_non_envoyes: { pt: 'Conta guardada, mas alguns comprovativos não foram enviados: abra-a para os juntar de novo.', fr: 'Dépense enregistrée, mais certains justificatifs n’ont pas été envoyés : ouvrez-la pour les rajouter.' },
   // Design final : la fiche s'ouvre avec eux.
   justificatifs_a_renvoyer: { pt: 'Conta guardada, mas alguns comprovativos não foram enviados: toque em « Enviar de novo ».', fr: 'Dépense enregistrée, mais certains justificatifs ne sont pas partis : appuyez sur « Renvoyer ».' },
-  creee_sans_reponse: { pt: 'Conta guardada, mas a resposta do servidor chegou incompleta: verifique a lista.', fr: 'Dépense enregistrée, mais la réponse du serveur est arrivée incomplète : vérifiez la liste.' },
+  creee_sans_reponse: { pt: 'Conta guardada, mas a resposta do servidor chegou incompleta: verifique-a na lista, com os comprovativos.', fr: 'Dépense enregistrée, mais la réponse du serveur est arrivée incomplète : vérifiez-la dans la liste, avec ses justificatifs.' },
   photo_illisible: { pt: 'Não foi possível ler este ficheiro. Tente novamente.', fr: 'Ce fichier n’a pas pu être lu. Réessayez.' },
   introuvable: { pt: 'Esta conta já não existe.', fr: 'Cette dépense n’existe plus.' },
   deja_rembourse: { pt: 'Conta já reembolsada: só o escritório a pode alterar.', fr: 'Dépense déjà remboursée : seul le bureau peut la modifier.' },

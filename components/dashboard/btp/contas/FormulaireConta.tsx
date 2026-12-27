@@ -40,7 +40,7 @@ interface Props {
   onFermer: () => void
   onEnregistree: (conta: ContaEcran) => void
   /** Enregistrement refusé (code du serveur) : l'écran relit le mois si la conta a changé ailleurs entre-temps. */
-  onRefus?: (code: string) => void
+  onRefus?: (code: string, date: string) => void
   /** Justificatifs d'une conta existante changés (ajout, retrait). */
   onFichiersChanges?: (contaId: string, fichiers: FichierContaEcran[]) => void
 }

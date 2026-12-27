@@ -79,8 +79,8 @@ interface Options {
   /** Date proposée pour une nouvelle conta (dateParDefautConta : le mois affiché) ; sans elle, aujourd'hui. */
   dateParDefaut?: string
   onEnregistree: (conta: ContaEcran, nonEnvoyes: readonly File[]) => void
-  /** Enregistrement refusé (code du serveur) : l'écran relit le mois si la conta a changé ailleurs entre-temps. */
-  onRefus?: (code: string) => void
+  /** Enregistrement refusé (code du serveur, date de la saisie) : l'écran relit le mois si la conta a changé ailleurs entre-temps. */
+  onRefus?: (code: string, date: string) => void
   /** Justificatifs d'une conta existante changés (ajout, retrait). */
   onFichiersChanges?: (contaId: string, fichiers: FichierContaEcran[]) => void
   /** Absent : une saisie quittée est perdue, et un justificatif refusé est à choisir de nouveau. */
@@ -108,6 +108,7 @@ export function useSaisieConta({
   const actuelle = useRef(saisie)
   const deposes = useRef(fichiers)
   const occupe = useRef(false)
+  const attente = useRef(false)
   const preparation = useRef<Promise<void>>(Promise.resolve())
   const enregistre = useRef(false)
   const montrer = (suivante: BrouillonConta) => {
@@ -125,12 +126,13 @@ export function useSaisieConta({
     onFichiersChanges?.(contaId, liste)
   }
   const occuper = (oui: boolean) => { occupe.current = oui; setEnvoi(oui) }
+  const attendre = (oui: boolean) => { attente.current = oui; setEnAttente(oui) }
 
   // Aperçus libérés à la fermeture, sauf ceux d'un brouillon gardé, ou d'un envoi en cours : refusé, il redevient un brouillon.
   const apercus = useRef<PhotoChoisie[]>([...saisie.photos])
   const enGarde = useRef(garde)
   useEffect(() => () => {
-    if (occupe.current) return
+    if (occupe.current || attente.current) return
     const gardees = new Set(enGarde.current?.lire()?.photos.map(({ cle }) => cle))
     libererLesApercus(apercus.current.filter(({ cle }) => !gardees.has(cle)))
   }, [])
@@ -207,10 +209,10 @@ export function useSaisieConta({
   const envoyer = async () => {
     // Une photo en cours de réduction fait partie de la dépense : l'envoi l'attend. Il a déjà l'air parti : laissée libre, la
     // fenêtre se fermerait sur une dépense qui s'enregistre quand même, et que l'on saisirait une seconde fois.
-    setEnAttente(enPreparation > 0)
+    attendre(enPreparation > 0)
     quitterLeBrouillon()
     await preparation.current
-    setEnAttente(false)
+    attendre(false)
     if (occupe.current) return
     const { champs: aEnvoyer, photos: jointes } = actuelle.current
     const refuse = champRefuse(aEnvoyer)
@@ -230,7 +232,7 @@ export function useSaisieConta({
     if (!reponse.ok) {
       garde?.garder(actuelle.current)
       toast.error(messageContas(reponse.code, isPt))
-      onRefus?.(reponse.code)
+      onRefus?.(reponse.code, corps.date)
       return
     }
     if (reponse.nonEnvoyes.length > 0) toast.warning(messageContas(avisDesRefus, isPt))

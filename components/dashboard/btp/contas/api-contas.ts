@@ -34,8 +34,8 @@ const horloge = { avance: 0 }
 /** L'heure du serveur, même sur un appareil mal réglé. */
 export const heureDuServeur = (): number => Date.now() - horloge.avance
 
-/** `coupee` : code d'un accord dont le contenu s'est perdu en route ; la réponse n'est pas arrivée. */
-async function requete<T>(adresse: string, options: RequestInit = {}, coupee = 'reseau'): Promise<ReponseContas<T>> {
+/** `coupee` : code d'un accord dont le contenu s'est perdu en route ; null, quand l'accord dit tout. */
+async function requete<T>(adresse: string, options: RequestInit = {}, coupee: string | null = 'reseau'): Promise<ReponseContas<T>> {
   let reponse: Response
   try {
     reponse = await fetch(adresse, { ...options, cache: 'no-store', headers: { ...(options.headers ?? {}), ...(await enTetes()) } })
@@ -48,7 +48,7 @@ async function requete<T>(adresse: string, options: RequestInit = {}, coupee = '
   // Trop de demandes : la limite de débit répond par une phrase, pas par un code.
   if (reponse.status === 429) return { ok: false, code: 'http_429' }
   const corps = (await reponse.json().catch(() => null)) as Record<string, unknown> | null
-  if (reponse.ok) return corps ? { ok: true, ...corps } as ReponseContas<T> : { ok: false, code: coupee }
+  if (reponse.ok) return corps || coupee === null ? { ok: true, ...corps } as ReponseContas<T> : { ok: false, code: coupee }
   // Refus du périmètre : `code` ; autres refus : leur code dans `error`.
   const code = [corps?.code, corps?.error].find((v): v is string => typeof v === 'string') ?? `http_${reponse.status}`
   return { ok: false, code }
@@ -121,7 +121,7 @@ export const modifierConta = (id: string, saisie: SaisieConta) =>
 export const marquerRembourse = (id: string, rembourse: boolean) =>
   requete<{ conta: ContaEcran }>(BASE, json('PATCH', rembourse ? { id, action: 'rembourser', date: dateDuJour() } : { id, action: 'annuler_remboursement' }))
 
-export const supprimerConta = (id: string) => requete<object>(`${BASE}?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const supprimerConta = (id: string) => requete<object>(`${BASE}?id=${encodeURIComponent(id)}`, { method: 'DELETE' }, null)
 
 export function ajouterFichier(contaId: string, fichier: File) {
   const formulaire = new FormData()
@@ -130,7 +130,7 @@ export function ajouterFichier(contaId: string, fichier: File) {
 }
 
 export const retirerFichier = (contaId: string, fichierId: string) =>
-  requete<object>(`${BASE}/${encodeURIComponent(contaId)}/fichiers?f=${encodeURIComponent(fichierId)}`, { method: 'DELETE' })
+  requete<object>(`${BASE}/${encodeURIComponent(contaId)}/fichiers?f=${encodeURIComponent(fichierId)}`, { method: 'DELETE' }, null)
 
 /** Adresse signée d'un justificatif, acceptée seulement si elle vient du stockage Supabase. */
 export async function adresseFichier(contaId: string, fichierId: string, telecharger = false): Promise<ReponseContas<{ url: string; nom: string }>> {

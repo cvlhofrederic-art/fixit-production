@@ -177,6 +177,30 @@ describe('une nouvelle dépense', () => {
     expect(montant()).toBe('')
   })
 
+  it('écran quitté pendant cette attente, puis envoi refusé : la saisie revient avec toutes ses vignettes', async () => {
+    const { unmount } = await montrer([])
+    const fenetre = await ouvrirFenetre(NOUVELLE)
+    ecrire(fenetre, /Montant payé/, '15')
+    await choisir(fenetre, photo('prete.jpg'))
+    let finir = () => {}
+    reduction.attendre = () => new Promise<void>((r) => { finir = r })
+    await choisir(fenetre, photo('lente.jpg'))
+    await enregistrer(fenetre)
+    unmount()
+    const { serveur } = await montrer([])
+    serveur.detourner = ({ methode }) => (methode === 'POST' ? enJson({ error: 'date_future' }, 400) : undefined)
+    await act(async () => { finir() })
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    serveur.detourner = undefined
+    const rouverte = await ouvrirFenetre(NOUVELLE)
+    const vignettes = [...rouverte.querySelectorAll('img')].map(({ src }) => src)
+    expect(vignettes).toHaveLength(2)
+    expect(vi.mocked(URL.revokeObjectURL).mock.calls.filter(([adresse]) => vignettes.includes(adresse))).toEqual([])
+    await enregistrer(rouverte)
+    await fermee()
+    expect(serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[15, 2]])
+  })
+
   it('un refus du serveur garde la fenêtre, la saisie et la photo', async () => {
     const { serveur } = await montrer()
     const fenetre = await ouvrirFenetre(NOUVELLE)
@@ -315,6 +339,71 @@ describe('jamais deux fois la même dépense', () => {
     await enregistrer(autre)
     await fermee()
     expect(serveur.contas.filter(({ valeur }) => valeur === 47 || valeur === 99).map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[99, 0], [47, 1]])
+  })
+
+  const PANNE = () => enJson({ error: 'erreur_serveur' }, 500)
+  it.each([
+    ['la relecture arrive ensuite', (serveur: Serveur) => enJson({ disponible: true, contas: serveur.contas })],
+    ['la relecture échoue aussi', PANNE],
+  ])('réponse perdue, écran quitté puis rouvert sur la liste qui la montre ; %s : elle est dite enregistrée, et ne se propose plus', async (_cas, relire) => {
+    const { serveur, unmount } = await montrer([])
+    const fenetre = await remplir(serveur, '48')
+    const relecture = enSuspens()
+    serveur.detourner = ({ methode }) => (methode === 'POST' ? perdreLaReponse(serveur, 48) : relecture.reponse)
+    await enregistrer(fenetre)
+    unmount()
+    await montrer(serveur.contas)
+    expect(screen.getAllByRole('row', { name: /48\s€/ })).not.toHaveLength(0)
+    await act(async () => { relecture.partir(relire(serveur)) })
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(within(await ouvrirFenetre(NOUVELLE)).getByLabelText<HTMLInputElement>(/Montant payé/).value).toBe('')
+  })
+
+  it.each([['fermée', false], ['ouverte', true]])('vue dans la liste avant que tout se perde, la fenêtre suivante %s : elle ne se propose plus, et une autre dépense ne la remplace pas', async (_cas, dejaOuverte) => {
+    const { serveur, unmount } = await montrer([])
+    const fenetre = await remplir(serveur, '49')
+    const creation = enSuspens()
+    serveur.detourner = ({ methode }) => {
+      if (methode !== 'POST') return undefined
+      perdreLaReponse(serveur, 49).catch(() => {})
+      return creation.reponse
+    }
+    await enregistrer(fenetre)
+    unmount()
+    const { serveur: suivant } = await montrer(serveur.contas)
+    if (dejaOuverte) await ouvrirFenetre(NOUVELLE)
+    suivant.detourner = PANNE
+    await act(async () => { creation.partir(PANNE()) })
+    await waitFor(() => expect(vi.mocked(toast.success).mock.calls.length + vi.mocked(toast.error).mock.calls.length).toBe(1))
+    suivant.detourner = undefined
+    const autre = dejaOuverte ? screen.getByRole('dialog') : await ouvrirFenetre(NOUVELLE)
+    expect(within(autre).getByLabelText<HTMLInputElement>(/Montant payé/).value).toBe('')
+    ecrire(autre, /Montant payé/, '99')
+    await enregistrer(autre)
+    await fermee()
+    expect(within(await ouvrirFenetre(NOUVELLE)).getByLabelText<HTMLInputElement>(/Montant payé/).value).toBe('')
+    expect(suivant.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[99, 0], [49, 1]])
+  })
+
+  it('la réponse tardive d’un envoi quitté ne fait pas oublier le suivant, perdu à son tour', async () => {
+    const { serveur, unmount } = await montrer([])
+    const premiere = await remplir(serveur, '46')
+    const relecture = enSuspens()
+    serveur.detourner = ({ methode }) => (methode === 'POST' ? perdreLaReponse(serveur, 46) : relecture.reponse)
+    await enregistrer(premiere)
+    unmount()
+    const { serveur: suivant } = await montrer(serveur.contas)
+    const seconde = await remplir(suivant, '45')
+    suivant.detourner = ({ methode }) => (methode === 'POST' ? perdreLaReponse(suivant, 45) : PANNE())
+    await enregistrer(seconde)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    suivant.detourner = undefined
+    await act(async () => { relecture.partir(enJson({ disponible: true, contas: serveur.contas })) })
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    await enregistrer(seconde)
+    await fermee()
+    expect(suivant.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[45, 1], [46, 1]])
   })
 
   it('jamais arrivée au serveur : elle repart', async () => {

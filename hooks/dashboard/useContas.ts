@@ -143,38 +143,55 @@ export function useContas({ userId, authUserId, pays, isPt }: Options) {
   const visibles = useMemo(() => filtrerContas(contas, filtres), [contas, filtres])
 
   /**
-   * Remplace (ou ajoute, ou retire) une conta dans le mois affiché ; une conta datée d'un autre mois en sort. Les
-   * dépenses des obras, qui comptent les contas d'obra, sont relues à la prochaine ouverture d'Obras ou de Contabilidade.
+   * Après une écriture. Les dépenses des obras, qui comptent les contas d'obra, sont relues à la prochaine ouverture
+   * d'Obras ou de Contabilidade.
    */
+  const relireLesTotaux = useCallback(() => {
+    oublierDepensesBTP()
+    void relireAnnee()
+    prevenirLesAutres()
+  }, [relireAnnee, prevenirLesAutres])
+
+  /** Remplace (ou ajoute, ou retire) une conta dans le mois affiché ; une conta datée d'un autre mois en sort. */
   const remplacer = useCallback((conta: ContaEcran | null, idRetire?: string) => {
     setDonnees((d) => {
       if (!d) return d
       const autres = d.contas.filter((c) => c.id !== (conta?.id ?? idRetire))
       return { ...d, contas: conta && moisDe(conta.date) === affiche.current ? [contaLisible(conta), ...autres] : autres }
     })
-    oublierDepensesBTP()
-    void relireAnnee()
+    relireLesTotaux()
     // Une lecture partie avant cette écriture ne la connaît pas : elle est redemandée.
     if (lecture.current.enCours) void relire()
-    prevenirLesAutres()
-  }, [relire, relireAnnee, prevenirLesAutres])
+  }, [relire, relireLesTotaux])
 
   /**
-   * Conta enregistrée (nouvelle ou modifiée). Datée d'un autre mois que celui affiché : l'écran passe à son mois, pour
-   * qu'elle ne disparaisse pas de la vue sans explication (décision du 06/12/2026).
+   * Conta datée d'un autre mois que celui affiché : l'écran passe à son mois, pour qu'elle ne disparaisse pas de la vue
+   * sans explication (décision du 06/12/2026).
    */
+  const suivreSonMois = useCallback((date: string) => {
+    const sonMois = moisDe(date)
+    if (sonMois !== affiche.current && sonMois <= moisDe(dateDuJour())) changerMois(sonMois)
+  }, [changerMois])
+
+  /** Conta enregistrée (nouvelle ou modifiée). */
   const enregistree = useCallback((conta: ContaEcran) => {
     remplacer(conta)
-    const moisConta = moisDe(conta.date)
-    if (moisConta !== affiche.current && moisConta <= moisDe(dateDuJour())) changerMois(moisConta)
-  }, [remplacer, changerMois])
+    suivreSonMois(conta.date)
+  }, [remplacer, suivreSonMois])
 
-  /** Vrai si le refus vient d'un changement fait ailleurs : le mois est alors relu. */
-  const relireSiChangee = useCallback((code: string): boolean => {
+  /**
+   * Vrai si le refus vient d'un changement fait ailleurs : le mois est alors relu. Une dépense créée sans qu'on en ait la
+   * réponse n'est connue que par la `date` de sa saisie : c'est son mois qui se montre.
+   */
+  const relireSiChangee = useCallback((code: string, date?: string): boolean => {
     const changee = CODES_CONTA_CHANGEE.has(code)
+    if (code === 'creee_sans_reponse' && date) {
+      suivreSonMois(date)
+      relireLesTotaux()
+    }
     if (changee) void relire()
     return changee
-  }, [relire])
+  }, [relire, relireLesTotaux, suivreSonMois])
 
   const fichiersChanges = useCallback((contaId: string, fichiers: FichierContaEcran[]) => {
     setDonnees((d) => (d ? { ...d, contas: d.contas.map((c) => (c.id === contaId ? { ...c, fichiers } : c)) } : d))
