@@ -1,20 +1,19 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Banknote, CalendarDays, Download, Eye, FilePenLine, FileText, FolderOpen, Image as IconeImage, Tag, Trash2, Type, Upload, type LucideIcon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Banknote, Download, Eye, FilePenLine, FileText, FolderOpen, Upload, type LucideIcon } from 'lucide-react'
 import { dateCourte } from '@/components/dashboard/btp/espace-salarie/ListeDocuments'
 import {
   useDepotDocument, useDocumentsDeLaCible, useOuvertureDocument, useToutTelecharger, type SaisieDepot,
 } from '@/hooks/dashboard/useDocumentsSalarie'
 import {
-  CATEGORIES_ENTREPRISE, CATEGORIES_FICHE, DOSSIER_ENTREPRISE, LIBELLES_CATEGORIE, moisLisible, RUBRIQUES_DOCUMENTS, tailleLisible, TYPES_DOCUMENT,
-  type CategorieDocument, type DocumentSalarieEcran,
+  CATEGORIES_ENTREPRISE, CATEGORIES_FICHE, DOSSIER_ENTREPRISE, RUBRIQUES_DOCUMENTS, type CategorieDocument, type DocumentSalarieEcran,
 } from '@/lib/btp/documents-salaries'
 import { messageDocumentsSalaries } from '@/lib/btp/espace-salarie'
 import { useLocale } from '@/lib/i18n/context'
 import { Avatar } from '../commun/Avatar'
-import { Champ } from '../commun/Champ'
-import { BoutonAction, Statut, Tuile, type TeinteTuile } from '../commun/Etiquettes'
+import { ChoixDuFichier, FormulaireDepot, LigneDocument, type Depot } from '../commun/DocumentsDuSalarie'
+import { Statut, Tuile, type TeinteTuile } from '../commun/Etiquettes'
 import { Fenetre } from '../commun/Fenetre'
 import { Suppression } from '../commun/Suppression'
 import type { LigneMembre } from './lignes'
@@ -30,8 +29,6 @@ interface FenetreDocumentsProps {
   /** Prévient l'écran de ce qu'une personne a reçu, à chaque lecture et à chaque changement. */
   noter: (id: string, documents: readonly DocumentSalarieEcran[]) => void
 }
-
-type Depot = ReturnType<typeof useDepotDocument>
 
 /** Documents d'une personne, rangés par rubrique, ou ceux de l'entreprise : les lire, en envoyer, en retirer. */
 export default function FenetreDocuments({ personne, reprise, fermer, noter }: Readonly<FenetreDocumentsProps>) {
@@ -82,7 +79,7 @@ const SANS_EMAIL = {
 } as const
 const OU_IL_LES_VOIT = {
   pt: 'O colaborador vê estes documentos em «A minha área». «Consultado em» aparece quando ele abre o documento.',
-  fr: 'Le collaborateur voit ces documents dans « Mon espace salarié ». « Consulté le » apparaît quand il ouvre le document.',
+  fr: 'Le collaborateur voit ces documents dans « Mon espace ». « Consulté le » apparaît quand il ouvre le document.',
 } as const
 
 function enteteDe(personne: LigneMembre | undefined, isPt: boolean) {
@@ -179,7 +176,9 @@ function Rubrique({ section, documents, ouverture, demanderRetrait, depot, sansM
     ? <p className="cap">{isPt ? 'Nenhum documento' : 'Aucun document'}</p>
     : (
       <ul className="dc-l">
-        {documents.map((document) => <LigneDocument key={document.id} document={document} ouverture={ouverture} demanderRetrait={demanderRetrait} />)}
+        {documents.map((document) => (
+          <LigneDocument key={document.id} document={document} ouverture={ouverture} suivi={<Suivi document={document} />} demanderRetrait={() => demanderRetrait(document)} />
+        ))}
       </ul>
     )
   const enAttente = depot && section.categories.includes(depot.categorie) ? depot.fichier : null
@@ -187,108 +186,10 @@ function Rubrique({ section, documents, ouverture, demanderRetrait, depot, sansM
     <section className="dc-s">
       <div className="dc-h">
         <h3 className="jn-h"><Tuile icone={section.icone} teinte={section.teinte} />{nom}</h3>
-        {depot && <ChoixDuFichier depot={depot} section={section} nom={nom} />}
+        {depot && <ChoixDuFichier depot={depot} categories={section.categories} nom={nom} />}
       </div>
-      {depot && enAttente ? <FormulaireDepot depot={depot} section={section} fichier={enAttente} sansMois={sansMois}>{liste}</FormulaireDepot> : liste}
+      {depot && enAttente ? <FormulaireDepot depot={depot} categories={section.categories} fichier={enAttente} sansMois={sansMois}>{liste}</FormulaireDepot> : liste}
     </section>
-  )
-}
-
-/** Bouton de la rubrique : le navigateur demande le fichier, puis le formulaire d'envoi apparaît dessous. */
-function ChoixDuFichier({ depot, section, nom }: Readonly<{ depot: Depot; section: Section; nom: string }>) {
-  const isPt = useLocale() === 'pt'
-  const champ = useRef<HTMLInputElement>(null)
-  const choisir = (fichier?: File) => {
-    if (!fichier) return
-    if (!section.categories.includes(depot.categorie)) depot.setCategorie(section.categories[0])
-    depot.setFichier(fichier)
-  }
-  return (
-    <>
-      <input
-        ref={champ} type="file" hidden accept={Object.keys(TYPES_DOCUMENT).join(',')} aria-label={nom}
-        onChange={(e) => {
-          choisir(e.target.files?.[0])
-          // Vidé : choisir de nouveau le même fichier compte comme un choix.
-          e.target.value = ''
-        }}
-      />
-      <button
-        type="button" className="btn btn-sm" disabled={depot.enEnvoi} aria-label={`${isPt ? 'Carregar um ficheiro' : 'Téléverser un fichier'} · ${nom}`}
-        title={isPt ? 'PDF ou fotografia, 10 MB no máximo' : 'PDF ou photo, 10 Mo au maximum'} onClick={() => champ.current?.click()}
-      >
-        <Upload className="i" aria-hidden="true" />{isPt ? 'Carregar um ficheiro' : 'Téléverser un fichier'}
-      </button>
-    </>
-  )
-}
-
-/** `children` : les documents déjà là, à la suite du formulaire. */
-function FormulaireDepot({ depot, section, fichier, sansMois, children }: Readonly<{ depot: Depot; section: Section; fichier: File; sansMois: boolean; children: ReactNode }>) {
-  const isPt = useLocale() === 'pt'
-  const langue = isPt ? 'pt' : 'fr'
-  return (
-    <div className="dlg-fields">
-      <div className="jn-cx">
-        <Tuile icone={fichier.type === 'application/pdf' ? FileText : IconeImage} teinte="b" grande />
-        <span className="c2"><b>{fichier.name}</b><small>{tailleLisible(fichier.size, isPt)} · {isPt ? 'ainda não enviado' : 'pas encore envoyé'}</small></span>
-        <BoutonAction icone={Trash2} danger libelle={isPt ? 'Não enviar' : 'Ne pas envoyer'} objet={fichier.name} disabled={depot.enEnvoi} onClick={() => depot.setFichier(null)} />
-      </div>
-      <div className="duo2">
-        {section.categories.length > 1 && (
-          <Champ
-            genre="liste" libelle={isPt ? 'Tipo de documento' : 'Type de document'} icone={Tag} couleur="v" value={depot.categorie}
-            onChange={(e) => depot.setCategorie(e.target.value as CategorieDocument)}
-          >
-            {section.categories.map((categorie) => <option key={categorie} value={categorie}>{LIBELLES_CATEGORIE[categorie][langue]}</option>)}
-          </Champ>
-        )}
-        {depot.categorie === 'fiche_paie' && (
-          <Champ
-            libelle={isPt ? 'Mês' : 'Mois'} icone={CalendarDays} couleur="b" type="month" required enErreur={sansMois && !depot.mois}
-            value={depot.mois} onChange={(e) => depot.setMois(e.target.value)}
-          />
-        )}
-        <Champ
-          libelle={isPt ? 'Título (opcional)' : 'Titre (facultatif)'} icone={Type} couleur="a" maxLength={120} autoComplete="off"
-          placeholder={LIBELLES_CATEGORIE[depot.categorie][langue]} value={depot.titre} onChange={(e) => depot.setTitre(e.target.value)}
-        />
-      </div>
-      {children}
-    </div>
-  )
-}
-
-/** « Recibo de novembro 2026 » dit déjà « novembro de 2026 ». */
-const ditDejaLeMois = (titre: string, mois: string) => {
-  const mots = new Set(titre.toLowerCase().split(/[^\p{L}\d]+/u))
-  return mois.split(' ').every((mot) => mot === 'de' || mots.has(mot))
-}
-
-/** Sur un téléphone, « Consultado em … » garde sa largeur : ce sont les boutons qui passent à la ligne, au lieu de sortir de la fenêtre. */
-const AU_MOINS_LE_SUIVI = { minWidth: 'min-content', overflowWrap: 'anywhere' } as const
-
-function LigneDocument({ document, ouverture: { enCours, ouvrir }, demanderRetrait }: Readonly<{ document: DocumentSalarieEcran } & Pick<RubriqueProps, 'ouverture' | 'demanderRetrait'>>) {
-  const isPt = useLocale() === 'pt'
-  const { titre, categorie, periode, typeMime, creeLe, taille } = document
-  const Icone = typeMime === 'application/pdf' ? FileText : IconeImage
-  const mois = periode && categorie === 'fiche_paie' ? moisLisible(periode, isPt) : ''
-  const details = [
-    !ditDejaLeMois(titre, mois) && mois,
-    `${isPt ? 'Carregado a' : 'Téléversé le'} ${dateCourte(creeLe, isPt)}`,
-    tailleLisible(taille, isPt),
-  ].filter(Boolean).join(' · ')
-  const bouton = { objet: titre, disabled: enCours === document.id }
-  return (
-    <li>
-      <span className="doc-ic"><Icone className="i" aria-hidden="true" /></span>
-      <span className="c2" style={AU_MOINS_LE_SUIVI}><b>{titre}</b><small>{details}</small><Suivi document={document} /></span>
-      <div className="oc-acts">
-        <BoutonAction icone={Eye} libelle={isPt ? 'Abrir' : 'Ouvrir'} {...bouton} onClick={() => { void ouvrir(document, false) }} />
-        <BoutonAction icone={Download} libelle={isPt ? 'Descarregar' : 'Télécharger'} {...bouton} onClick={() => { void ouvrir(document, true) }} />
-        <BoutonAction icone={Trash2} danger libelle={isPt ? 'Remover' : 'Retirer'} {...bouton} onClick={() => demanderRetrait(document)} />
-      </div>
-    </li>
   )
 }
 

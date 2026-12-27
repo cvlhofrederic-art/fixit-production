@@ -26,8 +26,8 @@ interface Repere {
 
 /**
  * Mini graphique d'un indicateur, toujours calculé sur les données de l'écran :
- * - barres : une valeur par mois, `enCours` met une barre en avant (sans elle, toutes ont la couleur pleine) ; `couleurs`
- *   donne la sienne à chacune (une famille de matériaux) ;
+ * - barres : une valeur par mois, `enCours` met une barre en avant, ou plusieurs (les mois d'un trimestre) ; sans elle,
+ *   toutes ont la couleur pleine. `couleurs` donne la sienne à chacune (une famille de matériaux) ;
  * - courbe : un total qui s'accumule ;
  * - graduations : un pourcentage de 0 à `maximum`, avec un repère d'objectif facultatif ;
  * - pastilles : une personne, un chantier ou un document chacune ;
@@ -35,7 +35,7 @@ interface Repere {
  * - cases : des jours ou des heures.
  */
 export type DonneesMiniGraphique = { ton?: Teinte } & (
-  | { type: 'barres'; valeurs: readonly number[]; enCours?: number; couleurs?: readonly string[]; bulle: (rang: number) => ReactNode }
+  | { type: 'barres'; valeurs: readonly number[]; enCours?: number | readonly number[]; couleurs?: readonly string[]; bulle: (rang: number) => ReactNode }
   | { type: 'courbe'; valeurs: readonly number[]; minimum?: number; bulle: (rang: number) => ReactNode }
   | { type: 'graduations'; pourcentage: number; maximum?: number; objectif?: number; couleur: keyof typeof COULEURS; bulle: ReactNode }
   | { type: 'pastilles'; elements: readonly Repere[] }
@@ -208,6 +208,7 @@ const AUCUNE_OUVRABLE: readonly undefined[] = []
 
 function Barres({ donnees, teinte }: Readonly<{ donnees: Extract<DonneesMiniGraphique, { type: 'barres' }>; teinte: Teinte }>) {
   const { valeurs, enCours, couleurs, bulle } = donnees
+  const enAvant = new Set(typeof enCours === 'number' ? [enCours] : enCours)
   const plusHaute = Math.max(0, ...valeurs)
   const plusBasse = Math.min(0, ...valeurs)
   const etendue = plusHaute - plusBasse || 1
@@ -221,7 +222,7 @@ function Barres({ donnees, teinte }: Readonly<{ donnees: Extract<DonneesMiniGrap
         const valeur = valeurs[i] ?? 0
         const hauteur = `${Math.max(valeur ? 8 : 4, (Math.abs(valeur) / etendue) * 100).toFixed(1)}%`
         const place: CSSProperties = valeur < 0 ? { top: `${100 - zero}%`, height: hauteur } : { bottom: `${zero}%`, height: hauteur }
-        return <span key={i} className={classes('b', i === enCours && 'on', valeur < 0 && 'neg', survolee && 'ax-h')}><i style={{ ...place, background: couleurs?.[i] }} /></span>
+        return <span key={i} className={classes('b', enAvant.has(i) && 'on', valeur < 0 && 'neg', survolee && 'ax-h')}><i style={{ ...place, background: couleurs?.[i] }} /></span>
       }}
       apres={plusBasse < 0 && <em style={{ bottom: `${zero}%` }} />}
     />

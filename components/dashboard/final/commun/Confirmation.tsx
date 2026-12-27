@@ -11,10 +11,12 @@ interface ConfirmationProps {
   /** Le geste ; la question reste s'il échoue. */
   confirmer: () => Promise<unknown>
   annuler: () => void
+  /** `mt-c` : dans la carte d'un écran, les boutons s'écartent de la question. */
+  classe?: 'mt-c'
 }
 
-/** Question posée sur place, dans une fenêtre déjà ouverte, avant de supprimer une de ses lignes. */
-export function Confirmation({ question, action, confirmer, annuler }: Readonly<ConfirmationProps>) {
+/** Question posée sur place, dans une fenêtre déjà ouverte ou dans une liste, avant de supprimer une de ses lignes. */
+export function Confirmation({ question, action, confirmer, annuler, classe }: Readonly<ConfirmationProps>) {
   const isPt = useLocale() === 'pt'
   const id = useId()
   const bouton = useRef<HTMLButtonElement>(null)
@@ -44,7 +46,7 @@ export function Confirmation({ question, action, confirmer, annuler }: Readonly<
         if (!enCours) annuler()
       }}
     >
-      <div role="alertdialog" aria-labelledby={id}>
+      <div className={classe} role="alertdialog" aria-labelledby={id}>
         <p className="cap" id={id}>{question}</p>
         <div className="gps-l">
           <button type="button" className="btn btn-sm del" aria-disabled={enCours} onClick={() => { void valider() }} ref={bouton}>{action}</button>

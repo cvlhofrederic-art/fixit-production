@@ -161,6 +161,7 @@ const ClientsFinal = dynamic(() => import('@/components/dashboard/final/clients/
 const ComptesFinal = dynamic(() => import('@/components/dashboard/final/comptes/ComptesFinal'), { ssr: false, loading: SectionLoader })
 const ConcursosFinal = dynamic(() => import('@/components/dashboard/final/concursos/ConcursosFinal'), { ssr: false, loading: SectionLoader })
 const SubempreitadasFinal = dynamic(() => import('@/components/dashboard/final/subempreitadas/SubempreitadasFinal'), { ssr: false, loading: SectionLoader })
+const ConformidadeFinal = dynamic(() => import('@/components/dashboard/final/conformidade/ConformidadeFinal'), { ssr: false, loading: SectionLoader })
 const ContratsFinal = dynamic(() => import('@/components/dashboard/final/contrats/ContratsFinal'), { ssr: false, loading: SectionLoader })
 const EstimativaFinal = dynamic(() => import('@/components/dashboard/final/estimativa/EstimativaFinal'), { ssr: false, loading: SectionLoader })
 const EquipesFinal = dynamic(() => import('@/components/dashboard/final/equipes/EquipesFinal'), { ssr: false, loading: SectionLoader })
@@ -170,11 +171,15 @@ const AgendaFinal = dynamic(() => import('@/components/dashboard/final/agenda/Ag
 const GanttFinal = dynamic(() => import('@/components/dashboard/final/gantt/GanttFinal'), { ssr: false, loading: SectionLoader })
 const HorairesFinal = dynamic(() => import('@/components/dashboard/final/horaires/HorairesFinal'), { ssr: false, loading: SectionLoader })
 const PhotosFinal = dynamic(() => import('@/components/dashboard/final/photos/PhotosFinal'), { ssr: false, loading: SectionLoader })
+const ReferencesFinal = dynamic(() => import('@/components/dashboard/final/referencias/ReferencesFinal'), { ssr: false, loading: SectionLoader })
 const MeteoFinal = dynamic(() => import('@/components/dashboard/final/meteo/MeteoFinal'), { ssr: false, loading: SectionLoader })
 const ParrainageFinal = dynamic(() => import('@/components/dashboard/final/parrainage/ParrainageFinal'), { ssr: false, loading: SectionLoader })
+const PerfilFinal = dynamic(() => import('@/components/dashboard/final/perfil/PerfilFinal'), { ssr: false, loading: SectionLoader })
 const PipelineFinal = dynamic(() => import('@/components/dashboard/final/pipeline/PipelineFinal'), { ssr: false, loading: SectionLoader })
 const OutillageFinal = dynamic(() => import('@/components/dashboard/final/outillage/OutillageFinal'), { ssr: false, loading: SectionLoader })
+const SegurosFinal = dynamic(() => import('@/components/dashboard/final/seguros/SegurosFinal'), { ssr: false, loading: SectionLoader })
 const PointageFinal = dynamic(() => import('@/components/dashboard/final/pointage/PointageFinal'), { ssr: false, loading: SectionLoader })
+const ContabilidadeFinal = dynamic(() => import('@/components/dashboard/final/contabilidade/ContabilidadeFinal'), { ssr: false, loading: SectionLoader })
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { ssr: false, loading: SectionLoader })
 const FacturesFinal = dynamic(() => import('@/components/dashboard/final/factures/FacturesFinal'), { ssr: false, loading: SectionLoader })
 const SituationsFinal = dynamic(() => import('@/components/dashboard/final/situations/SituationsFinal'), { ssr: false, loading: SectionLoader })
@@ -188,8 +193,10 @@ const RfqFinal = dynamic(() => import('@/components/dashboard/final/rfq/RfqFinal
 const MensagensFinal = dynamic(() => import('@/components/dashboard/final/mensagens/MensagensFinal'), { ssr: false, loading: SectionLoader })
 const MessagesRendezVous = dynamic(() => import('@/components/dashboard/final/mensagens/MessagesRendezVous'), { ssr: false })
 const ContabilidadeIaFinal = dynamic(() => import('@/components/dashboard/final/contabilidade-ia/ContabilidadeIaFinal'), { ssr: false, loading: SectionLoader })
+const AgentesFinal = dynamic(() => import('@/components/dashboard/final/agentes/AgentesFinal'), { ssr: false, loading: SectionLoader })
 const MarketplaceFinal = dynamic(() => import('@/components/dashboard/final/marketplace/MarketplaceFinal'), { ssr: false, loading: SectionLoader })
 const ModulosFinal = dynamic(() => import('@/components/dashboard/final/modulos/ModulosFinal'), { ssr: false, loading: SectionLoader })
+const MinhaAreaFinal = dynamic(() => import('@/components/dashboard/final/minha-area/MinhaAreaFinal'), { ssr: false, loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
 const RappelsAgendaBtp = dynamic(() => import('@/components/dashboard/btp/agenda/RappelsAgendaBtp'), { ssr: false })
 
@@ -846,6 +853,11 @@ function DashboardPage() {
       openFactureForm(pourLeFormulaire(preremplie))
     })
   }, [changerDEcran, openFactureForm, pourLeFormulaire])
+
+  const ouvrirNouvelleFacture = useCallback(() => {
+    flushSync(() => navigateTo('factures'))
+    openFactureForm()
+  }, [navigateTo, openFactureForm])
 
   // ── Wrap transformBookingToDevis to also navigate ──
   // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; note, intitulé et taux
@@ -1583,6 +1595,13 @@ function DashboardPage() {
           {/* ────── PARAMETRES ────── */}
           {activePage === 'settings' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nas definições' : 'Erreur dans les paramètres'}>
+            {designFinal && artisan && paysSociete ? (
+              <PerfilFinal
+                artisan={artisan} {...entreeEcranFinal} reglages={setHook} changerLaFiche={setArtisan} initials={initials} pays={paysSociete}
+                ficheModifiable={peutModifierFicheDeMonProfil(estSousCompteSociete(artisan), proPermissions)} ficheEnTeteSeulement={ficheEnTeteSeulement}
+                designFinalPermis={finalPermis} accepteAuto={autoAccept} basculerAcceptation={toggleAutoAccept}
+              />
+            ) : (
             <SettingsSection
               artisan={artisan!}
               orgRole={orgRole}
@@ -1607,6 +1626,7 @@ function DashboardPage() {
               uploadMsg={uploadMsg}
               setUploadMsg={setUploadMsg}
             />
+            )}
             </SectionErrorBoundary>
           )}
 
@@ -1641,14 +1661,17 @@ function DashboardPage() {
           {/* ────── COMPTABILITÉ ────── */}
           {activePage === 'comptabilite' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na contabilidade' : 'Erreur dans la comptabilité'}>
-              <ComptabiliteSection
+              {designFinal && artisan && paysSociete ? <ContabilidadeFinal
+                artisan={artisan} {...entreeEcranFinal} bookings={bookings} lectureReservations={lectureReservations} relireReservations={relireReservations}
+                services={services} pays={paysSociete} nouvelleFacture={ouvrirNouvelleFacture}
+              /> : <ComptabiliteSection
                 bookings={bookings}
                 artisan={artisan!}
                 services={services}
                 orgRole={orgRole}
                 pays={paysSociete}
                 navigateTo={navigateTo}
-              />
+              />}
             </SectionErrorBoundary>
           )}
 
@@ -1714,18 +1737,18 @@ function DashboardPage() {
           {/* ────── WALLET CONFORMITÉ ────── */}
           {activePage === 'wallet' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na conformidade' : 'Erreur dans la conformité'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="animate-fadeIn">
-              <WalletConformiteSection artisan={artisan!} orgRole={orgRole} pays={paysSociete} />
-            </div>
+            {designFinal && artisan
+              ? <ConformidadeFinal artisan={artisan} {...entreeEcranFinal} />
+              : <div className="animate-fadeIn"><WalletConformiteSection artisan={artisan!} orgRole={orgRole} pays={paysSociete} /></div>}
             </FiletSocieteBtp>
           )}
 
           {/* ────── CARNET DE VISITE / PORTFOLIO ────── */}
           {activePage === 'portfolio' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nas referências' : 'Erreur dans les références'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="animate-fadeIn">
+            {designFinal && artisan ? <ReferencesFinal artisan={artisan} {...entreeEcranFinal} /> : <div className="animate-fadeIn">
               <CarnetDeVisiteSection artisan={artisan!} orgRole={orgRole} />
-            </div>
+            </div>}
             </FiletSocieteBtp>
           )}
 
@@ -1813,18 +1836,16 @@ function DashboardPage() {
           {/* ────── MON ESPACE SALARIÉ (employé invité d'une société BTP) — fiches de paie, contrat, heures, droits ────── */}
           {activePage === 'espace_salarie' && orgRole === 'pro_societe' && espaceSalarie && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na sua área' : 'Erreur dans votre espace'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <EspaceSalarieSection onNouveauxChange={setNouveauxDocumentsSalarie} />
-            </div>
+            {designFinal && artisan ? <MinhaAreaFinal artisan={artisan} {...entreeEcranFinal} onNouveauxChange={setNouveauxDocumentsSalarie} />
+              : <div className="p-4 lg:p-5 animate-fadeIn"><EspaceSalarieSection onNouveauxChange={setNouveauxDocumentsSalarie} /></div>}
             </FiletSocieteBtp>
           )}
 
           {/* ────── SEGUROS (Société BTP) — assurances des viaturas et de l'entreprise, échéances de renouvellement ────── */}
           {activePage === 'seguros' && orgRole === 'pro_societe' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nos seguros' : 'Erreur dans les assurances'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <SegurosSection />
-            </div>
+            {designFinal && artisan ? <SegurosFinal artisan={artisan} {...entreeEcranFinal} />
+              : <div className="p-4 lg:p-5 animate-fadeIn"><SegurosSection /></div>}
             </FiletSocieteBtp>
           )}
 
@@ -1871,7 +1892,9 @@ function DashboardPage() {
               Ni pour le salarié de terrain (comme la bulle Fixy), ni pour un autre métier. ────── */}
           {(activePage === 'agent_fixy' || activePage === 'agent_max' || activePage === 'agent_lea' || activePage === 'agent_alfredo' || activePage === 'agent_tempo') && orgRole === 'pro_societe' && artisan && !salarieDeTerrain && (
             <FiletSocieteBtp actif titre={isPt ? 'Erro nos agentes IA' : 'Erreur dans les agents IA'} locale={isPt ? 'pt' : 'fr'}>
-              <AgentsIaBtp agent={agentDeLaSection(activePage) ?? 'fixy'} isPt={isPt} artisanId={artisan.id} userId={artisan.user_id || ''} pays={paysSociete} />
+              {designFinal
+                ? <AgentesFinal {...entreeEcranFinal} artisan={artisan} agent={agentDeLaSection(activePage) ?? 'fixy'} pays={paysSociete} menu={menuNouveau.groupes} modules={ALL_MODULES} />
+                : <AgentsIaBtp agent={agentDeLaSection(activePage) ?? 'fixy'} isPt={isPt} artisanId={artisan.id} userId={artisan.user_id || ''} pays={paysSociete} />}
             </FiletSocieteBtp>
           )}
 

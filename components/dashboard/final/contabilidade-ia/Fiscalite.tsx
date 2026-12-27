@@ -1,6 +1,7 @@
 'use client'
 
 import { Calculator, Landmark, Percent, TrendingUp, type LucideIcon } from 'lucide-react'
+import { TAUX_NORMAL } from '@/lib/btp/taxe-facture'
 import { tauxIrc } from '@/lib/fiscalite-pt'
 import { useLocale } from '@/lib/i18n/context'
 import { ABSENT, euros, INSECABLE, nombre, pourcent } from '../commun/formats'
@@ -30,10 +31,11 @@ export default function Fiscalite({ donnees }: Readonly<{ donnees: Contabilidade
       <div className="ft-rec ft-ic">
         <Case icone={Percent} ton="y" libelle={isPt ? 'Taxa efetiva' : 'Taux effectif'} {...valeurOuManque(impot, ({ taux }) => pourcent(taux), isPt)} />
         <Case icone={Calculator} ton="y" libelle={isPt ? 'Imposto' : 'Impôt'} {...valeurOuManque(impot, ({ montant }) => euros(montant), isPt)} />
-        <Case icone={Landmark} ton="warn" {...taxeEnMots(taxe, donnees, isPt)} />
+        <Case icone={Landmark} ton="warn" {...taxeEnMots(taxe, isPt)} />
         <Case icone={TrendingUp} ton="ok" libelle={isPt ? 'Líquido após impostos' : 'Net après impôts'} {...valeurOuManque(impot, ({ net }) => euros(net), isPt)} />
       </div>
       <p className="cap">{imposableOuManque(impot, resultat, isPt)}</p>
+      {typeof taxe === 'number' && <p className="cap">{calculDeLaTaxe(donnees, isPt)}</p>}
       <p className="cap">{baremeEnMots(donnees, isPt)}{donnees.impotSurLeRevenu && horsBareme(pays, isPt)}</p>
     </article>
   )
@@ -74,14 +76,19 @@ function horsBareme(pays: Contabilidade['pays'], isPt: boolean): string {
 
 const dureeEnMots = (isPt: boolean): string => (isPt ? ' Mais de um ano de atividade, estimado como um só exercício.' : " Plus d'un an d'activité, estimé comme un seul exercice.")
 
-function taxeEnMots(taxe: Contabilidade['taxe'], { annee }: Contabilidade, isPt: boolean): Pick<CaseProps, 'libelle' | 'valeur' | 'titre'> {
+function taxeEnMots(taxe: Contabilidade['taxe'], isPt: boolean): Pick<CaseProps, 'libelle' | 'valeur' | 'titre'> {
   const libelle = isPt ? 'IVA a pagar' : 'TVA à payer'
   if (taxe === null) return { libelle, valeur: ABSENT, titre: isPt ? 'Regime de isenção: nenhum IVA a entregar.' : 'Régime de franchise : aucune TVA à reverser.' }
   if (estManque(taxe)) return { libelle, valeur: ABSENT, titre: phraseDuManque(taxe, isPt) }
-  const estimation = isPt
-    ? `Estimativa: IVA das faturas de ${annee} menos o das despesas, à taxa normal.`
-    : `Estimation : TVA des factures de ${annee} moins celle des dépenses, au taux normal.`
   // Un crédit se lit dans son nom : un montant négatif « à payer » demanderait une explication au survol.
-  if (taxe < 0) return { libelle: isPt ? 'Crédito de IVA' : 'Crédit de TVA', valeur: euros(-taxe), titre: estimation }
-  return { libelle, valeur: euros(taxe), titre: estimation }
+  if (taxe < 0) return { libelle: isPt ? 'Crédito de IVA' : 'Crédit de TVA', valeur: euros(-taxe) }
+  return { libelle, valeur: euros(taxe) }
+}
+
+/** Écrit sous le chiffre : Comptabilité & Fiscalité en montre un autre, sans la TVA des dépenses de chantier. */
+function calculDeLaTaxe({ annee, pays }: Contabilidade, isPt: boolean): string {
+  const taux = `${nombre(TAUX_NORMAL[pays] * 100)} %`
+  return isPt
+    ? `Estimativa do IVA: faturas de ${annee} menos todas as despesas, obras incluídas, à taxa normal de ${taux}.`
+    : `Estimation de la TVA : factures de ${annee} moins toutes les dépenses, chantiers compris, au taux normal de ${taux}.`
 }

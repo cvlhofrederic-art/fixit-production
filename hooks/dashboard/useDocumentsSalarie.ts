@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import {
-  deposerDocument, listerDocuments, ouvrirDocument, retirerDocument, telechargerDocument, telechargerTout, toutTelechargerDisponible,
+  deposerDocument, listerDocuments, ouvrirDocument, retirerDocument, telechargerDocument, telechargerDocuments, telechargerTout, toutTelechargerDisponible,
 } from '@/components/dashboard/btp/espace-salarie/api-documents'
 import { cleDate } from '@/lib/agenda/dates'
 import {
@@ -139,15 +139,18 @@ export function useOuvertureDocument(isPt: boolean, onOuvert?: (document: Docume
   return { enCours, ouvrir }
 }
 
-export interface EntreeToutTelecharger {
-  /** Fiches (identifiants) et/ou DOSSIER_ENTREPRISE. */
-  cibles: readonly string[]
+export type EntreeToutTelecharger = {
   /** Nom de l'archive, sans extension ni date (la date du jour est ajoutée). */
   nomArchive: string
   isPt: boolean
   /** Après un téléchargement réussi (les documents de la fiche du salarié sont alors notés comme reçus). */
   onTelecharge?: () => void
-}
+} & (
+  /** Fiches (identifiants) et/ou DOSSIER_ENTREPRISE, en entier. */
+  | { cibles: readonly string[] }
+  /** Ces documents seulement ; `onDemande` : le serveur vient de noter celui-ci comme ouvert par le salarié. */
+  | { documents: readonly DocumentSalarieEcran[]; onDemande?: (document: DocumentSalarieEcran) => void }
+)
 
 /** « 2 documento(s) descarregado(s). », et ce qui n'a pas pu être lu. */
 function annoncerArchive(telecharges: number, echecs: readonly string[], isPt: boolean): void {
@@ -157,16 +160,20 @@ function annoncerArchive(telecharges: number, echecs: readonly string[], isPt: b
 }
 
 /** Tous les documents en une archive ; `disponible` est faux dans l'appli Vitfix Pro (voir api-documents.ts). */
-export function useToutTelecharger({ cibles, nomArchive, isPt, onTelecharge }: EntreeToutTelecharger) {
+export function useToutTelecharger(entree: EntreeToutTelecharger) {
+  const { nomArchive, isPt, onTelecharge } = entree
   const [progression, setProgression] = useState<{ faits: number; total: number } | null>(null)
 
   const lancer = async () => {
     setProgression({ faits: 0, total: 0 })
-    const resultat = await telechargerTout(cibles, {
+    const options = {
       nomArchive: `${morceauDeNom(nomArchive) || 'documents'}_${cleDate(new Date())}`,
       isPt,
-      onProgression: (faits, total) => setProgression({ faits, total }),
-    })
+      onProgression: (faits: number, total: number) => setProgression({ faits, total }),
+    }
+    const resultat = await ('cibles' in entree
+      ? telechargerTout(entree.cibles, options)
+      : telechargerDocuments(entree.documents, { ...options, onDemande: entree.onDemande }))
     setProgression(null)
     if (!resultat.ok) { toast.error(messageDocumentsSalaries(resultat.code, isPt)); return }
     if (resultat.telecharges === 0) { toast.info(isPt ? 'Ainda não há documentos para descarregar.' : 'Aucun document à télécharger pour l’instant.'); return }

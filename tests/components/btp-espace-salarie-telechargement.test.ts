@@ -7,6 +7,7 @@
 // télécharger » : une seule archive ZIP rangée par rubrique. Seule une adresse du stockage Supabase est suivie.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { unzipSync } from 'fflate'
 
 const h = vi.hoisted(() => ({
@@ -30,7 +31,7 @@ vi.mock('@/lib/pdf/apercu-pdf', () => ({
 const STOCKAGE = 'https://projet-test.supabase.co'
 process.env.NEXT_PUBLIC_SUPABASE_URL = STOCKAGE
 
-const { telechargerDocument, ouvrirDocument, telechargerTout, toutTelechargerDisponible } = await import('@/components/dashboard/btp/espace-salarie/api-documents')
+const { telechargerDocument, ouvrirDocument, telechargerDocuments, telechargerTout, toutTelechargerDisponible } = await import('@/components/dashboard/btp/espace-salarie/api-documents')
 
 /** Adresse du stockage simulé : comparée par son origine exacte, jamais par son début. */
 const duStockage = (url: string): boolean => URL.canParse(url) && new URL(url).origin === STOCKAGE
@@ -215,5 +216,83 @@ describe('Tout télécharger', () => {
     brancherFetch(() => Response.json({ disponible: false, documents: [] }))
     expect(await telechargerTout(['m1'], { nomArchive: 'x', isPt: true })).toEqual({ ok: false, code: 'migration_requise' })
     expect(h.liens).toHaveLength(0)
+  })
+})
+
+describe('Télécharger une rubrique, document par document', () => {
+  const doc = (id: string) => ({
+    id, membreId: 'm1', categorie: 'fiche_paie' as const, titre: `Paie ${id}`, periode: null, nomFichier: `${id}.pdf`, typeMime: 'application/pdf',
+    taille: 10, deposeParSalarie: false, consulteLe: null, creeLe: '2031-01-01T00:00:00Z',
+  })
+  const options = { nomArchive: 'Bulletins', isPt: false }
+  const servir = (refuse = '') => brancherFetch((url) => {
+    if (duStockage(url)) return new Response(PDF)
+    return url.includes(`/${refuse}?`) ? Response.json({ error: 'introuvable' }, { status: 404 }) : Response.json({ url: SIGNEE, nom: 'x.pdf' })
+  })
+
+  it('une adresse par document : la fiche entière n’est jamais demandée ; un refus n’est pas annoncé comme pris', async () => {
+    servir('b')
+    const pris: string[] = []
+    const progression: string[] = []
+    const resultat = await telechargerDocuments([doc('a'), doc('b'), doc('c')], { ...options, onDemande: ({ id }) => pris.push(id), onProgression: (f, t) => progression.push(`${f}/${t}`) })
+    expect(resultat).toEqual({ ok: true, telecharges: 2, echecs: ['Paie b'] })
+    expect(pris).toEqual(['a', 'c'])
+    expect(progression).toEqual(['1/3', '2/3', '3/3'])
+    expect(h.ordre.filter((appel) => appel.includes('liens=1'))).toHaveLength(0)
+    expect(h.liens.map(({ nom }) => nom)).toEqual(['Bulletins.zip'])
+  })
+
+  it('fichier illisible après son adresse : pris pour le serveur, donc annoncé, et nommé dans les échecs', async () => {
+    brancherFetch((url) => (duStockage(url) ? new Response('absent', { status: 404 }) : Response.json({ url: SIGNEE, nom: 'x.pdf' })))
+    const onDemande = vi.fn()
+    expect(await telechargerDocuments([doc('a')], { ...options, onDemande })).toEqual({ ok: false, code: 'telechargement_impossible' })
+    expect(onDemande).toHaveBeenCalledTimes(1)
+  })
+
+  /** Un module neuf (il se souvient des demandes de la dernière minute) et des minuteries simulées. */
+  const surUneMinute = async (geste: (telecharger: typeof telechargerDocuments) => Promise<void>) => {
+    vi.resetModules()
+    const neuf = await import('@/components/dashboard/btp/espace-salarie/api-documents')
+    vi.useFakeTimers()
+    try { await geste(neuf.telechargerDocuments) } finally { vi.useRealTimers() }
+  }
+  const plusieurs = (nombre: number) => Array.from({ length: nombre }, (_, i) => doc(`d${i}`))
+  const adressesDemandees = () => h.ordre.filter((appel) => appel.includes('telecharger=1')).length
+
+  it('plus de cinquante, puis plus de cent : une minute de pause à chaque fois, la limite du serveur n’est jamais atteinte', async () => {
+    servir()
+    await surUneMinute(async (telecharger) => {
+      const fin = telecharger(plusieurs(101), options)
+      await vi.advanceTimersByTimeAsync(59_000)
+      expect(adressesDemandees()).toBe(50)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(adressesDemandees()).toBe(100)
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(await fin).toEqual({ ok: true, telecharges: 101, echecs: [] })
+    })
+  })
+
+  it.each([['ensemble', 0], ['l’une après l’autre', 20_000]])('deux rubriques de trente prises %s : la même limite pour les deux, rien d’illisible', async (_cas, ecart) => {
+    servir()
+    await surUneMinute(async (telecharger) => {
+      const premiere = telecharger(plusieurs(30), options)
+      await vi.advanceTimersByTimeAsync(ecart)
+      const seconde = telecharger(plusieurs(30), options)
+      await vi.advanceTimersByTimeAsync(59_000 - ecart)
+      expect(adressesDemandees()).toBe(50)
+      await vi.advanceTimersByTimeAsync(62_000)
+      expect([await premiere, await seconde]).toEqual([{ ok: true, telecharges: 30, echecs: [] }, { ok: true, telecharges: 30, echecs: [] }])
+    })
+  })
+
+  it('la limite du serveur reste au-dessus de celle de l’écran', () => {
+    const route = readFileSync('app/api/btp/documents-salaries/[id]/route.ts', 'utf8')
+    expect(route).toContain('checkRateLimit(`btp_docs_salaries_url_${user.id}`, 60, 60_000)')
+  })
+
+  it('rien à télécharger : aucun appel', async () => {
+    servir()
+    expect(await telechargerDocuments([], options)).toEqual({ ok: true, telecharges: 0, echecs: [] })
+    expect(h.ordre).toHaveLength(0)
   })
 })

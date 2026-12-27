@@ -1,12 +1,10 @@
 import { JOURS_OUVRES_PAR_MOIS } from '@/lib/btp/compta-btp'
 import { jourDe, somme, type FacturePainel } from '@/lib/btp/painel'
 import { montantDepense, type DepenseObra } from '@/lib/btp/rentabilite-obra'
+import { TAUX_NORMAL, taxeDeLaFacture } from '@/lib/btp/taxe-facture'
 import type { Country } from '@/lib/config/companyTypes'
-import { buildDocumentLines } from '@/lib/devis-totals'
 import { estDocumentEmis, facturesDuChiffreAffaires } from '@/lib/documents/liste-effective'
-import { totalTtcListe, type PersistedDocument } from '@/lib/documents/liste-factures'
 import { simulateTax } from '@/lib/services/tax-simulation'
-import { docRevenueHT } from '@/lib/stats-doc-total'
 import { joursEntre } from '../commun/formats'
 import type { Manque } from '../commun/manque'
 
@@ -62,9 +60,6 @@ export function estimerLImpot({ pays, marge, parMois, mois, annee, salaireDuGera
   return { charges, imposable, montant, taux, net: somme([imposable, -montant]), impotSurLeRevenu: recommendation === 'ir' ? revenu : undefined }
 }
 
-/** Taux normal, celui que le calcul applique à toutes les dépenses : leur vrai taux n'est pas enregistré. */
-const TAUX_NORMAL: Readonly<Record<Country, number>> = { FR: 0.2, PT: 0.23 }
-
 interface EntreeDeLaTaxe {
   documents: readonly FacturePainel[]
   depenses: readonly DepenseObra[]
@@ -73,24 +68,13 @@ interface EntreeDeLaTaxe {
 }
 
 /**
- * Taxe d'une facture, d'après ses lignes. Sans ligne, elle n'a que son total hors taxes : sa taxe est inconnue (null). Les
- * champs d'anciennes lignes sont repris sous le nom que lit le calcul de l'écran Factures, sinon leur montant hors taxes
- * passerait pour de la taxe en moins.
+ * Taxe des factures de l'année, avoirs déduits, moins celle des dépenses de l'année ; négative : un crédit. Toutes les dépenses
+ * comptent au taux normal : leur vrai taux n'est pas enregistré.
  */
-function taxeDuDocument(document: FacturePainel, pays: Country): number | null {
-  const lignes = buildDocumentLines(document as Parameters<typeof buildDocumentLines>[0])
-  const horsTaxes = docRevenueHT(document)
-  if (lignes.length === 0) return horsTaxes === 0 ? 0 : null
-  const lines = lignes.map((ligne) => ({ ...ligne, totalHT: ligne.totalHT ?? ligne.total_ht ?? ligne.total ?? 0, tvaRate: ligne.tvaRate ?? ligne.tva_rate ?? TAUX_NORMAL[pays] * 100 }))
-  const aplati = { ...document, lines, laborLines: [], materialLines: [], fraisLines: [], fraisAnnexes: [], customTables: [] }
-  return totalTtcListe(aplati as unknown as PersistedDocument, 'pro_societe') - horsTaxes
-}
-
-/** Taxe des factures de l'année, avoirs déduits, moins celle des dépenses de l'année ; négative : un crédit. */
 export function taxeAPayer({ documents, depenses, annee, pays }: EntreeDeLaTaxe): number | Manque {
   const deLAnnee = (date: unknown): boolean => jourDe(date)?.startsWith(`${annee}-`) ?? false
   const facturee = facturesDuChiffreAffaires(documents)
-    .filter((document) => estDocumentEmis(document) && deLAnnee(document.docDate)).map((document) => taxeDuDocument(document, pays))
+    .filter((document) => estDocumentEmis(document) && deLAnnee(document.docDate)).map((document) => taxeDeLaFacture(document, pays).montant)
   if (facturee.includes(null)) return 'incomplète'
   const payee = depenses.filter(({ date }) => deLAnnee(date)).map((depense) => -montantDepense(depense) * TAUX_NORMAL[pays])
   return somme([...facturee.map((taxe) => taxe ?? 0), ...payee])

@@ -45,6 +45,9 @@ const CIBLES = [
   'hooks/dashboard/useDocumentsEtEmployes.ts',
   'hooks/dashboard/useFicheChantier.ts',
   'lib/btp/pointage-regles.ts',
+  // Écran Contabilidade (26/12/2026) : fichier de l'IVA et messages de Léa sortis de components/dashboard/ComptabiliteSection.tsx.
+  'hooks/dashboard/useComptabilite.ts',
+  'hooks/dashboard/useAgentComptable.ts',
   // Écran Subempreitadas (26/12/2026) : textes sortis de components/dashboard/btp/SousTraitanceDC4Section.tsx.
   'lib/btp/reponse-appel-offres.ts',
   'lib/btp/analyse-dce.ts',

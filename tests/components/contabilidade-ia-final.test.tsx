@@ -306,6 +306,14 @@ describe('droits et manques', () => {
     expect((await ouvrirCompta()).container.textContent).not.toContain(phrase)
   })
 
+  it('la TVA dit son calcul en clair sous les chiffres : l’écran Comptabilité & Fiscalité en montre un autre', async () => {
+    const enFrance = tous(await ouvrirCompta({}), '.cia-fis > .cap')
+    expect(enFrance).toContain('Estimation de la TVA : factures de 2030 moins toutes les dépenses, chantiers compris, au taux normal de 20 %.')
+    cleanup()
+    const auPortugal = tous(await ouvrirCompta({ langue: 'pt', pays: 'PT' }), '.cia-fis > .cap')
+    expect(auPortugal).toContain('Estimativa do IVA: faturas de 2030 menos todas as despesas, obras incluídas, à taxa normal de 23 %.')
+  })
+
   it('franchise de TVA : un tiret', async () => {
     serveur.tables.settings = { ...REGLAGES, regime_tva: 'franchise' }
     const vue = await ouvrirCompta()

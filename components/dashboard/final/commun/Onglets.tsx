@@ -23,9 +23,10 @@ interface OngletsProps<T extends string> {
    * - `ecran` : onglets sous l'en-tête d'un écran ;
    * - `partie` : onglets sous ses indicateurs ;
    * - `vue` : deux ou trois vues d'une même liste ;
+   * - `boutons` : deux parties d'un écran, en boutons séparés (Assurances) ;
    * - `affichage` : réglage d'un graphique ou d'une carte, qui ne change pas de contenu.
    */
-  genre?: 'ecran' | 'partie' | 'vue' | 'affichage'
+  genre?: 'ecran' | 'partie' | 'vue' | 'boutons' | 'affichage'
   /**
    * `fp-tabs` : dans la fenêtre d'un paiement, avec ses marges ; `se-sub` : un choix sous les onglets d'un écran ;
    * `mg-tabs` : au-dessus de la liste des conversations.
@@ -40,6 +41,7 @@ export function Onglets<T extends string>({ libelle, choix, actif, onChoisir, ge
   const groupe = useRef<HTMLDivElement>(null)
   const precedent = useRef(actif)
   const onglets = genre !== 'affichage'
+  const boutons = genre === 'boutons'
   // Au téléphone, des onglets trop larges défilent.
   const fondu = useDefilement(groupe) === 'suite'
 
@@ -67,7 +69,7 @@ export function Onglets<T extends string>({ libelle, choix, actif, onChoisir, ge
 
   return (
     <div
-      className={classes('tog3', genre === 'ecran' && 'se-tabs', genre === 'partie' && 'bo-tabs', classe, fondu && 'ax-scr')}
+      className={classes(boutons ? 'sg-tabs' : 'tog3', genre === 'ecran' && 'se-tabs', genre === 'partie' && 'bo-tabs', classe, fondu && 'ax-scr')}
       role={onglets ? 'tablist' : 'group'} aria-label={libelle}
       ref={groupe} onKeyDown={onglets ? auClavier : undefined}
     >
@@ -76,7 +78,7 @@ export function Onglets<T extends string>({ libelle, choix, actif, onChoisir, ge
         const tabIndex = choisi ? 0 : -1
         const attributs = onglets ? { role: 'tab', 'aria-selected': choisi, tabIndex } : { 'aria-pressed': choisi }
         return (
-          <button key={id} type="button" className={choisi ? 'on' : undefined} disabled={desactive} title={titre} onClick={() => onChoisir(id)} {...attributs}>
+          <button key={id} type="button" className={classes(boutons && 'btn', choisi && 'on')} disabled={desactive} title={titre} onClick={() => onChoisir(id)} {...attributs}>
             {nom}
           </button>
         )

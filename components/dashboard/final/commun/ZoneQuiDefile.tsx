@@ -37,8 +37,8 @@ export function useDefilement(zone: RefObject<HTMLElement | null>): Defilement {
 interface ZoneQuiDefileProps {
   /** Nom du contenu, lu quand le clavier entre dans la zone pour la faire défiler. */
   libelle: string
-  /** `tbl-wrap` autour d'une table qui porte elle-même la classe `tbl`. `pg-sc` : frise d'un planning. `agg-sc` : grille d'un agenda. `kb pp-kb` : colonnes du pipeline. */
-  classe?: 'tbl' | 'tbl-wrap' | 'pg-sc' | 'agg-sc' | 'kb pp-kb'
+  /** `tbl-wrap` autour d'une table qui porte elle-même la classe `tbl`. `pg-sc` : frise d'un planning. `agg-sc` : grille d'un agenda. `kb pp-kb` : colonnes du pipeline. `agt-tw` : tableau d'une réponse d'un agent IA. */
+  classe?: 'tbl' | 'tbl-wrap' | 'pg-sc' | 'agg-sc' | 'kb pp-kb' | 'agt-tw'
   /** Reçoit l'élément, pour qui choisit où il s'ouvre. */
   zone?: RefObject<HTMLDivElement | null>
   children: ReactNode

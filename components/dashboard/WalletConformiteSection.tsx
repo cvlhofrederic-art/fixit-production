@@ -1,97 +1,13 @@
 'use client'
 
-import { useState, useRef } from 'react'
-import { toast } from 'sonner'
-import { supabase } from '@/lib/supabase'
+import { useRef } from 'react'
 import { safeOpen, originesSupabase } from '@/lib/security/safe-url'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { useThemeVars } from './useThemeVars'
-import { getWalletDocuments, type WalletDocConfig, type WalletDocObtenir } from '@/lib/walletConformite'
-import { resolveCategoriesWithNafFallback } from '@/lib/naf-to-categories'
-import { useLiensFrais } from '@/hooks/useLiensFrais'
-import { getWalletDocumentsPt, caseDocumentDejaDepose, documentPtEnFrancais, nomDocumentPt } from '@/lib/wallet-conformite-pt'
-import { paysOuLangue } from '@/lib/btp/pays-societe'
+import { useConformite } from '@/hooks/dashboard/useConformite'
+import { lienPourObtenir, type DocumentDepose, type EtatDocument, type LectureDocument, type RoleConformite } from '@/lib/conformite'
+import type { WalletDocConfig } from '@/lib/walletConformite'
 import type { Country } from '@/lib/config/companyTypes'
-
-type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
-
-interface ScanResult {
-  docType?: string
-  confidence?: number
-  antiFraud?: {
-    suspicious?: boolean
-    reasons?: string[]
-    nameMatch?: boolean
-    nameOnDoc?: string
-    siretMatch?: boolean
-  }
-  extractedData?: {
-    insurerName?: string
-    contractNumber?: string
-    validTo?: string
-    [key: string]: unknown
-  }
-}
-
-// Documents supplémentaires spécifiques aux sociétés (en plus des docs communs + métier)
-const DOCS_SOCIETE_EXTRA: WalletDocConfig[] = [
-  {
-    id: 'statuts_societe',
-    nom: 'Statuts de la société',
-    description: 'Document constitutif de la société (SARL, SAS, EURL…)',
-    obligatoire: true,
-    validite: 'Permanent',
-    icon: '📜',
-    obtenir: {
-      label: 'Obtenir ce document',
-      lien: 'https://www.infogreffe.fr',
-      note: 'Déposés au greffe du tribunal de commerce lors de la création',
-    },
-  },
-  {
-    id: 'attestation_fiscale',
-    nom: 'Attestation de régularité fiscale (DGFiP)',
-    description: 'Prouve que la société est à jour de ses obligations fiscales',
-    obligatoire: true,
-    validite: '1 an',
-    icon: '🏛️',
-    obtenir: {
-      label: 'Obtenir ce document',
-      lien: 'https://www.impots.gouv.fr/professionnel/services/votre-compte-fiscal-professionnel',
-      note: 'Disponible dans votre espace professionnel sur impots.gouv.fr',
-    },
-  },
-]
-
-interface WalletDoc {
-  url?: string
-  expiryDate?: string
-  uploadedAt?: string
-  name?: string
-}
-
-// ── Auto-detect lien selon legal_form de l'artisan ──────────
-function resolveObtainLink(o: WalletDocObtenir, legalForm: string | null): string | null {
-  // Lien unique → toujours celui-là
-  if (o.lien) return o.lien
-
-  const lf = (legalForm || '').toLowerCase()
-  const isSociete = lf.includes('sarl') || lf.includes('sas') || lf.includes('eurl') || lf.includes('sa ')
-    || lf.includes('sci') || lf.includes('sci') || lf.includes('société') || lf.includes('societe')
-  const isAuto = lf.includes('auto') || lf.includes('micro')
-  const isEI = lf.includes('individuel') || lf.includes('artisan') || lf.includes(' ei')
-    || lf === 'ei' || lf.includes('personne physique')
-
-  // Priorité : match exact legal_form → fallback premier lien dispo
-  if (isSociete && o.lien_societe) return o.lien_societe
-  if (isAuto && o.lien_autoentrepreneur) return o.lien_autoentrepreneur
-  if (isAuto && o.lien_independant) return o.lien_independant
-  if (isEI && o.lien_artisan) return o.lien_artisan
-  if (isEI && o.lien_independant) return o.lien_independant
-
-  // Fallback : premier lien disponible
-  return o.lien_independant || o.lien_artisan || o.lien_autoentrepreneur || o.lien_societe || null
-}
 
 // ── Bouton "Obtenir" — envoi direct selon le type de compte ──────────
 function ObtainButton({ doc, legalForm, isPt }: { doc: WalletDocConfig; legalForm: string | null; isPt?: boolean }) {
@@ -100,7 +16,7 @@ function ObtainButton({ doc, legalForm, isPt }: { doc: WalletDocConfig; legalFor
   const hasLink = o.lien || o.lien_societe || o.lien_artisan || o.lien_independant || o.lien_autoentrepreneur
   if (!hasLink) return null
 
-  const resolvedLink = resolveObtainLink(o, legalForm)
+  const resolvedLink = lienPourObtenir(o, legalForm)
   if (!resolvedLink) return null
 
   return (
@@ -120,8 +36,8 @@ function ObtainButton({ doc, legalForm, isPt }: { doc: WalletDocConfig; legalFor
 // ── Ligne document ───────────────────────────────────────────
 interface DocumentRowProps {
   docDef: WalletDocConfig
-  doc: WalletDoc | undefined
-  status: 'missing' | 'valid' | 'expiring' | 'expired'
+  doc: DocumentDepose | undefined
+  status: EtatDocument
   isLast: boolean
   uploading: boolean
   removing: boolean
@@ -137,7 +53,7 @@ interface DocumentRowProps {
   fileInputRef: (el: HTMLInputElement | null) => void
   onFileChange: (f: File) => void
   t: (key: string) => string
-  scanResult?: ScanResult
+  scanResult?: LectureDocument
   scanning?: boolean
   legalForm?: string | null
   isPt?: boolean
@@ -337,7 +253,7 @@ function DocumentRow({
 
 // ── Composant principal ──────────────────────────────────────
 /** `pays` : pays de la fiche d'une société BTP, dont il donne les documents ; absent pour l'artisan, qui suit la langue. */
-export default function WalletConformiteSection({ artisan, orgRole = 'artisan', pays }: { artisan: import('@/lib/types').Artisan; orgRole?: OrgRole; pays?: Country }) {
+export default function WalletConformiteSection({ artisan, orgRole = 'artisan', pays }: { artisan: import('@/lib/types').Artisan; orgRole?: RoleConformite; pays?: Country }) {
   const isSociete = orgRole === 'pro_societe' || orgRole === 'artisan'
   const isV5 = isSociete
   const tv = useThemeVars(isV5)
@@ -345,192 +261,12 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan', 
   const locale = useLocale()
   const isPt = locale === 'pt'
   const dateLocale = isPt ? 'pt-PT' : 'fr-FR'
-  const storageKey = `fixit_wallet_${artisan?.id}`
-
-  // Docs dynamiques selon le/les métier(s) de l'artisan — tri intelligent par corps de métier
-  // artisan.categories est un tableau de slugs ex: ['espaces-verts', 'nettoyage']
-  // Si vide mais NAF disponible (cas des sociétés inscrites avant l'auto-pré-sélection NAF),
-  // on dérive les catégories depuis le code NAF pour faire apparaître les bons docs (ex. décennale).
-  const rawCategories = (artisan as unknown as { categories?: string | string[] })?.categories ?? artisan?.category
-  const nafCode = (artisan as unknown as { naf_code?: string })?.naf_code
-  const resolvedCategories = resolveCategoriesWithNafFallback(rawCategories, nafCode)
-  const legalForm = ((artisan as unknown as { legal_form?: string })?.legal_form) || null
-  // Portugal : jeu de documents portugais (lib/wallet-conformite-pt.ts), le même pour l'artisan et la société BTP,
-  // plus l'habilitation IMPIC et le plan de sécurité pour le bâtiment, et le pacte social pour la société BTP.
-  const jeuPortugais = paysOuLangue(pays, isPt) === 'PT'
-    ? getWalletDocumentsPt({ categories: resolvedCategories, legalForm, societeBtp: orgRole === 'pro_societe' })
-    : null
-  const { docs: baseDocs, metierLabel, fallback } = jeuPortugais
-    ? { docs: isPt ? jeuPortugais.docs : jeuPortugais.docs.map(documentPtEnFrancais), metierLabel: null, fallback: jeuPortugais.fallback }
-    : getWalletDocuments(resolvedCategories.length > 0 ? resolvedCategories : undefined)
-
-  // Pour pro_societe : ajouter les docs société extra non déjà présents (Statuts + Attestation fiscale)
-  const listeDocuments = isSociete && !jeuPortugais
-    ? [...baseDocs, ...DOCS_SOCIETE_EXTRA.filter(extra => !baseDocs.some(d => d.id === extra.id))]
-    : baseDocs
-
-  const [docs, setDocs] = useState<Record<string, WalletDoc>>(() => {
-    if (typeof window === 'undefined') return {}
-    try {
-      const raw = JSON.parse(localStorage.getItem(storageKey) || '{}')
-      // Migration des anciens IDs (avant refacto dynamique)
-      const LEGACY_MAP: Record<string, string> = {
-        assurance_decennale: 'decennale',
-        carte_pro_btp: 'carte_btp',
-        passeport_prevention: 'carte_btp', // fusionné dans carte BTP
-      }
-      const migrated = { ...raw }
-      for (const [oldKey, newKey] of Object.entries(LEGACY_MAP)) {
-        if (migrated[oldKey] && !migrated[newKey]) {
-          migrated[newKey] = migrated[oldKey]
-          delete migrated[oldKey]
-        }
-      }
-      return migrated
-    } catch { return {} }
-  })
-  // Un document déjà déposé dans une case absente de la liste reste affiché : avec la liste portugaise, et, pour une
-  // société française, s'il a été déposé (ou s'affiche) en portugais, où elle voyait cette liste avant le 24/12/2026.
-  const resteAffiche = (id: string) => !!jeuPortugais || (!!pays && (isPt || nomDocumentPt(id) !== null))
-  const WALLET_DOCS = [
-    ...listeDocuments,
-    ...Object.entries(docs)
-      .filter(([id, doc]) => !!doc?.url && resteAffiche(id) && !listeDocuments.some(d => d.id === id))
-      .map(([id, doc]) => caseDocumentDejaDepose(id, doc.name, isPt)),
-  ]
-  const [uploading, setUploading] = useState<Record<string, boolean>>({})
-  const [removing, setRemoving] = useState<Record<string, boolean>>({})
-  const [savingExpiry, setSavingExpiry] = useState<Record<string, boolean>>({})
-  const [editExpiry, setEditExpiry] = useState<string | null>(null)
-  const [sendEmail, setSendEmail] = useState('')
-  const [showUploadModal, setShowUploadModal] = useState<string | null>(null)
-  const [scanResults, setScanResults] = useState<Record<string, any>>({})
-  const [scanning, setScanning] = useState<Record<string, boolean>>({})
+  const {
+    docs, WALLET_DOCS, metierLabel, fallback, legalForm, getStatus, lienDocument, handleUpload, uploading, scanning, scanResults,
+    setExpiry, savingExpiry, editExpiry, setEditExpiry, removeDoc, removing, sendEmail, setSendEmail, handleSendDossier,
+    showUploadModal, setShowUploadModal,
+  } = useConformite({ artisan, orgRole, pays })
   const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({})
-
-  const saveToStorage = (updated: Record<string, WalletDoc>) => {
-    setDocs(updated)
-    localStorage.setItem(storageKey, JSON.stringify(updated))
-  }
-
-  // Société BTP : « Voir » et « Envoyer le dossier » utilisent un lien frais (le lien gardé au dépôt cesse de s'ouvrir
-  // au bout de 7 jours) ; la valeur enregistrée n'est pas réécrite. Côté artisan, rien ne change.
-  const lienDocument = useLiensFrais(orgRole === 'pro_societe', Object.values(docs).map(d => d?.url))
-
-  const syncToSyndic = async (docKey: string, hasDocument: boolean, expiryDate?: string) => {
-    try {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session?.access_token) return
-      await fetch('/api/wallet-sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-        body: JSON.stringify({ docKey, hasDocument, expiryDate: expiryDate || null }),
-      })
-    } catch { /* best-effort */ }
-  }
-
-  const handleUpload = async (docKey: string, file: File) => {
-    if (!artisan?.id) return
-    setUploading(prev => ({ ...prev, [docKey]: true }))
-    try {
-      const { data: { session } } = await supabase.auth.getSession()
-      const fd = new FormData()
-      fd.append('file', file)
-      fd.append('bucket', 'artisan-documents')
-      fd.append('folder', `wallet/${artisan.id}/${docKey}`)
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        headers: session?.access_token ? { 'Authorization': `Bearer ${session.access_token}` } : {},
-        body: fd,
-      })
-      const data = await res.json()
-      if (data.url) {
-        const updated = { ...docs, [docKey]: { ...docs[docKey], url: data.url, uploadedAt: new Date().toISOString(), name: file.name } }
-        saveToStorage(updated)
-        syncToSyndic(docKey, true, docs[docKey]?.expiryDate)
-
-        // ── Scan anti-fraude en arrière-plan (PDF uniquement) ──
-        if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-          setScanning(prev => ({ ...prev, [docKey]: true }))
-          try {
-            const reader = new FileReader()
-            const base64 = await new Promise<string>((resolve) => {
-              reader.onload = () => {
-                const result = reader.result as string
-                resolve(result.split(',')[1] || result) // Retirer le prefix data:...
-              }
-              reader.readAsDataURL(file)
-            })
-            const scanRes = await fetch('/api/wallet-scan', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                ...(session?.access_token ? { 'Authorization': `Bearer ${session.access_token}` } : {}),
-              },
-              body: JSON.stringify({ fileBase64: base64, fileName: file.name, docKey, artisanId: artisan.id }),
-            })
-            const scanData = await scanRes.json()
-            if (scanData.scan) {
-              setScanResults(prev => ({ ...prev, [docKey]: scanData.scan }))
-              // Auto-fill date d'expiration si détectée
-              if (scanData.scan.extractedData?.validTo && !docs[docKey]?.expiryDate) {
-                const updatedWithExpiry = { ...updated, [docKey]: { ...updated[docKey], expiryDate: scanData.scan.extractedData.validTo } }
-                saveToStorage(updatedWithExpiry)
-                syncToSyndic(docKey, true, scanData.scan.extractedData.validTo)
-              }
-            }
-          } catch (scanErr) {
-            console.error('Scan anti-fraude error:', scanErr)
-          } finally {
-            setScanning(prev => ({ ...prev, [docKey]: false }))
-          }
-        }
-      } else {
-        // Réponse en erreur (session, droits, limite d'envois, format, taille, serveur) : rien n'est enregistré, on le
-        // dit. Jamais data.error tel quel : français (anglais pour la limite d'envois), parfois un détail interne.
-        toast.error(t('proDash.messagerie.docErreurEnvoi'))
-      }
-    } catch (e) {
-      console.error('Upload wallet doc error:', e)
-      toast.error(t('proDash.messagerie.docErreurEnvoi'))
-    } finally {
-      setUploading(prev => ({ ...prev, [docKey]: false }))
-      setShowUploadModal(null)
-    }
-  }
-
-  const setExpiry = async (docKey: string, date: string) => {
-    setSavingExpiry(prev => ({ ...prev, [docKey]: true }))
-    try {
-      const updated = { ...docs, [docKey]: { ...docs[docKey], expiryDate: date } }
-      saveToStorage(updated)
-      setEditExpiry(null)
-      if (updated[docKey]?.url) await syncToSyndic(docKey, true, date)
-    } finally {
-      setSavingExpiry(prev => ({ ...prev, [docKey]: false }))
-    }
-  }
-
-  const removeDoc = async (docKey: string) => {
-    setRemoving(prev => ({ ...prev, [docKey]: true }))
-    try {
-      const updated = { ...docs }
-      delete updated[docKey]
-      saveToStorage(updated)
-      await syncToSyndic(docKey, false)
-    } finally {
-      setRemoving(prev => ({ ...prev, [docKey]: false }))
-    }
-  }
-
-  const getStatus = (doc: WalletDoc | undefined): 'missing' | 'valid' | 'expiring' | 'expired' => {
-    if (!doc?.url) return 'missing'
-    if (!doc.expiryDate) return 'valid'
-    const diff = (new Date(doc.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-    if (diff < 0) return 'expired'
-    if (diff < 60) return 'expiring'
-    return 'valid'
-  }
 
   // Compteurs
   const obligatoryDocs = WALLET_DOCS.filter(d => d.obligatoire)
@@ -541,17 +277,6 @@ export default function WalletConformiteSection({ artisan, orgRole = 'artisan', 
   const actionsRequired = expiringCount + expiredCount + missingCount
   const pct = Math.round((validCount / WALLET_DOCS.length) * 100)
   const obligatoryMissing = obligatoryDocs.filter(d => getStatus(docs[d.id]) !== 'valid' && getStatus(docs[d.id]) !== 'expiring').length
-
-  const handleSendDossier = () => {
-    const lines = WALLET_DOCS.filter(d => docs[d.id]?.url).map(d => `${d.nom}${isPt ? ':' : ' :'} ${lienDocument(docs[d.id].url)}`).join('\n')
-    const subject = encodeURIComponent(isPt
-      ? `${t('proDash.wallet.dossierConformiteSubject')}: ${artisan?.company_name || 'Profissional'}`
-      : `${t('proDash.wallet.dossierConformiteSubject')} — ${artisan?.company_name || 'Artisan'}`)
-    const greeting = locale === 'pt' ? 'Olá' : 'Bonjour'
-    const closing = locale === 'pt' ? 'Com os melhores cumprimentos' : 'Cordialement'
-    const body = encodeURIComponent(`${greeting},\n\n${t('proDash.wallet.dossierConformiteBody')} ${artisan?.company_name || ''}${isPt ? ':' : ' :'}\n\n${lines}\n\n${closing},\n${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`)
-    window.open(`mailto:${encodeURIComponent(sendEmail || '')}?subject=${subject}&body=${body}`)
-  }
 
   // ═══════════════════════════════════════════════════════
   // V5 RENDER — pro_societe uses the v5 design system

@@ -50,6 +50,8 @@ export function LienEcran({ vers, aller, children, ...attributs }: Readonly<Lien
 interface EnTeteEcranProps {
   titre: string
   sousTitre?: ReactNode
+  /** Classe de la feuille qui le met en page : un nom suivi d'étiquettes (`ma-sub`). */
+  classeSousTitre?: string
   /** Rubrique du menu qui contient l'écran, pour le fil « Tableau de bord › Chantiers ». Absente : pas de fil. */
   rubrique?: string
   aller: Aller
@@ -66,7 +68,7 @@ interface EnTeteEcranProps {
 }
 
 /** En-tête d'un écran du design final : fil, titre, sous-titre et boutons. */
-export function EnTeteEcran({ titre, sousTitre, rubrique, aller, parent, lectureSeule = false, suite, actions, classeActions }: Readonly<EnTeteEcranProps>) {
+export function EnTeteEcran({ titre, sousTitre, classeSousTitre, rubrique, aller, parent, lectureSeule = false, suite, actions, classeActions }: Readonly<EnTeteEcranProps>) {
   const isPt = useLocale() === 'pt'
   return (
     <div className={rubrique ? 'page-head mod' : 'page-head'}>
@@ -90,7 +92,7 @@ export function EnTeteEcran({ titre, sousTitre, rubrique, aller, parent, lecture
           {lectureSeule && <span className="tag">{isPt ? 'Só leitura' : 'Lecture seule'}</span>}
           {suite}
         </div>
-        {sousTitre && <p className="sub">{sousTitre}</p>}
+        {sousTitre && <p className={classes('sub', classeSousTitre)}>{sousTitre}</p>}
       </div>
       {actions && <div className={classes('actions', classeActions)}>{actions}</div>}
     </div>
