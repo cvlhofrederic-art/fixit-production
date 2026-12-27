@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Garde-fous des parcours E2E du module administrateur judiciaire (premier lot : Trésorerie, Appels de fonds, Sinistres ;
- * voie A, décision du 16/12/2026).
+ * voie A, décision du 16/12/2026 ; second lot : Comptes bancaires, Rapprochement, Ordonnances & missions).
  *
  * Ce dépôt est PUBLIC et le rapport Playwright est publié en artefact. Le job e2e-judiciaire de tests.yml construit donc
  * un build de production À PART, sans aucun secret : NEXT_PUBLIC_SUPABASE_URL vise un faux serveur d'authentification
@@ -19,7 +19,11 @@
  * - le texte des specs et fixtures : données fictives seulement (e-mails @exemple.test, IBAN d'exemple déjà publiés dans
  *   le dépôt), ni adresse de production, ni variable d'environnement, ni code de l'application importé, ni donnée semée
  *   par script ; copropriété créée et vérifiée dans le sélecteur avant chaque écran en données réelles ; aucune assertion
- *   sur « Restaurer la démonstration » (bouton appelé à disparaître en données réelles).
+ *   sur « Restaurer la démonstration » (bouton appelé à disparaître en données réelles) ;
+ * - second lot : mandat des Ordonnances créé à l'écran par Fixy depuis l'ordonnance fictive, jamais depuis son
+ *   « Exemple » ; alerte des missions expirées vue présente avant qu'on se fie à son absence ; solde d'un compte lu en
+ *   tête de sa cellule « Solde », jamais dans le texte de sa ligne, et titre du solde d'ouverture proposé lu par la regex
+ *   confrontée à l'écran.
  * Suites des PR fusionnées le 22/12/2026 :
  * - accès réservé au cabinet (#1026) : le job liste le seul compte FICTIF des parcours dans AJ_CABINETS_AUTORISES, et la
  *   vraie règle du module (acces-cabinet.ts) ouvre la page au compte syndic que rend le faux serveur ; un troisième jeton
@@ -621,6 +625,8 @@ describe('fixtures communes (e2e-judiciaire/fixtures.ts)', () => {
     }
     // mode.ts n'importe rien : l'importer dans les fixtures n'amène aucun autre code de l'application dans Playwright.
     expect(lire('lib/administrateur-judiciaire/mode.ts')).not.toMatch(/^import\b/m)
+    // Second lot compris : aucun fichier des parcours n'écrit une clé du module en clair.
+    for (const fichier of fichiersE2e) expect(texteE2e(fichier)).not.toMatch(/localStorage\.setItem\(\s*['"`]vitfix\.aj\./)
   })
 })
 
@@ -628,6 +634,25 @@ describe('texte des specs et fixtures (dépôt public, rapport publié)', () => 
   it('le premier lot est là : accès, coquille, Trésorerie, Appels de fonds, Sinistres', () => {
     for (const spec of ['acces.spec.ts', 'coquille.spec.ts', 'tresorerie.spec.ts', 'appels.spec.ts', 'sinistres.spec.ts'])
       expect(specs).toContain(spec)
+  })
+
+  it('le second lot est là : Comptes bancaires, Rapprochement, Ordonnances & missions', () => {
+    for (const spec of ['comptes-bancaires.spec.ts', 'rapprochement.spec.ts', 'ordonnances.spec.ts']) expect(specs).toContain(spec)
+  })
+
+  // Second lot, « Banque et recouvrement ». Avec une regex, Playwright lit le texte brut, sans normaliser les espaces. Dans
+  // le texte de la ligne d'un compte, l'IBAN touche le solde (« …849472,94 € ») et « dont ouverture … » le suit : un solde
+  // sans signe n'y serait pas trouvé, ou serait trouvé dans « dont ouverture ». Soldes et titre de la proposition se lisent
+  // par les regex que e2e-judiciaire-donnees.test.ts confronte au vrai écran.
+  it('Banque et recouvrement : solde d’un compte lu en tête de sa cellule, titre de la proposition lu par la regex confrontée à l’écran', () => {
+    const aides = texteE2e('aides-banque.ts')
+    expect(aides).toMatch(/export async function verifierSoldeCompte\(/)
+    expect(aides).toContain('regexSoldeCompte(montant)')
+    expect(aides).toContain('regexTitreSoldeOuverturePropose(')
+    expect(aides).not.toContain('Solde d’ouverture proposé')
+    for (const fichier of ['aides-banque.ts', 'comptes-bancaires.spec.ts', 'rapprochement.spec.ts'])
+      expect(texteE2e(fichier), fichier).not.toMatch(/toContainText\(regexMontant\(/)
+    for (const spec of ['comptes-bancaires.spec.ts', 'rapprochement.spec.ts']) expect(texteE2e(spec), spec).toContain('verifierSoldeCompte(page, ')
   })
 
   describe.each(fichiersE2e)('%s', (fichier) => {
@@ -665,7 +690,8 @@ describe('texte des specs et fixtures (dépôt public, rapport publié)', () => 
     })
   })
 
-  describe.each(['tresorerie.spec.ts', 'appels.spec.ts', 'sinistres.spec.ts'])('%s, données réelles', (fichier) => {
+  const specsAvecCoproCreee = ['tresorerie.spec.ts', 'appels.spec.ts', 'sinistres.spec.ts', 'comptes-bancaires.spec.ts', 'rapprochement.spec.ts']
+  describe.each(specsAvecCoproCreee)('%s, données réelles', (fichier) => {
     const source = texteE2e(fichier)
 
     it('copropriété créée à l’écran, puis vérifiée dans le sélecteur du haut avant l’écran', () => {
@@ -673,6 +699,55 @@ describe('texte des specs et fixtures (dépôt public, rapport publié)', () => 
       const creation = source.indexOf('creerCopropriete(page')
       expect(creation).toBeGreaterThanOrEqual(0)
       expect(source.indexOf('verifierCoproChoisie(page', creation)).toBeGreaterThan(creation)
+    })
+  })
+
+  // Second lot. L'assistant « Enregistrer une ordonnance » de l'écran est simulé : en données réelles, le mandat naît de
+  // l'ordonnance fictive lue par Fixy (onglet Tableau), comme le ferait le gestionnaire.
+  describe('ordonnances.spec.ts', () => {
+    const source = texteE2e('ordonnances.spec.ts')
+    const aides = texteE2e('aides-mandats.ts')
+    const debutReel = source.indexOf("test.use({ mode: 'reel' })")
+
+    it('un parcours en démonstration (avant les données réelles), puis les données réelles', () => {
+      expect(debutReel).toBeGreaterThan(0)
+      expect(source.slice(0, debutReel)).toMatch(/\btest\('/)
+    })
+
+    it('données réelles : mandat créé à l’écran depuis l’ordonnance fictive (« Créer le mandat avec cette source »), puis choisi et vérifié dans le sélecteur du haut', () => {
+      expect(aides).toMatch(/export async function creerMandatDepuisOrdonnance\(/)
+      expect(aides).toContain("'Créer le mandat avec cette source'")
+      const creation = source.indexOf('creerMandatDepuisOrdonnance(page', debutReel)
+      expect(creation).toBeGreaterThan(debutReel)
+      expect(source.indexOf('choisirCopro(page', creation)).toBeGreaterThan(creation)
+      expect(source.indexOf('verifierCoproChoisie(page', creation)).toBeGreaterThan(creation)
+    })
+
+    it('texte d’ordonnance tiré des données fictives, jamais du bouton « Exemple » de Fixy (noms d’allure réelle)', () => {
+      expect(source).toContain("from './donnees-fictives'")
+      for (const texte of [source, aides]) expect(texte).not.toMatch(/name: 'Exemple'/)
+    })
+
+    it('aucune assertion sur « Demander la prorogation » ni sur l’étiquette de la tuile des missions expirées (textes appelés à changer)', () => {
+      for (const texte of [source, aides]) {
+        expect(texte).not.toContain('Demander la prorogation')
+        expect(texte).not.toContain('prorogation à demander')
+      }
+    })
+
+    // Un sélecteur dont on n'affirme que l'absence passerait encore si le titre de l'alerte changeait de forme : il est
+    // d'abord vu présent (une seule fois) sur le vrai titre, dans chaque parcours où la mission expirée est affichée.
+    it('alerte « Mission(s) expirée(s) : » vue présente (toHaveCount(1)) partout où la mission expirée est affichée, avant qu’on se fie à son absence', () => {
+      const PRESENTE = 'expect(alerteExpirees(page)).toHaveCount(1)'
+      const ABSENTE = 'expect(alerteExpirees(page)).toHaveCount(0)'
+      const parcours = source.split(/\n\s*test\('/).slice(1)
+      const avecMissionExpiree = parcours.filter((texte) => texte.includes('alerteMissionExpiree(page'))
+      // Démonstration (avant le choix de la copropriété proche) et données réelles (ORDONNANCE_EXPIREE).
+      expect(avecMissionExpiree).toHaveLength(2)
+      for (const texte of avecMissionExpiree) expect(texte).toContain(PRESENTE)
+      expect(source).toContain(ABSENTE)
+      for (const texte of parcours.filter((t) => t.includes(ABSENTE) && t.includes(PRESENTE)))
+        expect(texte.indexOf(PRESENTE)).toBeLessThan(texte.indexOf(ABSENTE))
     })
   })
 
