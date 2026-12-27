@@ -2,7 +2,7 @@
 
 import { useId, useLayoutEffect, useReducer, useState, type ComponentProps, type ElementType, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { classes } from './classes'
+import { CASE_ANCREE, classes, LIBELLE_ANCRE } from './classes'
 import type { TeinteTuile } from './Etiquettes'
 
 /**
@@ -161,8 +161,8 @@ interface InterrupteurProps extends Omit<ComponentProps<'input'>, 'type' | 'chil
 export function Interrupteur({ libelle, aide, className, title, ...attributs }: Readonly<InterrupteurProps>) {
   const texte = <b>{libelle}</b>
   return (
-    <label className={className ? `${className} bo-sw` : 'bo-sw'} title={title}>
-      <input {...attributs} type="checkbox" role="switch" />
+    <label className={className ? `${className} bo-sw` : 'bo-sw'} title={title} style={LIBELLE_ANCRE}>
+      <input {...attributs} type="checkbox" role="switch" style={CASE_ANCREE} />
       <span className="sw" />
       {aide ? <span>{texte}<small className="cap">{aide}</small></span> : texte}
     </label>

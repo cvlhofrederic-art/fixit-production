@@ -212,6 +212,12 @@ describe('interrupteur', () => {
     expect(screen.getByText('Réservé au gérant')).toBeInTheDocument()
     expect(screen.getByTitle('Portail inactif')).toHaveClass('pt-sw', 'bo-sw')
   })
+
+  it('sa case invisible a la place et la taille de son libellé : laissée libre, elle ne défilait pas avec la fenêtre et prenait les clics des autres champs', () => {
+    render(<Interrupteur libelle="Inactif" />)
+    expect(screen.getByRole('switch').closest('label')).toHaveStyle({ position: 'relative' })
+    expect(screen.getByRole('switch')).toHaveStyle({ top: '0px', left: '0px', width: '100%', height: '100%' })
+  })
 })
 
 type Reglages = Partial<Pick<ComponentProps<typeof Fenetre>, 'action' | 'avecAnnuler' | 'suppression' | 'pret' | 'erreur' | 'valider' | 'gardeAuVoile'>>
