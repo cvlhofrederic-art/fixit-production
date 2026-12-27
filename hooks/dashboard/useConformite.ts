@@ -211,7 +211,8 @@ export function useConformite({ artisan, orgRole, pays, relire = false }: Entree
     const greeting = isPt ? 'Olá' : 'Bonjour'
     const closing = isPt ? 'Com os melhores cumprimentos' : 'Cordialement'
     const telephone = artisan?.phone ? '\n' + artisan.phone : ''
-    const body = encodeURIComponent(`${greeting},\n\n${t('proDash.wallet.dossierConformiteBody')} ${nom}${deuxPoints}\n\n${lines}\n\n${fin && `${fin}\n\n`}${closing},\n${nom}${telephone}`)
+    const suite = fin && `${fin}\n\n`
+    const body = encodeURIComponent(`${greeting},\n\n${t('proDash.wallet.dossierConformiteBody')} ${nom}${deuxPoints}\n\n${lines}\n\n${suite}${closing},\n${nom}${telephone}`)
     return `mailto:${encodeURIComponent(sendEmail || '')}?subject=${subject}&body=${body}`
   }
   const handleSendDossier = () => { window.open(adresseDuDossier()) }

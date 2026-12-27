@@ -193,12 +193,12 @@ const guillemets = (mot: string) => `«${INSECABLE}${mot}${INSECABLE}»`
 function Retrait({ ligne: { id, nom, fichier, horsListe }, retirer, fermer }: Readonly<{ ligne: LigneDocument; retirer: () => boolean; fermer: () => void }>) {
   const isPt = useLocale() === 'pt'
   const nomDuFichier = fichier?.nom || (isPt ? 'o ficheiro' : 'le fichier')
-  const supprimer = async () => {
+  const supprimer = () => {
     const retire = retirer()
     // Le bouton de la ligne part avec le document : le clavier passe à celui qui en dépose un autre, ou à la ligne d'avant.
     const reste = horsListe ? '.cf-r:last-child' : `[data-document="${CSS.escape(id)}"]`
     if (retire) requestAnimationFrame(() => document.querySelector<HTMLElement>(`${reste} .cf-a button`)?.focus({ preventScroll: true }))
-    return retire
+    return Promise.resolve(retire)
   }
   const passe = isPt ? ' O documento passa a «Em falta».' : ` Le document passe à ${guillemets('Manquant')}.`
   const suite = horsListe ? '' : passe

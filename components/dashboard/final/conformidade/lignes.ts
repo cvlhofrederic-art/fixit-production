@@ -131,7 +131,7 @@ export function validiteEnMots({ echeance, jours = 0, sansDuree }: LigneDocument
   const le = jourMoisAnnee(dateDeCle(echeance))
   if (jours < 0) return isPt ? `Expirou a ${le}` : `Expiré le ${le}`
   if (jours === 0) return isPt ? 'Expira hoje' : "Expire aujourd'hui"
-  return `${isPt ? `Válido até ${le}` : `Valide jusqu'au ${le}`} · ${enJours(jours, isPt)}`
+  return `${isPt ? 'Válido até' : "Valide jusqu'au"} ${le} · ${enJours(jours, isPt)}`
 }
 
 /** Un an remplit la barre ; elle garde un bout visible jusqu'au dernier jour, et reste pleine pour un document sans durée. */
