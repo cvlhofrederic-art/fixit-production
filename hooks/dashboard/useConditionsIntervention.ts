@@ -10,6 +10,7 @@ import {
 } from '@/lib/conditions-intervention-formulaire'
 import type { IssueConditions, ReponseEnregistrement } from '@/lib/conditions-intervention-messages'
 import { supabase } from '@/lib/supabase'
+import { apresLEnvoi, envoiEnCours, suivreLEnvoi } from './envoisDuProfil'
 
 /**
  * Compte invité : dernière valeur enregistrée, par fiche, le temps de la session. Un écran se remonte à chaque passage et
@@ -17,6 +18,13 @@ import { supabase } from '@/lib/supabase'
  * toujours sa fiche (un co-gérant a pu la changer entre-temps).
  */
 const derniersEnregistrements = new Map<string, ConditionsIntervention | null>()
+
+/** Conditions d'un compte invité : celles qu'il vient d'enregistrer, à défaut celles reçues avec le tableau de bord. */
+export function conditionsGardees(ficheId: string | undefined, recues: unknown): unknown {
+  return ficheId && derniersEnregistrements.has(ficheId) ? derniersEnregistrements.get(ficheId) : recues
+}
+
+const cleDEnvoi = (ficheId: string) => `conditions-${ficheId}`
 
 /** Code PostgreSQL « colonne inconnue » : migration 20261128q pas encore lancée, rien à relire. */
 const COLONNE_ABSENTE = '42703'
@@ -65,13 +73,17 @@ export function useConditionsIntervention({ ficheId, conditionsDeLaSociete }: En
       setLectureImpossible(false)
       setPret(true)
     }
+    const attente = ficheId && envoiEnCours(cleDEnvoi(ficheId)) ? apresLEnvoi(cleDEnvoi(ficheId)) : null
     if (conditionsDeLaSocieteRef.current !== undefined) {
-      appliquer(ficheId && derniersEnregistrements.has(ficheId) ? derniersEnregistrements.get(ficheId) : conditionsDeLaSocieteRef.current)
-      return
+      const appliquerCellesDeLaSociete = () => appliquer(conditionsGardees(ficheId, conditionsDeLaSocieteRef.current))
+      if (attente) void attente.then(appliquerCellesDeLaSociete)
+      else appliquerCellesDeLaSociete()
+      return () => { annule = true }
     }
     if (!ficheId) return
     void (async () => {
       try {
+        if (attente) await attente
         const { data, error } = await supabase
           .from('profiles_artisan')
           .select('conditions_intervention')
@@ -98,8 +110,7 @@ export function useConditionsIntervention({ ficheId, conditionsDeLaSociete }: En
     return lu.ok ? lu.conditions : null
   }, [formulaire, aujourdhui])
 
-  const enregistrer = async (): Promise<IssueConditions> => {
-    if (!ficheId || !pret) return { issue: 'fermé' }
+  const envoyer = async (fiche: string): Promise<IssueConditions> => {
     const lu = conditionsDepuisFormulaire(formulaire, aujourdhui)
     if (!lu.ok) return { issue: 'saisie', erreur: lu.erreur }
     const valeur = conditionsSansContenu(lu.conditions) ? null : lu.conditions
@@ -114,7 +125,7 @@ export function useConditionsIntervention({ ficheId, conditionsDeLaSociete }: En
       const corps = await res.json().catch(() => ({})) as ReponseEnregistrement
       // Une réponse « partielle » n'a pas enregistré les conditions : ce n'est pas un succès.
       if (!res.ok || corps.partial === true) return { issue: 'réponse', statut: res.status, corps }
-      if (conditionsDeLaSocieteRef.current !== undefined) derniersEnregistrements.set(ficheId, valeur)
+      if (conditionsDeLaSocieteRef.current !== undefined) derniersEnregistrements.set(fiche, valeur)
       setEnregistrees(valeur)
       return { issue: 'enregistrées' }
     } catch (error_) {
@@ -123,6 +134,11 @@ export function useConditionsIntervention({ ficheId, conditionsDeLaSociete }: En
     } finally {
       setEnregistrement(false)
     }
+  }
+
+  const enregistrer = async (): Promise<IssueConditions> => {
+    if (!ficheId || !pret) return { issue: 'fermé' }
+    return suivreLEnvoi(cleDEnvoi(ficheId), envoyer(ficheId))
   }
 
   return {

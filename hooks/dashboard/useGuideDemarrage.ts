@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLectureDeLEcran, type EtatLecture } from '@/hooks/dashboard/useLectureDocuments'
+import { conditionsGardees } from '@/hooks/dashboard/useConditionsIntervention'
 import { estLue, type MembrePainel, type ObraPainel } from '@/hooks/dashboard/usePainelBtp'
 import { cleCatalogueBTP, lireCatalogueAuServeur, lireCatalogueLocal } from '@/lib/btp/catalogue-prestations'
 import { documentsLisibles, estBrouillon } from '@/lib/btp/factures'
 import type { PrestationItem } from '@/lib/btp/prestations'
 import { rubriquesManquantes, type ComplementsDuProfil } from '@/lib/btp/profil-societe'
-import { estFicheEnTeteSeulement, estSousCompteSociete } from '@/lib/documents/identite-documents'
+import { estFicheEnTeteSeulement, estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { estDuType } from '@/lib/documents/liste-effective'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
@@ -96,7 +97,7 @@ async function lireComplements(artisan: Artisan): Promise<ComplementsDuProfil> {
   const paiement = await lireReponse('/api/artisan-payment-info') as InfosPaiement
   if (estSousCompteSociete(artisan)) {
     const { intervention_zones: zones, conditions_intervention: conditions } = artisan as { intervention_zones?: unknown; conditions_intervention?: unknown }
-    return { paiement, zones, conditions }
+    return { paiement, zones, conditions: conditionsGardees(idFicheDocuments(artisan), conditions) }
   }
   const { data, error } = await supabase.from('profiles_artisan').select('intervention_zones, conditions_intervention').eq('id', artisan.id).single()
   if (error) throw new Error(`zones et conditions non lues : ${error.message}`)
