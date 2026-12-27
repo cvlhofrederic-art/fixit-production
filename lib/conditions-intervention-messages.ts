@@ -28,7 +28,7 @@ export interface ReponseEnregistrement { error?: unknown; code?: unknown; partia
  * Refus ou enregistrement incomplet, dit au pro dans sa langue : jamais le texte brut du serveur (en français, avec des
  * noms de colonnes), sauf un refus qui a son code (droits d'un compte invité, lib/documents/messages-refus.ts).
  */
-function messageEchec(statut: number, corps: ReponseEnregistrement, isPt: boolean): string {
+export function messageEchec(statut: number, corps: ReponseEnregistrement, isPt: boolean): string {
   if (typeof corps.code === 'string') {
     return messageRefusDocuments({ message: typeof corps.error === 'string' ? corps.error : '', code: corps.code }, isPt)
   }

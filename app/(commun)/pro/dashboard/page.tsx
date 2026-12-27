@@ -174,6 +174,7 @@ const PhotosFinal = dynamic(() => import('@/components/dashboard/final/photos/Ph
 const ReferencesFinal = dynamic(() => import('@/components/dashboard/final/referencias/ReferencesFinal'), { ssr: false, loading: SectionLoader })
 const MeteoFinal = dynamic(() => import('@/components/dashboard/final/meteo/MeteoFinal'), { ssr: false, loading: SectionLoader })
 const ParrainageFinal = dynamic(() => import('@/components/dashboard/final/parrainage/ParrainageFinal'), { ssr: false, loading: SectionLoader })
+const PerfilFinal = dynamic(() => import('@/components/dashboard/final/perfil/PerfilFinal'), { ssr: false, loading: SectionLoader })
 const PipelineFinal = dynamic(() => import('@/components/dashboard/final/pipeline/PipelineFinal'), { ssr: false, loading: SectionLoader })
 const OutillageFinal = dynamic(() => import('@/components/dashboard/final/outillage/OutillageFinal'), { ssr: false, loading: SectionLoader })
 const SegurosFinal = dynamic(() => import('@/components/dashboard/final/seguros/SegurosFinal'), { ssr: false, loading: SectionLoader })
@@ -1594,6 +1595,13 @@ function DashboardPage() {
           {/* ────── PARAMETRES ────── */}
           {activePage === 'settings' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nas definições' : 'Erreur dans les paramètres'}>
+            {designFinal && artisan && paysSociete ? (
+              <PerfilFinal
+                artisan={artisan} {...entreeEcranFinal} reglages={setHook} changerLaFiche={setArtisan} initials={initials} pays={paysSociete}
+                ficheModifiable={peutModifierFicheDeMonProfil(estSousCompteSociete(artisan), proPermissions)} ficheEnTeteSeulement={ficheEnTeteSeulement}
+                designFinalPermis={finalPermis} accepteAuto={autoAccept} basculerAcceptation={toggleAutoAccept}
+              />
+            ) : (
             <SettingsSection
               artisan={artisan!}
               orgRole={orgRole}
@@ -1618,6 +1626,7 @@ function DashboardPage() {
               uploadMsg={uploadMsg}
               setUploadMsg={setUploadMsg}
             />
+            )}
             </SectionErrorBoundary>
           )}
 

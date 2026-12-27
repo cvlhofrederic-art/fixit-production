@@ -4,6 +4,9 @@ import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import type { Annonce } from './annonce'
 
+/** `refus` : code du service de connexion, dont le texte n'existe qu'en anglais. */
+export type AnnonceDuMotDePasse = Annonce & { refus?: string }
+
 export function checkPasswordStrength(val: string) {
   const hasLen = val.length >= 12
   const hasUpper = /[A-Z]/.test(val)
@@ -20,13 +23,13 @@ export function useMotDePasse(t: (cle: string) => string) {
   const [saving, setSaving] = useState(false)
   const strength = checkPasswordStrength(newPassword)
 
-  const changer = async (): Promise<Annonce> => {
+  const changer = async (): Promise<AnnonceDuMotDePasse> => {
     if (strength.score < 4) return { text: t('proDash.settings.pwdTooShort'), type: 'error' }
     if (newPassword !== confirmPassword) return { text: t('proDash.settings.pwdMismatch'), type: 'error' }
     setSaving(true)
     try {
       const { error } = await supabase.auth.updateUser({ password: newPassword })
-      if (error) return { text: error.message, type: 'error' }
+      if (error) return { text: error.message, type: 'error', refus: error.code ?? 'inconnu' }
       setNewPassword('')
       setConfirmPassword('')
       return { text: t('proDash.settings.pwdSuccess'), type: 'success' }

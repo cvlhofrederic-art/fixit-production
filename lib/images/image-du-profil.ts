@@ -20,7 +20,8 @@ export function refusDuFichier(fichier: File, image: ImageDuProfil, isPt: boolea
 
 /**
  * Photo ou logo enregistré tout de suite, ramené à 512 px de côté (lib/images/redimensionner-image.ts) : quelques dizaines
- * de Ko dans Storage, les PDF et la fiche publique. Rend l'adresse enregistrée ; lève le refus, dit dans la langue de l'écran.
+ * de Ko dans Storage, les PDF et la fiche publique. Rend l'adresse enregistrée ; lève le refus, avec son code en `cause` : sans code, il n'est écrit qu'en
+ * français par la route.
  */
 export async function enregistrerLImage(fichier: File, image: ImageDuProfil, { isPt, montrer }: { isPt: boolean; montrer: (apercu: string) => void }): Promise<string | undefined> {
   const { dataUrl: base64 } = await redimensionnerImage(fichier)
@@ -32,7 +33,7 @@ export async function enregistrerLImage(fichier: File, image: ImageDuProfil, { i
     body: JSON.stringify({ base64, field: image }),
   })
   const data = await res.json()
-  if (!res.ok) throw new Error(messageRefusDocuments({ message: data.error || (isPt ? 'Erro' : 'Erreur'), code: data.code }, isPt))
+  if (!res.ok) throw new Error(messageRefusDocuments({ message: data.error || (isPt ? 'Erro' : 'Erreur'), code: data.code }, isPt), { cause: data.code })
   return data.url
 }
 

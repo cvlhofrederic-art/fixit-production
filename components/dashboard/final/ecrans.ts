@@ -57,6 +57,7 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   agent_alfredo: () => import('./agentes/AgentesFinal'),
   agent_tempo: () => import('./agentes/AgentesFinal'),
   espace_salarie: () => import('./minha-area/MinhaAreaFinal'),
+  settings: () => import('./perfil/PerfilFinal'),
 }
 
 /** Un écran refait a son propre en-tête, avec son fil « Tableau de bord › rubrique ». */

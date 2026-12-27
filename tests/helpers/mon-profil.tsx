@@ -37,17 +37,16 @@ type Reponse = { statut?: number; corps?: unknown } | 'coupure'
 /** Serveur de « Mon profil » : ce qu'il rend pour chaque adresse, et ce que l'écran lui envoie, dans l'ordre. */
 export function serveurDuProfil({ paiement = {}, envois = {} }: { paiement?: Reponse; envois?: Record<string, Reponse> } = {}): Envoi[] {
   const recus: Envoi[] = []
-  const rendre = (reponse: Reponse): Response => {
-    if (reponse === 'coupure') throw new TypeError('Failed to fetch')
-    return Response.json(reponse.corps ?? {}, { status: reponse.statut ?? 200 })
-  }
-  vi.stubGlobal('fetch', vi.fn(async (entree: RequestInfo | URL, init?: RequestInit) => {
+  const rendre = (reponse: Reponse): Promise<Response> => (reponse === 'coupure'
+    ? Promise.reject(new TypeError('Failed to fetch'))
+    : Promise.resolve(Response.json(reponse.corps ?? {}, { status: reponse.statut ?? 200 })))
+  vi.stubGlobal('fetch', vi.fn((entree: RequestInfo | URL, init?: RequestInit) => {
     const adresse = String(entree)
     if (init?.method === 'POST') {
       recus.push({ adresse, corps: JSON.parse(String(init.body)) })
       return rendre(envois[adresse] ?? {})
     }
-    if (!adresse.includes('/api/artisan-payment-info')) return Response.json({})
+    if (!adresse.includes('/api/artisan-payment-info')) return rendre({})
     const lue = { paiement_modes: MODES, paiement_mention_devis: true, paiement_mention_facture: false }
     return rendre(paiement === 'coupure' ? paiement : { corps: lue, ...paiement })
   }))

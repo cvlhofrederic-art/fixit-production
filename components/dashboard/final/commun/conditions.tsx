@@ -68,7 +68,10 @@ function visiteEnBref({ delai_visite: delai, visite, visite_prix_ttc: prix }: Co
 }
 
 const gratuite = (isPt: boolean): string => (isPt ? 'gratuita' : 'gratuite')
-const payante = (prix: number | null, isPt: boolean): string => `${isPt ? 'paga' : 'payante'}${prix === null ? '' : ` (${formaterPrixVisite(prix)})`}`
+function payante(prix: number | null, isPt: boolean): string {
+  const mot = isPt ? 'paga' : 'payante'
+  return prix === null ? mot : `${mot} (${formaterPrixVisite(prix)})`
+}
 
 const JOURS = 14
 
