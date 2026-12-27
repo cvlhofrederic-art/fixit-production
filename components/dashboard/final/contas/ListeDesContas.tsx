@@ -28,7 +28,7 @@ export interface GestesDeConta {
 interface ListeProps {
   /** Lignes montrées, la plus récente d'abord. */
   lignes: readonly ContaEcran[]
-  /** Toutes les dépenses du mois : le total d'un jour ne dépend pas des filtres. */
+  /** Toutes les dépenses du mois : le total d'un jour ne dépend pas des filtres. Vide pour un mois coupé : le total serait faux. */
   contas: readonly ContaEcran[]
   gestion: boolean
   pays: Country
@@ -78,7 +78,7 @@ function colonnesDe(contexte: Contexte): readonly Colonne<ContaEcran>[] {
     {
       id: 'etat', titre: isPt ? 'Estado' : 'État', telephone: ['statut'],
       cellule: (conta, rangees) => (
-        <span className="c2">
+        <span className="c2" style={{ maxWidth: 'none' }}>
           <EtatDeLaConta conta={conta} isPt={isPt} />
           {conta.rembourseLe && <small>{isPt ? 'a' : 'le'} {jourDeLaConta(conta.rembourseLe)}</small>}
           {!conta.nifEmpresa && <small>{T.sansNif}</small>}
@@ -98,7 +98,8 @@ function colonnesDe(contexte: Contexte): readonly Colonne<ContaEcran>[] {
 /** « 03/12 » ; au survol et à la voix, ce que ce jour-là a coûté. */
 function JourDeLaDepense({ date, total }: Readonly<{ date: string; total: string }>) {
   if (!dateValide(date)) return ABSENT
-  return <span title={total}><b className="ref">{jourMois(dateDeCle(date))}</b><span className="ax-sr">{POINT}{total}</span></span>
+  const jour = <b className="ref">{jourMois(dateDeCle(date))}</b>
+  return total ? <span title={total}>{jour}<span className="ax-sr">{POINT}{total}</span></span> : jour
 }
 
 function Depense({ conta, rangees, isPt }: Readonly<{ conta: ContaEcran; rangees: ReactNode; isPt: boolean }>) {

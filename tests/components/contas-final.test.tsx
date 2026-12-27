@@ -285,10 +285,14 @@ describe('quand la lecture échoue', () => {
     const { serveur, container } = await refuser('erreur_serveur', 500)(langue)
     await waitFor(() => expect(indicateurs(container).every((texte) => texte.includes(`— ${phrase}`))).toBe(true))
     expect(screen.queryByRole('table')).toBeNull()
-    expect((bouton(/Nouvelle dépense|Nova conta/) as HTMLButtonElement).disabled).toBe(true)
+    // La feuille laisse un bouton éteint aussi jaune qu'un bouton allumé.
+    expect(bouton(/Nouvelle dépense|Nova conta/)).toBeDisabled()
+    expect(bouton(/Nouvelle dépense|Nova conta/)).toHaveStyle({ opacity: '0.4' })
     serveur.detourner = undefined
     await cliquer(bouton(reessayer))
     await waitFor(() => expect(indicateurs(container)[0]).toMatch(/0 €/))
+    expect(bouton(/Nouvelle dépense|Nova conta/)).toBeEnabled()
+    expect(bouton(/Nouvelle dépense|Nova conta/).style.opacity).toBe('')
   })
 
   it('module pas encore activé : sa phrase, sans bouton d’ajout ni mois', async () => {
@@ -303,6 +307,9 @@ describe('quand la lecture échoue', () => {
     expect(screen.getByText(/Seules les 1000 premières dépenses du mois sont affichées/)).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Par catégorie' })).toBeNull()
     expect(depenses()).toHaveLength(4)
+    // Ni le total d'une journée, peut-être coupée elle aussi.
+    expect(lignes().map(([jour]) => jour)).toEqual(['04/12', '04/12', '03/12', '02/12'])
+    expect(screen.queryAllByTitle(/dépenses? · /)).toEqual([])
   })
 
   it('un mois en cours de lecture : ni les chiffres ni les lignes du mois quitté', async () => {
@@ -312,8 +319,12 @@ describe('quand la lecture échoue', () => {
     await cliquer(bouton('Mois précédent'))
     expect(indicateurs(container)[0]).toBe('Total du mois — Chargement…')
     expect(screen.queryByRole('table', { name: 'Notes de frais' })).toBeNull()
+    // Éteint sans pâlir : il clignoterait à chaque changement de mois.
+    expect(bouton('Nouvelle dépense')).toBeDisabled()
+    expect(bouton('Nouvelle dépense').style.opacity).toBe('')
     await act(async () => { novembre.partir(enJson({ disponible: true, ...GESTION, contas: [] })) })
     expect(await screen.findByText('Aucune dépense ce mois-ci.')).toBeTruthy()
+    expect(bouton('Nouvelle dépense')).toBeEnabled()
   })
 })
 

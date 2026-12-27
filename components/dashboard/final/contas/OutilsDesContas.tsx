@@ -34,7 +34,7 @@ export function OutilsDesContas({ trouvees, contas, frappe, setFrappe, filtres, 
     <>
       <BarreOutils classe="mk-f">
         <Recherche
-          libelle={isPt ? 'Pesquisar uma conta' : 'Rechercher une dépense'} invite={invite(gestion, isPt)} valeur={frappe} onChanger={setFrappe}
+          libelle={isPt ? 'Pesquisar uma conta' : 'Rechercher une dépense'} invite={isPt ? 'Fornecedor, nota, obra…' : 'Fournisseur, note, chantier…'} valeur={frappe} onChanger={setFrappe}
           effacer={isPt ? 'Limpar a pesquisa' : 'Effacer la recherche'}
         />
         <select aria-label={T.categorie} value={filtres.categorie ?? ''} onChange={(e) => setFiltres({ ...filtres, categorie: (e.target.value || null) as CategorieConta | null })}>
@@ -53,9 +53,4 @@ export function OutilsDesContas({ trouvees, contas, frappe, setFrappe, filtres, 
       </BarreOutils>
     </>
   )
-}
-
-function invite(gestion: boolean, isPt: boolean): string {
-  if (gestion) return isPt ? 'Fornecedor, nota, obra, colaborador…' : 'Fournisseur, note, chantier, employé…'
-  return isPt ? 'Fornecedor, nota, obra…' : 'Fournisseur, note, chantier…'
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Download, HandCoins, Plus, Receipt, Table2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ouvrirFichier, telechargerCsv, telechargementsDisponibles } from '@/components/dashboard/btp/contas/api-contas'
@@ -23,6 +23,7 @@ import { useEnvois } from '../commun/useEnvois'
 import { usePatienceEpuisee } from '../commun/useFacturation'
 import { useUneFoisVrai } from '../commun/useUneFoisVrai'
 import { garderLesJustificatifs } from './brouillons'
+import { noterCellesVues } from './creationSure'
 import { FenetreConta } from './FenetreConta'
 import { chercher, choixPossibles, lignesDe } from './filtres'
 import { DepensesParMois, RepartitionDuMois } from './GraphiquesContas'
@@ -51,6 +52,8 @@ export default function ContasFinal({ artisan, droits, rubrique, aller }: Readon
   const { enCours, envoyer } = useEnvois()
   const patienceEpuisee = usePatienceEpuisee()
   const pret = useUneFoisVrai(patienceEpuisee || donnees !== null || erreur !== null)
+  // Sans fenêtre par-dessus, la liste se lit : une dépense dont la réponse s'était perdue y est peut-être.
+  useEffect(() => { if (!ouverte) noterCellesVues(compte, contas) }, [compte, contas, ouverte])
 
   const changerMois = (nouveau: string) => {
     setFrappe('')
@@ -92,7 +95,7 @@ export default function ContasFinal({ artisan, droits, rubrique, aller }: Readon
         actions={!nonActive && (
           <>
             {gestion && contas.length > 0 && telechargementsDisponibles() && <Exports suivi={suivi} pays={pays} T={T} isPt={isPt} />}
-            <button type="button" className="btn btn-y" disabled={!donnees} onClick={() => setOuverte({ genre: 'fiche', conta: null })}>
+            <button type="button" className="btn btn-y" disabled={!donnees} style={!donnees && erreur !== null ? ETEINT : undefined} onClick={() => setOuverte({ genre: 'fiche', conta: null })}>
               <Plus className="i" aria-hidden="true" />{T.nouvelle}
             </button>
           </>
@@ -145,8 +148,8 @@ interface ChoixDuMoisProps {
   isPt: boolean
 }
 
-/** Une flèche éteinte se voit, comme les actions éteintes d'un tableau. */
-const ETEINTE = { opacity: 0.4 }
+/** Un bouton éteint se voit, comme les actions éteintes d'un tableau : la feuille lui laisse sa couleur et la main du pointeur. */
+const ETEINT = { opacity: 0.4, cursor: 'default' }
 
 /** Les deux flèches de l'Agenda : aucun mois à venir, une dépense ne se date pas d'avance. */
 function ChoixDuMois({ mois, moisCourant, changer, T, isPt }: Readonly<ChoixDuMoisProps>) {
@@ -156,7 +159,7 @@ function ChoixDuMois({ mois, moisCourant, changer, T, isPt }: Readonly<ChoixDuMo
       <h2 className="card-t strong" aria-live="polite">{nom}</h2>
       <div className="cal-nav">
         <button type="button" className="icon-btn sm" aria-label={T.moisPrecedent} title={T.moisPrecedent} onClick={() => changer(moisVoisin(mois, -1))}><ChevronLeft className="i" aria-hidden="true" /></button>
-        <button type="button" className="icon-btn sm" aria-label={T.moisSuivant} title={T.moisSuivant} disabled={mois >= moisCourant} style={mois >= moisCourant ? ETEINTE : undefined} onClick={() => changer(moisVoisin(mois, 1))}><ChevronRight className="i" aria-hidden="true" /></button>
+        <button type="button" className="icon-btn sm" aria-label={T.moisSuivant} title={T.moisSuivant} disabled={mois >= moisCourant} style={mois >= moisCourant ? ETEINT : undefined} onClick={() => changer(moisVoisin(mois, 1))}><ChevronRight className="i" aria-hidden="true" /></button>
       </div>
     </BarreOutils>
   )
@@ -201,7 +204,7 @@ function DepensesDuMois({ suivi, gestion, pays, gestes, frappe, setFrappe }: Rea
         : <RepartitionDuMois resume={suivi.resume} gestion={gestion} />}
       <article className="card tcard mt" aria-label={depensesEnMots(lignes.length, isPt)}>
         <OutilsDesContas trouvees={trouvees} contas={contas} frappe={frappe} setFrappe={setFrappe} filtres={filtres} setFiltres={setFiltres} gestion={gestion} pays={pays} />
-        <ListeDesContas lignes={lignes} contas={contas} gestion={gestion} pays={pays} gestes={gestes} filtre={JSON.stringify([mois, frappe, filtres])} vide={T.videFiltre} />
+        <ListeDesContas lignes={lignes} contas={donnees.plafondAtteint ? [] : contas} gestion={gestion} pays={pays} gestes={gestes} filtre={JSON.stringify([mois, frappe, filtres])} vide={T.videFiltre} />
       </article>
     </>
   )

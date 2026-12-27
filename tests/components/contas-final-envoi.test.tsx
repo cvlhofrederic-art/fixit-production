@@ -136,6 +136,47 @@ describe('une nouvelle dépense', () => {
     await cliquer(within(rouverte).getByRole('button', { name: /^Retirer lente\.jpg/ }))
   })
 
+  it('« Enregistrer » pendant qu’une photo se prépare : l’attente se voit, aucun autre choix ne se perd, elle part une fois', async () => {
+    const { serveur } = await montrer()
+    const fenetre = await ouvrirFenetre(NOUVELLE)
+    ecrire(fenetre, /Montant payé/, '13')
+    let finir = () => {}
+    reduction.attendre = () => new Promise<void>((r) => { finir = r })
+    await choisir(fenetre, photo('lente.jpg'))
+    await enregistrer(fenetre)
+    expect(within(fenetre).getByRole('button', { name: 'Enregistrement…' })).toBeDisabled()
+    for (const nom of ['Annuler', 'Prendre une photo', 'Choisir un fichier']) expect(within(fenetre).getByRole('button', { name: nom })).toBeDisabled()
+    fireEvent.keyDown(fenetre, { key: 'Escape' })
+    await act(async () => { finir() })
+    await fermee()
+    expect(creations(serveur)).toHaveLength(1)
+    expect(serveur.contas.filter(({ valeur }) => valeur === 13).map(({ fichiers }) => fichiers.map(({ nom }) => nom))).toEqual([['lente.jpg']])
+    // Partie, elle ne se propose pas une seconde fois.
+    expect(within(await ouvrirFenetre(NOUVELLE)).getByLabelText<HTMLInputElement>(/Montant payé/).value).toBe('')
+  })
+
+  it('écran quitté pendant que la photo d’une dépense qui part se prépare, puis rouvert : elle ne se propose pas une seconde fois', async () => {
+    const { unmount } = await montrer([])
+    const fenetre = await ouvrirFenetre(NOUVELLE)
+    ecrire(fenetre, /Montant payé/, '14')
+    let finir = () => {}
+    reduction.attendre = () => new Promise<void>((r) => { finir = r })
+    await choisir(fenetre, photo('lente.jpg'))
+    await enregistrer(fenetre)
+    unmount()
+    const { serveur } = await montrer([])
+    const rouverte = await ouvrirFenetre(NOUVELLE)
+    const montant = () => within(screen.getByRole('dialog')).getByLabelText<HTMLInputElement>(/Montant payé/).value
+    expect(montant()).toBe('')
+    await act(async () => { finir() })
+    await waitFor(() => expect(creations(serveur)).toHaveLength(1))
+    expect(serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.map(({ nom }) => nom)])).toEqual([[14, ['lente.jpg']]])
+    await cliquer(within(rouverte).getByRole('button', { name: 'Annuler' }))
+    await fermee()
+    await ouvrirFenetre(NOUVELLE)
+    expect(montant()).toBe('')
+  })
+
   it('un refus du serveur garde la fenêtre, la saisie et la photo', async () => {
     const { serveur } = await montrer()
     const fenetre = await ouvrirFenetre(NOUVELLE)
@@ -188,6 +229,7 @@ describe('une nouvelle dépense', () => {
     await enregistrer(fenetre)
     const fiche = await screen.findByRole('dialog', { name: 'Modifier la dépense' })
     expect(within(fiche).getByRole('alert')).toHaveTextContent("1 justificatif n'est pas parti.")
+    expect(vi.mocked(toast.warning).mock.calls).toEqual([['Dépense enregistrée, mais certains justificatifs ne sont pas partis : appuyez sur « Renvoyer ».']])
     serveur.detourner = undefined
     await cliquer(within(fiche).getByRole('button', { name: 'Renvoyer' }))
     await waitFor(() => expect(within(fiche).queryByRole('alert')).toBeNull())
@@ -245,6 +287,34 @@ describe('jamais deux fois la même dépense', () => {
     await fermee()
     expect(creations(serveur)).toHaveLength(1)
     expect(serveur.contas.filter(({ valeur }) => valeur === 43)).toHaveLength(1)
+  })
+
+  it('vue ensuite dans la liste : elle ne se propose plus, et la suivante, saisie depuis un autre mois, ne la remplace pas', async () => {
+    const { serveur } = await montrer()
+    const fenetre = await remplir(serveur, '47')
+    let coupe = true
+    serveur.detourner = ({ methode }) => {
+      if (!coupe) return undefined
+      return methode === 'POST' ? perdreLaReponse(serveur, 47) : Promise.reject<Response>(new TypeError('réseau coupé'))
+    }
+    await enregistrer(fenetre)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    await cliquer(within(fenetre).getByRole('button', { name: 'Annuler' }))
+    await fermee()
+    coupe = false
+    const allerAu = async (nom: string, mois: string) => { await cliquer(screen.getByRole('button', { name: nom })); await screen.findByRole('heading', { name: mois }) }
+    await allerAu('Mois précédent', 'Novembre 2026')
+    await allerAu('Mois suivant', 'Décembre 2026')
+    expect(await screen.findByRole('row', { name: /47\s€/ })).toBeTruthy()
+    await allerAu('Mois précédent', 'Novembre 2026')
+    await waitFor(() => expect(screen.getByRole('button', { name: NOUVELLE })).toBeEnabled())
+    const autre = await ouvrirFenetre(NOUVELLE)
+    expect(within(autre).getByLabelText<HTMLInputElement>(/Montant payé/).value).toBe('')
+    expect(within(autre).queryByAltText('ticket.jpg')).toBeNull()
+    ecrire(autre, /Montant payé/, '99')
+    await enregistrer(autre)
+    await fermee()
+    expect(serveur.contas.filter(({ valeur }) => valeur === 47 || valeur === 99).map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[99, 0], [47, 1]])
   })
 
   it('jamais arrivée au serveur : elle repart', async () => {

@@ -1,4 +1,5 @@
-import { champsDeLaConta, photoChoisie, type BrouillonConta, type ChampsConta, type GardeDuBrouillon } from '@/hooks/dashboard/useSaisieConta'
+import type { SaisieConta } from '@/components/dashboard/btp/contas/api-contas'
+import { champsDeLaConta, libererLesApercus, photoChoisie, saisieDe, type BrouillonConta, type ChampsConta, type GardeDuBrouillon } from '@/hooks/dashboard/useSaisieConta'
 import type { ContaEcran } from '@/lib/btp/contas'
 
 interface Gardee {
@@ -17,7 +18,7 @@ const gardees = new Map<string, readonly Gardee[]>()
 /** Une fiche partagée entre deux comptes du même appareil : chacun garde sa saisie. */
 const cleDe = (compte: string, conta: ContaEcran | null): string => `${compte}/${conta?.id ?? 'nouvelle'}`
 
-const identiques = (a: ChampsConta, b: ChampsConta): boolean => (Object.keys(a) as (keyof ChampsConta)[]).every((champ) => a[champ] === b[champ])
+const identiques = <T extends ChampsConta | SaisieConta>(a: T, b: T): boolean => (Object.keys(a) as (keyof T)[]).every((champ) => a[champ] === b[champ])
 
 /**
  * D'une nouvelle dépense, tout se garde dès qu'un champ a bougé ou qu'une photo est choisie. D'une dépense enregistrée,
@@ -46,4 +47,14 @@ export function gardeDuBrouillon(compte: string, conta: ContaEcran | null, dateP
 /** Justificatifs refusés après la création de leur dépense : ils attendent dans sa fiche, à renvoyer. */
 export function garderLesJustificatifs(compte: string, conta: ContaEcran, fichiers: readonly File[]): void {
   gardeDuBrouillon(compte, conta, conta.date, {}).garder({ champs: champsDeLaConta(conta), photos: fichiers.map(photoChoisie) })
+}
+
+/** Une nouvelle dépense qu'on sait maintenant enregistrée : la saisie qui l'a créée, si rien n'y a changé, ne se propose plus. */
+export function oublierLaSaisie(compte: string, saisie: SaisieConta, fichiers: readonly File[]): void {
+  const cle = cleDe(compte, null)
+  const estPartie = ({ brouillon: { champs, photos } }: Gardee) =>
+    identiques(saisieDe(champs, champs.membreId), saisie) && photos.length === fichiers.length && photos.every(({ fichier }, i) => fichier === fichiers[i])
+  const toutes = gardees.get(cle) ?? []
+  for (const { brouillon } of toutes.filter(estPartie)) libererLesApercus(brouillon.photos)
+  gardees.set(cle, toutes.filter((gardee) => !estPartie(gardee)))
 }

@@ -198,10 +198,17 @@ export function useSaisieConta({
     toast.success(T.photoRetiree)
   }
 
+  // Avec un brouillon, la fiche s'ouvre sur les justificatifs refusés, prêts à repartir ; sans lui, c'est à la personne de l'ouvrir.
+  const avisDesRefus = garde ? 'justificatifs_a_renvoyer' : 'justificatifs_non_envoyes'
+
+  /** Partie, une nouvelle dépense n'est plus un brouillon : l'écran quitté puis rouvert ne la propose pas une seconde fois. */
+  const quitterLeBrouillon = () => { if (!conta) garde?.oublier() }
+
   const envoyer = async () => {
     // Une photo en cours de réduction fait partie de la dépense : l'envoi l'attend. Il a déjà l'air parti : laissée libre, la
     // fenêtre se fermerait sur une dépense qui s'enregistre quand même, et que l'on saisirait une seconde fois.
-    if (enPreparation > 0) setEnAttente(true)
+    setEnAttente(enPreparation > 0)
+    quitterLeBrouillon()
     await preparation.current
     setEnAttente(false)
     if (occupe.current) return
@@ -213,8 +220,8 @@ export function useSaisieConta({
     // Conta existante : ses justificatifs en attente partent avec elle, au lieu de rester oubliés dans une fiche refermée.
     if (conta && jointes.length > 0) await deposer(conta.id, jointes)
     occuper(true)
-    // Partie, une nouvelle dépense n'est plus un brouillon : l'écran quitté puis rouvert ne la proposerait pas une seconde fois.
-    if (!conta) garde?.oublier()
+    // La photo attendue l'a remis en brouillon.
+    quitterLeBrouillon()
     const reponse = conta
       ? { nonEnvoyes: actuelle.current.photos.map((p) => p.fichier), ...await modifierConta(conta.id, corps) }
       : await creer(corps, jointes.map((p) => p.fichier))
@@ -226,7 +233,7 @@ export function useSaisieConta({
       onRefus?.(reponse.code)
       return
     }
-    if (reponse.nonEnvoyes.length > 0) toast.warning(messageContas(garde ? 'justificatifs_a_renvoyer' : 'justificatifs_non_envoyes', isPt))
+    if (reponse.nonEnvoyes.length > 0) toast.warning(messageContas(avisDesRefus, isPt))
     else toast.success(conta ? T.modifiee : T.enregistree)
     onEnregistree(reponse.conta, reponse.nonEnvoyes)
   }

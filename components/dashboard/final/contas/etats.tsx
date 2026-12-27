@@ -10,5 +10,6 @@ export const jourDeLaConta = (date: string): string => (dateValide(date) ? jourM
 export function EtatDeLaConta({ conta, isPt }: Readonly<{ conta: ContaEcran; isPt: boolean }>) {
   if (aRembourser(conta)) return <Statut ton="warn">{isPt ? 'A reembolsar' : 'À rembourser'}</Statut>
   if (conta.rembourseLe) return <Statut ton="ok">{isPt ? 'Reembolsada' : 'Remboursée'}</Statut>
-  return <Statut ton="mute">{isPt ? 'Paga pela empresa' : 'Payée par la société'}</Statut>
+  // Au téléphone, la feuille laisse un texte aller à la ligne : ces deux-là sortiraient de leur pastille.
+  return <Statut ton="mute"><span style={{ whiteSpace: 'nowrap' }}>{isPt ? 'Paga pela empresa' : 'Payée par la société'}</span></Statut>
 }

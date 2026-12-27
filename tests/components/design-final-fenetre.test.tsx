@@ -209,7 +209,8 @@ describe('interrupteur', () => {
     expect(screen.getByRole('switch')).toBeDisabled()
     fireEvent.click(screen.getByText('Inactif'))
     expect(screen.getByRole('switch')).not.toBeChecked()
-    expect(screen.getByText('Réservé au gérant')).toBeInTheDocument()
+    // Sur sa ligne : en ligne, elle se collait au dernier mot du libellé.
+    expect(screen.getByText('Réservé au gérant')).toHaveStyle({ display: 'block' })
     expect(screen.getByTitle('Portail inactif')).toHaveClass('pt-sw', 'bo-sw')
   })
 
