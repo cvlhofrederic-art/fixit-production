@@ -6,9 +6,11 @@ import { useSaisiePointage } from '@/components/dashboard/btp/pointage/useSaisie
 import type { ContextePointage } from '@/lib/btp/pointage-regles'
 import { paysDeLaSociete } from '@/lib/btp/pays-societe'
 import { useLocale } from '@/lib/i18n/context'
+import { classes } from '../commun/classes'
 import { EcranFinal, EnLecture, EnTeteEcran, type EntreeEcran } from '../commun/EcranFinal'
 import { Onglets } from '../commun/Onglets'
 import { usePatienceEpuisee, type EntreeFacturation } from '../commun/useFacturation'
+import { useTelephone } from '../commun/useTelephone'
 import Affectations from './Affectations'
 import EquipeDuJour from './EquipeDuJour'
 import FenetreSaisie from './FenetreSaisie'
@@ -66,6 +68,9 @@ const ONGLETS: readonly { id: OngletPointage; pt: string; fr: string }[] = [
   { id: 'historique', pt: 'Histórico', fr: 'Historique' },
 ]
 
+/** Au téléphone, un gérant qui pointe n'attend pas plus longtemps (en ms) les heures de l'équipe pour noter les siennes. */
+const PATIENCE_POUR_POINTER = 1500
+
 interface EspaceDuGerantProps {
   entree: Entree
   ecran: EtatEcran
@@ -79,9 +84,14 @@ function EspaceDuGerant({ entree, ecran, contexte, signalerPret, isPt }: Readonl
   const suivi = useSuiviDesHeures(entree, contexte)
   const patienceEpuisee = usePatienceEpuisee()
   const pret = !suivi.enLecture || patienceEpuisee
+  // La maquette ne montre qu'un gérant sans fiche dans l'équipe : il ne pointe pas, et l'écran le dit tout en bas. Celui
+  // qui pointe trouve ses propres heures en premier sur son téléphone : c'est là qu'il note son arrivée et son départ.
+  const pointeAuTelephone = useTelephone() && contexte.rattachement === 'relie'
+  const assezAttendu = usePatienceEpuisee(PATIENCE_POUR_POINTER)
+  const pointable = pret || (pointeAuTelephone && assezAttendu)
   useLayoutEffect(() => {
-    if (pret) signalerPret()
-  }, [pret, signalerPret])
+    if (pointable) signalerPret()
+  }, [pointable, signalerPret])
 
   const { onglet, setOnglet, envoyer, recharger, saisieHistorique, saisieHistoriqueServie, affectationsNonEnregistrees, setAffectationsNonEnregistrees } = ecran
   // Tenue ici et non dans l'onglet : passer sur un autre ne perd pas une saisie commencée.
@@ -94,6 +104,9 @@ function EspaceDuGerant({ entree, ecran, contexte, signalerPret, isPt }: Readonl
     if (affectationsNonEnregistrees && !await demander(isPt ? 'As alterações às atribuições ainda não foram guardadas e serão perdidas.' : "Les changements d'affectations ne sont pas encore enregistrés et seront perdus.")) return
     setOnglet(choisi)
   }
+  // Une clé à chacun : quand l'ordre change (une tablette que l'on tourne), le pointage automatique en route n'est pas démonté.
+  const mesHeures = <Pointer key="moi" visible={pointable && onglet === 'pointer'} numeros={suivi.numeros} contexte={contexte} isPt={isPt} envoyer={envoyer} recharger={recharger} />
+  const heuresDeLEquipe = pret && onglet === 'pointer' && <Suivi key="equipe" suivi={suivi} voirChantier={entree.ouvrirChantier} apresUneCarte={pointeAuTelephone} isPt={isPt} />
   return (
     <>
       {pret ? <Indicateurs suivi={suivi} isPt={isPt} /> : <EnLecture />}
@@ -105,8 +118,7 @@ function EspaceDuGerant({ entree, ecran, contexte, signalerPret, isPt }: Readonl
           />
         </div>
       )}
-      {pret && onglet === 'pointer' && <Suivi suivi={suivi} voirChantier={entree.ouvrirChantier} isPt={isPt} />}
-      <Pointer visible={pret && onglet === 'pointer'} numeros={suivi.numeros} contexte={contexte} isPt={isPt} envoyer={envoyer} recharger={recharger} />
+      {pointeAuTelephone ? [mesHeures, heuresDeLEquipe] : [heuresDeLEquipe, mesHeures]}
       {pret && onglet === 'affectations' && (
         <Affectations
           artisan={entree.artisan} contexte={contexte} pays={paysDeLaSociete(entree.artisan, isPt)} numeros={suivi.numeros} envoyer={envoyer} onModifie={recharger}
@@ -122,9 +134,9 @@ function EspaceDuGerant({ entree, ecran, contexte, signalerPret, isPt }: Readonl
   )
 }
 
-function SuiviNonLu({ relire, isPt }: Readonly<{ relire: () => Promise<unknown>; isPt: boolean }>) {
+function SuiviNonLu({ relire, apresUneCarte, isPt }: Readonly<{ relire: () => Promise<unknown>; apresUneCarte?: boolean; isPt: boolean }>) {
   return (
-    <div className="card">
+    <div className={classes('card', apresUneCarte && 'mt')}>
       <p className="vazio" role="alert">{isPt ? 'Não foi possível carregar os registos de horas.' : "Les pointages n'ont pas pu être chargés."}</p>
       <div className="eq-bar"><button type="button" className="btn" onClick={() => { void relire() }}>{isPt ? 'Tentar novamente' : 'Réessayer'}</button></div>
     </div>
@@ -134,16 +146,18 @@ function SuiviNonLu({ relire, isPt }: Readonly<{ relire: () => Promise<unknown>;
 interface SuiviProps {
   suivi: SuiviDesHeures
   voirChantier?: (id: string) => void
+  /** Sous les heures du gérant, et non sous les onglets. */
+  apresUneCarte: boolean
   isPt: boolean
 }
 
 /** Heures par jour, main-d'œuvre du mois et équipe du dernier jour : rien tant que personne n'a pointé. */
-function Suivi({ suivi, voirChantier, isPt }: Readonly<SuiviProps>) {
-  if (!suivi.lue) return <SuiviNonLu relire={suivi.relire} isPt={isPt} />
+function Suivi({ suivi, voirChantier, apresUneCarte, isPt }: Readonly<SuiviProps>) {
+  if (!suivi.lue) return <SuiviNonLu relire={suivi.relire} apresUneCarte={apresUneCarte} isPt={isPt} />
   if (suivi.pointages.length === 0) return null
   return (
     <>
-      <div className="es-r2">
+      <div className={classes('es-r2', apresUneCarte && 'mt')}>
         <HeuresParJour suivi={suivi} isPt={isPt} />
         <MainDOeuvre suivi={suivi} isPt={isPt} />
       </div>

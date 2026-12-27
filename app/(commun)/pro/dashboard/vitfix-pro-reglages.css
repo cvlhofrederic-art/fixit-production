@@ -75,6 +75,10 @@
 .vfx :is(.ax-tip, .kx-tip):empty {
   visibility: hidden;
 }
+/* Pointage : tant que les heures de l'équipe ne sont pas lues, l'information du gérant suit une simple carte. */
+.vfx .view > .card + .rh-not {
+  margin-top: 20px;
+}
 /* Contraste élevé de Windows : graphiques, barres et choix en cours gardent leurs couleurs, le graphique son contour. */
 @media (forced-colors: active) {
   .vfx :is(.ax-bar, .ax-sw, .ax-seg i, .kx i, .kx-goal, .meter, .meter i, .tog3 .on) {

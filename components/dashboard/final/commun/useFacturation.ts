@@ -10,13 +10,13 @@ import type { Artisan, SavedDocument } from '@/lib/types'
 /** Passé ce délai, un écran s'ouvre avec ce qui est lu ; le reste se dit « non chargé », puis arrive. */
 const PATIENCE = 8000
 
-/** Vrai une fois `PATIENCE` écoulée. */
-export function usePatienceEpuisee(): boolean {
+/** Vrai une fois ce délai écoulé (en ms). */
+export function usePatienceEpuisee(delai = PATIENCE): boolean {
   const [epuisee, setEpuisee] = useState(false)
   useEffect(() => {
-    const minuteur = setTimeout(() => setEpuisee(true), PATIENCE)
+    const minuteur = setTimeout(() => setEpuisee(true), delai)
     return () => clearTimeout(minuteur)
-  }, [])
+  }, [delai])
   return epuisee
 }
 
