@@ -38,7 +38,6 @@ interface PerfilFinalProps extends EntreeEcran {
   ficheModifiable: boolean
   /** Le serveur n'a envoyé que le nom et le logo (salarié de terrain) : décidé à la lecture de la fiche. */
   ficheEnTeteSeulement: boolean
-  designFinalPermis: boolean
   accepteAuto: boolean
   basculerAcceptation: () => unknown
 }
@@ -55,7 +54,7 @@ const sousTitreEnLecture = (isPt: boolean): string => (isPt
   : "Informations de votre société : seuls le gérant et les comptes qu'il autorise peuvent les modifier")
 
 /** Salarié de terrain : son mot de passe et son design, et rien de la société qui ne lui soit envoyé. */
-function ProfilDuSalarie({ artisan, reglages, changerLaFiche, initials, pays, designFinalPermis, rubrique, aller }: Readonly<PerfilFinalProps>) {
+function ProfilDuSalarie({ artisan, reglages, changerLaFiche, initials, pays, rubrique, aller }: Readonly<PerfilFinalProps>) {
   const isPt = useLocale() === 'pt'
   const fiche = useFiche(reglages, isPt)
   const completer = completerAvec(changerLaFiche)
@@ -68,7 +67,7 @@ function ProfilDuSalarie({ artisan, reglages, changerLaFiche, initials, pays, de
           <Securite />
           <LienReservation artisan={artisan} />
         </div>
-        <div className="pf-col"><Design finalPermis={designFinalPermis} /></div>
+        <div className="pf-col"><Design /></div>
       </div>
     </EcranFinal>
   )
@@ -80,7 +79,7 @@ function zonesRecues(artisan: Artisan): unknown {
 }
 
 function ProfilDeLaSociete({
-  artisan, reglages, changerLaFiche, initials, pays, ficheModifiable: modifiable, designFinalPermis, accepteAuto, basculerAcceptation, rubrique, aller,
+  artisan, reglages, changerLaFiche, initials, pays, ficheModifiable: modifiable, accepteAuto, basculerAcceptation, rubrique, aller,
 }: Readonly<PerfilFinalProps>) {
   const isPt = useLocale() === 'pt'
   const ficheId = idFicheDocuments(artisan)
@@ -118,7 +117,7 @@ function ProfilDeLaSociete({
               <Agenda fiche={fiche} accepteAuto={accepteAuto} basculerAcceptation={basculerAcceptation} modifiable={modifiable} />
               <Zones zones={zones} pays={pays} modifiable={modifiable} enregistrees={(intervention_zones) => completer({ intervention_zones } as Partial<Artisan>)} />
               <CarteConditions conditions={conditions} modifiable={modifiable} />
-              <Design finalPermis={designFinalPermis} />
+              <Design />
             </div>
           </div>
         </>

@@ -1,20 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { conditionsChangees, NOMS_DES_CARTES, paiementChange, zonesChangees } from '@/hooks/dashboard/saisiesDuProfil'
 import type { ConditionsDuPro } from '@/hooks/dashboard/useConditionsIntervention'
 import type { PaiementDuPro } from '@/hooks/dashboard/useModesDePaiement'
 import type { SettingsForm } from '@/hooks/dashboard/useSettings'
 import type { ZonesDuPro } from '@/hooks/dashboard/useZonesIntervention'
-import { formulaireDepuisConditions } from '@/lib/conditions-intervention-formulaire'
 import { useSortieGardee } from '../commun/sortieGardee'
 import { useRetourFerme } from '../commun/useRetourFerme'
-
-const pareils = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
-
-/** « 50 » et « 50,00 » disent le même prix : la saisie se compare aussi une fois lue. */
-function conditionsChangees({ pret, formulaire, apercu, enregistrees }: ConditionsDuPro): boolean {
-  if (!pret) return false
-  const reference = formulaireDepuisConditions(enregistrees)
-  return !pareils(formulaire, reference) && !(apercu && pareils(formulaireDepuisConditions(apercu), reference))
-}
 
 interface Saisies {
   champsNonEnregistres: ReadonlyArray<keyof SettingsForm> | null
@@ -36,10 +27,11 @@ export function useNonEnregistre({ champsNonEnregistres, paiement, zones, condit
     [champs.some((champ) => !DE_L_AGENDA.has(champ)), isPt ? 'perfil' : 'profil'],
     [champs.some((champ) => DE_L_AGENDA.has(champ)), 'agenda'],
   ] as const
+  const langue = isPt ? 'pt' : 'fr'
   const locales = [
-    [paiement.enregistres !== null && !pareils(paiement.reglages, paiement.enregistres), isPt ? 'pagamento' : 'paiement'],
-    [zones.enregistrees !== null && !pareils(zones.zones, zones.enregistrees), isPt ? 'zonas' : 'zones'],
-    [conditionsChangees(conditions), isPt ? 'condições' : 'conditions'],
+    [paiementChange(paiement), NOMS_DES_CARTES.paiement[langue]],
+    [zonesChangees(zones), NOMS_DES_CARTES.zones[langue]],
+    [conditionsChangees(conditions), NOMS_DES_CARTES.conditions[langue]],
   ] as const
   const nommer = (liste: ReadonlyArray<readonly [boolean, string]>) => liste.filter(([changee]) => changee).map(([, nom]) => nom)
   const perdues = nommer(locales)

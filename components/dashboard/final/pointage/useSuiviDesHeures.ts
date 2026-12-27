@@ -74,7 +74,7 @@ export function useSuiviDesHeures({ artisan, droits, documents }: EntreeSuivi, c
   const equipe = useMembresBtp({ artisan, reglages: reglages.settings, paysDesHeures: paysDeLaSociete(artisan, isPt) })
   const { obras, toutesLesObras, numeros, chantiers, enLecture: chantiersEnLecture } = useObrasDecrites({ artisan, droits, documents })
   const lue = useListeLue(lecture)
-  const { items: brut, coupee, refresh: relire } = lecture
+  const { items: brut, coupee, loading: premiereLecture, refresh: relire } = lecture
 
   const { membres } = equipe
   const personnes = useMemo(() => lignesDesMembres(membres, [], isPt).map(({ id, nom, type, coutReelH, membre }): PersonneSuivie => ({
@@ -93,14 +93,15 @@ export function useSuiviDesHeures({ artisan, droits, documents }: EntreeSuivi, c
     }
   }
 
-  // Le téléphone vient de pointer, à l'arrivée ou au départ : les totaux du gérant suivent.
+  // Le téléphone vient de pointer, à l'arrivée ou au départ : les totaux du gérant suivent. Pendant la première lecture,
+  // partie avant ce pointage, une relecture n'aurait que la même réponse : elle attend qu'elle soit arrivée.
   const vus = useRef(empreinte(contexte))
   const actuels = empreinte(contexte)
   useEffect(() => {
-    if (vus.current === actuels) return
+    if (premiereLecture || vus.current === actuels) return
     vus.current = actuels
     void relire()
-  }, [actuels, relire])
+  }, [premiereLecture, actuels, relire])
 
   const maintenant = new Date()
   const { debut, fin } = semaineDe(maintenant)

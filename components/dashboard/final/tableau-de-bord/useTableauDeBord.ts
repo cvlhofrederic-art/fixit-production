@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { estLue, usePainelBtp, type ObraPainel, type PainelBtp } from '@/hooks/dashboard/usePainelBtp'
+import { usePainelBtp, type ObraPainel, type PainelBtp } from '@/hooks/dashboard/usePainelBtp'
 import { useLectureDeLEcran, type EtatLecture } from '@/hooks/dashboard/useLectureDocuments'
 import { useRentabiliteObras } from '@/hooks/dashboard/useRentabiliteObras'
 import { dateDeCle, dateValide } from '@/lib/agenda/dates'
@@ -191,7 +191,8 @@ const OBJECTIF_PAR_DEFAUT = 20
 /** Marge moyenne des chantiers et objectif de la société. */
 function useMarge(artisan: Artisan, permise: boolean, { obras, depenses, lues, coupees }: PainelBtp, pays: PaysObra) {
   const idSociete = artisan.user_id || artisan.id
-  const pointages = useBTPData<Record<string, unknown>>({ table: 'pointages', artisanId: idSociete, userId: idSociete, autoImport: false })
+  // Aucun pointage n'est montré ici : leur échec se lit sur la marge, et « seuls les 500 plus récents sont affichés » n'y aurait pas de sens.
+  const pointages = useBTPData<Record<string, unknown>>({ table: 'pointages', artisanId: idSociete, userId: idSociete, autoImport: false, annoncerEchecs: false })
   const { settings, loading, error } = useBTPSettings(artisan)
   const reglages = useContenuStable(settings)
   const employes = useEmployesChiffres(permise ? `employes:${idSociete}` : null, reglages, !loading)
@@ -200,7 +201,9 @@ function useMarge(artisan: Artisan, permise: boolean, { obras, depenses, lues, c
     pointages: useContenuStable(pointages.items), paysSociete: pays,
   })
   const chantiers = useContenuStable(obras)
-  const lue = lues.chantiers && lues.depenses && estLue(pointages) && !loading && !error && employes.valeur !== null
+  // Pas `estLue` : relus en échec, les pointages d'une visite d'avant donneraient une marge périmée sans que rien ne le dise.
+  const pointagesLus = !pointages.loading && !pointages.error
+  const lue = lues.chantiers && lues.depenses && pointagesLus && !loading && !error && employes.valeur !== null
   // Une liste de pointages coupée ne compte pas ici : useRentabiliteObras ne se fie qu'aux jours qu'elle couvre.
   const coupee = coupees.chantiers || coupees.depenses
   // Le calcul parcourt chaque jour de chaque chantier : une seule fois, quand tout est lu.

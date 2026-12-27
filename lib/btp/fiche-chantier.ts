@@ -111,7 +111,7 @@ export function questionGarderPosition(titre: string, isPt: boolean): string {
 export function placerSurPlace(isPt: boolean): string {
   return isPt
     ? '« Colocar na minha posição atual » (ecrã Registo de horas, separador Atribuições)'
-    : '« Placer à ma position actuelle » (écran Pointage équipes, onglet Affectations)'
+    : '« Placer à ma position actuelle » (écran Pointage, onglet Affectations)'
 }
 
 /** 2e question, après refus de la 1re : seul OK retire la position ; l'autre bouton revient à la fiche, rien n'est enregistré. */

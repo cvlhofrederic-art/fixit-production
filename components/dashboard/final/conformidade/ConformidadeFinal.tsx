@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { FolderLock, Lightbulb } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSegurosAccueil } from '@/components/dashboard/btp/seguros/useSegurosAccueil'
-import { useConformite } from '@/hooks/dashboard/useConformite'
+import { useADesDocuments, useConformite } from '@/hooks/dashboard/useConformite'
 import { demanderLiensFrais } from '@/hooks/useLiensFrais'
 import { dateDeCle } from '@/lib/agenda/dates'
 import { paysDeLaSociete } from '@/lib/btp/pays-societe'
@@ -30,19 +30,31 @@ export default function ConformidadeFinal(entree: Readonly<EntreeEcran>) {
   const { artisan, droits, rubrique, aller } = entree
   const isPt = useLocale() === 'pt'
   const invite = estSousCompteSociete(artisan)
+  const aLesSiens = useADesDocuments(artisan)
+  // Le dernier fichier retiré, la liste reste ouverte pour cette visite : de quoi en déposer un autre.
+  const [enAvait, setEnAvait] = useState(aLesSiens)
+  if (aLesSiens && !enAvait) setEnAvait(true)
+  const montree = !invite || enAvait
   return (
     <EcranFinal>
       <EnTeteEcran
         titre={isPt ? 'Conformidade regulamentar' : 'Conformité réglementaire'} sousTitre={isPt ? 'Documentos da empresa' : "Documents de l'entreprise"}
-        rubrique={rubrique} aller={aller} lectureSeule={!invite && !droits.modifie('wallet')}
+        rubrique={rubrique} aller={aller} lectureSeule={montree && !droits.modifie('wallet')}
       />
-      {/* Les documents sont gardés sous la fiche du gérant : un invité n'en lirait aucun, et verrait tout « manquant ». */}
-      {invite ? (
+      {/* Les documents de la société sont gardés sous la fiche du gérant : un invité ne lit que ceux qu'il a déposés ; sans eux, tout lui serait dit « manquant ». */}
+      {montree ? <Documents {...entree} /> : (
         <EtatVide
           carte icone={FolderLock} titre={isPt ? 'Estes documentos estão na conta do gerente' : 'Ces documents sont dans le compte du gérant'}
           phrase={isPt ? 'Só ele os pode consultar, carregar e enviar.' : 'Lui seul peut les consulter, les déposer et les envoyer.'}
         />
-      ) : <Documents {...entree} />}
+      )}
+      {invite && montree && (
+        <p className="cap mt">
+          {isPt
+            ? 'Esta lista é a da sua conta. Os documentos do gerente ficam na respetiva conta.'
+            : 'Cette liste est celle de votre compte. Les documents du gérant restent dans le sien.'}
+        </p>
+      )}
     </EcranFinal>
   )
 }
