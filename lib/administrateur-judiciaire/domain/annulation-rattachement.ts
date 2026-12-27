@@ -78,7 +78,8 @@ function dernierAppelEcrit({ position, cles, echeances }: EntreeAnnulation): str
   const exigibilites = echeances.flatMap((e) =>
     e.traitementId !== null && e.traitementId !== undefined && !sansLeLot.has(e.cleId) && position.dateEntree <= e.exigibilite ? [e.exigibilite] : [],
   )
-  return exigibilites.sort((a, b) => b.localeCompare(a))[0] ?? null
+  exigibilites.sort((a, b) => b.localeCompare(a))
+  return exigibilites[0] ?? null
 }
 
 /** Compte de copropriétaire (450 et ses sous-comptes, 459) de cette série dans une pièce du syndicat. */
