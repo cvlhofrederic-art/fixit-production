@@ -20,10 +20,13 @@ interface Tentative {
   id?: string
   /** La personne l'a vue dans la liste : une saisie différente est maintenant une autre dépense. */
   vue?: boolean
+  /** On la cherche, ou on la corrige : sa saisie ne se propose pas, une saisie différente est une autre dépense. */
+  enCours?: boolean
 }
 
-/** Un envoi perdu par compte ; hors de l'écran, que l'on peut quitter entre deux essais. */
-const perdues = new Map<string, Tentative>()
+/** Envois perdus de chaque compte, le dernier d'abord ; hors de l'écran, que l'on peut quitter entre deux essais. */
+const perdus = new Map<string, readonly Tentative[]>()
+const envoisPerdus = (compte: string): readonly Tentative[] => perdus.get(compte) ?? []
 /** Dernière liste que chaque compte a eue sous les yeux. */
 const montrees = new Map<string, readonly ContaEcran[]>()
 /** Dépenses déjà rendues à l'écran : aucune n'est la réponse d'un autre envoi. */
@@ -71,9 +74,15 @@ function estCelleDe({ id, saisie, depuis, dejaLa }: Tentative, conta: ContaEcran
     && Date.parse(conta.creeLe) >= depuis - ECART_D_HORLOGE
 }
 
-/** Cet envoi n'est plus à chercher. Un autre, perdu depuis, le reste. */
+/** Cet envoi n'est plus à chercher. */
 function oublierLEnvoi(compte: string, tentative: Tentative): void {
-  if (perdues.get(compte) === tentative) perdues.delete(compte)
+  perdus.set(compte, envoisPerdus(compte).filter((autre) => autre !== tentative))
+}
+
+/** L'envoi que cette saisie reprend : le même, ou celui qu'elle corrige sans qu'on ait vu sa dépense dans la liste. */
+function envoiRepris(compte: string, saisie: SaisieConta, fichiers: readonly File[]): Tentative | undefined {
+  const envois = envoisPerdus(compte)
+  return envois.find((envoi) => memeEnvoi(envoi, saisie, fichiers)) ?? envois.find(({ vue, enCours }) => !vue && !enCours)
 }
 
 /** La dépense de cet envoi est connue de la personne : la prochaine saisie en est une autre. */
@@ -89,12 +98,13 @@ function rendre(compte: string, tentative: Tentative, id: string): void {
  */
 export function noterCellesVues(compte: string, contas: readonly ContaEcran[]): boolean {
   montrees.set(compte, contas)
-  const tentative = perdues.get(compte)
-  const vue = tentative && contas.find((conta) => estCelleDe(tentative, conta))
-  if (!vue) return false
-  const premiere = !tentative.vue
-  tentative.vue = true
-  if (tentative.id === undefined && manquants(vue, tentative.fichiers).length === 0) {
+  let premiere = false
+  for (const tentative of envoisPerdus(compte)) {
+    const vue = contas.find((conta) => estCelleDe(tentative, conta))
+    if (!vue) continue
+    premiere ||= !tentative.vue
+    tentative.vue = true
+    if (tentative.id !== undefined || manquants(vue, tentative.fichiers).length > 0) continue
     // Écran quitté puis rouvert : sa relecture est peut-être encore en route, et doit la reconnaître.
     tentative.id = vue.id
     rendre(compte, tentative, vue.id)
@@ -139,6 +149,15 @@ type Creation = Awaited<ReturnType<typeof creerConta>>
 
 /** Reprend la dépense que le serveur a déjà, avec la saisie d'aujourd'hui ; null s'il ne l'a pas, ou plus. */
 async function reprendre(compte: string, tentative: Tentative, saisie: SaisieConta, fichiers: readonly File[]): Promise<Creation | null> {
+  tentative.enCours = true
+  try {
+    return await chercherEtCorriger(compte, tentative, saisie, fichiers)
+  } finally {
+    tentative.enCours = false
+  }
+}
+
+async function chercherEtCorriger(compte: string, tentative: Tentative, saisie: SaisieConta, fichiers: readonly File[]): Promise<Creation | null> {
   let trouvee: ContaEcran | null = null
   if (tentative.id === undefined) {
     const lecture = await retrouver(compte, tentative)
@@ -160,8 +179,8 @@ async function reprendre(compte: string, tentative: Tentative, saisie: SaisieCon
  * encore avant tout nouvel envoi : si elle y est, elle est reprise au lieu de repartir. `contas` : les dépenses affichées.
  */
 export const creationSure = (compte: string, contas: readonly ContaEcran[]): typeof creerConta => async (saisie, fichiers) => {
-  const perdue = perdues.get(compte)
-  if (perdue && (!perdue.vue || memeEnvoi(perdue, saisie, fichiers))) {
+  const perdue = envoiRepris(compte, saisie, fichiers)
+  if (perdue) {
     const reprise = await reprendre(compte, perdue, saisie, fichiers)
     if (reprise) return reprise
     oublierLEnvoi(compte, perdue)
@@ -173,7 +192,7 @@ export const creationSure = (compte: string, contas: readonly ContaEcran[]): typ
     return reponse
   }
   if (!estPerdue(reponse.code)) return reponse
-  perdues.set(compte, tentative)
+  perdus.set(compte, [tentative, ...envoisPerdus(compte)])
   const reprise = await reprendre(compte, tentative, saisie, fichiers)
   if (reprise?.ok) return reprise
   // Créée, mais pas encore retrouvée : l'écran garde la saisie, et l'essai suivant la reprend.

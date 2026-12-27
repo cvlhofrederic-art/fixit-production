@@ -436,6 +436,46 @@ describe('jamais deux fois la même dépense', () => {
     expect(suivant.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[45, 1], [46, 1]])
   })
 
+  /** Une première dépense dont la réponse se perd et dont la relecture n'en finit pas, puis l'écran quitté et rouvert, qui ne la montre pas. */
+  const envoiSansNouvelle = async () => {
+    const { serveur, unmount } = await montrer([])
+    const fenetre = await remplir(serveur, '43')
+    const relecture = enSuspens()
+    serveur.detourner = ({ methode }) => (methode === 'POST' ? perdreLaReponse(serveur, 43) : relecture.reponse)
+    await enregistrer(fenetre)
+    unmount()
+    const { serveur: suivant } = await montrer([])
+    suivant.contas = serveur.contas
+    return { suivant, relecture }
+  }
+  const enBase = (serveur: Serveur) => serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])
+
+  it('une autre dépense saisie pendant que la première se cherche encore : les deux restent', async () => {
+    const { suivant, relecture } = await envoiSansNouvelle()
+    await enregistrer(await remplir(suivant, '99'))
+    await fermee()
+    await act(async () => { relecture.partir(enJson({ disponible: true, contas: suivant.contas })) })
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2))
+    expect(enBase(suivant)).toEqual([[99, 1], [43, 1]])
+  })
+
+  it('deux réponses perdues, l’une pendant l’autre : chaque saisie revient et retrouve sa dépense', async () => {
+    const { suivant, relecture } = await envoiSansNouvelle()
+    const seconde = await remplir(suivant, '99')
+    suivant.detourner = ({ methode }) => (methode === 'POST' ? perdreLaReponse(suivant, 99) : PANNE())
+    await enregistrer(seconde)
+    await act(async () => { relecture.partir(PANNE()) })
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2))
+    suivant.detourner = undefined
+    await enregistrer(seconde)
+    await fermee()
+    const premiere = await ouvrirFenetre(NOUVELLE)
+    expect(within(premiere).getByLabelText<HTMLInputElement>(/Montant payé/).value).toBe('43')
+    await enregistrer(premiere)
+    await fermee()
+    expect(enBase(suivant)).toEqual([[99, 1], [43, 1]])
+  })
+
   it('jamais arrivée au serveur : elle repart', async () => {
     const { serveur } = await montrer()
     const fenetre = await remplir(serveur, '44')
