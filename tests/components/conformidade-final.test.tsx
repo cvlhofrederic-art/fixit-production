@@ -101,7 +101,7 @@ afterEach(() => {
 
 describe('ce que montre l’écran', () => {
   const JEU = () => ({
-    kbis: depose('certidao.pdf', { expiryDate: '2027-07-21' }), urssaf: depose('ss.pdf', { expiryDate: '2027-02-06' }),
+    kbis: depose('registo.pdf', { expiryDate: '2027-07-21' }), urssaf: depose('ss.pdf', { expiryDate: '2027-02-06' }),
     seguro_acidentes_trabalho: depose('at.pdf', { expiryDate: '2026-12-22' }), rc_pro: depose('rc.pdf'),
     statuts_societe: depose('pacto.pdf'), alvara_impic: depose('alvara.pdf', { expiryDate: '2026-12-23' }),
   })
@@ -118,7 +118,7 @@ describe('ce que montre l’écran', () => {
     await attendre()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Conformité réglementaire')
     expect(screen.getByRole('heading', { name: 'Documents · Portugal' })).toBeInTheDocument()
-    expect(dit(KBIS)).toEqual(['Certificat permanent du registre du commerce', 'Obligatoire', 'Registre du commerce · certidao.pdf', "Valide jusqu'au 21/07/2027 · 210 jours", 'Valide'])
+    expect(dit(KBIS)).toEqual(['Certificat permanent du registre du commerce', 'Obligatoire', 'Registre du commerce · registo.pdf', "Valide jusqu'au 21/07/2027 · 210 jours", 'Valide'])
     expect(dit(SOCIAL).slice(2)).toEqual(['Sécurité sociale · ss.pdf', "Valide jusqu'au 06/02/2027 · 45 jours", 'Expire bientôt'])
     expect(dit(ACCIDENTS).slice(2)).toEqual(['Assureur · at.pdf · Seguradora Exemplo', 'Expiré le 22/12/2026', 'Police délivrée par votre assureur', 'Expiré'])
     expect(dit(RC)).toEqual([RC, 'Assureur · rc.pdf · Seguradora Exemplo, police AP-1', 'Validité à indiquer', 'Police délivrée par votre assureur', 'Valide'])
