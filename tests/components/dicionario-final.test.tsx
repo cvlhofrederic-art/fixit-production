@@ -491,8 +491,11 @@ describe('Dictionnaire final : décrire à l’IA', () => {
     const suivante = async (numero: number, haute: number) => {
       hauteur = haute
       defilee.scrollTop = 0
+      mesure.mockClear()
       fireEvent.change(zone(), { target: { value: 'E mais isto' } })
       await analyser(racine, numero)
+      // La réponse s'affiche, puis se mesure un instant plus tard : lire avant rendrait l'ancienne place.
+      await waitFor(() => expect(mesure.mock.contexts.includes(racine.querySelectorAll('.dm-rp')[numero - 1])).toBe(true))
       return defilee.scrollTop
     }
     // Déjà visible : rien ne bouge.
