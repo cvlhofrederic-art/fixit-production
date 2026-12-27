@@ -26,7 +26,7 @@ vi.mock('sonner', async () => (await import('../helpers/mocks-formulaires-devis'
 import { toast } from 'sonner'
 import DevisSection from '@/components/dashboard/DevisSection'
 import {
-  ACCEPTE, AUJOURDHUI, DEVIS, ENVOYE, envois, NUMERO_TIRE, NUMEROTE, pageDesDevis, preparerLeReleve, REFUSE, reponses, SANS_NUMERO, SOCIETE, type Doc,
+  ACCEPTE, AUJOURDHUI, DEVIS, ENVOYE, envois, languesDeSynchro, NUMERO_TIRE, NUMEROTE, pageDesDevis, preparerLeReleve, REFUSE, reponses, SANS_NUMERO, SOCIETE, type Doc,
 } from '../helpers/devis-envois'
 
 type Props = Parameters<typeof DevisSection>[0]
@@ -135,6 +135,15 @@ describe('facturer', () => {
     expect(envois.filter(([, , adresse]) => adresse === '/api/doc-number').map(([, , , corps]) => corps)).toEqual([{ docType: 'acompte', year: 2026 }])
   })
 
+  it('société, écran portugais : un échec d’enregistrement s’annonce en portugais', async () => {
+    ecran.locale = 'pt'
+    const page = ouvrir('pro_societe')
+    cliquer('DEV-2026-001', 'Faturar')
+    fireEvent.click(screen.getByRole('button', { name: /^Fatura total/ }))
+    await waitFor(() => expect(page.setSavedDocuments).toHaveBeenCalledTimes(1))
+    expect(languesDeSynchro).toEqual(['pt'])
+  })
+
   it('artisan : le devis part au formulaire de facture, rien n’est émis', () => {
     ouvrir('artisan')
     cliquer('DEV-2026-001', 'Facturer')
@@ -150,6 +159,7 @@ describe('facturer', () => {
     await waitFor(() => expect(page.setSavedDocuments).toHaveBeenCalledTimes(1))
     const emis = page.liste[page.liste.length - 1]
     expect(envois[envois.length - 1]).toEqual(['synchro', SOCIETE.id, emis])
+    expect(languesDeSynchro).toEqual([quel === 'pro_societe' ? 'fr' : undefined])
     expect(envois.filter(([, , adresse]) => adresse === '/api/doc-number').map(([, , , corps]) => corps)).toEqual([{ docType: 'acompte', year: 2026 }])
     expect(emis).toMatchObject({
       docNumber: NUMERO_TIRE, status: 'envoye', factureSubType: 'acompte', parentInvoiceNumber: 'DEV-2026-001', acompteOrdre: 1, acompteTotal: 2, acomptePourcentage: 40,

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
+import { langueDesMessages } from '@/lib/btp/erreurs-base-btp'
 import { isStableDocId } from '@/lib/devis-utils'
 import { messageEmissionArretee, placePourEmettre, StockageNavigateurPleinError } from '@/lib/emission-hors-serveur'
 import { idFicheDocuments } from '@/lib/documents/identite-documents'
@@ -84,7 +85,7 @@ export function useEnregistrementDevis({
         // Fiche de la SOCIÉTÉ pour un salarié invité : /api/devis/sync n'accepte qu'un `profiles_artisan.id` de
         // sa société. Avec `artisan.id` (son compte), chaque enregistrement répondait 403 APRÈS avoir consommé
         // un numéro légal — un trou définitif dans la série du gérant, et un écran qui disait « enregistré ».
-        void syncDocumentSafe(payload as Record<string, unknown>, idFicheDocuments(artisan) || artisan.id)
+        void syncDocumentSafe(payload as Record<string, unknown>, idFicheDocuments(artisan) || artisan.id, langueDesMessages(locale))
       }
       if (opts?.silent) {
         setLastAutosaveAt(Date.now())
@@ -230,7 +231,7 @@ export function useEnregistrementDevis({
       localStorage.setItem(`fixit_documents_${artisan.id}`, JSON.stringify(filtered))
       // Fiche de la SOCIÉTÉ pour un salarié invité (voir saveDraft) ; les clés du navigateur ci-dessus restent
       // les siennes.
-      void syncDocumentSafe(payload as Record<string, unknown>, idFicheDocuments(artisan) || artisan.id)
+      void syncDocumentSafe(payload as Record<string, unknown>, idFicheDocuments(artisan) || artisan.id, langueDesMessages(locale))
       const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan.id}`) || '[]')
       const newDrafts = drafts.filter((d: { id?: string }) => d.id !== payload.id)
       localStorage.setItem(`fixit_drafts_${artisan.id}`, JSON.stringify(newDrafts))

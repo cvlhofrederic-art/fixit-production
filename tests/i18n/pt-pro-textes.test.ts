@@ -67,6 +67,10 @@ const CIBLES = [
   'lib/btp/erreurs-base-btp.ts',
   'lib/hooks/use-btp-data.ts',
   'app/api/btp/route.ts',
+  // Avertissements de liste incomplète et échecs d'enregistrement des documents d'une société (27/12/2026).
+  'lib/btp/plafonds-lecture.ts',
+  'lib/document-sync.ts',
+  'lib/documents/messages-refus.ts',
 ]
 
 // Hors sujet ou sujets exclus par Frédéric (devis, factures, PDF) : relus à part.
@@ -134,7 +138,7 @@ function texteFixe(gabarit: string): string {
 const LITTERAL = String.raw`'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|` + '`(?:[^`\\\\]|\\\\.)*`'
 const LITTERAL_G = new RegExp(LITTERAL, 'g')
 // Condition « portugais » d'un ternaire : isPt, l'alias `pt` (AiChatBot), locale === 'pt'…
-const CONDITION_PT = String.raw`(?:isPt|_isPt|estPt|(?<![\w.$])pt|locale\s*===\s*'pt'|lang\s*===\s*'pt')\s*\?(?!\?)\s*`
+const CONDITION_PT = String.raw`(?:isPt|_isPt|estPt|(?<![\w.$])pt|locale\s*===\s*'pt'|lang(?:ue)?\s*===\s*'pt')\s*\?(?!\?)\s*`
 const MOTIFS_PT = [
   // isPt ? 'texte'
   new RegExp(CONDITION_PT + '(' + LITTERAL + ')', 'g'),
