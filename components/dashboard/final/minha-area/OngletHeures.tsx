@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { MesPointagesLus } from '@/hooks/dashboard/useMinhaArea'
 import { moisLisible, type HeuresDuMois } from '@/lib/btp/documents-salaries'
 import type { PointageEcran } from '@/lib/btp/pointage-regles'
@@ -8,7 +9,7 @@ import { phraseDuManque } from '../commun/manque'
 import { metierDe } from '../commun/metiers'
 import { TableauAdaptatif, type Colonne } from '../commun/TableauAdaptatif'
 import { heuresEcrites, jourAbrege } from '../pointage/lignes'
-import { Depart } from '../pointage/MesPointages'
+import { depart } from '../pointage/MesPointages'
 import { NonLu } from './Avis'
 import { pointagesRecents, type PointagesRecents } from './pointages'
 
@@ -42,20 +43,22 @@ export default function OngletHeures({ pointages, mois, aujourdhui, isPt }: Read
   )
 }
 
-const totalDe = ({ heures, coupes }: PointagesRecents, isPt: boolean): string =>
-  (coupes ? phraseDuManque('incomplète', isPt) : `${heuresEcrites(heures)} ${isPt ? 'registadas' : 'enregistrées'}`)
+function totalDe({ heures, coupes }: PointagesRecents, isPt: boolean): string {
+  if (coupes) return phraseDuManque('incomplète', isPt)
+  return `${heuresEcrites(heures)} ${isPt ? 'registadas' : 'enregistrées'}`
+}
 
 interface QuatorzeJoursProps extends Omit<OngletHeuresProps, 'mois'> { recents: PointagesRecents | null }
 
 function QuatorzeJours({ pointages: { enEchec, relire }, recents, aujourdhui, isPt }: Readonly<QuatorzeJoursProps>) {
   if (enEchec) return <NonLu relire={relire} isPt={isPt}>{isPt ? 'Não foi possível ler os seus registos de horas.' : "Vos pointages n'ont pas pu être lus."}</NonLu>
-  if (!recents) return <p className="vazio" role="status">{isPt ? 'A carregar…' : 'Chargement…'}</p>
+  if (!recents) return <p className="vazio" aria-live="polite">{isPt ? 'A carregar…' : 'Chargement…'}</p>
   if (recents.lignes.length === 0) return <p className="vazio">{isPt ? 'Sem horas registadas nos últimos 14 dias.' : 'Aucune heure enregistrée ces 14 derniers jours.'}</p>
   const colonnes: readonly Colonne<PointageEcran>[] = [
     { id: 'jour', titre: isPt ? 'Dia' : 'Jour', telephone: ['reference'], cellule: ({ date }) => jourAbrege(date, isPt) },
-    { id: 'chantier', titre: isPt ? 'Obra' : 'Chantier', telephone: ['titre'], cellule: ({ chantierNom }) => <Chantier nom={chantierNom} /> },
+    { id: 'chantier', titre: isPt ? 'Obra' : 'Chantier', telephone: ['titre'], cellule: ({ chantierNom }) => chantier(chantierNom) },
     { id: 'arrivee', titre: isPt ? 'Entrada' : 'Arrivée', telephone: ['moitie', 4], cellule: ({ heureArrivee }) => heureArrivee.slice(0, 5) || ABSENT },
-    { id: 'depart', titre: isPt ? 'Saída' : 'Départ', telephone: ['moitie', 5], cellule: (pointage) => <Depart pointage={pointage} jour={aujourdhui} isPt={isPt} /> },
+    { id: 'depart', titre: isPt ? 'Saída' : 'Départ', telephone: ['moitie', 5], cellule: (pointage) => depart(pointage, aujourdhui, isPt) },
     {
       id: 'heures', titre: isPt ? 'Horas' : 'Heures', classe: 'num', telephone: ['statut'],
       cellule: ({ heureDepart, heuresTravaillees }) => (heureDepart ? heuresEcrites(heuresTravaillees) : ABSENT),
@@ -64,7 +67,7 @@ function QuatorzeJours({ pointages: { enEchec, relire }, recents, aujourdhui, is
   return <TableauAdaptatif libelle={isPt ? 'Últimos 14 dias' : '14 derniers jours'} colonnes={colonnes} lignes={recents.lignes} cleDe={({ id }) => id} />
 }
 
-function Chantier({ nom }: Readonly<{ nom: string }>) {
+function chantier(nom: string): ReactNode {
   if (!nom) return ABSENT
   const { icone, teinte } = metierDe(nom)
   return <span className="c-ic" style={couperUnMotLong(nom)}><Tuile icone={icone} teinte={teinte} />{nom}</span>
@@ -72,14 +75,22 @@ function Chantier({ nom }: Readonly<{ nom: string }>) {
 
 function ParMois({ mois, isPt }: Readonly<Pick<OngletHeuresProps, 'mois' | 'isPt'>>) {
   if (mois.length === 0) return <p className="vazio">{isPt ? 'Sem horas registadas nos últimos 12 meses.' : 'Aucune heure enregistrée sur les 12 derniers mois.'}</p>
-  const ouverts = (n: number) => compte(n, isPt ? 'registo aberto' : 'pointage ouvert', isPt ? 'registos abertos' : 'pointages ouverts', isPt)
   const colonnes: readonly Colonne<HeuresDuMois>[] = [
-    { id: 'mois', titre: isPt ? 'Mês' : 'Mois', telephone: ['titreEtStatut'], cellule: ({ mois: periode }) => <b>{avecMajuscule(moisLisible(periode, isPt))}</b> },
-    { id: 'ouverts', titre: isPt ? 'Por fechar' : 'À fermer', telephone: ['moitie', 5], cellule: ({ ouverts: n }) => (n > 0 ? <Statut ton="warn">{ouverts(n)}</Statut> : ABSENT) },
+    { id: 'mois', titre: isPt ? 'Mês' : 'Mois', telephone: ['titreEtStatut'], cellule: ({ mois: periode }) => nomDuMoisDe(periode, isPt) },
+    { id: 'ouverts', titre: isPt ? 'Por fechar' : 'À fermer', telephone: ['moitie', 5], cellule: ({ ouverts }) => aFermer(ouverts, isPt) },
     { id: 'jours', titre: isPt ? 'Dias registados' : 'Jours pointés', classe: 'num', telephone: ['moitie', 4], cellule: ({ jours }) => jours },
     { id: 'heures', titre: isPt ? 'Horas' : 'Heures', classe: 'num', telephone: ['statut'], cellule: ({ heures }) => heuresEcrites(heures) },
   ]
   return <TableauAdaptatif libelle={isPt ? 'Horas por mês' : 'Heures par mois'} colonnes={colonnes} lignes={mois} cleDe={({ mois: periode }) => periode} />
 }
 
-const avecMajuscule = (texte: string): string => texte.charAt(0).toUpperCase() + texte.slice(1)
+function nomDuMoisDe(periode: string, isPt: boolean): ReactNode {
+  const nom = moisLisible(periode, isPt)
+  return <b>{nom.charAt(0).toUpperCase() + nom.slice(1)}</b>
+}
+
+function aFermer(ouverts: number, isPt: boolean): ReactNode {
+  if (ouverts === 0) return ABSENT
+  const nombre = isPt ? compte(ouverts, 'registo aberto', 'registos abertos', true) : compte(ouverts, 'pointage ouvert', 'pointages ouverts', false)
+  return <Statut ton="warn">{nombre}</Statut>
+}

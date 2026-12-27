@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Pointer } from '@/components/dashboard/btp/pointage/usePointer'
 import type { PointageEcran } from '@/lib/btp/pointage-regles'
 import { methodeConnue } from '@/lib/btp/pointages-indicateurs'
@@ -16,7 +17,7 @@ interface MesPointagesProps {
 }
 
 /** Heure de sortie ; sans elle, le pointage court encore (`jour` : aujourd'hui) ou a été oublié. */
-export function Depart({ pointage: { heureDepart, date }, jour, isPt }: Readonly<{ pointage: PointageEcran; jour: string; isPt: boolean }>) {
+export function depart({ heureDepart, date }: PointageEcran, jour: string, isPt: boolean): ReactNode {
   if (heureDepart) return heureDepart.slice(0, 5)
   if (date < jour) return <Statut ton="bad">{isPt ? 'Saída não registada' : 'Départ non pointé'}</Statut>
   return <Statut ton="yel">{isPt ? 'Em curso' : 'En cours'}</Statut>
@@ -35,7 +36,7 @@ export default function MesPointages({ pointer: { jour, heuresJour, heuresSemain
     { id: 'date', titre: isPt ? 'Data' : 'Date', classeCellule: 'nw', telephone: [sansNumeros ? 'reference' : 'titreEtStatut'], cellule: ({ date }) => jourAbrege(date, isPt) },
     { id: 'chantier', titre: isPt ? 'Obra' : 'Chantier', telephone: [sansNumeros ? 'titre' : 'statut'], cellule: chantier },
     { id: 'arrivee', titre: isPt ? 'Chegada' : 'Arrivée', telephone: ['tiers', 4], cellule: ({ heureArrivee }) => heureArrivee.slice(0, 5) },
-    { id: 'depart', titre: isPt ? 'Saída' : 'Départ', telephone: ['tiers', 5], cellule: (pointage) => <Depart pointage={pointage} jour={jour} isPt={isPt} /> },
+    { id: 'depart', titre: isPt ? 'Saída' : 'Départ', telephone: ['tiers', 5], cellule: (pointage) => depart(pointage, jour, isPt) },
     {
       id: 'heures', titre: isPt ? 'Horas' : 'Heures', classe: 'num', telephone: ['tiers', 6],
       cellule: ({ heureDepart, heuresTravaillees }) => (heureDepart ? heuresEcrites(heuresTravaillees) : ABSENT),

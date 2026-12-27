@@ -35,6 +35,7 @@ export default function ListeDeDocuments({ documents, ouverture, vide, retirer }
         return [ligne, (
           <li key={`${id}-retrait`}>
             <Confirmation
+              classe="mt-c"
               question={isPt ? `Remover «${titre}»? A empresa deixa de o ver. Esta ação é definitiva.` : `Retirer «${INSECABLE}${titre}${INSECABLE}»${INSECABLE}? Votre employeur ne le verra plus. Cette action est définitive.`}
               action={isPt ? 'Remover' : 'Retirer'} confirmer={() => retirer(document)} annuler={() => setARetirer(undefined)}
             />

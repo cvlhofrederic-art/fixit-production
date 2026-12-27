@@ -189,6 +189,21 @@ describe('documents', () => {
     expect(screen.getByRole('tab', { name: 'Documents1' })).toBeInTheDocument()
   })
 
+  it('second clic pendant l’attente : le document n’est demandé qu’une fois, et le bouton garde le focus', async () => {
+    let repondre = (_r: { ok: true }) => {}
+    vi.mocked(api.telechargerDocument).mockReturnValue(new Promise((ok) => { repondre = ok }))
+    await ouvrir()
+    const bouton = screen.getByRole('button', { name: /^Télécharger.*Paie essai/ })
+    bouton.focus()
+    fireEvent.click(bouton)
+    fireEvent.click(bouton)
+    expect(bouton).toHaveAttribute('aria-disabled', 'true')
+    expect(bouton).toHaveFocus()
+    await act(async () => { repondre({ ok: true }) })
+    expect(api.telechargerDocument).toHaveBeenCalledTimes(1)
+    expect(bouton).toHaveAttribute('aria-disabled', 'false')
+  })
+
   it('« Tout télécharger » : la rubrique seule, et seul ce que le serveur a donné devient consulté', async () => {
     vi.mocked(api.telechargerDocuments).mockImplementation(async (documents, { onDemande }) => {
       onDemande?.(documents[0])
@@ -239,13 +254,14 @@ describe('justificatifs', () => {
     const { container } = await ouvrir()
     fireEvent.change(container.querySelector('input[type=file]')!, { target: { files: [new File(['x'], 'c.pdf', { type: 'application/pdf' })] } })
     expect(within(carte('Envoyer un justificatif')).queryByRole('button', { name: /Téléverser/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Envoyer' })).toHaveFocus()
     fireEvent.change(screen.getByLabelText('Titre (facultatif)'), { target: { value: 'Certificat' } })
     onglet(/^Mes droits/)
     onglet(/^Documents/)
     fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
     await waitFor(() => expect(documentsDe('Justificatifs envoyés')).toEqual(['Certificat essai', 'Arrêt essai']))
     expect(vi.mocked(api.deposerDocument).mock.calls[0][0]).toMatchObject({ membreId: FICHE, categorie: 'justificatif', titre: 'Certificat', mois: undefined })
-    expect(screen.getByRole('button', { name: /Téléverser/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Téléverser/ })).toHaveFocus()
   })
 })
 

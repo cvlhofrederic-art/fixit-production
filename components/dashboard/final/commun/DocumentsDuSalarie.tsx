@@ -44,15 +44,17 @@ export function LigneDocument({ document, ouverture: { enCours, ouvrir }, suivi,
     `${isPt ? 'Carregado a' : 'Téléversé le'} ${dateCourte(creeLe, isPt)}`,
     tailleLisible(taille, isPt),
   ].filter(Boolean).join(' · ')
-  const bouton = { objet: titre, disabled: enCours === document.id }
+  const occupe = enCours === document.id
+  // aria-disabled : grisé par `disabled`, le bouton perdrait le focus à chaque document pris.
+  const prendre = (telecharger: boolean) => ({ objet: titre, 'aria-disabled': occupe, onClick: () => { if (!occupe) void ouvrir(document, telecharger) } })
   return (
     <li>
       <span className="doc-ic"><Icone className="i" aria-hidden="true" /></span>
       <span className="c2" style={AU_MOINS_LE_SUIVI}><b>{titre}</b><small>{details}</small>{suivi}</span>
       <div className="oc-acts">
-        <BoutonAction icone={Eye} libelle={isPt ? 'Abrir' : 'Ouvrir'} {...bouton} onClick={() => { void ouvrir(document, false) }} />
-        <BoutonAction icone={Download} libelle={isPt ? 'Descarregar' : 'Télécharger'} {...bouton} onClick={() => { void ouvrir(document, true) }} />
-        {demanderRetrait && <BoutonAction icone={Trash2} danger libelle={isPt ? 'Remover' : 'Retirer'} {...bouton} onClick={demanderRetrait} />}
+        <BoutonAction icone={Eye} libelle={isPt ? 'Abrir' : 'Ouvrir'} {...prendre(false)} />
+        <BoutonAction icone={Download} libelle={isPt ? 'Descarregar' : 'Télécharger'} {...prendre(true)} />
+        {demanderRetrait && <BoutonAction icone={Trash2} danger libelle={isPt ? 'Remover' : 'Retirer'} objet={titre} disabled={occupe} onClick={demanderRetrait} />}
       </div>
     </li>
   )
@@ -94,12 +96,14 @@ interface FormulaireDepotProps {
   fichier: File
   /** Envoi refusé : une fiche de paie sans son mois. */
   sansMois?: boolean
+  /** Hors d'une fenêtre, dans une carte étroite : les champs prennent toute la largeur. */
+  enCarte?: boolean
   /** À la suite du formulaire : les documents déjà là, ou le bouton d'envoi. */
   children: ReactNode
 }
 
 /** Ce qu'on sait du document à envoyer : son type et son mois s'il y a lieu, un titre facultatif. */
-export function FormulaireDepot({ depot, categories, fichier, sansMois = false, children }: Readonly<FormulaireDepotProps>) {
+export function FormulaireDepot({ depot, categories, fichier, sansMois = false, enCarte = false, children }: Readonly<FormulaireDepotProps>) {
   const isPt = useLocale() === 'pt'
   const langue = isPt ? 'pt' : 'fr'
   // readOnly pendant l'envoi : ce qu'on taperait alors ne partirait pas, et la réponse l'effacerait.
@@ -110,7 +114,7 @@ export function FormulaireDepot({ depot, categories, fichier, sansMois = false, 
         <span className="c2"><b>{fichier.name}</b><small>{tailleLisible(fichier.size, isPt)} · {isPt ? 'ainda não enviado' : 'pas encore envoyé'}</small></span>
         <BoutonAction icone={Trash2} danger libelle={isPt ? 'Não enviar' : 'Ne pas envoyer'} objet={fichier.name} disabled={depot.enEnvoi} onClick={() => depot.setFichier(null)} />
       </div>
-      <div className="duo2">
+      <div className={enCarte ? undefined : 'duo2'}>
         {categories.length > 1 && (
           <Champ
             genre="liste" libelle={isPt ? 'Tipo de documento' : 'Type de document'} icone={Tag} couleur="v" value={depot.categorie}

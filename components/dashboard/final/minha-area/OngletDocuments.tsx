@@ -81,8 +81,8 @@ function ToutTelecharger({ titre, nom, documents, onDemande, isPt }: Readonly<{ 
   const enCours = progression !== null
   return (
     <button
-      type="button" className="btn btn-sm oc-act" disabled={enCours || documents.length === 0} aria-busy={enCours} title={libelle} aria-label={`${libelle} · ${titre}`}
-      onClick={() => { void lancer() }}
+      type="button" className="btn btn-sm oc-act" disabled={documents.length === 0} aria-disabled={enCours} aria-busy={enCours} title={libelle} aria-label={`${libelle} · ${titre}`}
+      onClick={() => { if (!enCours) void lancer() }}
     >
       <Download className="i" aria-hidden="true" />{progression?.total ? `${progression.faits}/${progression.total}` : libelle}
     </button>

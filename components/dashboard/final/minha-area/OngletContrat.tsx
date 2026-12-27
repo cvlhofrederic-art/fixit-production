@@ -20,6 +20,8 @@ export default function OngletContrat({ espace, ouverture, isPt }: Readonly<Ongl
   const { fiche, societe, documents } = espace
   const { nom, fonction } = personneDe(fiche, isPt)
   const contrat = dernierContrat(documents)
+  const telecharger = () => { if (contrat && ouverture.enCours !== contrat.id) void ouverture.ouvrir(contrat, true) }
+  const parSemaine = isPt ? 'por semana' : 'par semaine'
   const nonIndique = isPt ? 'Não indicado' : 'Non indiqué'
   return (
     <>
@@ -30,13 +32,13 @@ export default function OngletContrat({ espace, ouverture, isPt }: Readonly<Ongl
           <Donnee icone={Wrench} teinte="a" titre={isPt ? 'Função' : 'Fonction'}>{fonction}</Donnee>
           <Donnee icone={FilePenLine} teinte="a" titre={isPt ? 'Tipo de contrato' : 'Type de contrat'}>{contratDe(espace, isPt) || nonIndique}</Donnee>
           <Donnee icone={Clock} teinte="b" titre={isPt ? 'Horário semanal' : 'Durée hebdomadaire'}>
-            {fiche.heuresHebdo ? `${heuresEcrites(fiche.heuresHebdo)} ${isPt ? 'por semana' : 'par semaine'}` : nonIndique}
+            {fiche.heuresHebdo ? `${heuresEcrites(fiche.heuresHebdo)} ${parSemaine}` : nonIndique}
           </Donnee>
           <Donnee icone={Building2} teinte="m" titre={isPt ? 'Entidade empregadora' : 'Employeur'}>{societe.nom || ABSENT}</Donnee>
         </dl>
         {contrat && (
           <p>
-            <button type="button" className="btn btn-sm" disabled={ouverture.enCours === contrat.id} onClick={() => { void ouverture.ouvrir(contrat, true) }}>
+            <button type="button" className="btn btn-sm" aria-disabled={ouverture.enCours === contrat.id} onClick={telecharger}>
               <Download className="i" aria-hidden="true" />{isPt ? 'Descarregar o contrato' : 'Télécharger le contrat'}
             </button>
           </p>
