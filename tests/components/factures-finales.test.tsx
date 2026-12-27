@@ -234,17 +234,12 @@ describe('boutons d’une ligne', () => {
     expect(boutons('Réfection du hall')).toEqual(['Envoyer par e-mail (grisé)', 'Télécharger', 'Marquer comme payée', 'Annuler'])
   })
 
-  it('la ligne d’un brouillon ouvre l’éditeur, celle d’une facture émise son PDF, une seule fois', async () => {
+  it('la ligne d’un brouillon ouvre l’éditeur, celle d’une facture émise aussi, où elle se lit', () => {
     ouvrir()
     fireEvent.click(screen.getByText('Client Brouillon'))
     expect(envois).toEqual([['éditeur', BROUILLON]])
     fireEvent.click(screen.getByText('Réfection du hall'))
-    fireEvent.click(screen.getByText('Réfection du hall'))
-    await waitFor(() => expect(envois).toHaveLength(2))
-    expect(envois[1].slice(0, 2)).toEqual(['aperçu', 'FACT-2026-001'])
-    expect(envois[1][2]).toMatchObject({ useBtpDesign: true })
-    // Le PDF fait, la ligne le rouvre.
-    await waitFor(() => { fireEvent.click(screen.getByText('Réfection du hall')); expect(envois).toHaveLength(3) })
+    expect(envois).toEqual([['éditeur', BROUILLON], ['éditeur', EMISE]])
   })
 
   it('second clic d’un double clic : il n’ouvre rien', () => {
@@ -579,15 +574,14 @@ describe('annuler et supprimer', () => {
 })
 
 describe('droits, lecture et documents abîmés', () => {
-  it('lecture seule : télécharger et lire le PDF, rien d’autre, même sur un brouillon', async () => {
+  it('lecture seule : télécharger, ou ouvrir l’éditeur en lecture, rien d’autre, même sur un brouillon', () => {
     ouvrir({ plus: { droits: ferme({ modules: ['factures'] }) } })
     expect(screen.getByText('Lecture seule')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Nouvelle facture' })).toBeNull()
     const actions = screen.getAllByRole('row').slice(1).flatMap((ligne) => within(ligne).getAllByRole('button').map((bouton) => bouton.title))
     expect(new Set(actions)).toEqual(new Set(['Télécharger']))
     fireEvent.click(screen.getByText('Client Brouillon'))
-    await waitFor(() => expect(envois).toHaveLength(1))
-    expect(envois[0][0]).toBe('aperçu')
+    expect(envois).toEqual([['éditeur', BROUILLON]])
   })
 
   it('écran fermé à ce compte : aucun chiffre, aucune ligne', () => {

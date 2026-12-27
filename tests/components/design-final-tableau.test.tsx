@@ -81,6 +81,12 @@ afterEach(() => {
 })
 
 describe('tableau avec toute la place', () => {
+  it('un titre de colonne s’explique au survol', () => {
+    render(tableau({ colonnes: COLONNES.map((colonne) => (colonne.id === 'montant' ? { ...colonne, aide: 'Hors taxes' } : colonne)) }))
+    expect(screen.getByRole('columnheader', { name: 'Montant' })).toHaveAttribute('title', 'Hors taxes')
+    expect(screen.getByRole('columnheader', { name: 'Client' })).not.toHaveAttribute('title')
+  })
+
   it('garde chaque colonne à sa place, même sans observateur de tailles ni mise en page', () => {
     render(tableau())
     expect(screen.getByRole('table', { name: 'Dossiers' })).toBeTruthy()

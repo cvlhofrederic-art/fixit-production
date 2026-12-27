@@ -2,12 +2,11 @@
 
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { toast } from 'sonner'
 import { useRechercheDocuments, useSelectionDocuments } from '@/components/dashboard/documents/OutilsListeDocuments'
-import { useFactures, type EntreeFactures } from '@/hooks/dashboard/useFactures'
+import type { EntreeFactures, Factures } from '@/hooks/dashboard/useFactures'
 import { dateDeCle } from '@/lib/agenda/dates'
 import { jourLocal } from '@/lib/btp/accueil'
-import { documentsLisibles, estBrouillon, modifierDocuments, suivreFactures, type Facture, type FactureSuivie } from '@/lib/btp/factures'
+import { documentsLisibles, suivreFactures, type Facture, type FactureSuivie } from '@/lib/btp/factures'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import type { ChampRecherche } from '@/lib/documents/recherche-documents'
 import { useTranslation } from '@/lib/i18n/context'
@@ -17,9 +16,7 @@ import { cleDuDocument } from '../commun/cleDuDocument'
 import { EcranFinal, EnLecture, EnTeteEcran, type EntreeEcran } from '../commun/EcranFinal'
 import { FenetreAnnulation, FenetreBrouillon } from '../commun/FenetresDeRetrait'
 import { donneeOuManque, estManque, phraseDuManque } from '../commun/manque'
-import { ecrireOuRien, NON_ENREGISTRE } from '../commun/stockage'
 import { Telechargements, useUnParUn } from '../commun/Telechargements'
-import { uneSeuleEmission } from '../commun/uneSeuleEmission'
 import { useFacturation, usePatienceEpuisee, type EntreeFacturation } from '../commun/useFacturation'
 import { FenetreAcompte } from './FenetreAcompte'
 import { FenetreAvoir } from './FenetreAvoir'
@@ -28,10 +25,11 @@ import { filtrer, type FiltreEtat, type FiltreType } from './filtres'
 import { IndicateursFactures } from './IndicateursFactures'
 import { seSupprime } from './libelles'
 import { ListeDesFactures, montantTtc } from './ListeDesFactures'
+import { useGestesDeFacture } from './useGestesDeFacture'
 
 type FacturesFinalProps = EntreeEcran & EntreeFacturation & {
   modifierDocuments: (maj: (documents: SavedDocument[]) => SavedDocument[]) => void
-  /** Ouvre l'éditeur : vide, ou sur un brouillon. */
+  /** Ouvre l'éditeur : vide, sur un brouillon, ou en lecture sur une facture émise. */
   ouvrirEditeur: EntreeFactures['openFactureForm']
 }
 
@@ -54,14 +52,7 @@ export default function FacturesFinal({ rubrique, aller, droits, modifierDocumen
   const documents = useMemo(() => documentsLisibles(entree.documents), [entree.documents])
   const patienceEpuisee = usePatienceEpuisee()
   const lecture = useFacturation({ ...entree, documents: documents as unknown as SavedDocument[] }, patienceEpuisee)
-  const actions = useFactures({
-    artisan, savedDocuments: documents, openFactureForm: ouvrirEditeur, orgRole: 'pro_societe', useBtpDesign: true,
-    setSavedDocuments: (maj) => changerDocuments((avant) => modifierDocuments(avant, (lus) => (typeof maj === 'function' ? maj(lus) : maj) as Facture[])),
-  })
-  const emettre = (facture: Facture, envoyer: () => Promise<boolean>) => uneSeuleEmission({
-    compte: artisan.id, parent: facture, connus: documents, langue: isPt ? 'pt' : 'fr',
-    ajouter: (emis) => changerDocuments((avant) => [...avant, ...emis as unknown as SavedDocument[]]),
-  }, envoyer)
+  const actions = useGestesDeFacture({ artisan, documents, changerDocuments, ouvrirEditeur })
   const factures = actions.factureDocs as Facture[]
   const suivies = useMemo(() => suivreFactures(factures, lecture.facturation.ouvertes, aujourdhui), [factures, lecture.facturation, aujourdhui])
 
@@ -82,20 +73,6 @@ export default function FacturesFinal({ rubrique, aller, droits, modifierDocumen
   const pret = patienceEpuisee || lecture.repondu
   const lectureSeule = !droits.modifie('factures')
   const demander = (genre: Demande['genre']) => ({ doc }: FactureSuivie) => setDemande({ genre, cle: cleDuDocument(doc) })
-  const ouvrir = ({ doc }: FactureSuivie) => {
-    if (estBrouillon(doc) && !lectureSeule) ouvrirEditeur(doc)
-    else pdf(doc, actions.apercevoirFacture)
-  }
-  // L'écran actuel lève sans rien dire quand le navigateur n'enregistre pas : ici, rien n'est montré comme fait.
-  const enregistrerIci = (ecrire: () => void) => ecrireOuRien([`fixit_documents_${artisan?.id}`, `fixit_drafts_${artisan?.id}`], ecrire)
-  const noterLEnvoi = (noter: () => void) => {
-    if (!enregistrerIci(noter)) toast.error(NON_ENREGISTRE[isPt ? 'pt' : 'fr'])
-  }
-  // Sans destinataire, un message ouvert ne prouve aucun envoi : l'état et la date d'envoi ne bougent pas.
-  const ecrireAuClient = (doc: Facture) => {
-    if (doc.clientEmail?.trim()) noterLEnvoi(() => actions.envoyerEmail(doc))
-    else actions.ouvrirEmail({ ...doc, clientEmail: '' })
-  }
   return (
     <EcranFinal pret={pret}>
       <EnTeteEcran
@@ -127,10 +104,10 @@ export default function FacturesFinal({ rubrique, aller, droits, modifierDocumen
           </div>
           <ListeDesFactures
             factures={liste.factures} filtre={[requete, type, etat].join('|')} indiceDe={recherche.indiceDe} selection={selection} lectureSeule={lectureSeule}
-            avoirDe={actions.avoirDe} ouvrir={ouvrir} vide={isPt ? 'Nenhuma fatura encontrada' : 'Aucune facture trouvée'}
+            avoirDe={actions.avoirDe} ouvrir={({ doc }) => ouvrirEditeur(doc)} vide={isPt ? 'Nenhuma fatura encontrada' : 'Aucune facture trouvée'}
             gestes={{
-              envoyee: ({ doc }) => noterLEnvoi(() => actions.marquerEnvoyee(doc)),
-              email: ({ doc }) => ecrireAuClient(doc),
+              envoyee: ({ doc }) => actions.noterLEnvoi(() => actions.marquerEnvoyee(doc)),
+              email: ({ doc }) => actions.ecrireAuClient(doc),
               telecharger: ({ doc }) => pdf(doc, actions.telechargerFacture),
               payer: demander('paiement'), acompte: demander('acompte'), avoir: demander('avoir'),
               retirer: ({ doc }) => (seSupprime(doc) ? actions.setPendingDraftDelete(doc) : actions.demanderAnnulation(doc)),
@@ -139,8 +116,7 @@ export default function FacturesFinal({ rubrique, aller, droits, modifierDocumen
         </>
       )}
       <FenetreDemandee
-        demande={demande} suivies={suivies} factures={factures} artisan={artisan}
-        actions={{ ...actions, emettreAcompte: (facture, acompte) => emettre(facture as Facture, () => actions.emettreAcompte(facture, acompte)) }}
+        demande={demande} suivies={suivies} factures={factures} artisan={artisan} actions={actions}
         // Une réponse tardive ne ferme que sa propre fenêtre, pas celle ouverte depuis sur une autre facture.
         fermer={() => setDemande((ouverte) => (ouverte === demande ? null : ouverte))}
       />
@@ -149,7 +125,7 @@ export default function FacturesFinal({ rubrique, aller, droits, modifierDocumen
       )}
       {actions.pendingDraftDelete && (
         <FenetreBrouillon
-          genre="facture" brouillon={actions.pendingDraftDelete as Facture} supprimer={() => enregistrerIci(actions.confirmPendingDraftDelete)} fermer={() => actions.setPendingDraftDelete(null)}
+          genre="facture" brouillon={actions.pendingDraftDelete as Facture} supprimer={() => actions.enregistrerIci(actions.confirmPendingDraftDelete)} fermer={() => actions.setPendingDraftDelete(null)}
         />
       )}
     </EcranFinal>
@@ -160,7 +136,7 @@ interface FenetreDemandeeProps {
   demande: Demande | null
   suivies: readonly FactureSuivie[]
   factures: Facture[]
-  actions: ReturnType<typeof useFactures>
+  actions: Factures
   artisan: EntreeFactures['artisan']
   fermer: () => void
 }

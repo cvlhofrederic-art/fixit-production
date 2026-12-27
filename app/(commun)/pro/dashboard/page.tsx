@@ -27,6 +27,7 @@ import { lienPanneauAdmin } from '@/lib/auth/panneau-admin'
 import { executerActionRapide, libelleDuRole, sectionDuModuleSelonLeRole, useMenuNouveau } from '@/components/dashboard/nouveau/useMenuNouveau'
 import { groupeDeLaSection, type CreationDemandee, type IdActionRapide } from '@/components/dashboard/nouveau/menu-nouveau'
 import { estUnEcranFinal } from '@/components/dashboard/final/ecrans'
+import type { BookingBasic, DevisFactureData, ServiceBasic } from '@/lib/devis-types'
 import { nomDeLaPersonne, personneEtRole } from '@/components/dashboard/final/noms-menu'
 // Chargée avec la page, pas au premier clic : après un déploiement, un onglet ancien ne trouverait plus son code et
 // rechargerait la page au lieu de demander confirmation.
@@ -57,6 +58,7 @@ import { AVATARS_AGENTS_BTP } from '@/lib/btp/agents/avatars'
 import { estRoleDeTerrain, peutModifierFicheDeMonProfil } from '@/lib/permissions'
 import { FiletSocieteBtp } from '@/components/dashboard/btp/FiletSocieteBtp'
 import { useArriveeSurEcran, ZONE_FOCALISABLE } from '@/components/dashboard/final/commun/arrivee'
+import { quitterLEcran } from '@/components/dashboard/final/commun/sortieGardee'
 import { useLectureDocuments } from '@/hooks/dashboard/useLectureDocuments'
 import { useLectureHoraires } from '@/hooks/dashboard/useLectureHoraires'
 import { useLectureReservations } from '@/hooks/dashboard/useLectureReservations'
@@ -174,9 +176,12 @@ const PointageFinal = dynamic(() => import('@/components/dashboard/final/pointag
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { ssr: false, loading: SectionLoader })
 const FacturesFinal = dynamic(() => import('@/components/dashboard/final/factures/FacturesFinal'), { ssr: false, loading: SectionLoader })
 const SituationsFinal = dynamic(() => import('@/components/dashboard/final/situations/SituationsFinal'), { ssr: false, loading: SectionLoader })
+const RentabilidadeFinal = dynamic(() => import('@/components/dashboard/final/rentabilidade/RentabilidadeFinal'), { ssr: false, loading: SectionLoader })
 const RetenuesFinal = dynamic(() => import('@/components/dashboard/final/retenues/RetenuesFinal'), { ssr: false, loading: SectionLoader })
 const StatistiquesFinal = dynamic(() => import('@/components/dashboard/final/statistiques/StatistiquesFinal'), { ssr: false, loading: SectionLoader })
 const DevisFinal = dynamic(() => import('@/components/dashboard/final/devis/DevisFinal'), { ssr: false, loading: SectionLoader })
+const EditeurFinal = dynamic(() => import('@/components/dashboard/final/editeur/EditeurFinal'), { ssr: false, loading: SectionLoader })
+const PortalClienteFinal = dynamic(() => import('@/components/dashboard/final/portal-cliente/PortalClienteFinal'), { ssr: false, loading: SectionLoader })
 const RfqFinal = dynamic(() => import('@/components/dashboard/final/rfq/RfqFinal'), { ssr: false, loading: SectionLoader })
 const MarketplaceFinal = dynamic(() => import('@/components/dashboard/final/marketplace/MarketplaceFinal'), { ssr: false, loading: SectionLoader })
 // Rappels de cet agenda (téléphone : notifications programmées ; navigateur : message à l'heure) : n'affiche rien.
@@ -273,6 +278,8 @@ function DashboardPage() {
   const creationServie = useCallback(() => setCreationDemandee(null), [])
   // Chantier qu'un écran du design final demande de montrer dans la liste des chantiers.
   const [chantierDemande, setChantierDemande] = useState<string | null>(null)
+  // Barre du bas de l'éditeur, au téléphone (design final) : le bouton de Fixy se pose au-dessus.
+  const [basOccupe, setBasOccupe] = useState(0)
   const chantierServi = useCallback(() => setChantierDemande(null), [])
 
   // ── Dynamic tab title: show company name (reset on unmount) ──
@@ -716,7 +723,7 @@ function DashboardPage() {
 
   // ── Navigation — syncs state + URL (bookmarkable, back/forward works) ──
   // `remplacer` : l'adresse courante est remplacée au lieu d'ajouter une entrée d'historique.
-  const navigateTo = useCallback((page: string, options?: { remplacer?: boolean }) => {
+  const changerDEcran = useCallback((page: string, options?: { remplacer?: boolean }) => {
     window.scrollTo(0, 0)
     setActivePage(page)
     setSidebarOpen(false)
@@ -772,6 +779,10 @@ function DashboardPage() {
     const sectionName = titles[page] || page.charAt(0).toUpperCase() + page.slice(1).replace(/_/g, ' ')
     document.title = `Vitfix - ${sectionName}`
   }, [setShowDevisForm, setShowFactureForm, locale])
+  // Un devis envoyé en cours de modification (éditeur du design final) demande d'abord s'il faut quitter sans enregistrer.
+  const navigateTo = useCallback((page: string, options?: { remplacer?: boolean }) => {
+    quitterLEcran(() => changerDEcran(page, options))
+  }, [changerDEcran])
 
   // Keep ref in sync for notification callbacks
   navigateRef.current = navigateTo
@@ -818,13 +829,17 @@ function DashboardPage() {
     orgRole === 'pro_societe' ? preremplissageSociete(donnees, tauxTvaSociete) : donnees
   ), [orgRole, tauxTvaSociete])
   const ouvrirDevisPrerempli = useCallback((prerempli: Record<string, unknown>) => {
-    flushSync(() => navigateTo('devis'))
-    openDevisForm(pourLeFormulaire(prerempli))
-  }, [navigateTo, openDevisForm, pourLeFormulaire])
+    quitterLEcran(() => {
+      flushSync(() => changerDEcran('devis'))
+      openDevisForm(pourLeFormulaire(prerempli))
+    })
+  }, [changerDEcran, openDevisForm, pourLeFormulaire])
   const ouvrirFacturePreremplie = useCallback((preremplie: Record<string, unknown>) => {
-    flushSync(() => navigateTo('factures'))
-    openFactureForm(pourLeFormulaire(preremplie))
-  }, [navigateTo, openFactureForm, pourLeFormulaire])
+    quitterLEcran(() => {
+      flushSync(() => changerDEcran('factures'))
+      openFactureForm(pourLeFormulaire(preremplie))
+    })
+  }, [changerDEcran, openFactureForm, pourLeFormulaire])
 
   // ── Wrap transformBookingToDevis to also navigate ──
   // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; note, intitulé et taux
@@ -986,6 +1001,11 @@ function DashboardPage() {
   }), [isProGerant, proCanAccess, proCanWrite, salarieDeTerrain])
   const editeurDeDevis = activePage === 'devis' && showDevisForm
   const editeurDeFacture = activePage === 'factures' && showFactureForm
+  // Le document de l'autre écran ne s'ouvre pas ici : un devis ne se charge jamais dans l'éditeur de factures.
+  const typeDuDocument = (convertingDevis as { docType?: string } | null)?.docType
+  const documentDeLEditeur = (editeurDeDevis || typeDuDocument === 'facture' || typeDuDocument === 'avoir' ? convertingDevis : null) as Partial<DevisFactureData> | null
+  const cleDeLEditeur = `${editeurDeDevis ? 'devis' : 'facture'}-${documentDeLEditeur?.id || documentDeLEditeur?.docNumber || 'neuf'}`
+  const fermerLEditeur = () => { setShowDevisForm(false); setShowFactureForm(false); setConvertingDevis(null) }
   const idRubrique = groupeDeLaSection(menuNouveau.groupes, roleMenu, activePage)
   const ouvrirChantier = useCallback((id: string) => {
     navigateTo('chantiers')
@@ -1011,11 +1031,11 @@ function DashboardPage() {
     onNewDevis: (client: ClientPourDevis) => ouvrirDevisPrerempli({ ...prerempliDepuisClient(client, orgRole), docType: 'devis' }),
   }
   const lancerActionRapide = useCallback((id: IdActionRapide) => {
-    executerActionRapide(id, {
-      navigateTo, openDevisForm, openFactureForm, setShowNewRdv, demanderCreation: setCreationDemandee, ecranAffiche: activePage,
+    quitterLEcran(() => executerActionRapide(id, {
+      navigateTo: changerDEcran, openDevisForm, openFactureForm, setShowNewRdv, demanderCreation: setCreationDemandee, ecranAffiche: activePage,
       formulaireOuvert: activePage === 'devis' ? showDevisForm : activePage === 'factures' && showFactureForm,
-    })
-  }, [navigateTo, openDevisForm, openFactureForm, setShowNewRdv, activePage, showDevisForm, showFactureForm])
+    }))
+  }, [changerDEcran, openDevisForm, openFactureForm, setShowNewRdv, activePage, showDevisForm, showFactureForm])
   const [confirmerSortie, setConfirmerSortie] = useState(false)
   const demanderDeconnexion = useCallback(() => {
     // Design final, comme sa maquette : le tiroir du menu (petit écran) se ferme avant la fenêtre de confirmation.
@@ -1294,7 +1314,7 @@ function DashboardPage() {
         ref={zoneEcran} {...(designFinal && ZONE_FOCALISABLE)}>
 
           {/* Fil « Tableau de bord › rubrique » au-dessus du titre de l'écran (nouveau design) ; un écran final a le sien. */}
-          {nouveauDesign && !(designFinal && estUnEcranFinal(activePage) && !editeurDeDevis && !editeurDeFacture) && (
+          {nouveauDesign && !(designFinal && estUnEcranFinal(activePage)) && (
             <FilAriane groupes={menuNouveau.groupes} orgRole={roleMenu} activePage={activePage} isPt={isPt} navigateTo={navigateTo} />
           )}
 
@@ -1477,10 +1497,22 @@ function DashboardPage() {
           )}
 
 
+          {/* ────── DEVIS ET FACTURES : l'éditeur du design final ────── */}
+          {designFinal && artisan && (editeurDeDevis || editeurDeFacture) && (
+            <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro no editor' : "Erreur dans l'éditeur"}>
+              <EditeurFinal
+                cle={cleDeLEditeur} artisan={artisan} {...entreeEcranFinal} services={services as unknown as ServiceBasic[]} bookings={bookings as unknown as BookingBasic[]}
+                genre={editeurDeDevis ? 'devis' : 'facture'} ouvert={documentDeLEditeur} garder={(doc) => setConvertingDevis(doc as typeof convertingDevis)}
+                ouvrirEditeur={(doc) => (editeurDeDevis ? openDevisForm : openFactureForm)(doc as typeof convertingDevis)}
+                modifierDocuments={setSavedDocuments} fermer={fermerLEditeur} degagerLeBas={setBasOccupe}
+              />
+            </SectionErrorBoundary>
+          )}
+
           {/* ────── DEVIS ────── */}
-          {activePage === 'devis' && (
+          {activePage === 'devis' && !(designFinal && artisan && editeurDeDevis) && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nos orçamentos' : 'Erreur dans les devis'}>
-            {designFinal && artisan && !editeurDeDevis ? <DevisFinal
+            {designFinal && artisan ? <DevisFinal
               artisan={artisan} {...entreeEcranFinal} modifierDocuments={setSavedDocuments} ouvrirEditeur={openDevisForm as (devis?: unknown) => void}
             /> : <DevisSection
               artisan={artisan!} services={services} bookings={bookings}
@@ -1496,10 +1528,9 @@ function DashboardPage() {
           )}
 
           {/* ────── FACTURES ────── */}
-          {activePage === 'factures' && (
+          {activePage === 'factures' && !(designFinal && artisan && editeurDeFacture) && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro nas faturas' : 'Erreur dans les factures'}>
-            {/* L'éditeur n'est pas encore refait : il s'ouvre dans l'écran d'avant, sous le fil de la page. */}
-            {designFinal && artisan && !editeurDeFacture ? <FacturesFinal
+            {designFinal && artisan ? <FacturesFinal
               artisan={artisan} {...entreeEcranFinal} modifierDocuments={setSavedDocuments} ouvrirEditeur={openFactureForm}
             /> : <FacturesSection
               artisan={artisan!} services={services} bookings={bookings}
@@ -1782,9 +1813,10 @@ function DashboardPage() {
           {/* ────── RENTABILITÉ CHANTIER (Société BTP) ────── */}
           {activePage === 'rentabilite' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro na rentabilidade' : 'Erreur dans la rentabilité'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <RentabiliteChantierSection artisan={artisan!} orgRole={orgRole} savedDocuments={savedDocuments} pays={paysSociete} />
-            </div>
+            {designFinal && artisan ? <RentabilidadeFinal artisan={artisan} {...entreeEcranFinal} />
+              : <div className="p-4 lg:p-5 animate-fadeIn">
+                <RentabiliteChantierSection artisan={artisan!} orgRole={orgRole} savedDocuments={savedDocuments} pays={paysSociete} />
+              </div>}
             </FiletSocieteBtp>
           )}
 
@@ -2006,7 +2038,8 @@ function DashboardPage() {
           {/* ────── PORTAIL CLIENT (pro_societe v5) ────── */}
           {activePage === 'portail_client' && isV5 && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro no portal do cliente' : 'Erreur dans le portail client'}>
-              <PortailClientSection userId={artisan?.user_id || artisan?.id || ''} artisanId={artisan?.id || ''} orgRole={orgRole} />
+              {designFinal && artisan ? <PortalClienteFinal artisan={artisan} {...entreeEcranFinal} />
+                : <PortailClientSection userId={artisan?.user_id || artisan?.id || ''} artisanId={artisan?.id || ''} orgRole={orgRole} />}
             </SectionErrorBoundary>
           )}
 
@@ -2090,6 +2123,7 @@ function DashboardPage() {
           onNavigate={navigateTo}
           // Fixy d'une société : l'avatar du BTP Pro (30/11/2026) ; l'artisan garde le sien.
           avatarFixy={orgRole === 'pro_societe' ? AVATARS_AGENTS_BTP.fixy : undefined}
+          basOccupe={basOccupe}
           onDataRefresh={async () => {
             // Refresh all data after Fixy executes server-side actions
             const numero = ++relecturesRef.current.lancee

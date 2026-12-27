@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, type ReactNode } from 'react'
+import { useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useLocale } from '@/lib/i18n/context'
 import { classes } from './classes'
 import { ecartSigne, euros, evolution, INSECABLE, moisEtAnnee, nomDuMois } from './formats'
@@ -24,6 +24,8 @@ interface ColonnesProps {
   /** Rang du mois en cours, lu tant qu'aucune colonne n'est montrée. */
   enCours: number
   detail: (rang: number) => DetailDeColonne
+  /** Ouvre la fiche d'une colonne : un clic sur son nom (`.ax-abre`), ou Entrée quand le clavier la montre. */
+  onOuvrir?: (rang: number, ancre: HTMLElement) => void
   /** Distance de l'infobulle au haut du graphique. */
   haut?: number
   className: string
@@ -48,6 +50,14 @@ function plusProche(colonnes: readonly HTMLElement[], x: number): number {
   return distances.indexOf(Math.min(...distances))
 }
 
+/** L'écran glisse juste assez pour montrer le nom, sous des barres parfois plus hautes que lui : la fiche s'y accroche. */
+function montrerLeNom(nom: HTMLElement): void {
+  const zone = nom.closest('.v5-ct')
+  if (!zone) return
+  const cache = nom.getBoundingClientRect().bottom - zone.getBoundingClientRect().bottom
+  if (cache > 0) zone.scrollTop += cache + 8
+}
+
 /** Les barres montent l'une après l'autre, puis le montant du mois en cours apparaît. */
 function entrer(graphique: HTMLElement, retard: number): void {
   const colonnes = colonnesDe(graphique)
@@ -60,7 +70,7 @@ function entrer(graphique: HTMLElement, retard: number): void {
  * Graphique en colonnes : celle que montrent la souris, le doigt ou le clavier se détache, avec son infobulle. Pour un
  * lecteur d'écran, c'est un curseur qui va d'une colonne à l'autre.
  */
-export function Colonnes({ libelle, nombre, enCours, detail, haut = 0, className, children }: Readonly<ColonnesProps>) {
+export function Colonnes({ libelle, nombre, enCours, detail, onOuvrir, haut = 0, className, children }: Readonly<ColonnesProps>) {
   const graphique = useRef<HTMLDivElement>(null)
   const { rang, visible, cacher, auClavier, gestes } = useSurvol(nombre, (e) => plusProche(colonnesDe(e.currentTarget), e.clientX))
   useEntree(graphique, entrer)
@@ -74,12 +84,26 @@ export function Colonnes({ libelle, nombre, enCours, detail, haut = 0, className
       return { gauche: left, droite: left + width, largeur: element.clientWidth }
     },
   })
+  const ouvrir = (choisi: number) => {
+    const nom = graphique.current && colonnesDe(graphique.current)[choisi]?.querySelector<HTMLElement>('.ax-abre')
+    if (!nom || !onOuvrir) return
+    montrerLeNom(nom)
+    onOuvrir(choisi, nom)
+  }
+  const auClic = (e: MouseEvent<HTMLElement>) => {
+    const nom = e.target instanceof Element ? e.target.closest('.ax-abre') : null
+    if (nom) ouvrir(colonnesDe(e.currentTarget).findIndex((colonne) => colonne.contains(nom)))
+  }
+  const surTouche = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key === 'Enter' && visible && !e.repeat) ouvrir(rang)
+    auClavier(e)
+  }
   const montre = rang >= 0 && rang < nombre ? detail(rang) : null
   return (
     <div
       className={classes(className, 'ax-cg', visible && 'hov')} tabIndex={0} role="slider" aria-label={libelle} ref={graphique}
       aria-valuemin={1} aria-valuemax={nombre} aria-valuenow={(montre ? rang : enCours) + 1} aria-valuetext={enPhrase(montre ?? detail(enCours))}
-      {...gestes} onBlur={cacher} onKeyDown={auClavier}
+      {...gestes} onBlur={cacher} onClick={onOuvrir && auClic} onKeyDown={onOuvrir ? surTouche : auClavier}
     >
       {children((i) => classes('ax-cc', visible && rang === i && 'ax-h'))}
       <div className={classes('ax-tip', visible && 'on')} aria-hidden="true" ref={infobulle}>

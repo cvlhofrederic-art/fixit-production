@@ -178,3 +178,16 @@ describe('rattachementAuxChantiers', () => {
     expect(rattacher({ chantierId: 'ch-disparu', clientName: 'EURL Martin' })).toEqual({ chantierId: null, clientAmbigu: null })
   })
 })
+
+describe('facturesAmbigues', () => {
+  it('compte les factures d’un client à plusieurs chantiers, sans chantier relié', () => {
+    const facture = (numero: string, plus: Record<string, unknown> = {}) => ({
+      docType: 'facture', docNumber: numero, status: 'envoye', clientName: 'Client A', lines: [{ qty: 1, priceHT: 100, totalHT: 100 }], ...plus,
+    })
+    const deux = [{ id: 'c1', client: 'Client A' }, { id: 'c2', client: 'client a' }]
+    const documents = [facture('F-1'), facture('F-2'), facture('F-3', { chantierId: 'c1' }), facture('F-4', { clientName: 'Autre' })]
+    expect(caParChantier(documents, deux).facturesAmbigues).toBe(2)
+    expect(caParChantier(documents, deux.slice(0, 1)).facturesAmbigues).toBe(0)
+    expect(caParChantier(documents, []).facturesAmbigues).toBe(0)
+  })
+})

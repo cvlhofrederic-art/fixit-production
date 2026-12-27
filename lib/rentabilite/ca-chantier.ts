@@ -67,6 +67,8 @@ export interface CaParChantier {
    * chantier, faute de savoir lequel. De quoi le dire à l'écran plutôt que d'afficher un zéro muet.
    */
   clientsAmbigus: ReadonlySet<string>
+  /** Nombre de ces documents : le rattachement de chacun à un chantier les ferait compter. */
+  facturesAmbigues: number
 }
 
 /** Nom de client sous sa forme comparable : c'est par lui qu'un document sans `chantierId` se rattache. */
@@ -132,8 +134,9 @@ export function caParChantier(
 ): CaParChantier {
   const parChantier = new Map<string, number>()
   const clientsAmbigus = new Set<string>()
+  let facturesAmbigues = 0
   const listeChantiers = chantiers || []
-  if (listeChantiers.length === 0) return { parChantier, clientsAmbigus }
+  if (listeChantiers.length === 0) return { parChantier, clientsAmbigus, facturesAmbigues }
 
   const rattacher = rattachementAuxChantiers(listeChantiers)
   // `facturesDuChiffreAffaires` écarte les annulées ET les avoirs qu'elles laissaient orphelins : sans cela,
@@ -143,9 +146,12 @@ export function caParChantier(
   for (const doc of facturesDuChiffreAffaires(documents)) {
     if (!estDocumentEmis(doc)) continue
     const { chantierId, clientAmbigu } = rattacher(doc)
-    if (clientAmbigu !== null) clientsAmbigus.add(clientAmbigu)
+    if (clientAmbigu !== null) {
+      clientsAmbigus.add(clientAmbigu)
+      facturesAmbigues += 1
+    }
     if (chantierId !== null) parChantier.set(chantierId, (parChantier.get(chantierId) || 0) + docRevenueHT(doc))
   }
 
-  return { parChantier, clientsAmbigus }
+  return { parChantier, clientsAmbigus, facturesAmbigues }
 }

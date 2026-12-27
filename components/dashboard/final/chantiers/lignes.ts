@@ -2,7 +2,7 @@ import { positionPourAlerte } from '@/lib/btp/alerte-meteo'
 import { NOMS_JOURS_COURTS, type JourSemaine } from '@/lib/btp/calendrier-obra'
 import { libelleStatut, type FiltreChantiers } from '@/lib/btp/liste-chantiers'
 import { DEVIS_PROPOSES_MAX, type DevisALier } from '@/lib/btp/documents-chantier'
-import { travauxDe, type FacturePainel } from '@/lib/btp/painel'
+import { travauxDe, type FacturePainel, type ObraDuPainel } from '@/lib/btp/painel'
 import type { ChantierLu } from '@/lib/btp/saisie-chantier'
 import { normalizeForSearch } from '@/lib/fuzzy-match'
 import { caParChantier, nomNormalise } from '@/lib/rentabilite/ca-chantier'
@@ -18,7 +18,7 @@ export type FenetreDemandee =
   | { genre: 'modification' | 'prolongation' | 'suppression' | 'documentsEquipe' | 'associerDevis'; chantier: LigneChantier }
 
 /** Valeur hors taxe du chantier ; 0 si elle n'est pas saisie, ou illisible. */
-export function montantDe({ fiche }: LigneChantier): number {
+export function montantDe({ fiche }: Readonly<{ fiche: Pick<ObraDuPainel, 'budget'> }>): number {
   const montant = Number(fiche.budget)
   return Number.isFinite(montant) ? montant : 0
 }

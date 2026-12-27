@@ -116,6 +116,41 @@ describe('Colonnes', () => {
     expect([montree(), zone.className, infobulle()]).toEqual([[], 'essai ax-cg', 'Février 2027Encaissé50 €vs mois précédent−50,0 %'])
   })
 
+  it('une colonne s’ouvre : Entrée sur celle que montre le clavier, ou un clic sur son nom', () => {
+    const onOuvrir = vi.fn()
+    render(
+      <Colonnes className="x" libelle="Chantiers" nombre={2} enCours={0} detail={(i) => detailDuMois(SERIE, i, false)} onOuvrir={onOuvrir}>
+        {(classeDe) => ['A', 'B'].map((nom, i) => <div key={nom} className={classeDe(i)}><i>{`barre ${nom}`}</i><small className="ax-abre">{nom}</small></div>)}
+      </Colonnes>,
+    )
+    const zone = screen.getByRole('slider', { name: 'Chantiers' })
+    fireEvent.keyDown(zone, { key: 'Enter' })
+    fireEvent.click(screen.getByText('barre B'))
+    expect(onOuvrir).not.toHaveBeenCalled()
+    fireEvent.keyDown(zone, { key: 'End' })
+    fireEvent.keyDown(zone, { key: 'Enter' })
+    expect(onOuvrir.mock.calls.map(([rang]) => rang)).toEqual([1])
+    fireEvent.click(screen.getByText('A'))
+    expect(onOuvrir.mock.calls.map(([rang]) => rang)).toEqual([1, 0])
+  })
+
+  it('le nom d’une colonne ouverte au clavier est sous le bord de l’écran : l’écran glisse d’abord', () => {
+    const { container } = render(
+      <div className="v5-ct">
+        <Colonnes className="x" libelle="Chantiers" nombre={1} enCours={0} detail={(i) => detailDuMois(SERIE, i, false)} onOuvrir={vi.fn()}>
+          {(classeDe) => <div className={classeDe(0)}><small className="ax-abre">A</small></div>}
+        </Colonnes>
+      </div>,
+    )
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.matches('.v5-ct') ? new DOMRect(0, 0, 300, 400) : new DOMRect(0, 390, 50, 20)
+    })
+    const zone = screen.getByRole('slider', { name: 'Chantiers' })
+    fireEvent.keyDown(zone, { key: 'Home' })
+    fireEvent.keyDown(zone, { key: 'Enter' })
+    expect(container.querySelector('.v5-ct')?.scrollTop).toBe(18)
+  })
+
   it('au clavier : flèches, Début, Fin et Échap ; un lecteur d’écran y trouve un curseur', () => {
     const { zone, infobulle, montree } = ouvrir()
     const lu = () => [zone.getAttribute('aria-valuenow'), zone.getAttribute('aria-valuetext')?.replace(/\s/g, ' ')]

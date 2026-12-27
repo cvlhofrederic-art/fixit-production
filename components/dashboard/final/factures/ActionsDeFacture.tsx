@@ -5,7 +5,7 @@ import type { FactureSuivie } from '@/lib/btp/factures'
 import { aNumeroDefinitif } from '@/lib/documents/liste-effective'
 import { BoutonEcrit, uneFois } from '../commun/BoutonsDeLigne'
 import { BoutonAction } from '../commun/Etiquettes'
-import { objetDe, seSupprime } from './libelles'
+import { dejaUnAvoir, objetDe, seSupprime } from './libelles'
 
 /** Ce que les boutons d'une ligne déclenchent. */
 export interface GestesDeFacture {
@@ -64,11 +64,6 @@ export function ActionsDeFacture({ facture, gestes, lectureSeule, avoirExistant,
 
 function retraitDe(suppression: boolean, isPt: boolean): { icone: LucideIcon; libelle: string } {
   return suppression ? { icone: Trash2, libelle: isPt ? 'Apagar' : 'Supprimer' } : { icone: Ban, libelle: isPt ? 'Anular' : 'Annuler' }
-}
-
-function dejaUnAvoir(numero: string, isPt: boolean): string {
-  if (numero === '') return isPt ? 'Já existe uma nota de crédito em rascunho' : 'Un avoir existe déjà en brouillon'
-  return isPt ? `Já existe a nota ${numero}` : `L'avoir ${numero} existe déjà`
 }
 
 function BoutonPaiement({ facture, payer, isPt }: Readonly<{ facture: FactureSuivie; payer: (facture: FactureSuivie) => void; isPt: boolean }>) {

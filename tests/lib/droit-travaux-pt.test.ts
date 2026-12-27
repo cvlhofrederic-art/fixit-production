@@ -19,7 +19,7 @@ import { buildMaxSystemPromptPT } from '@/lib/syndic/prompts/max/system-prompt-p
 import { REGRAS_FALSAS_OBRAS_PT, regrasFalsasEm } from '../helpers/regras-falsas-obras-pt'
 
 /** Code des outils : routes, bibliothèques et écrans, sans les données ni le référencement des pages publiques. */
-const DOSSIERS = ['app/api', 'components', 'lib']
+const DOSSIERS = ['app/api', 'components', 'hooks', 'lib']
 const PAGES_PUBLIQUES = /^lib\/(?:data|seo)\//
 
 const fichiers = DOSSIERS.flatMap(dossier =>

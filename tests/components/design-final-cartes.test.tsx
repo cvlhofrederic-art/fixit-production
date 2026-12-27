@@ -32,6 +32,12 @@ describe('CarteBarres', () => {
     expect(container.querySelector('.cap')).toBeNull()
   })
 
+  it('maximum donné : c’est lui que vaut une barre pleine', () => {
+    const { container } = render(<CarteBarres titre="Margem" barres={BARRES} maximum={160} />)
+    expect(largeurs(container)).toEqual(['50%', '12.5%', '1.5%'])
+    expect(container.querySelector('.card')).toHaveClass('cem')
+  })
+
   it('la ligne montrée du doigt ressort, les autres s’effacent', () => {
     const { container } = render(<CarteBarres titre="Montante" barres={BARRES} />)
     const [, deuxieme] = screen.getAllByRole('listitem')

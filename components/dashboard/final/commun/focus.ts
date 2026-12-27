@@ -3,7 +3,11 @@
  * demande acceptée) : Tab repart de là, pas du haut de la page. Dans une fenêtre encore ouverte, il y reste.
  */
 export function rendreLeFocus(depart: Element | null, options?: FocusOptions): void {
-  if (depart instanceof HTMLElement) depart.focus(options)
+  if (depart instanceof HTMLElement) {
+    depart.focus(options)
+    // Une colonne d'un graphique ne prend pas le focus : c'est le graphique qui l'a.
+    if (document.activeElement !== depart) depart.closest<HTMLElement>('[tabindex="0"]')?.focus(options)
+  }
   // Après le rendu en cours, qui peut encore retirer la ligne ou ouvrir la fenêtre suivante.
   queueMicrotask(() => {
     const ecran = document.querySelector<HTMLElement>('.dlg-wrap') ?? document.querySelector<HTMLElement>('.vfx-main')
