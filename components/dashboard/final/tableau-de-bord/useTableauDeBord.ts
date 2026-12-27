@@ -191,7 +191,8 @@ const OBJECTIF_PAR_DEFAUT = 20
 /** Marge moyenne des chantiers et objectif de la société. */
 function useMarge(artisan: Artisan, permise: boolean, { obras, depenses, lues, coupees }: PainelBtp, pays: PaysObra) {
   const idSociete = artisan.user_id || artisan.id
-  const pointages = useBTPData<Record<string, unknown>>({ table: 'pointages', artisanId: idSociete, userId: idSociete, autoImport: false })
+  // Aucun pointage n'est montré ici : leur échec se lit sur la marge, et « seuls les 500 plus récents sont affichés » n'y aurait pas de sens.
+  const pointages = useBTPData<Record<string, unknown>>({ table: 'pointages', artisanId: idSociete, userId: idSociete, autoImport: false, annoncerEchecs: false })
   const { settings, loading, error } = useBTPSettings(artisan)
   const reglages = useContenuStable(settings)
   const employes = useEmployesChiffres(permise ? `employes:${idSociete}` : null, reglages, !loading)
