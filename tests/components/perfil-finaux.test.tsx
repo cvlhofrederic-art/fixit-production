@@ -16,6 +16,7 @@ vi.mock('next/image', async () => {
 vi.mock('@/lib/images/redimensionner-image', () => ({ redimensionnerImage: async () => ({ dataUrl: 'data:image/webp;base64,AAAA' }) }))
 
 import { quitterLEcran } from '@/components/dashboard/final/commun/sortieGardee'
+import { cleDesignPro, definirCompteDesignPro, oublierChoixDeLaPage } from '@/lib/design-pro/preference'
 import { MESSAGES_REFUS_DOCUMENTS } from '@/lib/documents/messages-refus'
 import type { Artisan } from '@/lib/types'
 import { bulles, indicateurs, paroles, poserLesMiniGraphiques, propre } from '../helpers/ecran-final'
@@ -713,6 +714,63 @@ describe('quitter l’écran', () => {
     expect(autre).not.toBeChecked()
   })
 
+  /** Mon profil en Rétro ; à la question du navigateur, la réponse est « Annuler ». */
+  const ouvrirEnRetro = async () => {
+    oublierChoixDeLaPage()
+    definirCompteDesignPro('compte-du-design')
+    localStorage.setItem(cleDesignPro('compte-du-design', 'societe'), 'retro')
+    const confirmer = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirmer)
+    await ouvrirMonProfil({ ancien: true })
+    return { confirmer, nouveau: () => screen.getByRole('radio', { name: /^Nouveau/ }) }
+  }
+
+  it.each([
+    ['paiement', () => screen.getByDisplayValue(String(MODES[0].iban)), (champ: Element) => saisir(champ, 'PT00'), '💾 Enregistrer'],
+    ['zones', () => screen.getAllByRole('button', { name: '×' })[0], (croix: Element) => fireEvent.click(croix), '💾 Enregistrer les zones'],
+    ['conditions', () => screen.getByLabelText('Délai pour faire la visite'), (champ: Element) => saisir(champ, '12'), '💾 Enregistrer les conditions'],
+  ] as const)('en Rétro, %s : changer de design le dit d’abord ; une fois enregistré, il ne demande rien', async (nom, trouver, modifier, enregistrer) => {
+    serveurDuProfil()
+    const { confirmer, nouveau } = await ouvrirEnRetro()
+    const aModifier = trouver()
+    const carte = within(aModifier.closest<HTMLElement>('.v5-card')!)
+    modifier(aModifier)
+    fireEvent.click(nouveau())
+    expect(confirmer.mock.calls).toEqual([[`Changer de design sans enregistrer ? Changements qui n’ont pas été enregistrés : ${nom}.`]])
+    expect(nouveau()).not.toBeChecked()
+
+    fireEvent.click(carte.getByRole('button', { name: enregistrer }))
+    await laisserFinir()
+    fireEvent.click(nouveau())
+    expect(confirmer).toHaveBeenCalledTimes(1)
+    expect(nouveau()).toBeChecked()
+    oublierChoixDeLaPage()
+  })
+
+  const D_UN_AUTRE_COMPTE = JSON.stringify({ regions: ['Norte'], depts: [], cities: [] })
+  it('en Rétro, zones d’un autre compte gardées sur le poste : montrées sans qu’on y touche, elles ne demandent rien', async () => {
+    serveurDuProfil()
+    services.colonnes = { intervention_zones: null, conditions_intervention: null }
+    localStorage.setItem('vitfix_intervention_zones', D_UN_AUTRE_COMPTE)
+    const { confirmer, nouveau } = await ouvrirEnRetro()
+    expect(screen.getByRole('checkbox', { name: 'Norte' })).toBeChecked()
+    fireEvent.click(nouveau())
+    expect(confirmer).not.toHaveBeenCalled()
+    expect(nouveau()).toBeChecked()
+    oublierChoixDeLaPage()
+  })
+
+  it('en Rétro, fiche illisible : une zone choisie ne se perd pas sans question', async () => {
+    serveurDuProfil()
+    services.colonnes = null
+    const { confirmer, nouveau } = await ouvrirEnRetro()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Norte' }))
+    fireEvent.click(nouveau())
+    expect(confirmer.mock.calls).toEqual([['Changer de design sans enregistrer ? Changements qui n’ont pas été enregistrés : zones.']])
+    expect(nouveau()).not.toBeChecked()
+    oublierChoixDeLaPage()
+  })
+
   it('le même prix écrit autrement n’est pas une saisie à enregistrer', async () => {
     serveurDuProfil()
     services.colonnes = { ...services.colonnes, conditions_intervention: { visite: 'payante', visite_prix_ttc: 50 } }
@@ -737,13 +795,22 @@ describe('quitter l’écran', () => {
 })
 
 describe('design du tableau de bord', () => {
-  it.each([[true, 3], [false, 2]])('design final permis : %s', async (designFinalPermis, nombre) => {
+  it.each([
+    ['fr', ['Nouveau', 'Rétro']],
+    ['pt', ['Novo', 'Retro']],
+  ] as const)('%s : deux choix, le nouveau par défaut ; le Rétro s’enregistre pour le compte de la société', async (langue, noms) => {
     serveurDuProfil()
-    const { container } = await ouvrirMonProfil({ designFinalPermis })
-    const choix = dans(container, 'Design').getAllByRole('radio')
-    expect(choix).toHaveLength(nombre)
-    fireEvent.click(choix.find((radio) => !(radio as HTMLInputElement).checked)!)
+    oublierChoixDeLaPage()
+    definirCompteDesignPro('compte-du-design')
+    const { container } = await ouvrirMonProfil({ langue })
+    const choix = dans(container, 'Design').getAllByRole<HTMLInputElement>('radio')
+    expect(choix.map((radio) => radio.labels?.[0].querySelector('b')?.textContent)).toEqual(noms)
+    expect(choix.map((radio) => radio.checked)).toEqual([true, false])
+    fireEvent.click(choix[1])
     await laisserFinir()
-    expect(choix.filter((radio) => (radio as HTMLInputElement).checked)).toHaveLength(1)
+    expect(choix.map((radio) => radio.checked)).toEqual([false, true])
+    expect(localStorage.getItem(cleDesignPro('compte-du-design', 'societe'))).toBe('retro')
+    localStorage.removeItem(cleDesignPro('compte-du-design', 'societe'))
+    oublierChoixDeLaPage()
   })
 })

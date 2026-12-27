@@ -92,7 +92,7 @@ describe('envois', () => {
     await ouvrir()
     cliquer(ligne('proche'), 'Modifier')
     cliquer(screen, 'Enregistrer')
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Ce véhicule n’est plus dans le répertoire Outillage et véhicules : rechargez la page.'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Ce véhicule n’est plus dans votre répertoire de véhicules : rechargez la page.'))
     expect(screen.getByText('Modifier l’assurance')).toBeTruthy()
     expect(serveur.lectures).toBe(1)
     serveur.ecrire = { status: 404, corps: { error: 'seguro_introuvable' } }

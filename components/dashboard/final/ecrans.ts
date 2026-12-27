@@ -1,7 +1,7 @@
 import { PRECHARGEMENT_SOCIETE, type CartePrechargement } from '@/components/dashboard/menu-pro/prechargement'
 
 /**
- * Écrans du design final déjà refaits d'après la maquette, et leur code. Les autres gardent leur écran actuel.
+ * Écrans du design final, refaits d'après la maquette, et leur code. Les autres (`materiaux`, `canal`) y gardent celui d'avant.
  *
  * Vide côté serveur : ce design ne s'active qu'une fois le compte connu, dans le navigateur, et la taille du Worker est
  * limitée. `page.tsx` les charge avec `ssr: false` pour la même raison (tests/pro-dashboard/ecrans-finaux-hors-serveur).

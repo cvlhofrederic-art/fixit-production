@@ -27,7 +27,6 @@ export default function ListeDesPrestations({ catalogue, gestes }: Readonly<List
   const isPt = useLocale() === 'pt'
   const langue = isPt ? 'pt' : 'fr'
   const { items, vue, changerVue, lots, lotActif, changerLot, recherche, rechercher, visibles, tauxTva } = catalogue
-  const lot = lots.find(({ key }) => key === lotActif)
   const vide = filtrerPrestations(items, { type: vue, lot: lotActif, recherche: '' }).length === 0
 
   const actions: ColonneDuCatalogue[] = gestes ? [{
@@ -78,7 +77,7 @@ export default function ListeDesPrestations({ catalogue, gestes }: Readonly<List
           <p className="vazio">{VUES[vue].vide[langue]}</p>
           {gestes && (
             <button type="button" className="btn btn-sm" onClick={gestes.ajouter}>
-              <Plus className="i" aria-hidden="true" />{VUES[vue].ajouter[langue]}{vue === 'prest' && lot && ` (${nomDuLot(lot, isPt)})`}
+              <Plus className="i" aria-hidden="true" />{VUES[vue].ajouter[langue]}
             </button>
           )}
         </>
