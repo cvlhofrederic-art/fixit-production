@@ -280,8 +280,11 @@ function toastForKind(kind: SyncErrorKind, status: number, body: string, langue:
   toast.error(titre, { description })
 }
 
-/** `langue` : celle de l'écran, donnée par une société BTP pour lire un échec dans cette langue ; l'artisan ne la donne pas. */
-export async function syncDocumentSafe(doc: Record<string, unknown>, artisanId: string, langue: LangueMessages = 'fr'): Promise<void> {
+/**
+ * `langue` : celle de l'écran, donnée par une société BTP pour lire un échec dans cette langue ; l'artisan ne la donne pas.
+ * Rend vrai quand la base a reçu le document.
+ */
+export async function syncDocumentSafe(doc: Record<string, unknown>, artisanId: string, langue: LangueMessages = 'fr'): Promise<boolean> {
   try {
     // Collision de numéro (numero-collision, réponse réservée aux sociétés BTP) : un AUTRE document du compte porte
     // déjà ce numéro. Le document refusé n'est JAMAIS renuméroté (il a pu être remis au client avec ce numéro) : il
@@ -290,7 +293,7 @@ export async function syncDocumentSafe(doc: Record<string, unknown>, artisanId: 
     // numero_collision.
     const result = await syncDocumentToSupabase(doc, artisanId)
 
-    if (result.ok) return
+    if (result.ok) return true
 
     const numero = (doc.docNumber as string) || '(sans numero)'
     const docType = (doc.docType as string) || 'devis'
@@ -316,6 +319,7 @@ export async function syncDocumentSafe(doc: Record<string, unknown>, artisanId: 
       tags: { feature: 'devis-sync', stage: 'client-fetch-unexpected' },
     })
   }
+  return false
 }
 
 // Fetch documents from Supabase factures + devis tables for the authenticated user.
@@ -456,7 +460,8 @@ export function persistEmittedDocsToCache(
  * Fusion des documents de la base dans la liste du tableau de bord (la base prime à identité égale), puis
  * réécriture du cache des documents émis du navigateur avec la même fusion. Options : optionsFusionPourRole (sociétés
  * BTP : deux documents distincts au même numéro restent tous les deux, dans la liste et dans le cache, au lieu que
- * l'un efface l'autre — audit des fondations BTP du 11/11/2026, constat documents-cycle-1). Sans option : inchangé.
+ * l'un efface l'autre — audit des fondations BTP du 11/11/2026, constat documents-cycle-1 ; et le brouillon plus récent
+ * de ce navigateur passe devant la base). Sans option : inchangé.
  */
 export function fusionnerDocumentsDeLaBase<T>(
   artisanId: string,
