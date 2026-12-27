@@ -96,30 +96,6 @@ const plans = [
   },
 ]
 
-const testimonials = [
-  {
-    name: 'Karim B.',
-    job: 'Plombier',
-    city: 'Marseille 13e',
-    text: 'Depuis que je suis sur Vitfix, mon agenda est plein. La clientèle particulière est plus facile à gérer et les avis vérifiés m\'ont donné une vraie crédibilité dans le secteur.',
-    rating: 5,
-  },
-  {
-    name: 'Franck D.',
-    job: 'Électricien',
-    city: 'Aix-en-Provence',
-    text: 'La facturation intégrée m\'a fait gagner des heures chaque mois. Je recommande à tous les artisans qui veulent arrêter de courir après les clients.',
-    rating: 5,
-  },
-  {
-    name: 'Sébastien M.',
-    job: 'Peintre',
-    city: 'Aubagne',
-    text: '15 ans de métier et Vitfix m\'a apporté des clients que je n\'aurais jamais touchés autrement, notamment des copropriétés et des syndics. Excellent rapport qualité/prix.',
-    rating: 5,
-  },
-]
-
 const faqs = [
   {
     question: 'Combien coûte l\'inscription sur Vitfix ?',
@@ -263,32 +239,6 @@ export default function DevenirPartenairePage() {
                 <div className="text-3xl mb-3">{b.icon}</div>
                 <h3 className="font-display font-bold text-dark mb-2">{b.title}</h3>
                 <p className="text-[0.93rem] text-text-muted leading-relaxed">{b.description}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* TESTIMONIALS */}
-      <section className="py-16 md:py-20 bg-white">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-3">
-            Ce qu'en disent nos artisans partenaires
-          </h2>
-          <p className="text-text-muted mb-10">Des artisans marseillais qui développent leur activité avec Vitfix.</p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {testimonials.map((t) => (
-              <div key={t.name} className="rounded-2xl border border-border/50 p-6">
-                <div className="flex gap-0.5 mb-3">
-                  {[...Array(t.rating)].map((_, i) => (
-                    <span key={i} className="text-yellow">★</span>
-                  ))}
-                </div>
-                <p className="text-[0.93rem] text-dark/80 leading-relaxed mb-4">&quot;{t.text}&quot;</p>
-                <div>
-                  <p className="font-bold text-dark text-sm">{t.name}</p>
-                  <p className="text-text-muted text-xs">{t.job} · {t.city}</p>
-                </div>
               </div>
             ))}
           </div>

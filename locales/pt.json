@@ -130,7 +130,7 @@
     "proEyebrow": "Espaço Profissional",
     "proTitle": "O seu negócio, simplificado.",
     "proTitle2": "Zero papelada.",
-    "proDesc": "Agenda, orçamentos conformes, comparador de materiais, contabilidade IA : VITFIX centraliza tudo o que um profissional precisa para se concentrar no seu ofício.",
+    "proDesc": "Agenda, orçamentos conformes, comparador de materiais, contabilidade IA: a VITFIX centraliza tudo aquilo de que um profissional precisa para se concentrar no seu ofício.",
     "proFeature1Title": "Agenda inteligente",
     "proFeature1Desc": "Dia, semana, mês. Auto-aceitação, gestão de ausências, horários por serviço. Os seus clientes reservam, você valida.",
     "proFeature2Title": "Orçamentos e Faturas conformes",
@@ -274,7 +274,7 @@
       "desc": "Desentupimento de canalizações, limpeza de esgotos"
     },
     "metallerie": {
-      "title": "Serralharia / Ferragem",
+      "title": "Serralharia civil",
       "desc": "Portões, grades, guardas, escadas metálicas, serralharia de construção"
     }
   },
@@ -4154,6 +4154,7 @@
     "confirmedPlural": "Confirmadas",
     "averageRating": "Avaliação média",
     "reviews": "avaliações",
+    "noReviews": "Ainda sem avaliações",
     "punctualityScore": "Pontuação de pontualidade",
     "interventionsDone": "intervenções realizadas",
     "excellent": "Excelente — Emblema visível pelos seus clientes",
@@ -4902,7 +4903,8 @@
     },
     "artisan": {
       "defaultCategory": "Profissional qualificado",
-      "reviews": "avaliações"
+      "reviews": "avaliações",
+      "noReviews": "Ainda sem avaliações"
     },
     "details": {
       "date": "Data",
@@ -5306,7 +5308,7 @@
       "title": "Os nossos valores",
       "transparency": {
         "title": "Transparência",
-        "desc": "Tarifas claras, avaliações verificadas, perfis completos. Sem surpresas desagradáveis."
+        "desc": "Tarifas claras, perfis completos. Sem surpresas desagradáveis."
       },
       "speed": {
         "title": "Rapidez",
@@ -5316,13 +5318,6 @@
         "title": "Confiança",
         "desc": "Profissionais verificados e segurados. A sua satisfação é a nossa prioridade."
       }
-    },
-    "stats": {
-      "title": "Vitfix em números",
-      "artisans": "Profissionais parceiros",
-      "interventions": "Intervenções realizadas",
-      "trades": "Áreas de especialidade",
-      "rating": "Nota média"
     },
     "cta": {
       "findArtisan": "Encontrar um profissional",
