@@ -1,9 +1,9 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React from 'react'
 import type { Artisan, SavedDocument } from '@/lib/types'
+import { usePipeline } from '@/hooks/dashboard/usePipeline'
 import { useLocale } from '@/lib/i18n/context'
-import { computeDocumentTotalHT } from '@/lib/devis-totals'
 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
 
@@ -12,14 +12,6 @@ interface PipelineSectionProps {
   orgRole?: OrgRole
   navigateTo: (page: string) => void
   savedDocuments?: SavedDocument[]
-}
-
-interface PipelineItem {
-  ref: string
-  client: string
-  montant: number
-  stage: string
-  service: string
 }
 
 // Labels adaptés selon le rôle et la locale
@@ -40,91 +32,12 @@ function formatEur(n: number, isPt: boolean) {
   return n.toLocaleString(isPt ? 'pt-PT' : 'fr-FR') + ' €'
 }
 
-function computeStage(doc: SavedDocument, isDraft: boolean): string {
-  if (isDraft) return 'draft'
-  if (doc.signatureData) return 'signed'
-  if (doc.status === 'envoye') return 'sent'
-  return 'draft'
-}
-
 export default function PipelineSection({ artisan, orgRole = 'artisan', navigateTo, savedDocuments: propDocs }: PipelineSectionProps) {
   const locale = useLocale()
   const isPt = locale === 'pt'
-  const [items, setItems] = useState<PipelineItem[]>([])
-  const [loading, setLoading] = useState(true)
+  const { items, loading, getStageItems, getStageTotal, totalPipeline } = usePipeline({ artisanId: artisan?.id, documents: propDocs, isPt })
 
   const stages = getStages(orgRole, isPt)
-
-  useEffect(() => {
-    if (!artisan?.id) return
-    try {
-      // Use prop data (merged Supabase+localStorage) if available, fallback to localStorage
-      const allDocs: SavedDocument[] = propDocs && propDocs.length > 0
-        ? propDocs
-        : [
-            ...JSON.parse(localStorage.getItem(`fixit_documents_${artisan.id}`) || '[]'),
-            ...JSON.parse(localStorage.getItem(`fixit_drafts_${artisan.id}`) || '[]'),
-          ]
-      const docs: SavedDocument[] = allDocs.filter((d: SavedDocument) => d.status !== 'brouillon')
-      const drafts: SavedDocument[] = allDocs.filter((d: SavedDocument) => d.status === 'brouillon' || !(d as unknown as Record<string, unknown>).savedAt)
-
-      // Devis documents (saved + drafts)
-      const devisDocs = docs.filter((d: SavedDocument) => d.docType === 'devis' || !d.docType)
-      const draftDocs = drafts.filter((d: SavedDocument) => d.docType === 'devis' || !d.docType)
-
-      // Factures → invoiced stage
-      const factureDocs = docs.filter((d: SavedDocument) => d.docType === 'facture')
-
-      const mapped: PipelineItem[] = [
-        ...devisDocs.map((d: SavedDocument) => ({
-          ref:     d.docNumber || '—',
-          client:  d.clientName || d.client_name || (isPt ? 'Cliente' : 'Client'),
-          montant: computeDocumentTotalHT(d),
-          stage:   computeStage(d, false),
-          service: d.title || d.description || d.lines?.[0]?.description || (isPt ? 'Serviço' : 'Prestation'),
-        })),
-        ...draftDocs.map((d: SavedDocument) => ({
-          ref:     d.docNumber || (isPt ? 'Rascunho' : 'Brouillon'),
-          client:  d.clientName || d.client_name || (isPt ? 'Cliente' : 'Client'),
-          montant: computeDocumentTotalHT(d),
-          stage:   'draft',
-          service: d.title || d.description || d.lines?.[0]?.description || (isPt ? 'Serviço' : 'Prestation'),
-        })),
-        ...factureDocs.map((d: SavedDocument) => ({
-          ref:     d.docNumber || '—',
-          client:  d.clientName || d.client_name || (isPt ? 'Cliente' : 'Client'),
-          montant: computeDocumentTotalHT(d),
-          stage:   'invoiced',
-          service: d.title || d.description || d.lines?.[0]?.description || (isPt ? 'Serviço' : 'Prestation'),
-        })),
-      ]
-
-      // Dédupliquer par ref (un devis converti en facture ne doit pas apparaître deux fois en draft)
-      const seen = new Set<string>()
-      const deduped = mapped.filter(item => {
-        const key = `${item.ref}-${item.stage}`
-        if (seen.has(key)) return false
-        seen.add(key)
-        return true
-      })
-
-      setItems(deduped)
-    } catch {
-      setItems([])
-    } finally {
-      setLoading(false)
-    }
-  }, [artisan?.id, isPt, propDocs])
-
-  function getStageItems(stageId: string) {
-    return items.filter((i) => i.stage === stageId)
-  }
-
-  function getStageTotal(stageId: string) {
-    return getStageItems(stageId).reduce((sum, i) => sum + i.montant, 0)
-  }
-
-  const totalPipeline = items.reduce((s, i) => s + i.montant, 0)
 
   return (
     <div className="v5-fade">
@@ -161,9 +74,9 @@ export default function PipelineSection({ artisan, orgRole = 'artisan', navigate
 
       {/* Empty state */}
       {!loading && items.length === 0 && (
-        <div className="v5-card" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
-          <div style={{ fontSize: 32, marginBottom: 12 }}>{'\uD83D\uDCCB'}</div>
-          <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>
+        <div className="v5-card etat-vide" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
+          <div className="etat-vide-ic" style={{ fontSize: 32, marginBottom: 12 }}>{'\uD83D\uDCCB'}</div>
+          <div className="etat-vide-t" style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>
             {orgRole === 'pro_societe'
               ? (isPt ? 'Nenhum negócio no pipeline' : 'Aucune affaire dans le pipeline')
               : (isPt ? 'Nenhum orçamento no pipeline' : 'Aucun devis dans le pipeline')}
@@ -204,14 +117,14 @@ export default function PipelineSection({ artisan, orgRole = 'artisan', navigate
                     <span className="v5-kb-tot">{stageItems.length}</span>
                   </div>
                   {total > 0 && (
-                    <div style={{ fontSize: 10, color: '#BBB', marginTop: -6, marginBottom: 8 }}>
+                    <div className="pipe-total" style={{ fontSize: 10, color: 'var(--tv-text-secondary, #BBB)', marginTop: -6, marginBottom: 8 }}>
                       {formatEur(total, isPt)}
                     </div>
                   )}
 
                   {/* Cards */}
                   {stageItems.length === 0 && (
-                    <div style={{ textAlign: 'center', color: '#BBB', fontSize: 11, paddingTop: 24 }}>{'—'}</div>
+                    <div className="vide-court" style={{ textAlign: 'center', color: '#BBB', fontSize: 11, paddingTop: 24 }}>{'—'}</div>
                   )}
                   {stageItems.map((item, idx) => (
                     <div

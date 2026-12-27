@@ -1,4 +1,8 @@
-// Textes de l'écran Contas (société BTP), en portugais (Portugal) et en français.
+// Textes de l'écran Contas (société BTP), en portugais (Portugal) et en français. Ce qui dépend du pays de la société (NIF
+// sur la fatura au Portugal, facture au nom de la société et URSSAF en France) : AUTRE_PAYS, plus bas.
+
+import { paysOuLangue } from '@/lib/btp/pays-societe'
+import type { Country } from '@/lib/config/companyTypes'
 
 // Chaque texte avec ses deux langues, côte à côte : une traduction oubliée se voit, et deux blocs pt / fr aux mêmes
 // clés ne forment pas une longue duplication (Sonar compare les jetons, chaînes comprises).
@@ -73,7 +77,7 @@ const DEFINITIONS = {
   nifAPresenter: { pt: (nif: string) => `NIF a indicar na caixa: ${nif}`, fr: (nif: string) => `NIF à donner en caisse : ${nif}` },
   aideSansNif: {
     pt: 'Sem o NIF da empresa, o IVA não se recupera e a despesa pode não ser aceite pelo contabilista. Peça sempre a fatura com o NIF. Cartão de frota ou Via Verde: a fatura mensal traz o NIF, deixe a opção assinalada.',
-    fr: 'Sans facture au nom de la société, la TVA ne se récupère pas. Demandez toujours une facture au nom de la société. Carte carburant ou télépéage : la facture mensuelle est au nom de la société, laissez la case cochée.',
+    fr: 'Sans facture au nom de la société, la TVA ne se récupère pas : demandez-la toujours. Laissez la case cochée pour une carte carburant ou un télépéage (facture mensuelle au nom de la société), et pour un ticket de péage ou de parking où vous avez inscrit le nom et l’adresse de la société dans la case prévue.',
   },
   aideRepas: {
     pt: 'Refeição paga, com fatura. O subsídio de refeição diário está na ficha do colaborador (Equipas): não o registe aqui.',
@@ -90,6 +94,15 @@ const DEFINITIONS = {
   // Carte
   rembourseLe: { pt: (d: string) => `Reembolsado a ${d}`, fr: (d: string) => `Remboursé le ${d}` },
   marquerRembourse: { pt: 'Marcar como reembolsado', fr: 'Marquer comme remboursé' },
+  rembourseFige: {
+    pt: 'Conta reembolsada: o valor, a data, quem pagou e o colaborador ficam bloqueados. Para os alterar, anule primeiro o reembolso.',
+    fr: 'Dépense remboursée : montant, date, payeur et employé sont bloqués. Pour les changer, annulez d’abord le remboursement.',
+  },
+  confirmerRemboursementSansJustificatif: {
+    pt: 'Esta conta não tem comprovativo: a despesa pode não ser aceite pelo contabilista e o reembolso pode ser considerado rendimento do colaborador. Reembolsar mesmo assim?',
+    fr: 'Cette dépense n’a pas de justificatif : sa déduction peut être refusée et l’URSSAF peut réintégrer son remboursement dans l’assiette des cotisations. Rembourser quand même ?',
+  },
+  rembourserQuandMeme: { pt: 'Reembolsar mesmo assim', fr: 'Rembourser quand même' },
   annulerRemboursement: { pt: 'Anular reembolso', fr: 'Annuler le remboursement' },
   modifier: { pt: 'Editar', fr: 'Modifier' },
   supprimer: { pt: 'Apagar', fr: 'Supprimer' },
@@ -111,11 +124,42 @@ const DEFINITIONS = {
 type Definitions = typeof DEFINITIONS
 export type TextesContas = { readonly [K in keyof Definitions]: Definitions[K]['pt'] }
 
-function textesEn(langue: 'pt' | 'fr'): TextesContas {
-  return Object.fromEntries(Object.entries(DEFINITIONS).map(([cle, texte]) => [cle, texte[langue]])) as unknown as TextesContas
+/** Textes d'une société dont l'écran n'est pas dans la langue de son pays : les règles du pays, les mots de l'écran. */
+const AUTRE_PAYS: Readonly<Record<'pt' | 'fr', Partial<TextesContas>>> = {
+  // Société portugaise, écran en français.
+  fr: {
+    sansNif: 'Sans NIF de la société',
+    filtreSansNif: 'Seulement sans NIF de la société',
+    nifEmpresa: 'Facture avec le NIF de la société',
+    fournisseurExemple: 'ex. : Brisa A1, Leroy Merlin, Galp…',
+    aideSansNif: 'Sans le NIF de la société, la TVA ne se récupère pas et le comptable peut refuser la dépense. Demandez toujours la facture avec le NIF. Carte carburant ou Via Verde : la facture mensuelle porte le NIF, laissez la case cochée.',
+    confirmerRemboursementSansJustificatif: 'Cette dépense n’a pas de justificatif : le comptable peut la refuser et le remboursement peut être considéré comme un revenu de l’employé. Rembourser quand même ?',
+  },
+  // Société française, écran en portugais.
+  pt: {
+    sansNif: 'Sem fatura em nome da empresa',
+    filtreSansNif: 'Só sem fatura em nome da empresa',
+    nifEmpresa: 'Fatura em nome da empresa',
+    fournisseurExemple: 'ex.: autoestrada A7, Point P, Total…',
+    aideSansNif: 'Sem fatura em nome da empresa, a TVA não se recupera: peça-a sempre. Deixe a opção assinalada para um cartão de combustível ou um identificador de portagens (fatura mensal em nome da empresa), e para um talão de portagem ou de estacionamento em que escreveu o nome e a morada da empresa no espaço previsto.',
+    confirmerRemboursementSansJustificatif: 'Esta conta não tem comprovativo: a sua dedução pode ser recusada e a URSSAF pode sujeitar o reembolso a contribuições sociais. Reembolsar mesmo assim?',
+  },
 }
 
-export const TEXTES_CONTAS: Readonly<Record<'pt' | 'fr', TextesContas>> = { pt: textesEn('pt'), fr: textesEn('fr') }
+function textesEn(langue: 'pt' | 'fr', pays: Country): TextesContas {
+  const textes = Object.fromEntries(Object.entries(DEFINITIONS).map(([cle, texte]) => [cle, texte[langue]])) as unknown as TextesContas
+  return pays === paysOuLangue(undefined, langue === 'pt') ? textes : { ...textes, ...AUTRE_PAYS[langue] }
+}
+
+const TEXTES_CONTAS: Readonly<Record<Country, Readonly<Record<'pt' | 'fr', TextesContas>>>> = {
+  FR: { pt: textesEn('pt', 'FR'), fr: textesEn('fr', 'FR') },
+  PT: { pt: textesEn('pt', 'PT'), fr: textesEn('fr', 'PT') },
+}
+
+/** Textes de l'écran : la langue affichée, avec les règles du pays de la société (sans pays : celui de la langue). */
+export function textesContas(isPt: boolean, pays?: Country): TextesContas {
+  return TEXTES_CONTAS[paysOuLangue(pays, isPt)][isPt ? 'pt' : 'fr']
+}
 
 const MESSAGES: Record<string, { pt: string; fr: string }> = {
   reseau: { pt: 'Sem ligação. Verifique a rede e tente novamente.', fr: 'Pas de connexion. Vérifiez le réseau et réessayez.' },
@@ -141,6 +185,9 @@ const MESSAGES: Record<string, { pt: string; fr: string }> = {
   trop_de_fichiers: { pt: 'No máximo 6 comprovativos por conta.', fr: '6 justificatifs au maximum par dépense.' },
   envoi_trop_lourd: { pt: 'Envio demasiado pesado (10 MB no máximo de cada vez).', fr: 'Envoi trop lourd (10 Mo au maximum à la fois).' },
   justificatifs_non_envoyes: { pt: 'Conta guardada, mas alguns comprovativos não foram enviados: abra-a para os juntar de novo.', fr: 'Dépense enregistrée, mais certains justificatifs n’ont pas été envoyés : ouvrez-la pour les rajouter.' },
+  // Design final : la fiche s'ouvre avec eux.
+  justificatifs_a_renvoyer: { pt: 'Conta guardada, mas alguns comprovativos não foram enviados: toque em « Enviar de novo ».', fr: 'Dépense enregistrée, mais certains justificatifs ne sont pas partis : appuyez sur « Renvoyer ».' },
+  creee_sans_reponse: { pt: 'Conta guardada, mas a resposta do servidor chegou incompleta: verifique-a na lista, com os comprovativos.', fr: 'Dépense enregistrée, mais la réponse du serveur est arrivée incomplète : vérifiez-la dans la liste, avec ses justificatifs.' },
   photo_illisible: { pt: 'Não foi possível ler este ficheiro. Tente novamente.', fr: 'Ce fichier n’a pas pu être lu. Réessayez.' },
   introuvable: { pt: 'Esta conta já não existe.', fr: 'Cette dépense n’existe plus.' },
   deja_rembourse: { pt: 'Conta já reembolsada: só o escritório a pode alterar.', fr: 'Dépense déjà remboursée : seul le bureau peut la modifier.' },
@@ -149,6 +196,10 @@ const MESSAGES: Record<string, { pt: string; fr: string }> = {
   rembourse_annuler_avant: {
     pt: 'Conta já reembolsada: anule primeiro o reembolso para a apagar ou retirar um comprovativo.',
     fr: 'Dépense déjà remboursée : annulez d’abord le remboursement pour la supprimer ou retirer un justificatif.',
+  },
+  rembourse_montant_fige: {
+    pt: 'Conta já reembolsada: o valor, a data e o colaborador já não mudam. Anule primeiro o reembolso.',
+    fr: 'Dépense déjà remboursée : montant, date et employé ne changent plus. Annulez d’abord le remboursement.',
   },
   rembourse_paye_societe: {
     pt: 'Conta já reembolsada ao colaborador: anule primeiro o reembolso para indicar que foi paga pela empresa.',

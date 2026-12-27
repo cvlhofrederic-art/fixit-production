@@ -106,11 +106,20 @@ vi.mock('@/lib/documents/societe-client', () => ({
   lierDevisAuChantierSociete: etat.lierDevisAuChantierSociete,
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }))
+// Fenêtre « Documents pour l'équipe » (18/12/2026) : ses appels réseau sont simulés.
+vi.mock('@/components/dashboard/btp/documents-obra/api-documents-obra', () => ({
+  listerDocumentsObra: vi.fn(async () => ({ ok: true, disponible: true, documents: [] })),
+  deposerDocumentObra: vi.fn(),
+  retirerDocumentObra: vi.fn(),
+  telechargerDocumentObra: vi.fn(),
+  ouvrirDocumentObra: vi.fn(),
+}))
 
 import { toast } from 'sonner'
 import { geocoderAdresse } from '@/lib/btp/geocodage'
 import { MeteoChantierSection } from '@/components/dashboard/btp/MeteoChantierSection'
 import { ChantiersBTPV2 } from '@/components/dashboard/ChantiersBTPV2'
+import * as documentsObra from '@/components/dashboard/btp/documents-obra/api-documents-obra'
 
 const DEVIS_LILAS = {
   id: 'd-lilas', numero: 'DEV-2026-001', client_name: 'Mme Durand', client_address: null, created_at: '2026-11-20T10:00:00Z',
@@ -560,6 +569,37 @@ describe('« Lier un devis » à un chantier', () => {
     await waitFor(() => expect(etat.lireDocumentsDesChantiers).toHaveBeenCalled())
     await act(async () => { await Promise.resolve() })
     expect(toast.error).not.toHaveBeenCalled()
+  })
+})
+
+// ═══ Documents pour l'équipe (18/12/2026) ═══
+// Demande de Frédéric du 18/12/2026 : la direction dépose, par obra, les documents de l'équipe (matériaux à acheter,
+// planning, fiches techniques), que les salariés affectés lisent dans l'appli Vitfix Equipa. Le bouton est réservé
+// aux comptes qui modifient les obras (comme « Lier un devis ») ; la fenêtre n'est montée qu'une fois ouverte.
+describe('« Documents pour l’équipe » d’une obra', () => {
+  it('gestion : le bouton est à côté de « Lier un devis » et ouvre la fenêtre de cette obra', async () => {
+    vi.mocked(documentsObra.listerDocumentsObra).mockClear()
+    etat.chantiers = [VILLA]
+    render(<ChantiersBTPV2 artisan={artisan} orgRole="pro_societe" />)
+    const bouton = await screen.findByRole('button', { name: 'Documents pour l’équipe' })
+    expect(bouton.getAttribute('type')).toBe('button')
+    expect(bouton.parentElement?.contains(screen.getByRole('button', { name: /Lier un devis/ }))).toBe(true)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(documentsObra.listerDocumentsObra).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(bouton) })
+    expect(await screen.findByRole('dialog', { name: 'Documents pour l’équipe : Villa' })).toBeTruthy()
+    expect(documentsObra.listerDocumentsObra).toHaveBeenCalledWith('c-villa')
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('lecture seule (salarié de terrain) : aucun bouton', async () => {
+    etat.chantiers = [VILLA]
+    render(<ChantiersBTPV2 artisan={INVITE} orgRole="pro_societe" lectureSeule />)
+    await waitFor(() => expect(etat.lireDocumentsDesChantiers).toHaveBeenCalled())
+    expect((await screen.findAllByText(/Villa/)).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Documents pour l’équipe' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Lier un devis/ })).toBeNull()
   })
 })
 

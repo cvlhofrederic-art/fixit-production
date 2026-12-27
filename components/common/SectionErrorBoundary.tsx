@@ -64,7 +64,7 @@ export class SectionErrorBoundary extends Component<Props, State> {
           <div className="flex items-center justify-center py-12">
             <div
               className="w-6 h-6 border-2 rounded-full animate-spin"
-              style={{ borderColor: '#C9A84C', borderTopColor: 'transparent' }}
+              style={{ borderColor: 'var(--tv-primary-border, #C9A84C)', borderTopColor: 'transparent' }}
             />
           </div>
         )

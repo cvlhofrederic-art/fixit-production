@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     .from('profiles_artisan')
     .select('bio')
     .eq('id', artisanId)
-    .single()
+    .maybeSingle() // compte sans fiche : aucun réglage, pas une panne
 
   if (error) {
     logger.error('Error fetching artisan bio:', error)

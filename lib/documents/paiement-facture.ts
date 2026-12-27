@@ -16,7 +16,8 @@ import { dateDePaiementValide } from '@/lib/documents/date-paiement'
 
 type Champs = Record<string, unknown>
 
-const STATUTS_REMBOURSES = new Set(['refunded', 'rembourse'])
+/** Facture remboursée (navigateur et base) : ni à encaisser, ni encaissée. */
+export const STATUTS_REMBOURSES: ReadonlySet<string> = new Set(['refunded', 'rembourse'])
 
 const champs = (doc: object): Champs => doc as Champs
 const texte = (valeur: unknown): string => (typeof valeur === 'string' ? valeur.trim() : '')

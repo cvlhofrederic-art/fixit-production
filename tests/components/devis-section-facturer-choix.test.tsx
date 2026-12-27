@@ -41,6 +41,7 @@ vi.mock('@/lib/pdf/download-saved-devis', () => ({ downloadSavedDevis: vi.fn() }
 vi.mock('@/components/dashboard/useDocumentCancel', () => ({
   useDocumentCancel: () => ({ cancellingDoc: null, setCancellingDoc: vi.fn(), handleRemoveDoc: vi.fn(), handleCancelled: vi.fn() }),
   isDocDraftStatus: () => false,
+  estDevisTerminal: () => false,
 }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), loading: vi.fn(() => 'tid') } }))
 // Séries distinctes : FACT- pour la facture, AC- pour l'acompte.
@@ -126,6 +127,15 @@ describe('DevisSection — « Facturer » propose Totale ou Acompte (BTP)', () =
     expect(screen.getByRole('button', { name: /Facture d'acompte/i })).toBeInTheDocument()
   })
 
+  it('Échap ferme le choix, comme un clic à côté (18/12/2026)', async () => {
+    render(<DevisSection {...props()} />)
+    await waitFor(() => expect(screen.getByText('DEV-2026-009')).toBeInTheDocument())
+    fireEvent.click(screen.getByText('proDash.devis.facturer'))
+    const choix = screen.getByRole('dialog', { name: 'Type de facture' })
+    fireEvent.keyDown(within(choix).getByRole('button', { name: FACTURE_TOTALE }), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('« Facture totale » → le devis devient directement une facture émise', async () => {
     const convert = vi.fn()
     const setSavedDocuments = vi.fn()
@@ -181,6 +191,8 @@ describe('DevisSection — « Facturer » propose Totale ou Acompte (BTP)', () =
     fireEvent.click(screen.getByRole('button', { name: /Acompte 1.*50/ }))
     await waitFor(() => expect(setSavedDocuments).toHaveBeenCalledTimes(2))
     expect(emis(setSavedDocuments, 1)).toMatchObject({ factureSubType: 'acompte', iban: 'FR76 NOUVEAU', bic: 'NOUVEAUBIC' })
+    // Une facture et un acompte suivent la case « Afficher sur les factures », jamais celle des devis.
+    expect(vi.mocked(chargerRibProfil).mock.calls).toEqual([['facture'], ['facture']])
   })
 
   it('forme juridique : la facture et l\'acompte portent celle du profil, pas celle recopiée du devis', async () => {

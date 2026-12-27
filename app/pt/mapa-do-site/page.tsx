@@ -2,6 +2,7 @@ import { SERVICES, CITIES, getAllPageCombos, BLOG_ARTICLES } from '@/lib/data/se
 import { SERVICOS_DISTRITO } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
 import HtmlSitemap, { buildSitemapMetadata, buildSitemapBreadcrumbSchema } from '@/components/seo/HtmlSitemap'
+import { emConcelho, nomeServicoNaCidade } from '@/lib/seo/pt-meta'
 
 export const metadata = buildSitemapMetadata({
   locale: 'pt',
@@ -27,7 +28,9 @@ export default function MapaDoSitePage() {
       service: { slug: service.slug, name: service.name },
       combos: combos
         .filter(c => c.service.slug === service.slug)
-        .map(c => ({ slug: c.slug, city: { name: c.city.name } })),
+        // Nom du métier du titre et du JSON-LD de la page liée (le H1 dit parfois le métier autrement : « Telhador na Maia ») :
+        // « Canalizador e picheleiro no Porto », « Pintor na Maia » (audit SEO de décembre 2026).
+        .map(c => ({ slug: c.slug, city: { name: c.city.name }, rotulo: `${nomeServicoNaCidade(c.service, c.city)} ${emConcelho(c.city.name)}` })),
     }))
     .filter(g => g.combos.length > 0)
 

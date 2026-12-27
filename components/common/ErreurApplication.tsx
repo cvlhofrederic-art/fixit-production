@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { attemptChunkReload } from '@/lib/chunk-reload'
 
 // Limite d'erreur des pages, rendue par les error.tsx de chaque layout racine (app/(commun)/error.tsx et
-// app/{pt,fr,en,nl,es}/error.tsx) : ancien app/error.tsx, inchangé.
+// app/{pt,fr,en,nl,es}/error.tsx) : ancien app/error.tsx, plus le néerlandais et l'espagnol.
 const texts = {
   pt: {
     title: 'Ocorreu um erro',
@@ -24,6 +24,18 @@ const texts = {
     desc: 'Sorry, something went wrong. Please try again.',
     retry: 'Try again',
     home: 'Back to home',
+  },
+  nl: {
+    title: 'Er is een fout opgetreden',
+    desc: 'Sorry, er is iets misgegaan. Probeer het opnieuw.',
+    retry: 'Opnieuw proberen',
+    home: 'Terug naar de startpagina',
+  },
+  es: {
+    title: 'Se ha producido un error',
+    desc: 'Lo sentimos, algo ha salido mal. Inténtelo de nuevo.',
+    retry: 'Reintentar',
+    home: 'Volver al inicio',
   },
 }
 

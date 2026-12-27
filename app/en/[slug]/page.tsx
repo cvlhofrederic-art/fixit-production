@@ -3,9 +3,15 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { EN_SERVICE_PAGES, getEnServicePage, getAllEnServiceSlugs } from '@/lib/data/en-services-data'
 import { PHONE_PT } from '@/lib/constants'
+import { ENTITE_PT } from '@/lib/seo/entite-pt'
+import { serialiserJsonLd } from '@/lib/seo/json-ld'
 import TrustSignals from '@/components/en/TrustSignals'
 import EmergencyBlock from '@/components/en/EmergencyBlock'
 import QuoteRequestForm from '@/components/en/QuoteRequestForm'
+import { FR_INVESTOR_PAGES, NL_INVESTOR_PAGES, ES_INVESTOR_PAGES } from '@/lib/data/investor-pages-data'
+
+// Pages Porto FR, NL et ES : leurs hreflangAlternates déclarent en la page anglaise du même service.
+const PAGES_PORTO_FR_NL_ES = [...FR_INVESTOR_PAGES, ...NL_INVESTOR_PAGES, ...ES_INVESTOR_PAGES]
 
 // ─── Static generation ───
 export function generateStaticParams() {
@@ -32,7 +38,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       canonical: `https://vitfix.io${page.canonicalPath}`,
       languages: {
         'en': `https://vitfix.io${page.canonicalPath}`,
-        ...(page.ptEquivalentSlug ? { 'pt': `https://vitfix.io/pt/servicos/${page.ptEquivalentSlug}/` } : {}),
+        // Réciprocité stricte : fr, nl et es seulement vers les pages Porto qui déclarent cette page.
+        ...Object.fromEntries(
+          PAGES_PORTO_FR_NL_ES
+            .filter(p => p.hreflangAlternates.en === page.canonicalPath)
+            .map(p => [p.locale, `https://vitfix.io${p.canonicalPath}`]),
+        ),
+        // Pas de hreflang pt : la grille /pt/servicos/{metier}-{ville}/ n'en déclare aucun en retour (CLAUDE.md, section SEO).
       },
     },
   }
@@ -48,47 +60,22 @@ export default async function EnServicePage({ params }: { params: Promise<{ slug
     .map(s => EN_SERVICE_PAGES.find(p => p.slug === s))
     .filter(Boolean)
 
-  // Schema.org
+  // Schema.org : le service de la page, fourni par l'entité unique #business (components/common/CoquilleRacine.tsx ; hors
+  // locale pt, ce nœud ne porte pas l'adresse du siège, à Marco de Canaveses), comme les pages PT (lib/seo/pt-schemas.ts).
+  // Audit SEO de décembre 2026, règle 0.2 : plus de LocalBusiness ou d'EmergencyService à une adresse et des coordonnées
+  // inventées au centre de Porto, ni horaires ni priceRange ; plus de FAQPage (la FAQ reste visible dans la page).
   const jsonLd = {
     '@context': 'https://schema.org',
     '@graph': [
       {
-        '@type': page.schemaType,
-        name: `VITFIX - ${page.serviceType} in Porto`,
+        '@type': 'Service',
+        '@id': `https://vitfix.io${page.canonicalPath}#service`,
+        name: `${page.serviceType} in Porto`,
+        serviceType: page.schemaServiceType,
         description: page.metaDescription,
         url: `https://vitfix.io${page.canonicalPath}`,
+        provider: { '@id': ENTITE_PT.id },
         areaServed: page.coverageAreas.map(city => ({ '@type': 'City', name: city })),
-        serviceType: page.schemaServiceType,
-        availableLanguage: ['English', 'Portuguese'],
-        telephone: PHONE_PT,
-        address: {
-          '@type': 'PostalAddress',
-          addressLocality: 'Porto',
-          addressRegion: 'Porto',
-          addressCountry: 'PT',
-        },
-        geo: {
-          '@type': 'GeoCoordinates',
-          latitude: 41.1579,
-          longitude: -8.6291,
-        },
-        // aggregateRating omis : pas de chiffres invent\u00e9s. cf. lib/schemas/index.ts
-        priceRange: '\u20ac\u20ac',
-        ...(page.isEmergency ? {
-          hoursAvailable: {
-            '@type': 'OpeningHoursSpecification',
-            dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
-            opens: '00:00',
-            closes: '23:59',
-          },
-        } : {
-          openingHoursSpecification: {
-            '@type': 'OpeningHoursSpecification',
-            dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
-            opens: '08:00',
-            closes: '20:00',
-          },
-        }),
       },
       {
         '@type': 'BreadcrumbList',
@@ -97,23 +84,12 @@ export default async function EnServicePage({ params }: { params: Promise<{ slug
           { '@type': 'ListItem', position: 2, name: page.serviceType, item: `https://vitfix.io${page.canonicalPath}` },
         ],
       },
-      ...(page.faqs.length > 0 ? [{
-        '@type': 'FAQPage',
-        mainEntity: page.faqs.map(faq => ({
-          '@type': 'Question',
-          name: faq.question,
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: faq.answer,
-          },
-        })),
-      }] : []),
     ],
   }
 
   return (
     <div className="min-h-screen bg-warm-gray">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLd) }} />
 
       {/* ── HERO ── */}
       <section className="pt-16 pb-12 md:pt-20 md:pb-16" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>
@@ -125,25 +101,23 @@ export default async function EnServicePage({ params }: { params: Promise<{ slug
             <span className="text-dark font-medium">{page.serviceType}</span>
           </nav>
 
-          {/* Badges */}
-          <div className="flex flex-wrap gap-2 mb-4">
-            {page.isEmergency && (
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-red-50 border border-red-200 text-sm font-semibold">
-                <span>{'\ud83d\udea8'}</span>
-                <span className="text-red-700">24/7 Emergency</span>
-              </div>
-            )}
-            {page.isEnglishSpeaking && (
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-sm font-semibold">
-                <span>{'\ud83c\uddec\ud83c\udde7'}</span>
-                <span className="text-blue-700">English Speaking</span>
-              </div>
-            )}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-yellow/10 border border-yellow/25 text-sm font-semibold">
-              <span>{'\u2b50'}</span>
-              <span className="text-dark">4.9/5 from 127 reviews</span>
+          {/* Badges : rangée affichée seulement si la page en a un (plus de note inventée depuis l'audit SEO de décembre 2026) */}
+          {(page.isEmergency || page.isEnglishSpeaking) && (
+            <div className="flex flex-wrap gap-2 mb-4">
+              {page.isEmergency && (
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-red-50 border border-red-200 text-sm font-semibold">
+                  <span>{'\ud83d\udea8'}</span>
+                  <span className="text-red-700">24/7 Emergency</span>
+                </div>
+              )}
+              {page.isEnglishSpeaking && (
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-sm font-semibold">
+                  <span>{'\ud83c\uddec\ud83c\udde7'}</span>
+                  <span className="text-blue-700">English Speaking</span>
+                </div>
+              )}
             </div>
-          </div>
+          )}
 
           <h1 className="font-display text-[clamp(2rem,4.5vw,3.2rem)] font-extrabold tracking-tight leading-[1.1] text-dark mb-4">
             {page.heroTitle}
@@ -226,7 +200,7 @@ export default async function EnServicePage({ params }: { params: Promise<{ slug
             </h2>
           </div>
           <p className="text-text-muted mb-6">
-            Our verified {page.serviceType.toLowerCase()}s serve the following areas:
+            Our verified professionals serve the following areas:
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {page.coverageAreas.map(city => (
@@ -311,7 +285,7 @@ export default async function EnServicePage({ params }: { params: Promise<{ slug
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <a
-              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Hi VITFIX, I need ${page.serviceType} in Porto`)}`}
+              href={`https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(`Hi VITFIX, I need help in Porto. Service: ${page.serviceType}`)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 bg-[#25D366] text-white font-display font-bold rounded-full px-8 py-4 text-base hover:bg-[#20BD5A] hover:-translate-y-0.5 transition-all shadow-lg"
@@ -329,8 +303,8 @@ export default async function EnServicePage({ params }: { params: Promise<{ slug
           {/* PT cross-link */}
           {page.ptEquivalentSlug && (
             <p className="mt-6 text-sm text-text-muted">
-              {'\ud83c\uddf5\ud83c\uddf9'} <Link href={`/pt/servicos/${page.ptEquivalentSlug}/`} className="text-yellow hover:underline">
-                Esta p&aacute;gina tamb&eacute;m dispon&iacute;vel em Portugu&ecirc;s
+              {'\ud83c\uddf5\ud83c\uddf9'} <Link href={`/pt/servicos/${page.ptEquivalentSlug}/`} lang="pt-PT" className="text-yellow hover:underline">
+                Esta p&aacute;gina tamb&eacute;m est&aacute; dispon&iacute;vel em portugu&ecirc;s
               </Link>
             </p>
           )}

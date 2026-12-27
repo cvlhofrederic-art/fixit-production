@@ -126,7 +126,8 @@ export async function POST(request: NextRequest) {
       notes: item.notes || null,
       tantieme: item.tantieme || 0,
       solde: item.solde || 0,
-      acces_portail: item.acces_portail ?? item.accesPortail ?? false,
+      // Jamais lu de la demande : l'accès s'ouvre quand le résident accepte son invitation (lib/coproprietaire/invitation.ts).
+      acces_portail: false,
     }))
 
     const { data, error } = await supabaseAdmin
@@ -200,7 +201,8 @@ export async function PATCH(request: NextRequest) {
     if (fields.notes !== undefined) updates.notes = fields.notes || null
     if (fields.tantieme !== undefined) updates.tantieme = fields.tantieme
     if (fields.solde !== undefined) updates.solde = fields.solde
-    if (fields.accesPortail !== undefined) updates.acces_portail = Boolean(fields.accesPortail)
+    // Fermer l'accès seulement ; il s'ouvre quand le résident accepte son invitation.
+    if (fields.accesPortail === false) updates.acces_portail = false
 
     if (Object.keys(updates).length === 0) {
       return NextResponse.json({ error: 'Aucun champ à mettre à jour' }, { status: 400 })

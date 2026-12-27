@@ -68,9 +68,9 @@ vi.mock('sonner', async () => (await import('../helpers/mocks-formulaires-devis'
 import PrestationsBTPSection from '@/components/dashboard/PrestationsBTPSection'
 import { toast } from 'sonner'
 
-const ARTISAN = { id: 'fiche-btp-prest', user_id: 'compte-btp-prest', company_name: 'BATIR TEST SAS' } as unknown as Artisan
+const ARTISAN = { id: 'fiche-btp-prest', user_id: 'compte-btp-prest', company_name: 'BATIR TEST SAS', legal_form: 'SAS' } as unknown as Artisan
 const CLE = `fixit_prestations_btp_v5_${ARTISAN.id}`
-const AUTRE_FICHE = { id: 'fiche-btp-autre', user_id: 'compte-btp-autre', company_name: 'BATIR TEST SAS' } as unknown as Artisan
+const AUTRE_FICHE = { id: 'fiche-btp-autre', user_id: 'compte-btp-autre', company_name: 'BATIR TEST SAS', legal_form: 'SAS' } as unknown as Artisan
 const CLE_AUTRE_FICHE = `fixit_prestations_btp_v5_${AUTRE_FICHE.id}`
 // Corps d'état proposés à ces fiches (aucune spécialité reconnue) : tous, dans l'ordre des onglets.
 const CORPS_D_ETAT = ['Gros Œuvre', 'Couverture', 'Plomberie / CVC', 'Électricité', 'Menuiseries', 'Peinture / Revêtements']

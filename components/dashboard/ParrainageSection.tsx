@@ -1,9 +1,7 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useParrainage } from '@/hooks/dashboard/useParrainage'
 import { useLocale } from '@/lib/i18n/context'
-import { safeOpen } from '@/lib/security/safe-url'
-import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import { useThemeVars } from './useThemeVars'
 import type { Artisan } from '@/lib/types'
 
@@ -19,114 +17,13 @@ interface ParrainageSectionProps {
   orgRole?: OrgRole
 }
 
-interface ReferralStats {
-  referral_code: string | null
-  referral_link: string | null
-  credit_mois_gratuits: number
-  total_parrainages_reussis: number
-  stats: { total: number; inscrits: number; enVerification: number; valides: number }
-}
-
-interface HistoryItem {
-  id: string
-  filleul_name: string
-  date_inscription: string | null
-  date_recompense: string | null
-  statut: { label: string; color: string; detail?: string }
-  mois_offerts: number
-}
-
 export default function ParrainageSection({ artisan, orgRole }: ParrainageSectionProps) {
   const isSociete = orgRole === 'pro_societe' || orgRole === 'artisan'
   const isV5 = orgRole === 'pro_societe' || orgRole === 'artisan'
   const tv = useThemeVars(isV5)
   const locale = useLocale()
   const isPt = locale === 'pt'
-  const [stats, setStats] = useState<ReferralStats | null>(null)
-  const [history, setHistory] = useState<HistoryItem[]>([])
-  const [loading, setLoading] = useState(true)
-  const [copied, setCopied] = useState(false)
-  // Les routes du parrainage exigent le jeton de la session : la société BTP l'envoie. Côté artisan, l'appel d'origine
-  // est conservé (règle artisan / BTP) ; le même défaut y reste, signalé.
-  const envoyerSession = orgRole === 'pro_societe'
-
-  const fetchData = useCallback(async () => {
-    const appel = (url: string, options?: RequestInit) => (envoyerSession ? fetchAuthentifie(url, options) : fetch(url, options))
-    try {
-      const [statsRes, historyRes] = await Promise.all([
-        appel('/api/referral/stats'),
-        appel('/api/referral/history'),
-      ])
-      let statsData: ReferralStats | null = null
-      if (statsRes.ok) {
-        statsData = await statsRes.json()
-        setStats(statsData)
-      }
-      if (historyRes.ok) {
-        const data = await historyRes.json()
-        setHistory(data.history || [])
-      }
-
-      // Auto-generate referral code if none exists
-      if (statsData && !statsData.referral_code) {
-        try {
-          const genRes = await appel('/api/referral/generate-code', { method: 'POST' })
-          if (genRes.ok) {
-            // Re-fetch stats to get the new code & link
-            const refreshRes = await appel('/api/referral/stats')
-            if (refreshRes.ok) setStats(await refreshRes.json())
-          }
-        } catch {
-          console.error('[parrainage] auto-generate code failed')
-        }
-      }
-    } catch (err) {
-      console.error('[parrainage] fetch error:', err)
-    } finally {
-      setLoading(false)
-    }
-  }, [envoyerSession])
-
-  useEffect(() => {
-    fetchData()
-  }, [fetchData])
-
-  const copyLink = () => {
-    if (!stats?.referral_link) return
-    navigator.clipboard.writeText(stats.referral_link)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
-
-  const shareWhatsApp = () => {
-    if (!stats?.referral_link) return
-    let text: string
-    if (isPt) {
-      text = isSociete
-        ? `Olá,\nUsamos o VITFIX Pro para gerir as nossas obras, orçamentos e faturas.\nCom este link, após a 1.ª mensalidade paga, o 2.º mês é oferecido:\n${stats.referral_link}\n(Nós também ganhamos 1 mês assim que se subscrever 😊)`
-        : `Olá! Uso o VITFIX para os meus orçamentos, obras e faturas.\nCom este link, após pagares o 1.º mês, o 2.º é grátis:\n${stats.referral_link}\n(Eu também ganho 1 mês se te subscreveres 😄)`
-    } else {
-      text = isSociete
-        ? `Bonjour,\nNous utilisons VITFIX Pro pour gérer nos chantiers, devis et factures.\nAvec ce lien, après le 1er mois payé, le 2ᵉ mois est offert :\n${stats.referral_link}\n(Nous recevons aussi 1 mois dès que vous vous abonnez 😊)`
-        : `Salut ! J'utilise VITFIX pour mes devis, chantiers et factures.\nAvec ce lien, une fois ton 1er mois payé, ton 2ᵉ mois est offert :\n${stats.referral_link}\n(Je gagne aussi 1 mois si tu t'abonnes 😄)`
-    }
-    safeOpen(`https://wa.me/?text=${encodeURIComponent(text)}`, { allowedOrigins: ['https://wa.me'] })
-  }
-
-  const shareSMS = () => {
-    if (!stats?.referral_link) return
-    let text: string
-    if (isPt) {
-      text = isSociete
-        ? `Vitfix Pro: gestão de obras e orçamentos. Após a 1.ª mensalidade, o 2.º mês é oferecido: ${stats.referral_link}`
-        : `Junta-te ao VITFIX: após pagares o 1.º mês, o 2.º é grátis: ${stats.referral_link}`
-    } else {
-      text = isSociete
-        ? `Vitfix Pro — gestion chantiers & devis BTP. Après le 1er mois payé, le 2ᵉ est offert : ${stats.referral_link}`
-        : `Rejoins VITFIX : 1er mois payé, 2ᵉ mois offert ${stats.referral_link}`
-    }
-    window.open(`sms:?body=${encodeURIComponent(text)}`, '_blank')
-  }
+  const { stats, history, loading, copied, copyLink, shareWhatsApp, shareSMS } = useParrainage({ isSociete })
 
   if (loading) {
     return (
@@ -152,8 +49,8 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
         <div className="v5-card" style={{ marginBottom: '0.75rem', textAlign: 'center', padding: '1.25rem' }}>
           {stats?.referral_link ? (
             <>
-              <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#999', letterSpacing: '.3px', marginBottom: 8 }}>{isPt ? 'O seu link de referenciação' : 'Votre lien de parrainage'}</div>
-              <div style={{
+              <div className="parr-legende" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--tv-text-mid, #999)', letterSpacing: '.3px', marginBottom: 8 }}>{isPt ? 'O seu link de referenciação' : 'Votre lien de parrainage'}</div>
+              <div className="parr-lien" style={{
                 display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center',
                 padding: '8px 14px', borderRadius: 6,
                 border: '2px dashed var(--v5-primary-yellow)', background: 'var(--v5-highlight-yellow)',
@@ -167,7 +64,7 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
                   style={{
                     padding: '4px 10px', borderRadius: 4, border: 'none', cursor: 'pointer',
                     fontWeight: 600, fontSize: 12, flexShrink: 0, transition: 'all 0.15s',
-                    background: copied ? '#1D9E75' : 'var(--v5-primary-yellow)',
+                    background: copied ? 'var(--tv-green, #1D9E75)' : 'var(--v5-primary-yellow)',
                     color: copied ? '#fff' : '#1a1a1a',
                   }}
                 >
@@ -185,7 +82,7 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
             </>
           ) : (
             <div style={{ padding: 12 }}>
-              <p style={{ color: '#666', fontSize: 12 }}>{isPt ? 'A gerar o seu link...' : 'Génération de votre lien...'}</p>
+              <p className="aide-champ" style={{ color: 'var(--tv-text-mid, #666)', fontSize: 12 }}>{isPt ? 'A gerar o seu link...' : 'Génération de votre lien...'}</p>
             </div>
           )}
         </div>
@@ -220,7 +117,7 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
 
         {/* Comment ca marche */}
         <div className="v5-card" style={{ marginBottom: '0.75rem' }}>
-          <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 10, letterSpacing: '.3px' }}>
+          <div className="petit-titre" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', marginBottom: 10, letterSpacing: '.3px' }}>
             {isPt ? 'Como funciona?' : 'Comment ça marche ?'}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -240,7 +137,7 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
                 }}>
                   {i + 1}
                 </div>
-                <span style={{ fontSize: 12, color: '#666' }}>{text}</span>
+                <span style={{ fontSize: 12, color: 'var(--tv-text-secondary, #666)' }}>{text}</span>
               </div>
             ))}
           </div>
@@ -268,7 +165,7 @@ export default function ParrainageSection({ artisan, orgRole }: ParrainageSectio
                         {item.statut.label}
                       </span>
                     </td>
-                    <td style={{ fontWeight: 600, color: item.statut.color === 'green' ? '#2E7D32' : '#999' }}>
+                    <td style={{ fontWeight: 600, color: item.statut.color === 'green' ? 'var(--tv-green, #2E7D32)' : 'var(--tv-text-mid, #999)' }}>
                       {item.statut.color === 'green' ? `+${item.mois_offerts} ${isPt ? 'meses' : 'mois'}` : '\u2014'}
                     </td>
                   </tr>

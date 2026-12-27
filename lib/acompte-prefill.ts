@@ -8,6 +8,7 @@
 
 import { scaleDocumentLines } from '@/lib/devis-totals'
 import { devisLinkFields } from '@/lib/devis-utils'
+import { dateDuJourLocale } from '@/lib/documents/date-paiement'
 
 export interface AcompteParams {
   percentage: number
@@ -43,7 +44,7 @@ export function buildAcomptePrefill(
     status: 'brouillon',
     savedAt: undefined,
     sentAt: undefined,
-    docDate: new Date().toISOString().slice(0, 10),
+    docDate: dateDuJourLocale(),
     docTitle: `Acompte N°${p.ordre} sur ${p.total} (${p.percentage}%) — ${docTitle}`,
     factureSubType: 'acompte',
     // Escompte du PDF artisan (lib/escompte-pdf.ts) : l'acompte imprime ce que son parent imprime.

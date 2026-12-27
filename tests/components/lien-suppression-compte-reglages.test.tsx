@@ -176,6 +176,8 @@ describe('« Mon profil » du tableau de bord (SettingsSection), carte Sécurit�
     expect(liens[0]).toHaveAttribute('href', MES_DONNEES[langue])
     const carte = liens[0].closest('.v5-card')
     expect(carte).not.toBeNull()
-    expect(within(carte as HTMLElement).getByText(`🔒 ${LOCALES[langue].proDash.settings.securityTitle}`)).toBeInTheDocument()
+    // L'émoji du titre est dans son propre élément, que le nouveau design masque (17/12/2026) : le titre lu en entier.
+    const titre = `🔒 ${LOCALES[langue].proDash.settings.securityTitle}`
+    expect(within(carte as HTMLElement).getByText((_, el) => el?.textContent === titre && el.querySelector(':scope > .emoji-retro') !== null)).toBeInTheDocument()
   })
 })

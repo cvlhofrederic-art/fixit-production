@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { logger } from '@/lib/logger'
+import { secretBrutValide } from '@/lib/cron/secret-brut'
 
 interface GmailPubSubMessage {
   message?: {
@@ -19,8 +20,9 @@ interface GmailPushPayload {
 const WEBHOOK_TOKEN_HEADER = 'x-gmail-webhook-token'
 
 export async function POST(req: NextRequest) {
+  // Jeton comparé à temps constant ; GMAIL_WEBHOOK_SECRET absent ou vide : refus (lib/cron/secret-brut.ts).
   const token = req.headers.get(WEBHOOK_TOKEN_HEADER)
-  if (!process.env.GMAIL_WEBHOOK_SECRET || token !== process.env.GMAIL_WEBHOOK_SECRET) {
+  if (!secretBrutValide(token, process.env.GMAIL_WEBHOOK_SECRET)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 

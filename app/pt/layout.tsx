@@ -36,8 +36,9 @@ export const metadata: Metadata = {
   // start_url: '/pt/'. PWA installée depuis vitfix.io/pt/* reste en PT.
   manifest: '/pt/manifest.webmanifest',
   openGraph: {
-    title: 'VITFIX Portugal : Profissionais Verificados',
-    description: 'Canalizador, eletricista, pintor e faz-tudo na região do Tâmega e Sousa. Orçamento grátis.',
+    title: 'VITFIX Portugal: profissionais verificados',
+    // Même zone que la description (audit SEO de décembre 2026 : « Tâmega e Sousa » seul ne disait plus la zone servie).
+    description: `Profissionais verificados em ${concelhosDaGrelha('curta')}: canalizador, eletricista, pintor. Orçamento grátis por WhatsApp.`,
     siteName: 'VITFIX',
     locale: 'pt_PT',
     type: 'website',

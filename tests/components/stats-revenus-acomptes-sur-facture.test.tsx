@@ -189,3 +189,14 @@ describe.each(['pro_societe', 'artisan'] as const)('Statistiques (%s) — factur
     expect(barreDuMois(container)).toBe('10k')
   })
 })
+
+// Graphique « CA mensuel » (18/12/2026) : la hauteur des barres était un pourcentage d'une colonne sans hauteur définie,
+// que le navigateur ignore : toutes les barres faisaient 4 px, dans les deux designs. Elles sont désormais en pixels.
+describe.each(['pro_societe', 'artisan'] as const)('Statistiques (%s) — barres du CA mensuel', (role) => {
+  it('la plus haute fait 120 px, les autres à proportion ; un mois sans chiffre garde un trait de 6 px', () => {
+    const octobre = { ...facture('paid'), id: 'f-9', docNumber: 'FACT-2026-009', docDate: '2026-10-15', lines: [ligne('Peinture', 5000)] }
+    const { container } = monter('stats', role, [facture('paid'), octobre])
+    const hauteurs = Array.from(container.querySelectorAll<HTMLElement>('.ch-bar')).map((barre) => barre.style.height)
+    expect(hauteurs).toEqual(['6px', '6px', '6px', '6px', '60px', '120px'])
+  })
+})

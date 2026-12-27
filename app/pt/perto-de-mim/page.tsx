@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   title: `Profissionais perto de mim: ${SERVICES.length} serviços em ${CITIES.length} concelhos`,
   description: `Eletricista, canalizador, pintor ou faz-tudo perto de si: ${SERVICES.length} serviços em ${concelhosDaGrelha('curta')}. Orçamento grátis.`,
   openGraph: {
-    title: 'Profissionais Perto de Mim : VITFIX',
+    title: 'Profissionais Perto de Mim: VITFIX',
     description: `Encontre um profissional verificado perto de si em ${concelhosDaGrelha('curta')}.`,
     siteName: 'VITFIX',
     locale: 'pt_PT',
@@ -40,7 +40,7 @@ export default function PertoMimHubPage() {
       {/* ── HERO ── */}
       <section className="pt-16 pb-12 md:pt-20 md:pb-16" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-text-muted">
+          <nav aria-label="Trilho de navegação" className="mb-6 text-sm text-text-muted">
             <Link href="/pt/" className="hover:text-yellow transition">VITFIX</Link>
             <span className="mx-2">/</span>
             <span className="text-dark font-medium">Perto de mim</span>

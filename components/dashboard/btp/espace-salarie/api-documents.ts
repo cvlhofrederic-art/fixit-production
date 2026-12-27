@@ -38,7 +38,7 @@ async function lire<T>(reponse: Response): Promise<Resultat<T>> {
   return { ok: true, ...(corps ?? {}) } as Resultat<T>
 }
 
-async function appeler<T>(url: string, init: RequestInit = {}): Promise<Resultat<T>> {
+export async function appeler<T>(url: string, init: RequestInit = {}): Promise<Resultat<T>> {
   try {
     const reponse = await fetch(url, { ...init, cache: 'no-store', headers: { ...(init.headers ?? {}), ...(await enTetes()) } })
     return await lire<T>(reponse)
@@ -91,9 +91,12 @@ export async function retirerDocument(id: string): Promise<Resultat<object>> {
   return appeler(`${URL_DOCUMENTS}?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
-/** Adresse signée d'un document, acceptée seulement si elle vient du stockage Supabase. */
-async function adresseSignee(id: string, telecharger: boolean): Promise<Resultat<{ url: URL; nom: string }>> {
-  const resultat = await appeler<{ url?: unknown; nom?: unknown }>(`${URL_DOCUMENTS}/${encodeURIComponent(id)}${telecharger ? '?telecharger=1' : ''}`)
+/**
+ * Adresse signée d'un document, acceptée seulement si elle vient du stockage Supabase. `base` : la route des documents
+ * (celle des salariés par défaut ; celle des documents d'obra pour l'équipe, 18/12/2026, rend la même réponse).
+ */
+async function adresseSignee(id: string, telecharger: boolean, base = URL_DOCUMENTS): Promise<Resultat<{ url: URL; nom: string }>> {
+  const resultat = await appeler<{ url?: unknown; nom?: unknown }>(`${base}/${encodeURIComponent(id)}${telecharger ? '?telecharger=1' : ''}`)
   if (!resultat.ok) return resultat
   const url = toSafeUrl(resultat.url, { allowedOrigins: originesSupabase() })
   if (!url) {
@@ -127,8 +130,8 @@ function enregistrer(fichier: Blob, nom: string): void {
 interface PluginNavigateur { open: (options: { url: string }) => Promise<void> }
 
 /** Appli Vitfix Pro : le document s'ouvre dans le navigateur du téléphone, qui l'affiche et l'enregistre ou le partage. */
-async function ouvrirDansLAppli(id: string): Promise<Resultat<object>> {
-  const adresse = await adresseSignee(id, false)
+async function ouvrirDansLAppli(id: string, base = URL_DOCUMENTS): Promise<Resultat<object>> {
+  const adresse = await adresseSignee(id, false, base)
   if (!adresse.ok) return adresse
   try {
     const { Browser } = (await import('@capacitor/browser')) as unknown as { Browser: PluginNavigateur }
@@ -147,9 +150,9 @@ export const toutTelechargerDisponible = (): boolean => !estAppMobile()
  * Télécharge un document en un clic. Le fichier est lu puis enregistré sous son nom ; si sa lecture échoue, le lien
  * signé lui-même est cliqué (le stockage l'envoie alors en pièce jointe, sous le même nom).
  */
-export async function telechargerDocument(id: string): Promise<Resultat<object>> {
-  if (estAppMobile()) return ouvrirDansLAppli(id)
-  const adresse = await adresseSignee(id, true)
+export async function telechargerDocument(id: string, base = URL_DOCUMENTS): Promise<Resultat<object>> {
+  if (estAppMobile()) return ouvrirDansLAppli(id, base)
+  const adresse = await adresseSignee(id, true, base)
   if (!adresse.ok) return adresse
   const fichier = await lireFichier(adresse.url.toString())
   if (fichier) enregistrer(fichier, adresse.nom)
@@ -161,20 +164,20 @@ export async function telechargerDocument(id: string): Promise<Resultat<object>>
  * Ouvre un document dans un nouvel onglet. L'onglet est réservé dès le clic (avant l'attente réseau, sinon Safari et
  * les bloqueurs le refusent), puis reçoit l'adresse signée ; onglet refusé : le document est téléchargé à la place.
  */
-export async function ouvrirDocument(id: string): Promise<Resultat<object>> {
-  if (estAppMobile()) return ouvrirDansLAppli(id)
+export async function ouvrirDocument(id: string, base = URL_DOCUMENTS): Promise<Resultat<object>> {
+  if (estAppMobile()) return ouvrirDansLAppli(id, base)
   let onglet: Window | null = null
   try {
     onglet = window.open('', '_blank')
   } catch (err) {
     console.warn('[btp/documents-salaries] onglet refusé :', err instanceof Error ? err.message : err)
   }
-  const adresse = await adresseSignee(id, false)
+  const adresse = await adresseSignee(id, false, base)
   if (!adresse.ok) {
     onglet?.close()
     return adresse
   }
-  if (!onglet || onglet.closed) return telechargerDocument(id)
+  if (!onglet || onglet.closed) return telechargerDocument(id, base)
   // L'onglet ne garde aucun lien vers le tableau de bord (comme noopener).
   onglet.opener = null
   onglet.location.replace(adresse.url.toString())
@@ -182,6 +185,13 @@ export async function ouvrirDocument(id: string): Promise<Resultat<object>> {
 }
 
 type DocumentAvecLien = DocumentSalarieEcran & { url: string | null }
+interface DocumentLu { document: DocumentSalarieEcran; fichier: Blob }
+
+interface OptionsArchive {
+  nomArchive: string
+  isPt: boolean
+  onProgression?: (faits: number, total: number) => void
+}
 
 export interface ResultatArchive {
   /** Documents rangés dans l'archive. */
@@ -197,7 +207,7 @@ export interface ResultatArchive {
  */
 export async function telechargerTout(
   cibles: readonly string[],
-  options: { nomArchive: string; isPt: boolean; onProgression?: (faits: number, total: number) => void },
+  options: OptionsArchive,
 ): Promise<Resultat<ResultatArchive>> {
   const documents: DocumentAvecLien[] = []
   for (const cible of cibles) {
@@ -211,7 +221,7 @@ export async function telechargerTout(
 
   const origines = originesSupabase()
   const echecs: string[] = []
-  const lus: Array<{ document: DocumentAvecLien; fichier: Blob }> = []
+  const lus: DocumentLu[] = []
   for (const [rang, document] of documents.entries()) {
     const url = toSafeUrl(document.url, { allowedOrigins: origines })
     const fichier = url ? await lireFichier(url.toString()) : null
@@ -219,6 +229,47 @@ export async function telechargerTout(
     else echecs.push(document.titre)
     options.onProgression?.(rang + 1, documents.length)
   }
+  return remettre(lus, echecs, options)
+}
+
+/** Adresses signées que le serveur donne en une minute (60), moins celles des autres clics. */
+const ADRESSES_PAR_MINUTE = 50
+/** Moment de chacune des dernières demandes : deux rubriques prises ensemble, ou l'une après l'autre, partagent cette limite. */
+const demandes: number[] = []
+
+async function attendreSonTour(): Promise<void> {
+  const maintenant = performance.now()
+  const tour = demandes.length < ADRESSES_PAR_MINUTE ? maintenant : Math.max(maintenant, demandes[0] + 60_000)
+  demandes.push(tour)
+  if (demandes.length > ADRESSES_PAR_MINUTE) demandes.shift()
+  if (tour > maintenant) await new Promise(suite => { setTimeout(suite, tour - maintenant) })
+}
+
+/**
+ * Tous les documents d'une liste, demandés un par un : le serveur note comme ouvert chaque document dont il donne l'adresse,
+ * alors que `telechargerTout` note d'un coup toute la fiche. `onDemande` suit chacun d'eux.
+ */
+export async function telechargerDocuments(
+  documents: readonly DocumentSalarieEcran[],
+  options: OptionsArchive & { onDemande?: (document: DocumentSalarieEcran) => void },
+): Promise<Resultat<ResultatArchive>> {
+  if (documents.length === 0) return { ok: true, telecharges: 0, echecs: [] }
+  const echecs: string[] = []
+  const lus: DocumentLu[] = []
+  for (const [rang, document] of documents.entries()) {
+    await attendreSonTour()
+    const adresse = await adresseSignee(document.id, true)
+    if (adresse.ok) options.onDemande?.(document)
+    const fichier = adresse.ok ? await lireFichier(adresse.url.toString()) : null
+    if (fichier) lus.push({ document, fichier })
+    else echecs.push(document.titre)
+    options.onProgression?.(rang + 1, documents.length)
+  }
+  return remettre(lus, echecs, options)
+}
+
+/** Remet au navigateur les fichiers lus : une archive rangée par rubrique, ou le fichier lui-même s'il est seul. */
+async function remettre(lus: readonly DocumentLu[], echecs: string[], options: OptionsArchive): Promise<Resultat<ResultatArchive>> {
   if (lus.length === 0) return { ok: false, code: 'telechargement_impossible' }
 
   if (lus.length === 1) {

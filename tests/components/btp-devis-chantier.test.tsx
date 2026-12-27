@@ -122,6 +122,14 @@ describe('formulaire BTP — rattachement à un chantier', () => {
     expect([...selecteur().options].map((o) => o.value)).toEqual([''])
   })
 
+  it('le sélecteur a un cadre et un fond : classe v5-fi (banc du 18/12/2026)', () => {
+    // Avec className="", le select n'avait aucune classe : la règle `.dv-fg select` du formulaire, en styled-jsx, ne
+    // vise que les éléments de sa classe jsx-, et un composant importé n'en a pas. Il restait sans cadre ni fond dans
+    // les deux designs. v5-fi est le champ des autres écrans BTP.
+    monter()
+    expect(selecteur()).toHaveClass('v5-fi')
+  })
+
   it('LE DÉFAUT CENTRAL : le rattachement survit à l\'enregistrement', async () => {
     // `buildPayload` est une liste explicite de champs. Tant que `chantierId` n'y était pas, l'enregistrement
     // renvoyait un document SANS chantier, et l'upsert de /api/devis/sync — qui écrit la ligne entière —

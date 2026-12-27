@@ -7,10 +7,12 @@
 //   - fournisseur (/rfq/repondre/[jeton]) : un lien expiré le dit ; une offre déjà répondue (prix reçu) n'est plus
 //     proposée ; le prix total et le délai sont obligatoires dans le formulaire (le navigateur bloque l'envoi d'un
 //     champ vide, qui partait et échouait par « Erreur lors de l'envoi » en effaçant le formulaire).
+// Le 18/12/2026, côté société : la fenêtre de création devient un dialogue nommé que Échap ferme, et les messages de
+// l'écran sont annoncés aux lecteurs d'écran (role="status").
 
 import React from 'react'
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 
 const h = vi.hoisted(() => ({ from: vi.fn() }))
 vi.mock('@/lib/supabase', () => ({
@@ -62,12 +64,15 @@ describe('Devis Fournisseurs — décision de la société sur une offre', () =>
   it('Accepter passe par le serveur, avec la session ; l’écran ne modifie plus la table depuis le navigateur', async () => {
     repondre = (url, methode) => (methode === 'PATCH' ? { statut: 200, corps: { success: true } } : { statut: 200, corps: { rfqs: [DEMANDE_AVEC_OFFRE] } })
     await ouvrirLaDemande()
+    // Zone d'annonce présente avant le message : les lecteurs d'écran lisent ce qui y apparaît (18/12/2026).
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
     await act(async () => { fireEvent.click(screen.getByText('Accepter')) })
     await vi.waitFor(() => expect(appels.filter(a => a.methode === 'PATCH')).toHaveLength(1))
     expect(appels.find(a => a.methode === 'PATCH')).toEqual({
       url: '/api/rfq', methode: 'PATCH', autorisation: 'Bearer jeton-de-session', corps: { offer_id: OFFRE, status: 'accepted' },
     })
     expect(await screen.findByText('Offre acceptée !')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Offre acceptée !')
     expect(h.from).not.toHaveBeenCalled()
   })
 
@@ -79,6 +84,57 @@ describe('Devis Fournisseurs — décision de la société sur une offre', () =>
     expect(await screen.findByText('Erreur')).toBeInTheDocument()
     expect(screen.queryByText('Offre refusée')).toBeNull()
     expect(h.from).not.toHaveBeenCalled()
+  })
+})
+
+describe('Devis Fournisseurs — fenêtre de création (18/12/2026)', () => {
+  it.each([
+    ['fr', '+ Nouvelle demande de prix', 'Nouvelle demande de devis pro'],
+    ['pt', '+ Novo pedido de cotação', 'Novo pedido de cotação'],
+  ] as const)('%s : un dialogue nommé, que Échap ferme', async (langue, bouton, titre) => {
+    repondre = () => ({ statut: 200, corps: { rfqs: [] } })
+    await act(async () => { render(<LanguageProvider initialLocale={langue}><RFQSection artisan={{ id: 'fiche', country: langue === 'pt' ? 'PT' : 'FR' }} orgRole="pro_societe" /></LanguageProvider>) })
+    fireEvent.click(screen.getByRole('button', { name: bouton }))
+    const fenetre = screen.getByRole('dialog', { name: titre })
+    expect(fenetre).toHaveAttribute('aria-modal', 'true')
+    fireEvent.keyDown(fenetre, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+// 26/12/2026 : « Demande envoyée aux fournisseurs ! » s'affichait même quand rien n'était parti.
+describe('Devis Fournisseurs — ce qui est vraiment parti', () => {
+  const creer = async (langue: 'fr' | 'pt', reponse: Record<string, unknown>) => {
+    repondre = (_url, methode) => (methode === 'POST' ? { statut: 201, corps: { rfq: { id: DEMANDE }, itemCount: 1, ...reponse } } : { statut: 200, corps: { rfqs: [] } })
+    await act(async () => { render(<LanguageProvider initialLocale={langue}><RFQSection artisan={{ id: 'fiche', country: langue === 'pt' ? 'PT' : 'FR' }} orgRole="pro_societe" /></LanguageProvider>) })
+    fireEvent.click(screen.getByRole('button', { name: langue === 'pt' ? '+ Novo pedido de cotação' : '+ Nouvelle demande de prix' }))
+    const fenetre = screen.getByRole('dialog')
+    const [titre, produit] = within(fenetre).getAllByRole('textbox').filter((champ) => champ instanceof HTMLInputElement)
+    fireEvent.change(titre, { target: { value: 'Gros œuvre' } })
+    fireEvent.change(produit, { target: { value: 'Parpaing' } })
+    await act(async () => { fireEvent.click(within(fenetre).getByRole('button', { name: langue === 'pt' ? 'Enviar aos fornecedores →' : 'Envoyer aux fournisseurs →' })) })
+    return screen.getByRole('status').textContent
+  }
+
+  it.each([
+    ['fr', { fournisseurs: 0, envois: 0 }, "Demande enregistrée. Aucun fournisseur n'est encore inscrit : rien n'a été envoyé."],
+    ['pt', { fournisseurs: 0, envois: 0 }, 'Pedido guardado. Ainda não há fornecedores inscritos: nada foi enviado.'],
+    ['fr', { fournisseurs: 2, envois: 0 }, "Demande enregistrée, mais aucun e-mail n'est parti."],
+    ['pt', { fournisseurs: 2, envois: 0 }, 'Pedido guardado, mas nenhum e-mail foi enviado.'],
+    ['fr', { fournisseurs: 2, envois: 1 }, 'Demande envoyée aux fournisseurs !'],
+    ['pt', { fournisseurs: 2, envois: 2 }, 'Pedido enviado aos fornecedores!'],
+  ] as const)('%s, %o : %s', async (langue, reponse, message) => {
+    expect(await creer(langue, reponse)).toBe(message)
+  })
+
+  it.each([
+    ['fr', "Aucune offre reçue : cette demande n'a été envoyée à aucun fournisseur."],
+    ['pt', 'Nenhuma proposta recebida: este pedido não foi enviado a nenhum fornecedor.'],
+  ] as const)('%s : une demande partie à personne ne dit plus que les fournisseurs l’ont reçue', async (langue, phrase) => {
+    repondre = () => ({ statut: 200, corps: { rfqs: [{ id: DEMANDE, title: 'Gros œuvre', status: 'pending', country: 'FR', created_at: '2026-12-26T09:00:00Z', rfq_items: [], offers: [] }] } })
+    await act(async () => { render(<LanguageProvider initialLocale={langue}><RFQSection artisan={{ id: 'fiche', country: langue === 'pt' ? 'PT' : 'FR' }} orgRole="pro_societe" /></LanguageProvider>) })
+    await act(async () => { fireEvent.click(await screen.findByText('Gros œuvre')) })
+    expect(screen.getByText(phrase)).toBeInTheDocument()
   })
 })
 

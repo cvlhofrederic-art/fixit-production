@@ -59,9 +59,10 @@ describe('construireSignalement', () => {
     expect(corps).not.toHaveProperty('zoneSignalee')
   })
 
-  it('téléphone tronqué à 20 caractères (limite du schéma)', () => {
-    const corps = construireSignalement({ ...formulaire, profile: { ...PROFILE_DEMO, telephone: '+33 6 12 34 56 78 poste 12' } })
-    expect(corps.demandeurTelephone).toHaveLength(20)
+  it('téléphone : numéro international gardé en entier, tronqué à 30 caractères (limite du schéma)', () => {
+    const telephone = (saisi: string) => construireSignalement({ ...formulaire, profile: { ...PROFILE_DEMO, telephone: saisi } }).demandeurTelephone
+    expect(telephone('+33 (0) 6 00 00 00 00')).toBe('+33 (0) 6 00 00 00 00')
+    expect(telephone('0'.repeat(31))).toHaveLength(30)
   })
 })
 
@@ -102,11 +103,17 @@ describe('envoyerSignalementCopro', () => {
 
   it.each([
     [400, 'invalide'],
+    [401, 'non_authentifie'],
     [429, 'trop_de_demandes'],
     [500, 'serveur'],
   ])('réponse %i : échec « %s », sans exception', async (status, code) => {
     const fetchMock = vi.fn(async () => reponse({ error: 'x' }, status))
     expect(await envoyerSignalementCopro(corps, 'j', fetchMock as unknown as typeof fetch)).toEqual({ ok: false, code })
+  })
+
+  it('immeuble refusé par la route : échec « immeuble_inconnu »', async () => {
+    const fetchMock = vi.fn(async () => reponse({ error: 'immeuble_inconnu' }, 404))
+    expect(await envoyerSignalementCopro(corps, null, fetchMock as unknown as typeof fetch)).toEqual({ ok: false, code: 'immeuble_inconnu' })
   })
 
   it('réseau coupé : échec « reseau »', async () => {

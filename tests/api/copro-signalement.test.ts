@@ -5,7 +5,8 @@
 //   - syndic / super admin → resolveCabinetId (son propre id) ;
 //   - super admin dans la vue copropriétaire (rôle d'emprunt, _original_role) → son propre id ;
 //   - copropriétaire / locataire → cabinet de sa fiche syndic_coproprios (même e-mail, casse ignorée).
-// Sinon (appel public, QR code, portail) : cabinetId transmis, puis nom de l'immeuble — comme avant.
+// Sinon (page publique sans compte) : cabinet transmis (adresse que le syndic a remise), s'il gère l'immeuble nommé ; à défaut,
+// refus, rien n'est écrit : jamais une recherche par le seul nom, qui enverrait la demande au syndic d'un immeuble homonyme.
 // Les erreurs d'écriture sont journalisées (logger.error) au lieu d'un 500 muet.
 // isSyndicRole / resolveCabinetId / getUserRole sont les vrais ; seuls le jeton et Supabase sont simulés.
 
@@ -18,15 +19,17 @@ const h = vi.hoisted(() => {
     coproprios: [] as Array<Record<string, unknown>>,
     erreurCoproprios: null as null | Record<string, unknown>,
     immeubles: [] as Array<Record<string, unknown>>,
+    erreurImmeubles: null as null | Record<string, unknown>,
     signalements: [] as Array<Record<string, unknown>>,
     erreurLecture: null as null | Record<string, unknown>,
     erreurInsertion: null as null | Record<string, unknown>,
     insertions: [] as Array<Record<string, unknown>>,
     requetes: [] as Array<{ table: string; filtres: Array<[string, string, unknown]> }>,
   }
-  const resultat = (table: string) => {
+  // Les égalités demandées sur les immeubles sont appliquées comme par la base.
+  const resultat = (table: string, filtres: Array<[string, string, unknown]>) => {
     if (table === 'syndic_coproprios') return { data: etat.erreurCoproprios ? null : etat.coproprios, error: etat.erreurCoproprios }
-    if (table === 'syndic_immeubles') return { data: etat.immeubles, error: null }
+    if (table === 'syndic_immeubles') return { data: etat.erreurImmeubles ? null : etat.immeubles.filter(i => filtres.every(([, colonne, valeur]) => i[colonne] === valeur)), error: etat.erreurImmeubles }
     return { data: etat.erreurLecture ? null : etat.signalements, error: etat.erreurLecture }
   }
   const from = (table: string) => {
@@ -42,7 +45,7 @@ const h = vi.hoisted(() => {
     q.single = async () => (etat.erreurInsertion
       ? { data: null, error: etat.erreurInsertion }
       : { data: { id: 'sig-1', ...insertion }, error: null })
-    q.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(resultat(table)).then(ok, ko)
+    q.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(resultat(table, requete.filtres)).then(ok, ko)
     return q
   }
   return { etat, from, loggerError: vi.fn() }
@@ -65,6 +68,7 @@ const { POST, GET } = await import('@/app/api/coproprietaire/signalement/route')
 
 const ID_FREDERIC = '389c1c99-49f3-41d9-8bb3-e19ecbfb3dd4'
 const CABINET_TRANSMIS = '11111111-2222-4333-8444-555555555555'
+const PRADO = { cabinet_id: CABINET_TRANSMIS, nom: 'Résidence Le Prado', statut: 'ativo' }
 
 const CORPS = {
   description: 'Fuite d’eau au plafond de la salle de bain',
@@ -89,7 +93,7 @@ const requetesSur = (table: string) => h.etat.requetes.filter(r => r.table === t
 
 beforeEach(() => {
   Object.assign(h.etat, {
-    user: null, coproprios: [], erreurCoproprios: null, immeubles: [], signalements: [],
+    user: null, coproprios: [], erreurCoproprios: null, immeubles: [], erreurImmeubles: null, signalements: [],
     erreurLecture: null, erreurInsertion: null, insertions: [], requetes: [],
   })
   h.loggerError.mockClear()
@@ -162,23 +166,33 @@ describe('POST /api/coproprietaire/signalement — cabinet du compte connecté',
     expect(insere().cabinet_id).toBe('cab-marseille')
   })
 
-  it('copropriétaire sans fiche : retour au comportement public (cabinet transmis)', async () => {
+  it('copropriétaire sans fiche : retour au comportement public (immeuble nommé, chez le cabinet transmis)', async () => {
     h.etat.user = { id: 'id-copro', email: 'inconnu@example.fr', app_metadata: { role: 'coproprio' } }
+    h.etat.immeubles = [PRADO]
     await poster({ ...CORPS, cabinetId: CABINET_TRANSMIS })
     expect(insere().cabinet_id).toBe(CABINET_TRANSMIS)
   })
 
-  it('copropriétaire, recherche en erreur : journalisée, puis repli sur le nom de l’immeuble', async () => {
+  // L'espace connecté n'a pas de champ « immeuble » et ne transmet pas de cabinet : « immeuble inconnu » n'y voudrait rien dire.
+  it('copropriétaire, recherche en erreur : 500 journalisé, jamais « inconnu », rien n’est écrit', async () => {
     h.etat.user = { id: 'id-copro', email: 'sophie.martin@example.fr', app_metadata: { role: 'coproprio' } }
     h.etat.erreurCoproprios = { code: '42P01', message: 'relation introuvable' }
-    h.etat.immeubles = [{ cabinet_id: 'cab-immeuble' }]
-    await poster(CORPS)
-    expect(h.loggerError).toHaveBeenCalledWith(expect.stringContaining('[COPRO SIGNALEMENT]'), expect.objectContaining({ code: '42P01' }))
-    expect(insere().cabinet_id).toBe('cab-immeuble')
+    const res = await poster(CORPS)
+    expect(res.status).toBe(500)
+    expect(h.loggerError).toHaveBeenCalledWith('[COPRO SIGNALEMENT]', expect.objectContaining({ message: expect.stringContaining('42P01') }))
+    expect(h.etat.insertions).toHaveLength(0)
   })
 
-  it('autre rôle (artisan) sans emprunt : comportement public inchangé', async () => {
+  it('jeton refusé (session expirée) : 401, jamais « inconnu », rien n’est écrit', async () => {
+    const res = await poster(CORPS)
+    expect(res.status).toBe(401)
+    expect(await res.json()).toEqual({ error: 'non_authentifie' })
+    expect(h.etat.insertions).toHaveLength(0)
+  })
+
+  it('autre rôle (artisan) sans emprunt : comportement public', async () => {
     h.etat.user = { id: 'id-artisan', email: 'artisan@example.fr', app_metadata: { role: 'artisan' } }
+    h.etat.immeubles = [PRADO]
     await poster({ ...CORPS, cabinetId: CABINET_TRANSMIS })
     expect(insere().cabinet_id).toBe(CABINET_TRANSMIS)
     expect(requetesSur('syndic_coproprios')).toHaveLength(0)
@@ -186,21 +200,62 @@ describe('POST /api/coproprietaire/signalement — cabinet du compte connecté',
 })
 
 describe('POST /api/coproprietaire/signalement — appel public (sans jeton)', () => {
-  it('cabinet transmis par l’appelant', async () => {
-    const res = await poster({ ...CORPS, cabinetId: CABINET_TRANSMIS }, false)
+  const PUBLIC = { ...CORPS, cabinetId: CABINET_TRANSMIS }
+
+  it.each([
+    ['Résidence Le Prado', 'Résidence Le Prado'],
+    ['residence le prado', 'Résidence Le Prado '],
+    ['EDIFICIO L’OLIVIER', "Edifício L'Olivier"],
+    [' Le Clos-Fleuri,  bât. A', 'Le Clos Fleuri - Bât A'],
+    ['Coeur de ville', 'Cœur de Ville'],
+    ['Edificio D. Maria n° 12, 1º bloco', 'Edifício D.ª Maria, n.º 12 - 1.º Bloco'],
+    ['Résidence Évasion', 'Résidence Évasion'.normalize('NFD')],
+  ])('immeuble saisi « %s », géré sous le nom « %s » : enregistré sous ce nom', async (saisi, enregistre) => {
+    h.etat.immeubles = [{ ...PRADO, nom: 'Résidence Le Prado 2' }, { ...PRADO, nom: enregistre }]
+    const res = await poster({ ...PUBLIC, immeuble: saisi }, false)
     expect(res.status).toBe(200)
+    expect(insere()).toMatchObject({ cabinet_id: CABINET_TRANSMIS, immeuble_nom: enregistre, origine: 'public' })
+  })
+
+  it.each([
+    ['adresse sans syndic, même si un seul cabinet gère un immeuble de ce nom', { cabinetId: undefined }],
+    ['nom que ce cabinet ne gère pas', { immeuble: 'Résidence Bellecour' }],
+    ['début du nom seulement', { immeuble: 'Résidence' }],
+    ['joker de recherche', { immeuble: '*' }],
+    ['sans nom', { immeuble: '' }],
+    ['immeuble d’un autre cabinet que celui de l’adresse', { cabinetId: '66666666-7777-4888-8999-000000000000' }],
+    ['immeuble que le cabinet ne gère plus', { immeuble: 'Résidence Suspendue' }],
+  ])('immeuble inconnu (%s) : refus, rien n’est écrit', async (_cas, changement) => {
+    h.etat.immeubles = [PRADO, { ...PRADO, nom: 'Résidence Suspendue', statut: 'suspenso' }]
+    const res = await poster({ ...PUBLIC, ...changement }, false)
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: 'immeuble_inconnu' })
+    expect(h.etat.insertions).toHaveLength(0)
+  })
+
+  it('même nom chez deux cabinets : celui de l’adresse', async () => {
+    h.etat.immeubles = [{ ...PRADO, cabinet_id: 'cab-autre' }, PRADO]
+    expect((await poster(PUBLIC, false)).status).toBe(200)
     expect(insere().cabinet_id).toBe(CABINET_TRANSMIS)
   })
 
-  it('sinon, cabinet retrouvé par le nom de l’immeuble', async () => {
-    h.etat.immeubles = [{ cabinet_id: 'cab-immeuble' }]
-    await poster(CORPS, false)
-    expect(requetesSur('syndic_immeubles')[0].filtres).toContainEqual(['ilike', 'nom', 'Résidence Le Prado'])
-    expect(insere().cabinet_id).toBe('cab-immeuble')
+  it('recherche de l’immeuble en erreur : 500 journalisé, jamais « inconnu », rien n’est écrit', async () => {
+    h.etat.erreurImmeubles = { code: '57014', message: 'délai dépassé' }
+    const res = await poster(PUBLIC, false)
+    expect(res.status).toBe(500)
+    expect(h.etat.insertions).toHaveLength(0)
+    expect(h.loggerError).toHaveBeenCalledWith('[COPRO SIGNALEMENT]', expect.objectContaining({ message: expect.stringContaining('57014') }))
+  })
+
+  it('qualité non transmise : inconnue, et non « copropriétaire » ; numéro international gardé en entier', async () => {
+    h.etat.immeubles = [PRADO]
+    await poster({ ...PUBLIC, demandeurRole: undefined, demandeurTelephone: '+33 (0) 6 00 00 00 00' }, false)
+    expect(insere()).toMatchObject({ demandeur_role: null, demandeur_telephone: '+33 (0) 6 00 00 00 00' })
   })
 
   it('champs enregistrés : e-mail en minuscules (le suivi cherche l’e-mail exact), priorité, statut en attente', async () => {
-    const res = await poster(CORPS, false)
+    h.etat.immeubles = [PRADO]
+    const res = await poster(PUBLIC, false)
     const ligne = insere()
     expect(ligne).toMatchObject({
       demandeur_email: 'geraldine.xavier@email.com',

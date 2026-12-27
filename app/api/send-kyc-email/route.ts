@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { escapeHTML } from '@/lib/sanitize'
 import { CONTACT_EMAIL } from '@/lib/constants'
+import { secretBrutValide } from '@/lib/cron/secret-brut'
 
 const kycEmailSchema = z.object({
   to: z.string().email(),
@@ -84,7 +85,7 @@ function buildHtml(body: SendKycEmailBody): { subject: string; html: string } {
 // POST /api/send-kyc-email — Internal endpoint (protected by x-internal-secret)
 export async function POST(request: NextRequest) {
   const secret = request.headers.get('x-internal-secret')
-  if (!secret || secret !== process.env.INTERNAL_API_SECRET) {
+  if (!secretBrutValide(secret, process.env.INTERNAL_API_SECRET)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 

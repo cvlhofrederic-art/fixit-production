@@ -44,6 +44,7 @@ import {
   type NatureEcheance,
   type SousComptes450,
 } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
+import { anomaliesClesDeLAppel } from '@/lib/administrateur-judiciaire/domain/saisie-cles'
 import type { Mouvement, Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
 
 /**
@@ -404,7 +405,11 @@ export function vueAvisAppel(d: DonneesAppels, c: ContexteAppel): VueAvisAppel {
     echeances = echeancesAAppeler([...d.echeances], { jusquAu: c.jusquAu })
     if (echeances.length === 0) return { ...VUE_VIDE, echeances }
     const avis = avisDAppel({ echeances, cles: [...d.cles], positions: [...d.positions], comptes: [...d.comptes] })
-    const anomalies = avis.anomalies.map((a) => texteAnomalie(a, d, echeances))
+    const anomalies = [
+      ...avis.anomalies.map((a) => texteAnomalie(a, d, echeances)),
+      // Clé saisie à la main : total différent de la base déclarée, clé 001 libre sans tous les lots (relecture du 19/12/2026).
+      ...anomaliesClesDeLAppel({ aAppeler: echeances, cles: d.cles, lots: d.lots, echeances: d.echeances }),
+    ]
     if (anomalies.length > 0) return { ...VUE_VIDE, echeances, avis, anomalies, blocage: blocageDe(anomalies, [], echeances) }
     const ecriture = ecritureDe(avis, d, c)
     return { ...VUE_VIDE, echeances, avis, anomalies, ...ecriture, blocage: blocageDe([], ecriture.controleDate, echeances), ...contenuEtPrelevements(avis, d, c) }

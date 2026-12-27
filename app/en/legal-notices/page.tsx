@@ -33,11 +33,11 @@ export default async function LegalNoticesPage() {
           <section>
             <h2 className="text-xl font-bold text-gray-900 mb-4">{t('legal.hosting.title')}</h2>
             <ul className="space-y-1 text-sm">
-              <li><strong>{t('legal.hosting.company')} :</strong> Cloudflare, Inc.</li>
-              <li><strong>{t('legal.hosting.address')} :</strong> 101 Townsend Street, San Francisco, CA 94107, {t('legal.hosting.country')}</li>
-              <li><strong>Phone :</strong> +1 (650) 319-8930</li>
-              <li><strong>{t('legal.hosting.website')} :</strong> <a href="https://www.cloudflare.com" className="text-yellow hover:underline" target="_blank" rel="noopener noreferrer">cloudflare.com</a></li>
-              <li><strong>EU representative (GDPR art. 27) :</strong> Cloudflare Ireland Ltd, 25/28 North Wall Quay, Dublin 1, Ireland</li>
+              <li><strong>{t('legal.hosting.company')}:</strong> Cloudflare, Inc.</li>
+              <li><strong>{t('legal.hosting.address')}:</strong> 101 Townsend Street, San Francisco, CA 94107, {t('legal.hosting.country')}</li>
+              <li><strong>Phone:</strong> +1 (650) 319-8930</li>
+              <li><strong>{t('legal.hosting.website')}:</strong> <a href="https://www.cloudflare.com" className="text-yellow hover:underline" target="_blank" rel="noopener noreferrer">cloudflare.com</a></li>
+              <li><strong>EU representative (GDPR art. 27):</strong> Cloudflare Ireland Ltd, 25/28 North Wall Quay, Dublin 1, Ireland</li>
             </ul>
           </section>
 
@@ -69,7 +69,7 @@ export default async function LegalNoticesPage() {
             <p>{t('legal.data.p1')}</p>
             <p className="mt-3">{t('legal.data.p2')}</p>
             <ul className="mt-2 space-y-1 text-sm">
-              <li>Email : <a href="mailto:dpo@vitfix.io" className="text-yellow hover:underline">dpo@vitfix.io</a></li>
+              <li>Email: <a href="mailto:dpo@vitfix.io" className="text-yellow hover:underline">dpo@vitfix.io</a></li>
             </ul>
             <p className="mt-3">
               {t('legal.data.p3')}{' '}

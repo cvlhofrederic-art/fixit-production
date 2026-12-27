@@ -582,3 +582,35 @@ ALTER TABLE public.signalements_qr DROP COLUMN IF EXISTS cloture_le;
 COMMIT;
 NOTIFY pgrst, 'reload schema';
 ```
+
+## Migration 20261218 — Documents d'obra pour l'équipe : matériaux, planning, fiches techniques (`20261218_documents_obra_btp.sql`)
+
+Retire la table `documents_obra_btp` et le seau privé `documents-obra`. ATTENTION : cela EFFACE tous les documents
+déposés dans les obras pour l'équipe (listes de matériaux, plannings, fiches techniques). Les télécharger avant si
+nécessaire (Obras › « Documentos para a equipa » de chaque obra, ou Storage › `documents-obra` dans Supabase). Le code
+continue de marcher sans eux : la fiche Obra de l'appli Vitfix Equipa affiche le planning et dit qu'aucun document n'a
+encore été envoyé ; `/api/btp/documents-obra` refuse tout dépôt (503 `migration_requise`). Aucune autre table n'est
+touchée ; une obra n'est plus retenue par ses documents.
+
+1. Vider puis supprimer le seau dans Supabase : Storage › `documents-obra` › tout sélectionner › Delete, puis
+   « Delete bucket ». Supabase refuse la suppression directe des fichiers par SQL (`storage.objects`) : passer par
+   l'écran ou l'API Storage.
+2. Puis, dans l'éditeur SQL :
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.documents_obra_btp;
+```
+
+## Migration 20261223 — Portail copropriétaire : invitation d'un résident en attente (`20261223_invitation_portail_residents.sql`)
+
+Retire les colonnes `invitation_portail_expire_le` et `invitation_portail_locataire_expire_le` de `syndic_coproprios`.
+Le code continue de marcher sans elles : les invitations partent et s'acceptent, les liens déjà envoyés restent valables
+jusqu'à leur date, mais l'écran Extranet du syndic oublie « Invitation envoyée » dès qu'il le quitte, et un lien déjà
+utilisé rouvrirait, jusqu'à sa date, un accès fermé entre-temps. Aucun accès ouvert n'est touché.
+
+```sql
+-- Rollback
+ALTER TABLE public.syndic_coproprios DROP COLUMN IF EXISTS invitation_portail_expire_le;
+ALTER TABLE public.syndic_coproprios DROP COLUMN IF EXISTS invitation_portail_locataire_expire_le;
+```

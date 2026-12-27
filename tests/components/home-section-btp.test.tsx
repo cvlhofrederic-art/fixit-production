@@ -98,7 +98,7 @@ function proprietes(orgRole: Proprietes['orgRole'], documentsEnregistres?: unkno
     artisan, orgRole,
     bookings: [demandeEnAttente, interventionFaite], services: [],
     pendingBookings: [demandeEnAttente], completedBookings: [interventionFaite],
-    totalRevenue: 300, firstName: 'Essai',
+    firstName: 'Essai',
     navigateTo, setActivePage,
     setShowNewRdv: vi.fn(), setShowDevisForm: vi.fn(), setShowFactureForm: vi.fn(),
     openDevisForm: vi.fn(), openFactureForm: vi.fn(), setSidebarOpen: vi.fn(), openNewMotif: vi.fn(),
@@ -203,6 +203,15 @@ describe('accueil BTP (pro_societe) — tuiles', () => {
   })
 })
 
+describe('numéro de semaine', () => {
+  // Le 1er janvier 2027 est un vendredi : la semaine 1 commence le lundi 4.
+  it('société et artisan : semaine du calendrier', async () => {
+    vi.setSystemTime(new Date(2027, 0, 4, 12, 0, 0))
+    expect(texte((await afficher(proprietes('pro_societe'))).container)).toContain('Semaine 1, janvier 2027')
+    expect(texte((await afficher(proprietes('artisan'))).container)).toContain('Semaine 1, janvier 2027')
+  })
+})
+
 describe('accueil BTP (pro_societe) — alertes', () => {
   it('brouillon sans numéro nommé sans référence ; facture en brouillon : chantier terminé toujours signalé', async () => {
     const { container } = await afficher(proprietes('pro_societe', documents))
@@ -244,7 +253,8 @@ describe('accueil BTP (pro_societe) — alertes', () => {
     expect(lilas?.style.color).toBe('')
     expect(alertesAffichees(container).some(a => a.includes('Immeuble Lilas'))).toBe(false)
     expect(texte(martin)).not.toBe('Toiture Martin') // suivi du signe d'avertissement
-    expect(martin?.style.color).toBe('rgb(198, 40, 40)')
+    // Rouge du nouveau design par le jeton --tv-red ; le rouge d'avant (#C62828) en repli, donc inchangé en Rétro.
+    expect(martin?.style.color).toBe('var(--tv-red, #C62828)')
   })
 
   it('samedi chômé après une fin le vendredi : ni alerte ni ligne en retard (le retard commence lundi)', async () => {
@@ -262,6 +272,15 @@ describe('accueil BTP (pro_societe) — alertes', () => {
     avecNulle.unmount()
     const sansListe = await afficher(proprietes('pro_societe'))
     expect(alertesAffichees(sansListe.container)).toContain('Villa Dupré — chantier terminé, facture non envoyée (Mme Dupré)')
+  })
+
+  it('restes de l’ancien bouton Démo dans le navigateur : effacés avant le calcul, jamais montrés', () => {
+    localStorage.setItem('fixit_messagerie_convs_art-1', JSON.stringify([{ id: 'demo-conv-1', unread_count: 2, other_user_name: 'Client de démonstration' }]))
+    localStorage.setItem('fixit_wallet_art-1', JSON.stringify({ rc_pro: { name: 'RC Pro', expiryDate: '2026-11-20' } }))
+    // Dès le premier affichage : l'accueil n'est pas recalculé tant qu'aucune donnée ne change.
+    const { container } = render(<HomeSection {...proprietes('pro_societe', [])} />)
+    expect(alertesAffichees(container).join(' ')).not.toMatch(/démonstration|rc pro/)
+    expect(localStorage.getItem('fixit_wallet_art-1')).toBeNull()
   })
 
   it('erreur pendant le calcul : journalisée, les alertes déjà calculées et celles de conformité restent affichées', async () => {

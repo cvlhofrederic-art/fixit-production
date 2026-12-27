@@ -2,11 +2,13 @@
 
 import React from 'react'
 import { formatPrice } from '@/lib/utils'
+import { mentionTaxe, recetteHorsTaxe } from '@/lib/prix-client'
 import { Artisan, Service, Booking, Notification } from '@/lib/types'
+import { dateDeCle } from '@/lib/agenda/dates'
 
 const formatDateLocale = (dateStr: string, locale: string) => {
   if (!dateStr) return ''
-  const d = new Date(dateStr)
+  const d = dateDeCle(dateStr)
   const loc = locale === 'pt' ? 'pt-PT' : 'fr-FR'
   return d.toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' })
 }
@@ -186,8 +188,10 @@ export default function MobileHomeSection({
                 : `${now.getFullYear()}-${String(now.getMonth()).padStart(2, '0')}`
               const completedThisMonth = bookings.filter(b => b.status === 'completed' && b.booking_date?.startsWith(thisMonth))
               const completedLastMonth = bookings.filter(b => b.status === 'completed' && b.booking_date?.startsWith(lastMonth))
-              const revThisMonth = completedThisMonth.reduce((s: number, b) => s + (b.services?.price_ttc || 0), 0)
-              const revLastMonth = completedLastMonth.reduce((s: number, b) => s + (b.services?.price_ttc || 0), 0)
+              // Prix enregistré sur la réservation, comme « Encaissements du mois » du tableau de bord : la prestation
+              // jointe aux réservations n'est chargée qu'avec son nom (`services(name)`), sans prix.
+              const revThisMonth = completedThisMonth.reduce((s: number, b) => s + recetteHorsTaxe(b, artisan), 0)
+              const revLastMonth = completedLastMonth.reduce((s: number, b) => s + recetteHorsTaxe(b, artisan), 0)
               const diff = revLastMonth > 0 ? Math.round(((revThisMonth - revLastMonth) / revLastMonth) * 100) : 0
               const topServices = services
                 .map(s => ({ ...s, count: bookings.filter(b => b.service_id === s.id && b.status === 'completed').length }))
@@ -223,7 +227,7 @@ export default function MobileHomeSection({
                             <div className="flex-1 min-w-0">
                               <div className="text-xs font-semibold text-gray-800 truncate">{s.name}</div>
                             </div>
-                            <span className="text-xs text-gray-500 flex-shrink-0">{s.count} fois · {serviceRanges[s.id] ? `${serviceRanges[s.id].priceMin}€ - ${serviceRanges[s.id].priceMax}€` : formatPrice(s.price_ttc ?? 0)}</span>
+                            <span className="text-xs text-gray-500 flex-shrink-0">{s.count} fois · {serviceRanges[s.id] ? `${serviceRanges[s.id].priceMin}€ - ${serviceRanges[s.id].priceMax}€` : formatPrice(s.price_ttc ?? 0)}{mentionTaxe(artisan, 'ht', locale)}</span>
                           </div>
                         ))}
                       </div>

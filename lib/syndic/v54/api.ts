@@ -69,6 +69,8 @@ export interface Coprop {
   solde?: number
   /** Accès au portail condómino activé. */
   acessoPortal?: boolean
+  /** Invitation envoyée et encore valable (colonne facultative : migration 20261223). */
+  convitePendente?: boolean
 }
 
 function rowToCoprop(r: Record<string, unknown>): Coprop {
@@ -87,6 +89,7 @@ function rowToCoprop(r: Record<string, unknown>): Coprop {
     tantieme: n('tantieme'),
     solde: n('solde'),
     acessoPortal: r['acces_portail'] === true,
+    convitePendente: Date.parse(s('invitation_portail_expire_le')) > Date.now(),
   }
 }
 
@@ -648,9 +651,10 @@ function tronquer(texte: string, max: number): string {
  * de Max et documents de Léa français). Défaut : portugais, langue du dashboard.
  * `historique` : messages précédents de la conversation, envoyés sous
  * `conversation_history` (nom lu par les 5 routes). Rôles user/assistant
- * uniquement (Max refuse tout autre rôle), contenus non vides, bornés pour
- * rester sous les limites des schémas (Max : 50 messages de 10 000 caractères,
- * Alfredo : 60 messages). Omis quand il est vide : corps inchangé.
+ * uniquement (Max, Alfredo et Tempo refusent tout autre rôle), contenus non vides,
+ * bornés pour rester sous les limites des schémas (Max : 50 messages de 10 000
+ * caractères, Alfredo et Tempo : 30 messages de 10 000 caractères). Omis quand
+ * il est vide : corps inchangé.
  */
 export async function askAgent(
   route: string,

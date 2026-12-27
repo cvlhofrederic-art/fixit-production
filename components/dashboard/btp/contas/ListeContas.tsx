@@ -8,8 +8,9 @@ import {
   nomDuJour,
   type ContaEcran,
 } from '@/lib/btp/contas'
+import type { Country } from '@/lib/config/companyTypes'
 import { ouvrirFichier } from './api-contas'
-import { TEXTES_CONTAS, messageContas } from './textes'
+import { textesContas, messageContas } from './textes'
 
 // Contas d'un mois, regroupées par jour (le plus récent d'abord), avec le total de chaque jour. Chaque conta : catégorie,
 // valeur, fournisseur, obra, employé (gestion), qui a payé, remboursement, justificatifs à ouvrir, actions permises.
@@ -24,14 +25,16 @@ const dateCourte = (date: string, isPt: boolean) => {
 interface Props {
   contas: readonly ContaEcran[]
   isPt: boolean
+  /** Pays de la fiche de la société (NIF ou facture à son nom) ; absent : celui de la langue. */
+  pays?: Country
   gestion: boolean
   onModifier: (conta: ContaEcran) => void
   onSupprimer: (conta: ContaEcran) => void
   onRembourser: (conta: ContaEcran, rembourse: boolean) => void
 }
 
-function CarteConta({ conta, isPt, gestion, onModifier, onSupprimer, onRembourser }: Readonly<Omit<Props, 'contas'> & { conta: ContaEcran }>) {
-  const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
+function CarteConta({ conta, isPt, pays, gestion, onModifier, onSupprimer, onRembourser }: Readonly<Omit<Props, 'contas'> & { conta: ContaEcran }>) {
+  const T = textesContas(isPt, pays)
   const libelle = LIBELLES_CATEGORIE_CONTA[conta.categorie]
   const details = [conta.fournisseur, conta.chantierTitre ? `🏗️ ${conta.chantierTitre}` : null].filter(Boolean).join(' · ')
   return (
@@ -43,7 +46,7 @@ function CarteConta({ conta, isPt, gestion, onModifier, onSupprimer, onRembourse
           <span style={{ fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap' }}>{euros(conta.valeur, isPt)}</span>
         </div>
         {details && <div style={{ fontSize: 12, color: '#555', overflowWrap: 'anywhere' }}>{details}</div>}
-        {conta.description && <div style={{ fontSize: 12, color: '#777', fontStyle: 'italic', overflowWrap: 'anywhere' }}>{conta.description}</div>}
+        {conta.description && <div style={{ fontSize: 12, color: 'var(--tv-text-secondary, #777)', fontStyle: 'italic', overflowWrap: 'anywhere' }}>{conta.description}</div>}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 4, fontSize: 11 }}>
           {gestion && <span className="v5-badge v5-badge-gray">👤 {conta.nomEmploye}</span>}
           {!gestion && !conta.propre && <span className="v5-badge v5-badge-gray">{isPt ? 'Registada pelo escritório' : 'Enregistrée par le bureau'}</span>}
@@ -70,7 +73,7 @@ function CarteConta({ conta, isPt, gestion, onModifier, onSupprimer, onRembourse
             )}
             {conta.modifiable && <button type="button" className="v5-btn v5-btn-sm" onClick={() => onModifier(conta)}>✏️ {T.modifier}</button>}
             {/* Jamais une conta remboursée (pas même la gestion : annuler d'abord le remboursement). */}
-            {conta.retirable && <button type="button" className="v5-btn v5-btn-sm" style={{ color: '#DC2626' }} onClick={() => onSupprimer(conta)}>{T.supprimer}</button>}
+            {conta.retirable && <button type="button" className="v5-btn v5-btn-sm" style={{ color: 'var(--tv-red, #DC2626)' }} onClick={() => onSupprimer(conta)}>{T.supprimer}</button>}
           </div>
         )}
       </div>

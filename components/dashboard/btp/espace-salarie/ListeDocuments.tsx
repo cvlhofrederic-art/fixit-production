@@ -1,11 +1,8 @@
 'use client'
 
-import { useState } from 'react'
-import { toast } from 'sonner'
 import { Download, Eye, FileText, Image as IconeImage, Trash2 } from 'lucide-react'
+import { useOuvertureDocument } from '@/hooks/dashboard/useDocumentsSalarie'
 import { moisLisible, tailleLisible, type DocumentSalarieEcran } from '@/lib/btp/documents-salaries'
-import { messageDocumentsSalaries } from '@/lib/btp/espace-salarie'
-import { ouvrirDocument, telechargerDocument } from './api-documents'
 
 // Liste de documents d'un salarié, partagée par son espace (vue « salarié ») et par la fenêtre « Documents » de l'écran
 // Équipes (vue « gestion »). Le salarié voit « Nouveau » sur ce qu'il n'a pas encore ouvert ; la gestion voit si
@@ -32,20 +29,9 @@ interface Props {
 }
 
 export function ListeDocuments({ documents, isPt, vue, peutRetirer, onRetirer, onOuvert, vide }: Props) {
-  const [enCours, setEnCours] = useState<string | null>(null)
+  const { enCours, ouvrir } = useOuvertureDocument(isPt, onOuvert)
 
-  if (documents.length === 0) return <p style={{ fontSize: 13, color: '#888', margin: '.25rem 0' }}>{vide}</p>
-
-  const ouvrir = async (document: DocumentSalarieEcran, telecharger: boolean) => {
-    setEnCours(document.id)
-    const resultat = await (telecharger ? telechargerDocument(document.id) : ouvrirDocument(document.id))
-    setEnCours(null)
-    if (!resultat.ok) {
-      toast.error(messageDocumentsSalaries(resultat.code, isPt))
-      return
-    }
-    onOuvert?.(document)
-  }
+  if (documents.length === 0) return <p style={{ fontSize: 13, color: 'var(--tv-text-mid, #888)', margin: '.25rem 0' }}>{vide}</p>
 
   return (
     <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
@@ -67,7 +53,7 @@ export function ListeDocuments({ documents, isPt, vue, peutRetirer, onRetirer, o
         const occupe = enCours === document.id
         return (
           <li key={document.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '.6rem 0', borderBottom: '1px solid #EEE', flexWrap: 'wrap' }}>
-            <span aria-hidden="true" style={{ color: '#888', display: 'flex' }}>
+            <span aria-hidden="true" style={{ color: 'var(--tv-text-mid, #888)', display: 'flex' }}>
               {document.typeMime === 'application/pdf' ? <FileText size={18} /> : <IconeImage size={18} />}
             </span>
             <div style={{ flex: '1 1 220px', minWidth: 0 }}>
@@ -75,8 +61,8 @@ export function ListeDocuments({ documents, isPt, vue, peutRetirer, onRetirer, o
                 <span style={{ wordBreak: 'break-word' }}>{document.titre}</span>
                 {nouveau && <span className="v5-badge v5-badge-yellow">{isPt ? 'Novo' : 'Nouveau'}</span>}
               </div>
-              <div style={{ fontSize: 11, color: '#888' }}>{details}</div>
-              {suivi && <div style={{ fontSize: 11, color: deLEntreprise || document.consulteLe || document.deposeParSalarie ? '#2E7D32' : '#999' }}>{suivi}</div>}
+              <div style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)' }}>{details}</div>
+              {suivi && <div style={{ fontSize: 11, color: deLEntreprise || document.consulteLe || document.deposeParSalarie ? 'var(--tv-green, #2E7D32)' : 'var(--tv-text-mid, #999)' }}>{suivi}</div>}
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
               <button type="button" className="v5-btn v5-btn-sm v5-btn-p" disabled={occupe} aria-busy={occupe} onClick={() => { void ouvrir(document, true) }}

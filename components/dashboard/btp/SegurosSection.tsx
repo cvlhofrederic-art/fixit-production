@@ -1,17 +1,17 @@
 'use client'
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
 import {
   parEcheance,
-  resumeSeguros,
   type CategorieSeguro,
   type ContexteSeguros,
   type SeguroEcran,
   type ViaturaSeguro,
 } from '@/lib/btp/seguros-regles'
-import { useSeguros, type EnvoyerSeguros } from './seguros/useSeguros'
+import type { VueDesSeguros } from '@/lib/btp/seguros-ecran'
+import { useSegurosEcran, type ActionsSeguros } from '@/hooks/dashboard/useSegurosEcran'
 import { FormulaireSeguro } from './seguros/FormulaireSeguro'
 import { LigneSeguro } from './seguros/LigneSeguro'
 import { euros, messageErreurSeguros } from './seguros/textes'
@@ -35,9 +35,9 @@ type Edition = { categorie: CategorieSeguro; seguro: SeguroEcran | null; viatura
 
 interface PropsListe {
   contexte: ContexteSeguros
+  vue: VueDesSeguros
   isPt: boolean
-  envoyer: EnvoyerSeguros
-  recharger: () => Promise<void>
+  actions: ActionsSeguros
   edition: Edition
   setEdition: (e: Edition) => void
 }
@@ -45,17 +45,14 @@ interface PropsListe {
 /** Nom affiché d'une viatura : « Carrinha Renault · AA-00-BB ». */
 const nomViatura = (v: ViaturaSeguro) => [v.nom, v.reference].filter(Boolean).join(' · ')
 
-function Formulaire({ contexte, isPt, envoyer, recharger, edition, setEdition }: Readonly<PropsListe>) {
+function Formulaire({ contexte, isPt, actions, edition, setEdition }: Readonly<PropsListe>) {
   if (!edition) return null
   return (
     <FormulaireSeguro
       key={edition.seguro?.id ?? `nouveau-${edition.categorie}-${edition.viaturaId ?? ''}`}
       categorie={edition.categorie} seguro={edition.seguro} viaturaId={edition.viaturaId}
-      contexte={contexte} isPt={isPt} envoyer={envoyer}
-      onFini={(enregistre) => {
-        setEdition(null)
-        if (enregistre) void recharger()
-      }}
+      contexte={contexte} isPt={isPt} enregistrer={actions.enregistrer}
+      onFini={() => setEdition(null)}
     />
   )
 }
@@ -65,13 +62,13 @@ function Lignes({ seguros, sousTitre, props }: Readonly<{
   sousTitre?: (s: SeguroEcran) => string | null
   props: PropsListe
 }>) {
-  const { contexte, isPt, envoyer, recharger, edition, setEdition } = props
+  const { contexte, isPt, actions, edition, setEdition } = props
   return (
     <ul style={{ margin: 0, padding: 0 }}>
       {parEcheance(seguros).map(s => (
         <LigneSeguro
           key={s.id} seguro={s} sousTitre={sousTitre?.(s) ?? null} aujourdhui={contexte.aujourdhui} gestion={contexte.gestion}
-          isPt={isPt} envoyer={envoyer} recharger={recharger} editionOuverte={edition !== null}
+          isPt={isPt} actions={actions} editionOuverte={edition !== null}
           onModifier={() => setEdition({ categorie: s.categorie, seguro: s, viaturaId: null })}
         />
       ))}
@@ -98,12 +95,7 @@ function EnTeteOnglet({ props, categorie, explication, ajout }: Readonly<{ props
 }
 
 function OngletViaturas(props: Readonly<PropsListe>) {
-  const { contexte, isPt, edition, setEdition } = props
-  const actives = useMemo(() => contexte.viaturas.filter(v => !v.retiree).sort((a, b) => a.nom.localeCompare(b.nom, 'pt')), [contexte.viaturas])
-  const seguros = contexte.seguros.filter(s => s.categorie === 'vehicule')
-  const idsActives = new Set(actives.map(v => v.id))
-  // Assurances d'un véhicule hors répertoire (écrit en clair) ou d'une viatura retirée depuis.
-  const autres = seguros.filter(s => !s.viaturaId || !idsActives.has(s.viaturaId))
+  const { contexte, vue: { parViatura, autresViaturas: autres }, isPt, edition, setEdition } = props
   const parId = new Map(contexte.viaturas.map(v => [v.id, v]))
   const sousTitreAutre = (s: SeguroEcran): string | null => {
     const v = s.viaturaId ? parId.get(s.viaturaId) : undefined
@@ -122,16 +114,15 @@ function OngletViaturas(props: Readonly<PropsListe>) {
         ajout={isPt ? '+ Adicionar seguro de viatura' : '+ Ajouter une assurance de véhicule'}
       />
 
-      {actives.length === 0 && autres.length === 0 && !edition && (
-        <div className="v5-card" style={{ fontSize: 13, color: GRIS }}>
+      {parViatura.length === 0 && autres.length === 0 && !edition && (
+        <div className="v5-card etat-vide etat-vide-t" style={{ fontSize: 13, color: GRIS }}>
           {isPt
             ? 'Nenhuma viatura no inventário e nenhum seguro de viatura registado.'
             : 'Aucun véhicule au répertoire et aucune assurance de véhicule enregistrée.'}
         </div>
       )}
 
-      {actives.map(v => {
-        const siens = seguros.filter(s => s.viaturaId === v.id)
+      {parViatura.map(({ viatura: v, seguros: siens }) => {
         return (
           <div key={v.id} className="v5-card" data-viatura={v.id}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -160,8 +151,7 @@ function OngletViaturas(props: Readonly<PropsListe>) {
 }
 
 function OngletEmpresa(props: Readonly<PropsListe>) {
-  const { contexte, isPt, edition } = props
-  const seguros = contexte.seguros.filter(s => s.categorie === 'societe')
+  const { vue: { societe: seguros }, isPt, edition } = props
   return (
     <div style={{ display: 'grid', gap: 10 }}>
       <EnTeteOnglet
@@ -174,7 +164,7 @@ function OngletEmpresa(props: Readonly<PropsListe>) {
       />
 
       {seguros.length === 0 && !edition && (
-        <div className="v5-card" style={{ fontSize: 13, color: GRIS }}>
+        <div className="v5-card etat-vide etat-vide-t" style={{ fontSize: 13, color: GRIS }}>
           {isPt ? 'Nenhum seguro da empresa registado.' : 'Aucune assurance de la société enregistrée.'}
         </div>
       )}
@@ -188,10 +178,9 @@ function OngletEmpresa(props: Readonly<PropsListe>) {
 }
 
 /** Alerte en tête : assurances expirées, à renouveler dans les 30 jours, viaturas sans assurance ; ou tout est en ordre. */
-function Resume({ contexte, isPt }: Readonly<{ contexte: ContexteSeguros; isPt: boolean }>) {
-  const resume = resumeSeguros(contexte.seguros, contexte.aujourdhui)
-  const couvertes = new Set(contexte.seguros.flatMap(s => (s.viaturaId ? [s.viaturaId] : [])))
-  const sansSeguro = contexte.viaturas.filter(v => !v.retiree && !couvertes.has(v.id)).length
+function Resume({ vue, isPt }: Readonly<{ vue: VueDesSeguros; isPt: boolean }>) {
+  const { resume } = vue
+  const sansSeguro = vue.sansSeguro.length
   if (resume.total === 0 && sansSeguro === 0) return null
 
   const alertes: string[] = []
@@ -225,17 +214,9 @@ function Resume({ contexte, isPt }: Readonly<{ contexte: ContexteSeguros; isPt: 
   )
 }
 
-/** Nombre d'alertes d'une catégorie (expirées et à renouveler, plus les viaturas sans assurance), pour son bouton. */
-function alertesDe(contexte: ContexteSeguros, categorie: CategorieSeguro): number {
-  const resume = resumeSeguros(contexte.seguros.filter(s => s.categorie === categorie), contexte.aujourdhui)
-  if (categorie === 'societe') return resume.expires + resume.aRenouveler
-  const couvertes = new Set(contexte.seguros.flatMap(s => (s.viaturaId ? [s.viaturaId] : [])))
-  return resume.expires + resume.aRenouveler + contexte.viaturas.filter(v => !v.retiree && !couvertes.has(v.id)).length
-}
-
 export function SegurosSection() {
   const isPt = useLocale() === 'pt'
-  const { contexte, chargement, erreur, recharger, envoyer } = useSeguros()
+  const { contexte, vue, chargement, erreur, recharger, actions } = useSegurosEcran()
   const [categorie, setCategorie] = useState<CategorieSeguro>('vehicule')
   const [edition, setEdition] = useState<Edition>(null)
 
@@ -246,7 +227,7 @@ export function SegurosSection() {
         <Loader2 size={24} className="animate-spin" style={{ display: 'inline-block', color: '#999' }} />
       </div>
     )
-  } else if (!contexte) {
+  } else if (!contexte || !vue) {
     const refuse = erreur === 'acces_refuse' || erreur === 'reserve_btp'
     contenu = (
       <div className="v5-al warn" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -259,7 +240,7 @@ export function SegurosSection() {
   } else if (!contexte.disponible) {
     contenu = <div className="v5-al warn">{messageErreurSeguros('migration_requise', isPt)}</div>
   } else {
-    const props: PropsListe = { contexte, isPt, envoyer, recharger, edition, setEdition }
+    const props: PropsListe = { contexte, vue, isPt, actions, edition, setEdition }
     const boutons: Array<[CategorieSeguro, string, string]> = [
       ['vehicule', '🚐', isPt ? 'Viaturas' : 'Véhicules'],
       ['societe', '🏢', isPt ? 'Empresa' : 'Société'],
@@ -272,7 +253,7 @@ export function SegurosSection() {
             <button type="button" className="v5-btn v5-btn-sm" onClick={() => { void recharger() }}>{isPt ? 'Tentar novamente' : 'Réessayer'}</button>
           </div>
         )}
-        <Resume contexte={contexte} isPt={isPt} />
+        <Resume vue={vue} isPt={isPt} />
         {!contexte.gestion && (
           <p style={{ fontSize: 13, color: GRIS, margin: 0 }}>
             {isPt ? 'Consulta apenas: só o gerente (ou uma conta com acesso total) altera os seguros.' : 'Consultation seulement : seul le gérant (ou un compte en accès complet) modifie les assurances.'}
@@ -280,7 +261,7 @@ export function SegurosSection() {
         )}
         <div className="v5-tabs">
           {boutons.map(([cle, icone, libelle]) => {
-            const n = alertesDe(contexte, cle)
+            const n = vue.alertes[cle]
             return (
               <button
                 key={cle} type="button" aria-pressed={categorie === cle} className={`v5-tab-b${categorie === cle ? ' active' : ''}`}

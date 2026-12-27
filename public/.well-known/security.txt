@@ -1,0 +1,4 @@
+Contact: mailto:contact@vitfix.io
+Expires: 2027-12-01T00:00:00.000Z
+Preferred-Languages: fr, pt, en
+Canonical: https://vitfix.io/.well-known/security.txt

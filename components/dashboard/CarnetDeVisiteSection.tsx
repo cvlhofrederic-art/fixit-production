@@ -2,10 +2,12 @@
 
 import { useState, useRef } from 'react'
 import Image from 'next/image'
-import { supabase } from '@/lib/supabase'
+import { toast } from 'sonner'
+import { useReferencesChantier } from '@/hooks/dashboard/useReferencesChantier'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { getProfilePath } from '@/lib/utils'
-import { useLiensFrais } from '@/hooks/useLiensFrais'
+import { idFicheDocuments } from '@/lib/documents/identite-documents'
+import { CATEGORIE_PAR_DEFAUT, CATEGORIES_REFERENCES, CATEGORIES_REFERENCES_PT, titreDuFichier, type ReferenceChantier } from '@/lib/references-chantier'
 
 function safeBlobUrl(file: File): string {
   const url = URL.createObjectURL(file)
@@ -14,48 +16,17 @@ function safeBlobUrl(file: File): string {
 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
 
-// Catégories de la vue V5 : la valeur française reste celle qui est enregistrée et comparée ;
-// seul l'affichage en portugais passe par cette table.
-const CATEGORIES_V5_PT: Record<string, string> = {
-  'VRD / Terrassement': 'Infraestruturas / Terraplanagem',
-  'Gros œuvre / Maçonnerie': 'Estrutura / Alvenaria',
-  'Charpente / Couverture': 'Estruturas de madeira / Coberturas',
-  'Second œuvre': 'Acabamentos',
-  'Menuiserie / Serrurerie': 'Carpintaria / Serralharia',
-  'Électricité CFO/CFA': 'Eletricidade / Telecomunicações',
-  'Plomberie / CVC': 'Canalização / AVAC',
-  'Façade / ITE': 'Fachadas / Capoto',
-  'Aménagement intérieur': 'Remodelação de interiores',
-  'Réhabilitation': 'Reabilitação',
-  'Neuf': 'Construção nova',
-  'Autre': 'Outro',
-}
-
 export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: import('@/lib/types').Artisan; orgRole?: OrgRole }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const isPt = locale === 'pt'
   // Titre réservé au BTP en portugais (« Referências de obra », comme son menu) ; « Referências » côté artisan.
   const isBtp = orgRole === 'pro_societe'
-  const libelleCategorie = (c: string) => (isPt ? (CATEGORIES_V5_PT[c] ?? c) : c)
+  const libelleCategorie = (c: string) => (isPt ? (CATEGORIES_REFERENCES_PT[c] ?? c) : c)
   const dateLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
-  const storageKey = `fixit_portfolio_${artisan?.id}`
   const isSociete = orgRole === 'pro_societe' || orgRole === 'artisan'
 
-  const PORTFOLIO_CATEGORIES = isSociete ? [
-    'VRD / Terrassement',
-    'Gros œuvre / Maçonnerie',
-    'Charpente / Couverture',
-    'Second œuvre',
-    'Menuiserie / Serrurerie',
-    'Électricité CFO/CFA',
-    'Plomberie / CVC',
-    'Façade / ITE',
-    'Aménagement intérieur',
-    'Réhabilitation',
-    'Neuf',
-    'Autre',
-  ] : [
+  const PORTFOLIO_CATEGORIES: readonly string[] = isSociete ? CATEGORIES_REFERENCES : [
     t('proDash.carnet.plomberie'),
     t('proDash.carnet.electricite'),
     t('proDash.carnet.peinture'),
@@ -67,105 +38,44 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
     t('proDash.carnet.autre'),
   ]
 
-  interface PortfolioPhoto {
-    id: string
-    url: string
-    title: string
-    category: string
-    uploadedAt: string
-    maitreOuvrage?: string
-    montantHT?: string
-    corps?: string
-  }
-
-  const [photos, setPhotos] = useState<PortfolioPhoto[]>(() => {
-    if (typeof window === 'undefined') return []
-    try { return JSON.parse(localStorage.getItem(storageKey) || '[]') } catch { return [] }
-  })
-  const [uploading, setUploading] = useState(false)
+  // Société BTP : miniatures et agrandissement par un lien frais. Côté artisan, rien ne change.
+  const { photos, uploading, lienPhoto, ajouter, retirer: removePhoto } = useReferencesChantier({ artisan, liensFrais: orgRole === 'pro_societe' })
   const [showForm, setShowForm] = useState(false)
   const [newTitle, setNewTitle] = useState('')
-  const [newCategory, setNewCategory] = useState(isSociete ? 'Gros œuvre / Maçonnerie' : t('proDash.carnet.autre'))
+  const [newCategory, setNewCategory] = useState<string>(isSociete ? CATEGORIE_PAR_DEFAUT : t('proDash.carnet.autre'))
   const [newMaitreOuvrage, setNewMaitreOuvrage] = useState('')
   const [newMontantHT, setNewMontantHT] = useState('')
   const [newCorps, setNewCorps] = useState('')
   const [pendingFile, setPendingFile] = useState<File | null>(null)
-  const [preview, setPreview] = useState<PortfolioPhoto | null>(null)
+  const [preview, setPreview] = useState<ReferenceChantier | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-
-  const saveToStorage = (updated: PortfolioPhoto[]) => {
-    setPhotos(updated)
-    localStorage.setItem(storageKey, JSON.stringify(updated))
-  }
-
-  // Société BTP : miniatures et agrandissement par un lien frais (le lien gardé au dépôt cesse de s'afficher au bout
-  // de 7 jours) ; la valeur enregistrée n'est pas réécrite. Côté artisan, rien ne change.
-  const lienPhoto = useLiensFrais(orgRole === 'pro_societe', photos.map(p => p.url))
 
   const handleFileSelect = (file: File) => {
     setPendingFile(file)
-    setNewTitle(file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '))
+    setNewTitle(titreDuFichier(file.name))
     setShowForm(true)
   }
 
   const handleUpload = async () => {
     if (!pendingFile || !artisan?.id) return
-    setUploading(true)
-    try {
-      const { data: { session } } = await supabase.auth.getSession()
-      const authHeaders: Record<string, string> = session?.access_token ? { 'Authorization': `Bearer ${session.access_token}` } : {}
-      const fd = new FormData()
-      fd.append('file', pendingFile)
-      fd.append('bucket', 'artisan-documents')
-      fd.append('folder', `portfolio/${artisan.id}`)
-      const res = await fetch('/api/upload', { method: 'POST', headers: authHeaders, body: fd })
-      const data = await res.json()
-      if (data.url) {
-        const newPhoto: PortfolioPhoto = {
-          id: Date.now().toString(),
-          url: data.url,
-          title: newTitle || t('proDash.carnet.realisations'),
-          category: newCategory,
-          uploadedAt: new Date().toISOString(),
-          ...(isSociete && newMaitreOuvrage ? { maitreOuvrage: newMaitreOuvrage } : {}),
-          ...(isSociete && newMontantHT ? { montantHT: newMontantHT } : {}),
-          ...(isSociete && newCorps ? { corps: newCorps } : {}),
-        }
-        const updated = [newPhoto, ...photos]
-        saveToStorage(updated)
-
-        // Also save to profiles_artisan.portfolio_photos if possible
-        try {
-          await fetch('/api/upload', {
-            method: 'POST',
-            headers: authHeaders,
-            body: (() => {
-              const fd2 = new FormData()
-              fd2.append('artisan_id', artisan.id)
-              fd2.append('field', 'portfolio_photo')
-              fd2.append('photo_url', data.url)
-              fd2.append('photo_meta', JSON.stringify({ title: newTitle, category: newCategory }))
-              return fd2
-            })(),
-          })
-        } catch { /* best effort */ }
-      }
-      setShowForm(false)
-      setPendingFile(null)
-      setNewTitle('')
-      setNewCategory(isSociete ? 'Gros œuvre / Maçonnerie' : t('proDash.carnet.autre'))
-      setNewMaitreOuvrage('')
-      setNewMontantHT('')
-      setNewCorps('')
-    } catch (e) {
-      console.error('Portfolio upload error:', e)
-    } finally {
-      setUploading(false)
+    const issue = await ajouter(pendingFile, {
+      title: newTitle || t('proDash.carnet.realisations'),
+      category: newCategory,
+      ...(isSociete && newMaitreOuvrage ? { maitreOuvrage: newMaitreOuvrage } : {}),
+      ...(isSociete && newMontantHT ? { montantHT: newMontantHT } : {}),
+      ...(isSociete && newCorps ? { corps: newCorps } : {}),
+    })
+    if (issue !== 'ajoutée') {
+      toast.error(t('proDash.alerts.uploadError'))
+      return
     }
-  }
-
-  const removePhoto = (id: string) => {
-    saveToStorage(photos.filter(p => p.id !== id))
+    setShowForm(false)
+    setPendingFile(null)
+    setNewTitle('')
+    setNewCategory(isSociete ? CATEGORIE_PAR_DEFAUT : t('proDash.carnet.autre'))
+    setNewMaitreOuvrage('')
+    setNewMontantHT('')
+    setNewCorps('')
   }
 
   const categories = [t('proDash.carnet.toutes'), ...PORTFOLIO_CATEGORIES.filter(c => photos.some(p => p.category === c))]
@@ -201,12 +111,12 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
           <div className="v22-modal-overlay">
             <div className="v22-modal" style={{ maxWidth: 440 }}>
               <div className="v22-modal-head">
-                <span style={{ fontWeight: 600, fontSize: 13 }}>{isPt ? '🏗️ Nova obra de referência' : <>🏗️ Nouveau chantier de r&eacute;f&eacute;rence</>}</span>
+                <span className="fen-rapide-titre" style={{ fontWeight: 600, fontSize: 13 }}><span className="emoji-retro emoji-titre">🏗️</span> {isPt ? 'Nova obra de referência' : <>Nouveau chantier de r&eacute;f&eacute;rence</>}</span>
                 <button className="v5-btn v5-btn-sm" onClick={() => { setShowForm(false); setPendingFile(null) }}>✕</button>
               </div>
               <div style={{ padding: '16px' }}>
                 {pendingFile && (
-                  <div style={{ marginBottom: 12, borderRadius: 6, overflow: 'hidden', background: '#F5F5F5', height: 140, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div className="encadre-doux" style={{ marginBottom: 12, borderRadius: 6, overflow: 'hidden', background: 'var(--tv-bg, #F5F5F5)', height: 140, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <img src={safeBlobUrl(pendingFile)} alt="preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   </div>
                 )}
@@ -221,16 +131,16 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
                   </select>
                 </div>
                 <div className="v5-fg">
-                  <label className="v5-fl">{isPt ? 'Dono de obra' : <>Ma&icirc;tre d&apos;ouvrage</>} <span style={{ fontWeight: 400, color: '#999' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
+                  <label className="v5-fl">{isPt ? 'Dono de obra' : <>Ma&icirc;tre d&apos;ouvrage</>} <span style={{ fontWeight: 400, color: 'var(--tv-text-mid, #999)' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
                   <input type="text" value={newMaitreOuvrage} onChange={e => setNewMaitreOuvrage(e.target.value)} placeholder={isPt ? 'Ex.: promotor imobiliário, Câmara Municipal do Porto...' : 'Ex : Promoteur Bouygues, Mairie de Marseille...'} className="v5-fi" />
                 </div>
                 <div className="v5-fr">
                   <div className="v5-fg">
-                    <label className="v5-fl">{isPt ? 'Valor s/ IVA (€)' : 'Montant HT (€)'} <span style={{ fontWeight: 400, color: '#999' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
+                    <label className="v5-fl">{isPt ? 'Valor s/ IVA (€)' : 'Montant HT (€)'} <span style={{ fontWeight: 400, color: 'var(--tv-text-mid, #999)' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
                     <input type="number" value={newMontantHT} onChange={e => setNewMontantHT(e.target.value)} placeholder="850000" className="v5-fi" />
                   </div>
                   <div className="v5-fg">
-                    <label className="v5-fl">{isPt ? 'Especialidade' : <>Corps de m&eacute;tier</>} <span style={{ fontWeight: 400, color: '#999' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
+                    <label className="v5-fl">{isPt ? 'Especialidade' : <>Corps de m&eacute;tier</>} <span style={{ fontWeight: 400, color: 'var(--tv-text-mid, #999)' }}>{isPt ? '(opcional)' : '(optionnel)'}</span></label>
                     <input type="text" value={newCorps} onChange={e => setNewCorps(e.target.value)} placeholder={isPt ? 'Alvenaria, carpintaria...' : 'Maçonnerie, Charpente...'} className="v5-fi" />
                   </div>
                 </div>
@@ -283,9 +193,9 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
 
         {/* Empty state */}
         {filtered.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '48px 0' }}>
-            <div style={{ fontSize: 40, marginBottom: 12 }}>🏗️</div>
-            <div style={{ fontSize: 13, fontWeight: 600, color: '#1a1a1a', marginBottom: 4 }}>{isPt ? 'Nenhuma obra de referência' : <>Aucun chantier de r&eacute;f&eacute;rence</>}</div>
+          <div className="etat-vide" style={{ textAlign: 'center', padding: '48px 0' }}>
+            <div className="etat-vide-ic" style={{ fontSize: 40, marginBottom: 12 }}>🏗️</div>
+            <div className="etat-vide-t" style={{ fontSize: 13, fontWeight: 600, color: '#1a1a1a', marginBottom: 4 }}>{isPt ? 'Nenhuma obra de referência' : <>Aucun chantier de r&eacute;f&eacute;rence</>}</div>
             <div style={{ fontSize: 12, color: '#999', marginBottom: 16 }}>{isPt ? 'Adicione as obras realizadas para reforçar a sua credibilidade' : <>Ajoutez vos chantiers r&eacute;alis&eacute;s pour renforcer votre cr&eacute;dibilit&eacute;</>}</div>
             <button className="v5-btn v5-btn-p" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
               {isPt ? '🏗️ Adicionar a primeira obra' : '🏗️ Ajouter un premier chantier'}
@@ -331,7 +241,7 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
         {/* Tip */}
         {photos.length > 0 && (
           <div className="v5-al info" style={{ marginTop: '1rem' }}>
-            {isPt ? '💡 Estas referências são visíveis no seu' : <>💡 Ces r&eacute;f&eacute;rences sont visibles sur votre</>} <a href={artisan ? getProfilePath({ slug: artisan.slug, id: artisan.id, legal_form: artisan.legal_form }, locale) : '#'} target="_blank" rel="noreferrer noopener" style={{ fontWeight: 600, textDecoration: 'underline', color: 'inherit' }}>{isPt ? 'perfil de empresa' : 'profil entreprise'}</a> {isPt ? 'e valorizam as suas candidaturas a concursos.' : <>et valorisent vos candidatures aux appels d&apos;offres.</>}
+            {isPt ? '💡 Estas referências ficam no seu espaço profissional: não aparecem no seu' : <>💡 Ces r&eacute;f&eacute;rences restent dans votre espace pro : elles n&apos;apparaissent pas sur votre</>} <a href={artisan ? getProfilePath({ slug: artisan.slug, id: idFicheDocuments(artisan) ?? artisan.id, legal_form: artisan.legal_form }, locale) : '#'} target="_blank" rel="noreferrer noopener" style={{ fontWeight: 600, textDecoration: 'underline', color: 'inherit' }}>{isPt ? 'perfil de empresa' : 'profil entreprise'}</a>.
           </div>
         )}
       </div>

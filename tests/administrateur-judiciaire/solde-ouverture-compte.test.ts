@@ -79,7 +79,8 @@ describe('saisie du solde d’ouverture (lireSaisieSoldeOuverture)', () => {
 
   it('date invalide, future ou d’une année improbable : refusée', () => {
     expect(() => lireSaisieSoldeOuverture({ montant: '100', au: '2026-02-30' }, AUJOURDHUI)).toThrow('Date du solde d’ouverture invalide : JJ/MM/AAAA attendu.')
-    expect(() => lireSaisieSoldeOuverture({ montant: '100', au: '2026-06-05' }, AUJOURDHUI)).toThrow("Solde d’ouverture daté du 05/06/2026, après aujourd'hui.")
+    // Apostrophe courbe dans tout le refus (réponses du référent métier du 14/12/2026, #997 · c1, choix B).
+    expect(() => lireSaisieSoldeOuverture({ montant: '100', au: '2026-06-05' }, AUJOURDHUI)).toThrow('Solde d’ouverture daté du 05/06/2026, après aujourd’hui.')
     expect(() => lireSaisieSoldeOuverture({ montant: '100', au: '0026-05-01' }, AUJOURDHUI)).toThrow(/année improbable/)
   })
 })

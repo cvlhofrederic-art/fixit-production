@@ -1,17 +1,24 @@
 /**
  * Jeton de session de suivi GPS (bucket Storage « tracking », objet {token}.json, écrit et relu en
- * service role). Le seul générateur est l'application mobile (app/(commun)/pro/mobile/page.tsx) :
+ * service role). Le seul générateur est genererJetonSuivi(), appelé par l'application mobile
+ * (app/(commun)/pro/mobile/page.tsx) : « TRK- » puis 16 octets de crypto.getRandomValues en hexadécimal
+ * majuscule (32 caractères), soit 128 bits d'aléa. Chiffres et majuscules seulement : aucun « / », « . »,
+ * « \ » ni encodage possible, le jeton sert de nom d'objet tel quel.
  *
- *   `TRK-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
- *
- * soit « TRK- », l'horodatage en base 36 (8 caractères de 1972 à 2059), « - », puis 1 à 4 caractères
- * en base 36 (Math.random() peut en produire moins de 4). Chiffres et majuscules seulement : aucun
- * « / », « . », « \ » ni encodage possible, le jeton sert de nom d'objet tel quel.
- *
- * L'ancien motif UUID v4 de /api/tracking/[token] ne correspondait à aucun jeton émis (toute lecture
- * répondait 400) ; il est remplacé par ce motif, calqué sur le générateur.
+ * Avant le 19/12/2026, le jeton était `TRK-{Date.now() en base 36}-{4 caractères de Math.random()}` : une
+ * vingtaine de bits d'aléa une fois l'heure connue, alors que la lecture publique GET /api/tracking/[token]
+ * rend pendant 24 h le nom de l'artisan, l'adresse de l'intervention et la position. Ce format est refusé
+ * (aucune session n'en a été écrite : sans en-tête Authorization, l'espace mobile recevait 401).
  */
-export const TRACKING_TOKEN_PATTERN = /^TRK-[0-9A-Z]{8}-[0-9A-Z]{1,4}$/
+export const TRACKING_TOKEN_PATTERN = /^TRK-[0-9A-F]{32}$/
+
+/** Octets d'aléa du jeton : 16, soit 128 bits. */
+const OCTETS_JETON_SUIVI = 16
+
+export function genererJetonSuivi(): string {
+  const octets = crypto.getRandomValues(new Uint8Array(OCTETS_JETON_SUIVI))
+  return `TRK-${Array.from(octets, (o) => o.toString(16).padStart(2, '0')).join('').toUpperCase()}`
+}
 
 export function tokenSuiviValide(value: unknown): value is string {
   return typeof value === 'string' && TRACKING_TOKEN_PATTERN.test(value)

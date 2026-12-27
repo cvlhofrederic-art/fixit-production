@@ -16,6 +16,7 @@ import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-dem
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { millisecondeSuivante } from './milliseconde-suivante'
 
 /**
  * Écran « Banque et recouvrement » : solde d'ouverture des comptes bancaires (PR 799, point 2, choix A validé par le
@@ -53,8 +54,14 @@ const patienter = () =>
     await new Promise((resoudre) => setTimeout(resoudre, 30))
   })
 
-const ajouter = (saisie: Partial<SaisieCompteBancaire> = {}) =>
-  enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_A, bic: null, etablissement: null, ...saisie })
+/**
+ * Compte créé dans une milliseconde à lui : le tableau des comptes et les bandeaux qui en nomment plusieurs suivent
+ * l'ordre de création (milliseconde-suivante.ts).
+ */
+const ajouter = async (saisie: Partial<SaisieCompteBancaire> = {}) => {
+  await millisecondeSuivante()
+  return enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: IBAN_A, bic: null, etablissement: null, ...saisie })
+}
 
 beforeEach(async () => {
   localStorage.removeItem(CLE_STOCKAGE_MODE)
@@ -228,7 +235,8 @@ describe('Solde d’ouverture : formulaires « Nouveau compte » et « Modifier 
     fireEvent.change(dialogue().getByLabelText('IBAN'), { target: { value: IBAN_A } })
     saisirOuverture('100', '2026-06-05')
     await enregistrer()
-    expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Enregistrement impossible', desc: "Solde d’ouverture daté du 05/06/2026, après aujourd'hui." })
+    // Apostrophe courbe dans tout le toast (réponses du référent métier du 14/12/2026, #997 · c1, choix B).
+    expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Enregistrement impossible', desc: 'Solde d’ouverture daté du 05/06/2026, après aujourd’hui.' })
     saisirOuverture('100', '')
     await enregistrer()
     expect(dernierToast()).toMatchObject({ kind: 'warn', desc: 'Solde d’ouverture : date à saisir (champ « au »), ou vider le montant.' })
@@ -429,7 +437,7 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
   it('compte repris sans solde d’ouverture : solde inconnu signalé ; avec solde d’ouverture : solde affiché, rappel « à solder » lancé', async () => {
     const repris = await ajouter({ nature: 'repris_ancien_gestionnaire', libelle: 'Ancien compte', iban: IBAN_B })
     await rendre()
-    expect(titresAlertes()).toContain("Compte repris de l'ancien syndic ou administrateur : solde inconnu ici.")
+    expect(titresAlertes()).toContain('Compte repris de l’ancien syndic ou administrateur : solde inconnu ici.')
     expect(panneauComptes().textContent).toContain(
       'Le rappel « solder puis clôturer » n’est pas lancé : sans solde d’ouverture saisi, le solde affiché ne reprend pas le solde du compte avant le premier relevé importé.',
     )
@@ -441,7 +449,7 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     )
     await rendre()
     expect(lignesComptes()[0].textContent).toContain(euros(500))
-    expect(titresAlertes()).not.toContain("Compte repris de l'ancien syndic ou administrateur : solde inconnu ici.")
+    expect(titresAlertes()).not.toContain('Compte repris de l’ancien syndic ou administrateur : solde inconnu ici.')
     // Contrôle « compte repris à solder » réactivé (décision du 28/11/2026, point 6 ; rappel-compte-repris-ecran.test.tsx).
     // Apostrophe courbe dans tout le rappel (réponses du référent métier du 07/12/2026, #959 · c4 (2)).
     expect(titresAlertes()).toContain(
@@ -459,8 +467,8 @@ describe('Solde d’ouverture : solde du compte et avertissements', () => {
     expect(titresAlertes()).toContain(
       'Ancien compte : compte repris de l’ancien syndic ou administrateur non soldé (500,00\u00a0€). Virer le solde sur le compte du mandat puis le clôturer.',
     )
-    expect(titresAlertes()).not.toContain("Compte repris de l'ancien syndic ou administrateur : rappel « solder puis clôturer » non lancé.")
-    expect(titresAlertes()).not.toContain("Compte repris de l'ancien syndic ou administrateur : solde inconnu ici.")
+    expect(titresAlertes()).not.toContain('Compte repris de l’ancien syndic ou administrateur : rappel « solder puis clôturer » non lancé.')
+    expect(titresAlertes()).not.toContain('Compte repris de l’ancien syndic ou administrateur : solde inconnu ici.')
   })
 
   it('compte repris clôturé au solde d’ouverture saisi, ou aucun compte repris : aucun bandeau du rappel', async () => {

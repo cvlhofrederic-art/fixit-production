@@ -7,11 +7,17 @@ import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { fetchAllBookings } from '@/lib/bookings-fetch'
 import { subscribeWithReconnect } from '@/lib/realtime-reconnect'
-import { formatPrice } from '@/lib/utils'
+import { formatPrice, montantLisible } from '@/lib/utils'
 import { useTranslation } from '@/lib/i18n/context'
 import { estAppMobile } from '@/lib/app-mobile'
+import { cleDate, dateDeCle } from '@/lib/agenda/dates'
+import { enregistrerStatutReservation, signalerReservationNonCreee } from '@/lib/agenda/statut-reservation'
 import { enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
-import { htDepuisTtcTauxNormal, localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
+import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
+import { SELECT_PROPRE_FICHE } from '@/lib/fiche-publique'
+import { mentionTaxe, notePrixSaisi, prestationAuPrixClient, recetteHorsTaxe, tauxTvaCatalogue } from '@/lib/prix-client'
+import { uniteEtiquetee } from '@/lib/service-utils'
+import { genererJetonSuivi } from '@/lib/security/tracking-token'
 import dynamic from 'next/dynamic'
 import type { User } from '@supabase/supabase-js'
 import type { Artisan, Booking, Service, Availability, ChatMessage } from '@/lib/types'
@@ -65,7 +71,7 @@ const getStatusLabel = (status: string, t: (k: string) => string) => {
 
 const formatDateLocale = (dateStr: string, locale: string) => {
   if (!dateStr) return ''
-  const d = new Date(dateStr)
+  const d = dateDeCle(dateStr)
   const loc = locale === 'pt' ? 'pt-PT' : 'fr-FR'
   return d.toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' })
 }
@@ -80,8 +86,9 @@ function BottomNav({ active, onChange, pendingCount, notifCount }: { active: Tab
     { tab: 'documents', icon: '📄', label: t('mob.nav.docs') },
     { tab: 'settings', icon: '⚙️', label: t('mob.nav.account') },
   ]
+  // Sous les fenêtres de la page (z-40 et z-50) : elle en cachait le dernier bouton.
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-50 safe-area-pb">
+    <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-30 safe-area-pb">
       <div className="flex">
         {items.map((item) => (
           <button
@@ -597,7 +604,7 @@ function BookingCard({ booking, onProof, onStatusChange, onMessages, trackingTok
           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getStatusColor(booking.status)}`}>
             {getStatusLabel(booking.status, t)}
           </span>
-          {booking.price_ttc && <span className="text-xs font-bold text-green-600">{formatPrice(booking.price_ttc)}</span>}
+          {!!booking.price_ttc && <span className="text-xs font-bold text-green-600">{formatPrice(booking.price_ttc)}</span>}
           <span className="text-gray-500 text-sm">{expanded ? '▲' : '▼'}</span>
         </div>
       </div>
@@ -828,7 +835,7 @@ export default function MobileDashboard() {
   const [msgList, setMsgList] = useState<ChatMessage[]>([])
   const [msgText, setMsgText] = useState('')
   const [msgSending, setMsgSending] = useState(false)
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0])
+  const [selectedDate, setSelectedDate] = useState(() => cleDate(new Date()))
   const [motifModal, setMotifModal] = useState(false)
   const [motifForm, setMotifForm] = useState({ name: '', duration_estimate: '', price_min: '', price_max: '', pricing_unit: 'forfait' })
   const [savingMotif, setSavingMotif] = useState(false)
@@ -922,10 +929,13 @@ export default function MobileDashboard() {
   }, [artisan?.user_id])
 
   const loadData = async (user: User) => {
+    // Colonnes nommées : les comptes connectés ne lisent plus les colonnes privées de la fiche (lib/fiche-publique.ts).
     const { data: artisanData } = await supabase
-      .from('profiles_artisan').select('*').eq('user_id', user.id).single()
+      .from('profiles_artisan').select(SELECT_PROPRE_FICHE).eq('user_id', user.id).single()
     if (!artisanData) { router.push(`/${locale}/auth/login`); return }
     setArtisan(artisanData)
+    // Devis rapide ouvert depuis l'accueil : sans TVA, 0 % et non le taux du pays.
+    if (tauxTvaCatalogue(artisanData) === 0) setDevisForm(f => ({ ...f, tva: '0' }))
     setSettingsForm({
       company_name: artisanData.company_name || '',
       phone: artisanData.phone || '',
@@ -973,7 +983,18 @@ export default function MobileDashboard() {
     // Service price ranges
     try {
       const savedRanges = localStorage.getItem(`fixit_service_ranges_${artisanData.id}`)
-      if (savedRanges) setServiceRanges(JSON.parse(savedRanges))
+      if (savedRanges) {
+        // Le prix de la base fait foi, comme pour le rendez-vous, et son unité le suit : il a pu changer depuis, sur l'ordinateur.
+        // Une prestation créée ici avant le 18/12/2026 n'a pas d'étiquette, et la base n'en a que la moyenne : l'appareil garde
+        // alors la fourchette et l'unité saisies, comme avant.
+        const ranges = JSON.parse(savedRanges)
+        for (const s of sData || []) {
+          const gardee = ranges[s.id]
+          const pricingUnit = uniteEtiquetee(s.description)
+          if (gardee && pricingUnit) ranges[s.id] = { ...gardee, priceMin: s.price_ht ?? 0, priceMax: s.price_ttc ?? 0, pricingUnit }
+        }
+        setServiceRanges(ranges)
+      }
     } catch (e) {
       console.warn('[pro/mobile] service ranges localStorage parse failed:', e)
     }
@@ -998,10 +1019,10 @@ export default function MobileDashboard() {
   const pendingBookings = bookings.filter(b => b.status === 'pending')
   const confirmedBookings = bookings.filter(b => b.status === 'confirmed')
   const completedBookings = bookings.filter(b => b.status === 'completed')
-  const totalRevenue = completedBookings.reduce((s, b) => s + (b.price_ttc || 0), 0)
+  const totalRevenue = completedBookings.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
 
-  const todayBookings = bookings.filter(b => b.booking_date === new Date().toISOString().split('T')[0])
-  const tomorrowStr = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().split('T')[0] })()
+  const todayBookings = bookings.filter(b => b.booking_date === cleDate(new Date()))
+  const tomorrowStr = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return cleDate(d) })()
   const tomorrowBookings = bookings.filter(b => b.booking_date === tomorrowStr)
   const selectedDateBookings = bookings.filter(b => b.booking_date === selectedDate)
 
@@ -1009,12 +1030,10 @@ export default function MobileDashboard() {
     ? artisan.company_name.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase()
     : 'PR'
 
-  const updateBookingStatus = async (id: string, status: string) => {
-    const updates: Partial<Booking> & { status: string } = { status }
-    if (status === 'confirmed') updates.confirmed_at = new Date().toISOString()
-    if (status === 'cancelled') updates.cancelled_at = new Date().toISOString()
-    if (status === 'completed') updates.completed_at = new Date().toISOString()
-    await supabase.from('bookings').update(updates).eq('id', id)
+  /** true une fois le statut enregistré ; sinon rien ne change, et l'échec est déjà dit à l'écran. */
+  const updateBookingStatus = async (id: string, status: string): Promise<boolean> => {
+    const updates = await enregistrerStatutReservation(id, status, locale === 'pt')
+    if (!updates) return false
     setBookings(prev => prev.map(b => b.id === id ? { ...b, ...updates } : b))
 
     // Notifications locales (uniquement sur app native)
@@ -1037,6 +1056,7 @@ export default function MobileDashboard() {
         cancelInterventionReminder(id).catch(() => toast.error('Impossible d\'annuler le rappel d\'intervention'))
       }).catch(() => toast.error('Erreur chargement du module de notifications'))
     }
+    return true
   }
 
   const handleBookingStatusChange = async (id: string, status: string) => {
@@ -1126,7 +1146,7 @@ export default function MobileDashboard() {
       if (typeInfo && typeInfo.renewYears > 0) {
         const suggestedDate = new Date()
         suggestedDate.setFullYear(suggestedDate.getFullYear() + typeInfo.renewYears)
-        result.suggestedExpiration = suggestedDate.toISOString().split('T')[0]
+        result.suggestedExpiration = cleDate(suggestedDate)
       }
 
       setOcrResult(result)
@@ -1189,7 +1209,8 @@ export default function MobileDashboard() {
   const startTracking = (booking: Booking) => {
     if (!isModuleEnabled('gps_tracking')) return
     if (activeTrackings[booking.id]) return // déjà actif
-    const token = `TRK-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+    // Jeton du lien public de suivi : 128 bits d'aléa (lib/security/tracking-token.ts).
+    const token = genererJetonSuivi()
     setActiveTrackings(prev => ({ ...prev, [booking.id]: token }))
 
     const sendPosition = (status: string = 'en_route') => {
@@ -1289,12 +1310,21 @@ export default function MobileDashboard() {
     })
   }
 
+  // Prix d'une prestation au menu d'un nouveau rendez-vous : celui que paie le client, comme le rendez-vous l'enregistre.
+  const prixAuClient = (s: Service) => {
+    const plage = serviceRanges[s.id]
+    if (!plage) return formatPrice(prestationAuPrixClient(s, artisan).price_ttc ?? 0)
+    const { price_ht: min, price_ttc: max } = prestationAuPrixClient({ price_ht: plage.priceMin, price_ttc: plage.priceMax }, artisan)
+    return `${montantLisible(min, dateFmtLocale)}€ - ${montantLisible(max, dateFmtLocale)}€`
+  }
+
   const createRdv = async () => {
     if (!artisan || !newRdv.date || !newRdv.time || !newRdv.service_id) return
     setSavingRdv(true)
     const service = services.find(s => s.id === newRdv.service_id)
+    const prixClient = service && prestationAuPrixClient(service, artisan)
     const status = autoAccept ? 'confirmed' : 'pending'
-    const { data, error } = await supabase.from('bookings').insert({
+    const { data, error, status: statutHttp } = await supabase.from('bookings').insert({
       artisan_id: artisan.id,
       service_id: newRdv.service_id,
       status,
@@ -1303,8 +1333,8 @@ export default function MobileDashboard() {
       duration_minutes: service?.duration_minutes || 60,
       address: newRdv.address || 'À définir',
       notes: newRdv.client_name ? `Client: ${newRdv.client_name}. ${newRdv.notes || ''}` : newRdv.notes,
-      price_ht: service?.price_ht,
-      price_ttc: service?.price_ttc,
+      price_ht: prixClient?.price_ht,
+      price_ttc: prixClient?.price_ttc,
     }).select('*, services(name)').single()
     setSavingRdv(false)
     if (!error && data) {
@@ -1325,6 +1355,8 @@ export default function MobileDashboard() {
           }).catch(() => toast.error('Impossible de programmer le rappel du RDV'))
         }).catch(() => toast.error('Erreur chargement du module de notifications'))
       }
+    } else {
+      signalerReservationNonCreee({ status: statutHttp, error }, locale === 'pt')
     }
   }
 
@@ -1342,20 +1374,24 @@ export default function MobileDashboard() {
     setSavingSettings(false)
   }
 
+  // Prix de la nouvelle prestation, enregistrés et dits sous leur saisie. Un seul prix saisi (zéro et négatif ne comptent
+  // pas) : prix unique, minimum = maximum ; aucun : « sur devis » (0 et 0) ; bornes inversées remises dans l'ordre.
+  const prixSaisis = [motifForm.price_min, motifForm.price_max].map(prix => Number.parseFloat(prix)).filter(prix => prix > 0)
+  const pMin = prixSaisis.length ? Math.min(...prixSaisis) : 0
+  const pMax = prixSaisis.length ? Math.max(...prixSaisis) : 0
+
   const saveMotif = async () => {
     if (!artisan || !motifForm.name) return
     setSavingMotif(true)
-    const pMin = motifForm.price_min ? parseFloat(motifForm.price_min) : 0
-    const pMax = motifForm.price_max ? parseFloat(motifForm.price_max) : pMin
-    const avgTTC = pMin && pMax ? (pMin + pMax) / 2 : pMin || pMax || 0
-    // Prix saisi TTC : HT au taux normal du pays (÷ 1,23 sur /pt ; ÷ 1,2 en France, inchangé)
-    const priceHt = htDepuisTtcTauxNormal(avgTTC, localeTva(locale))
+    // Format du tableau de bord (hooks/dashboard/useServices.ts), lu par lib/service-utils.ts : étiquette dans la
+    // description, minimum dans price_ht, maximum dans price_ttc.
     const { data } = await supabase.from('services').insert({
       artisan_id: artisan.id,
       name: motifForm.name,
+      description: `[unit:${motifForm.pricing_unit}|min:${pMin}|max:${pMax}] [scope:mo]`,
       duration_minutes: 60,
-      price_ht: Math.round(priceHt * 100) / 100,
-      price_ttc: Math.round(avgTTC * 100) / 100,
+      price_ht: pMin,
+      price_ttc: pMax,
       active: true,
     }).select().single()
     setSavingMotif(false)
@@ -1493,8 +1529,7 @@ export default function MobileDashboard() {
                     setNotifActionLoading(true)
                     try {
                       const bookingId = notifToast.data_json?.booking_id as string
-                      await updateBookingStatus(bookingId, 'confirmed')
-                      setNotifToast(null)
+                      if (await updateBookingStatus(bookingId, 'confirmed')) setNotifToast(null)
                     } finally {
                       setNotifActionLoading(false)
                     }
@@ -1509,8 +1544,7 @@ export default function MobileDashboard() {
                     setNotifActionLoading(true)
                     try {
                       const bookingId = notifToast.data_json?.booking_id as string
-                      await updateBookingStatus(bookingId, 'cancelled')
-                      setNotifToast(null)
+                      if (await updateBookingStatus(bookingId, 'cancelled')) setNotifToast(null)
                     } finally {
                       setNotifActionLoading(false)
                     }
@@ -1609,7 +1643,7 @@ export default function MobileDashboard() {
                   className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]">
                   <option value="">{t('mob.chooseMotif')}</option>
                   {services.filter(s => s.active).map(s => (
-                    <option key={s.id} value={s.id}>{s.name} — {serviceRanges[s.id] ? `${serviceRanges[s.id].priceMin}€ - ${serviceRanges[s.id].priceMax}€` : formatPrice(s.price_ttc ?? 0)}</option>
+                    <option key={s.id} value={s.id}>{s.name} — {prixAuClient(s)}{mentionTaxe(artisan, 'ttc', locale)}</option>
                   ))}
                 </select>
               </div>
@@ -1665,16 +1699,17 @@ export default function MobileDashboard() {
                 <p className="text-[10px] text-gray-500 mt-1">Libre — visible par le client uniquement si rempli.</p>
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Prix TTC (€)</label>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">Fourchette de prix{mentionTaxe(artisan, 'ht', 'fr')} (€)</label>
                 <div className="flex items-center gap-2">
                   <input type="number" value={motifForm.price_min} onChange={e => setMotifForm(p => ({ ...p, price_min: e.target.value }))}
-                    placeholder="Min" className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
+                    placeholder="Min" className="flex-1 min-w-0 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
                   <span className="text-gray-500 text-sm font-medium">à</span>
                   <input type="number" value={motifForm.price_max} onChange={e => setMotifForm(p => ({ ...p, price_max: e.target.value }))}
-                    placeholder="Max" className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
+                    placeholder="Max" className="flex-1 min-w-0 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
                   <span className="text-xs text-gray-500 flex-shrink-0">€</span>
                 </div>
                 <p className="text-[10px] text-gray-500 mt-1">Fourchette tarifaire. Le prix exact sera ajusté selon le devis.</p>
+                <p className="text-[10px] text-gray-500 mt-1">{notePrixSaisi(artisan, { unit: motifForm.pricing_unit, min: pMin, max: pMax }, 'fr')}</p>
               </div>
               <div>
                 <label className="text-xs font-semibold text-gray-600 block mb-1">Unité de facturation</label>
@@ -1740,15 +1775,15 @@ export default function MobileDashboard() {
             <div className="rounded-2xl overflow-hidden border border-gray-100">
               <div className="flex items-center justify-between bg-gray-50 px-4 py-2">
                 <button onClick={() => {
-                  const d = new Date(selectedDate); d.setMonth(d.getMonth() - 1)
-                  setSelectedDate(d.toISOString().split('T')[0])
+                  const d = dateDeCle(selectedDate); d.setMonth(d.getMonth() - 1)
+                  setSelectedDate(cleDate(d))
                 }} className="text-gray-500 text-lg p-1">◀</button>
                 <span className="text-sm font-semibold text-gray-700 capitalize">
-                  {new Date(selectedDate).toLocaleDateString(dateFmtLocale, { month: 'long', year: 'numeric' })}
+                  {dateDeCle(selectedDate).toLocaleDateString(dateFmtLocale, { month: 'long', year: 'numeric' })}
                 </span>
                 <button onClick={() => {
-                  const d = new Date(selectedDate); d.setMonth(d.getMonth() + 1)
-                  setSelectedDate(d.toISOString().split('T')[0])
+                  const d = dateDeCle(selectedDate); d.setMonth(d.getMonth() + 1)
+                  setSelectedDate(cleDate(d))
                 }} className="text-gray-500 text-lg p-1">▶</button>
               </div>
 
@@ -1760,8 +1795,8 @@ export default function MobileDashboard() {
 
               <div className="grid grid-cols-7 bg-white p-1">
                 {getMonthDays().days.map((day, i) => {
-                  const ds = day.toISOString().split('T')[0]
-                  const isToday = ds === new Date().toISOString().split('T')[0]
+                  const ds = cleDate(day)
+                  const isToday = ds === cleDate(new Date())
                   const isSelected = ds === selectedDate
                   const isCurrentMonth = ds.substring(0, 7) === selectedDate.substring(0, 7)
                   const hasBookings = bookings.filter(b => b.booking_date === ds).length > 0
@@ -1787,7 +1822,7 @@ export default function MobileDashboard() {
           <div className="p-4">
             <div className="flex items-center justify-between mb-3">
               <div className="text-sm font-bold text-gray-700 capitalize">
-                {new Date(selectedDate).toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long' })}
+                {dateDeCle(selectedDate).toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long' })}
               </div>
               <button onClick={() => setShowNewRdv(true)} className="bg-[#FFC107] text-gray-900 text-xs font-bold px-3 py-1.5 rounded-xl">
                 + RDV
@@ -2247,7 +2282,7 @@ export default function MobileDashboard() {
 ━━━━━━━━━━━━━━━━━━━━━
 Artisan : ${artisan?.company_name || 'Vitfix Pro'}
 Date : ${dateDevis}
-Valide jusqu&apos;au : ${dateValidite}
+Valide jusqu'au : ${dateValidite}
 ━━━━━━━━━━━━━━━━━━━━━
 Client : ${devisForm.client}
 Prestation : ${devisForm.service}${devisForm.description ? `\nDétail : ${devisForm.description}` : ''}

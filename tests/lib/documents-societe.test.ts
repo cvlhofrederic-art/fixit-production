@@ -32,6 +32,7 @@ import {
 import { estFicheEnTeteSeulement, estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { getDefaultPermissionsForRole, type ProTeamRole } from '@/lib/permissions'
 import type { Artisan } from '@/lib/types'
+import { FICHIERS_EDITEUR_BTP } from '../helpers/sources-editeur-btp'
 
 const SOCIETE = 'c09f69e3-c8ad-4ef4-bdd9-f24c1210c0fa'
 const FICHE = '7cfb1e10-0000-4000-8000-000000000001'
@@ -376,7 +377,7 @@ describe('proprietairePourEcriture', () => {
     if (acces.ok) expect(acces.proprietaire).toBe(SOCIETE)
   })
 
-  it('refuse un ouvrier en 403', async () => {
+  it('refuse un ouvrier en 403, avec le code que l’écran traduit', async () => {
     const ouvrier = compte('88888888-8888-4888-8888-888888888888', {
       role: 'pro_societe', pro_team_role: 'OUVRIER', company_id: SOCIETE,
     })
@@ -385,7 +386,11 @@ describe('proprietairePourEcriture', () => {
       pro_role_permissions: { data: [], error: null },
     }), 'devis')
     expect(acces.ok).toBe(false)
-    if (!acces.ok) expect(acces.status).toBe(403)
+    if (acces.ok) return
+    expect(acces.status).toBe(403)
+    // Sans code, « ✓ Aceite » refusé s'affichait en français sur /pt (19/12/2026). Même texte français qu'avant.
+    expect(acces.code).toBe('aucun_droit_modification')
+    expect(acces.message).toBe("Votre rôle dans l'entreprise ne permet pas de modifier ce document.")
   })
 })
 
@@ -467,8 +472,8 @@ describe('les routes des documents visent la société, plus le compte qui appel
   it('le formulaire BTP enregistre sous la fiche de la société, pas sous le compte du salarié', () => {
     // Sans cela, chaque enregistrement répondait 403 APRÈS avoir consommé un numéro légal : un trou définitif
     // dans la série du gérant, et un écran qui disait « enregistré ».
-    const form = lireCode('components/DevisFactureFormBTP.tsx')
-    expect(form).not.toContain('syncDocumentSafe(payload as Record<string, unknown>, artisan.id)')
+    const form = FICHIERS_EDITEUR_BTP.map(lireCode).join('\n')
+    expect(form).not.toContain('syncDocumentSafe(payload as Record<string, unknown>, artisan.id')
     expect(form).toContain('idFicheDocuments(artisan) || artisan.id')
     // Le repli RPC ne doit jamais servir un sous-compte : la fonction SQL n'inspecte aucun rôle.
     expect(form).toContain("artisan?.user_id && !estSousCompteSociete(artisan)")

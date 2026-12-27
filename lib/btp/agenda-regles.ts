@@ -14,6 +14,7 @@ import { cleDate, dateDeCle, dateValide, joursEntre } from '@/lib/agenda/dates'
 import { avancementSelonStatut, calendrierDeLaFiche, joursOuvresEntre, libelleJoursTravail, obraEnRetard } from '@/lib/btp/calendrier-obra'
 import { jourSuivant } from '@/lib/btp/equipe-par-jour'
 import type { PaysObra } from '@/lib/btp/jours-feries'
+import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
 
 export { cleDate, dateDeCle, dateValide, joursEntre }
 
@@ -272,7 +273,7 @@ export type ElementAgenda =
 
 /** Nom du client d'une réservation (porté par ses notes : « Client: … | Tél: … »). */
 export function clientDeReservation(r: Pick<ReservationAgenda, 'notes'>): string | null {
-  return r.notes?.match(/Client:\s*([^|.\n]+)/i)?.[1]?.trim() || null
+  return coordonneesDeLaNote(r.notes).nom || null
 }
 
 export function telephoneDeReservation(r: Pick<ReservationAgenda, 'notes'>): string | null {
@@ -424,7 +425,7 @@ export function chronogrammeFins(
   return chantiers
     .filter((c): c is JalonChantier & { dateFin: string } => !!c.dateFin && !STATUTS_CHANTIER_CLOS.has(c.statut ?? ''))
     .map(c => {
-      // Calendrier de l'obra (pays de son code postal, sinon de la langue de l'écran ; semaine de travail) : 30/11/2026.
+      // Calendrier de l'obra (pays de son code postal, sinon de la société ; semaine de travail) : 30/11/2026.
       const ouvre = calendrierDeLaFiche(c, paysParDefaut)
       const joursRestants = joursEntre(aujourdhui, c.dateFin)
       const enRetard = obraEnRetard(c.dateFin, aujourdhui, ouvre)

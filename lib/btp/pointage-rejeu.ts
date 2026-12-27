@@ -111,7 +111,10 @@ export function rejouerJournee(envois: readonly EnvoiJournal[], autres: readonly
     .sort((a, b) => a.debut - b.debut)
 }
 
-/** Instant d'une date et d'une heure murales (AAAA-MM-JJ, HH:MM[:SS]) dans un fuseau ; NaN si illisibles. */
+/**
+ * Instant d'une date et d'une heure murales (AAAA-MM-JJ, HH:MM[:SS]) dans un fuseau ; NaN si illisibles. Sert aussi au délai
+ * minimum des réservations, artisans compris (app/api/bookings/route.ts).
+ */
 export function instantMural(date: string, heure: string, fuseau: string): number {
   const secondes = /^\d{2}:\d{2}:\d{2}/.test(heure) ? heure.slice(0, 8) : `${heure.slice(0, 5)}:00`
   const naif = Date.parse(`${date}T${secondes}Z`)
@@ -120,8 +123,9 @@ export function instantMural(date: string, heure: string, fuseau: string): numbe
     const local = heureLocale(instant, fuseau)
     return Date.parse(`${local.date}T${local.heure}Z`) - instant
   }
-  // Deux passes : le décalage dépend de l'instant (heure d'été).
-  return naif - decalage(naif - decalage(naif))
+  // Deux passes : le décalage dépend de l'instant (heure d'été). Avant l'an 1000 ou après 9999, la première est illisible.
+  const approche = naif - decalage(naif)
+  return Number.isFinite(approche) ? naif - decalage(approche) : Number.NaN
 }
 
 /** Champs d'un pointage écrits par le téléphone : comparés pour savoir si quelqu'un l'a modifié depuis. */

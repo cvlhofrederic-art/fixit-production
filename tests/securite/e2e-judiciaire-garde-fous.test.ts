@@ -5,7 +5,7 @@
  *
  * Ce dépôt est PUBLIC et le rapport Playwright est publié en artefact. Le job e2e-judiciaire de tests.yml construit donc
  * un build de production À PART, sans aucun secret : NEXT_PUBLIC_SUPABASE_URL vise un faux serveur d'authentification
- * (e2e-judiciaire/faux-serveur-auth.mjs) qui n'écoute que sur 127.0.0.1 et ne reconnaît que deux jetons fictifs. Aucune
+ * (e2e-judiciaire/faux-serveur-auth.mjs) qui n'écoute que sur 127.0.0.1 et ne reconnaît que trois jetons fictifs. Aucune
  * porte dérobée, aucun changement du code de production. Ce test vérifie :
  * - le job : aucun « secrets. », variables Supabase factices, permissions au niveau du job, persist-credentials: false,
  *   actions épinglées par SHA, Chromium seul ;
@@ -21,9 +21,24 @@
  *   par script ; copropriété créée et vérifiée dans le sélecteur avant chaque écran en données réelles ; aucune assertion
  *   sur « Restaurer la démonstration » (bouton appelé à disparaître en données réelles) ;
  * - second lot : mandat des Ordonnances créé à l'écran par Fixy depuis l'ordonnance fictive, jamais depuis son
- *   « Exemple » ; alerte des missions expirées vue présente avant qu'on se fie à son absence ; mode « reel » posé sous la
- *   clé que lit l'application (CLE_STOCKAGE_MODE) ; solde d'un compte lu en tête de sa cellule « Solde », jamais dans le
- *   texte de sa ligne, et titre du solde d'ouverture proposé lu par la regex confrontée à l'écran.
+ *   « Exemple » ; alerte des missions expirées vue présente avant qu'on se fie à son absence ; solde d'un compte lu en
+ *   tête de sa cellule « Solde », jamais dans le texte de sa ligne, et titre du solde d'ouverture proposé lu par la regex
+ *   confrontée à l'écran.
+ * Suites des PR fusionnées le 22/12/2026 :
+ * - accès réservé au cabinet (#1026) : le job liste le seul compte FICTIF des parcours dans AJ_CABINETS_AUTORISES, et la
+ *   vraie règle du module (acces-cabinet.ts) ouvre la page au compte syndic que rend le faux serveur ; un troisième jeton
+ *   donne un compte syndic d'un autre identifiant fictif, hors liste : le middleware le laisse passer, la règle le refuse,
+ *   et acces.spec.ts vérifie que le layout le renvoie à son adresse exacte ;
+ * - stockage local renforcé (#1030) : le mode « reel » est posé sous CLE_STOCKAGE_MODE, importée de mode.ts (aucune clé
+ *   écrite en clair), et la bascule de coquille.spec.ts reprend les libellés de DemoBanner.tsx et fait l'aller et retour
+ *   complet (relevé de la démonstration et copropriété des données réelles retrouvés) ;
+ * - CSP levée dans les tests seulement (décision du 22/12/2026 du responsable du projet) : bypassCSP dans la seule config
+ *   du module, CSP de production inchangée ; vers le faux serveur, seul l'appel getUser du navigateur passe le filet, avec
+ *   CORS pour l'origine des parcours seulement. Contrepartie, écrite dans la config et dans testing.md : Chromium n'applique
+ *   plus la CSP et n'en signale aucune violation, ces parcours ne les détectent donc plus. Plus aucun motif de CSP n'est
+ *   admis en console (sans effet tant que l'option reste posée). Websockets, que page.route ne voit pas et que la CSP
+ *   levée ne borne plus : page.routeWebSocket note ceux de la page et de ses cadres parmi les requêtes tierces et les
+ *   ferme ; un websocket ouvert depuis un worker lui échappe.
  */
 import { createServerClient } from '@supabase/ssr'
 import { spawnSync } from 'child_process'
@@ -34,8 +49,19 @@ import { NextRequest } from 'next/server'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
-import { enTeteCookieSession, JETON_INCONNU, jetonFictif, NOM_COOKIE_SESSION, valeurCookieSession } from '../../e2e-judiciaire/session-fictive'
+import { decisionAccesAJ, lireCabinetsAutorisesAJ } from '@/lib/administrateur-judiciaire/acces-cabinet'
+import { CLE_STOCKAGE_MODE, lireModeStocke } from '@/lib/administrateur-judiciaire/mode'
+import { POLITIQUE_CSP } from '@/lib/securite/csp'
+import {
+  enTeteCookieSession,
+  ID_COMPTE_FICTIF,
+  ID_COMPTE_HORS_LISTE,
+  JETON_INCONNU,
+  JETON_SYNDIC_HORS_LISTE,
+  jetonFictif,
+  NOM_COOKIE_SESSION,
+  valeurCookieSession,
+} from '../../e2e-judiciaire/session-fictive'
 
 const RACINE = process.cwd()
 const DOSSIER_E2E = join(RACINE, 'e2e-judiciaire')
@@ -56,6 +82,9 @@ const IBAN_AUTORISES = new Set([
   'FR7630004000031234567890143',
 ])
 
+/** Seul code de l'application importé par les parcours : la clé du mode (fixtures.ts), pour qu'elle ne dérive plus. */
+const IMPORT_CLE_MODE = "import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'"
+
 /** Bloc d'un job de workflow : de sa ligne « <nom>: » (deux espaces) jusqu'au job suivant. */
 function blocJob(workflow: string, nom: string): string {
   const lignes = workflow.split('\n')
@@ -65,6 +94,10 @@ function blocJob(workflow: string, nom: string): string {
   while (fin < lignes.length && !/^ {2}[\w-]+:\s*$/.test(lignes[fin]) && !/^\S/.test(lignes[fin])) fin++
   return lignes.slice(debut, fin).join('\n')
 }
+
+/** Valeurs de AJ_CABINETS_AUTORISES dans un bloc de workflow, sans leurs guillemets. */
+const valeursCabinetsDuJob = (job: string): string[] =>
+  [...job.matchAll(/AJ_CABINETS_AUTORISES:\s*(\S+)/g)].map((m) => m[1].replace(/^['"]|['"]$/g, ''))
 
 /** Lignes du workflow hors du bloc « jobs: » (clés de premier niveau : on, permissions, env, defaults…). */
 function horsDesJobs(workflow: string): string {
@@ -129,6 +162,14 @@ describe('job e2e-judiciaire de tests.yml', () => {
     expect(job).not.toMatch(/supabase\.co/i)
   })
 
+  it('accès réservé (#1026) : AJ_CABINETS_AUTORISES = le seul compte FICTIF des parcours (session-fictive.ts)', () => {
+    expect(valeursCabinetsDuJob(job)).toEqual([ID_COMPTE_FICTIF])
+    // Lue par la vraie règle du module (identifiants séparés par des virgules, UUID valables seulement) : un seul cabinet.
+    expect([...lireCabinetsAutorisesAJ(valeursCabinetsDuJob(job)[0])]).toEqual([ID_COMPTE_FICTIF])
+    // Le compte syndic hors liste (troisième jeton) n'y figure jamais.
+    expect(job).not.toContain(ID_COMPTE_HORS_LISTE)
+  })
+
   it('Chromium seul, build de production à part, config du module, rapport à part', () => {
     expect(job).toContain('playwright install --with-deps chromium')
     expect(job).not.toMatch(/firefox|webkit/)
@@ -187,6 +228,25 @@ describe('faux serveur d’authentification (e2e-judiciaire/faux-serveur-auth.mj
       expect(await journal()).toEqual([])
     })
 
+    it('troisième jeton (syndic hors liste) : compte syndic d’un AUTRE identifiant fictif valable ; les deux autres gardent le compte des parcours', async () => {
+      const compte = async (jeton: string) => {
+        const reponse = await get('/auth/v1/user', jeton)
+        expect(reponse.status, jeton).toBe(200)
+        return (await reponse.json()) as { id: string; email: string; app_metadata: { role: string } }
+      }
+      const horsListe = await compte(JETON_SYNDIC_HORS_LISTE)
+      expect(JETON_SYNDIC_HORS_LISTE).toBe('jeton-fictif-e2e-syndic-hors-liste')
+      expect(horsListe.id).toBe(ID_COMPTE_HORS_LISTE)
+      expect(horsListe.app_metadata.role).toBe('syndic')
+      expect(horsListe.email).toMatch(/@exemple\.test$/)
+      // Identifiant fictif de la forme du dépôt, UUID valable (lu par la règle du module), distinct du compte des parcours.
+      expect(ID_COMPTE_HORS_LISTE).toMatch(/^00000000-0000-4000-8000-0000000000[0-9a-f]{2}$/)
+      expect([...lireCabinetsAutorisesAJ(ID_COMPTE_HORS_LISTE)]).toEqual([ID_COMPTE_HORS_LISTE])
+      expect(ID_COMPTE_HORS_LISTE).not.toBe(ID_COMPTE_FICTIF)
+      for (const role of ['syndic', 'artisan'] as const) expect((await compte(jetonFictif(role))).id, role).toBe(ID_COMPTE_FICTIF)
+      expect(await journal()).toEqual([])
+    })
+
     it('jeton absent ou inconnu : 401, noté ; toute autre route : 404, notée sans sa requête ; relevé vidé à la lecture', async () => {
       expect((await get('/auth/v1/user')).status).toBe(401)
       expect((await get('/auth/v1/user', 'autre-jeton')).status).toBe(401)
@@ -200,6 +260,71 @@ describe('faux serveur d’authentification (e2e-judiciaire/faux-serveur-auth.mj
       const [note] = await journal()
       expect(note).toMatch(/^GET \/auth\/v1\/[A-Za-z0-9/_.?-]+$/)
       expect(note).not.toMatch(/[<>%]/)
+    })
+
+    it('accès réservé (#1026) : le compte syndic du faux serveur est le titulaire du seul cabinet listé par le job', async () => {
+      const cabinets = lireCabinetsAutorisesAJ(valeursCabinetsDuJob(blocJob(lire('.github/workflows/tests.yml'), 'e2e-judiciaire'))[0])
+      const decision = async (jeton: string) =>
+        decisionAccesAJ({
+          compte: (await (await get('/auth/v1/user', jeton)).json()) as { id: string; app_metadata: Record<string, unknown> },
+          superAdminVerifie: false,
+          cabinetsAutorises: cabinets,
+          lignesActives: [],
+        })
+      // Le layout du module tient le compte de getUser (réponse du faux serveur), jamais du cookie.
+      expect(await decision(jetonFictif('syndic'))).toEqual({ acces: 'autorise', cabinetId: ID_COMPTE_FICTIF, profil: 'titulaire' })
+      expect(await decision(jetonFictif('artisan'))).toEqual({ acces: 'refuse', motif: 'role_non_admis' })
+      // Compte syndic hors liste : refusé par la règle (le layout le renvoie vers la connexion générale, acces.spec.ts).
+      expect(await decision(JETON_SYNDIC_HORS_LISTE)).toEqual({ acces: 'refuse', motif: 'cabinet_non_autorise' })
+      expect(await journal()).toEqual([])
+    })
+
+    describe('appel du navigateur (ChargeurApplication, getUser : CSP levée dans les tests, décision du 22/12/2026)', () => {
+      const ORIGINE_PARCOURS = 'http://127.0.0.1:3100'
+      const EN_TETES_CLIENT = ['apikey', 'authorization', 'x-client-info', 'x-supabase-api-version']
+      const appel = (methode: 'GET' | 'OPTIONS', chemin: string, enTetes: Record<string, string>) =>
+        fetch(`${base}${chemin}`, { method: methode, headers: enTetes })
+      const preVol = (chemin: string, origine = ORIGINE_PARCOURS) =>
+        appel('OPTIONS', chemin, {
+          Origin: origine,
+          'Access-Control-Request-Method': 'GET',
+          'Access-Control-Request-Headers': EN_TETES_CLIENT.join(','),
+        })
+
+      it('GET /auth/v1/user depuis l’origine des parcours : utilisateur fictif, CORS pour cette origine seule (jamais « * »)', async () => {
+        const reponse = await appel('GET', '/auth/v1/user', { Authorization: `Bearer ${jetonFictif('syndic')}`, Origin: ORIGINE_PARCOURS })
+        expect(reponse.status).toBe(200)
+        expect(reponse.headers.get('access-control-allow-origin')).toBe(ORIGINE_PARCOURS)
+        expect(((await reponse.json()) as { id: string }).id).toBe(ID_COMPTE_FICTIF)
+        // Appel du serveur Next (middleware, layout) : sans en-tête Origin, sans CORS.
+        expect((await get('/auth/v1/user', jetonFictif('syndic'))).headers.get('access-control-allow-origin')).toBeNull()
+        expect(await journal()).toEqual([])
+      })
+
+      it('pré-vol CORS de cet appel : 204, en-têtes du client Supabase admis, GET seulement', async () => {
+        const reponse = await preVol('/auth/v1/user')
+        expect(reponse.status).toBe(204)
+        expect(reponse.headers.get('access-control-allow-origin')).toBe(ORIGINE_PARCOURS)
+        expect(reponse.headers.get('access-control-allow-methods')).toBe('GET')
+        const admis = (reponse.headers.get('access-control-allow-headers') ?? '').split(',').map((entete) => entete.trim().toLowerCase())
+        for (const entete of EN_TETES_CLIENT) expect(admis, entete).toContain(entete)
+        expect(await journal()).toEqual([])
+      })
+
+      it('autre origine ou autre route (/rest/v1, websocket Realtime) : refusée et notée', async () => {
+        const autreOrigine = await appel('GET', '/auth/v1/user', { Authorization: `Bearer ${jetonFictif('syndic')}`, Origin: 'http://autre.exemple.test' })
+        expect(autreOrigine.status).toBe(403)
+        expect(autreOrigine.headers.get('access-control-allow-origin')).toBeNull()
+        expect((await preVol('/auth/v1/user', 'http://autre.exemple.test')).status).toBe(403)
+        expect((await preVol('/rest/v1/devis')).status).toBe(404)
+        expect((await appel('GET', '/realtime/v1/websocket', { Origin: ORIGINE_PARCOURS })).status).toBe(404)
+        expect(await journal()).toEqual([
+          'GET /auth/v1/user (origine inattendue)',
+          'OPTIONS /auth/v1/user (origine inattendue)',
+          'OPTIONS /rest/v1/devis',
+          'GET /realtime/v1/websocket',
+        ])
+      })
     })
   })
 })
@@ -266,6 +391,11 @@ describe('session fictive (e2e-judiciaire/session-fictive.ts) : le rôle vient d
       expect(await releve()).toEqual([])
     })
 
+    it('jeton syndic hors liste : page laissée au layout (le middleware ne filtre que le rôle, #1026 ne le modifie pas)', async () => {
+      expect(await visiter(enTeteCookieSession(JETON_SYNDIC_HORS_LISTE))).toEqual({ statut: 200, vers: null })
+      expect(await releve()).toEqual([])
+    })
+
     it('jeton artisan, rôle syndic écrit dans le cookie : renvoyé vers /fr/auth/login', async () => {
       expect(await visiter(enTeteCookieSession(jetonFictif('artisan'), 'syndic'))).toEqual({ statut: 307, vers: '/fr/auth/login' })
       expect(await releve()).toEqual([])
@@ -275,6 +405,22 @@ describe('session fictive (e2e-judiciaire/session-fictive.ts) : le rôle vient d
       expect(await visiter(enTeteCookieSession(JETON_INCONNU, 'syndic'))).toEqual({ statut: 307, vers: '/fr/syndic/login' })
       expect(await releve()).toEqual(['GET /auth/v1/user (jeton absent ou inconnu)'])
     })
+  })
+})
+
+describe('acces.spec.ts : compte syndic hors liste (#1026)', () => {
+  it('renvoyé à l’adresse exacte du layout pour un compte refusé (/fr/auth/login/), relevé du faux serveur lu et vide', () => {
+    expect(lire('app/(commun)/administrateur-judiciaire/layout.tsx')).toContain("if (controle.acces === 'refuse') redirect('/fr/auth/login/')")
+    const acces = texteE2e('acces.spec.ts')
+    const debut = acces.indexOf('enTeteCookieSession(JETON_SYNDIC_HORS_LISTE)')
+    expect(debut).toBeGreaterThanOrEqual(0)
+    const bloc = acces.slice(debut, acces.indexOf('\n  })', debut))
+    expect(bloc).toContain('maxRedirects: 0')
+    expect(bloc).toContain('expect(reponse.status()).toBe(307)')
+    expect(bloc).toContain("toBe('/fr/auth/login/')")
+    expect(bloc).toContain('expect(await lireReleveFauxServeur(request)).toEqual({ imprevues: [] })')
+    // Les règles de test décrivent le faux serveur avec ses trois jetons.
+    expect(lire('.claude/rules/testing.md')).toContain('ne reconnaît que trois jetons fictifs')
   })
 })
 
@@ -304,6 +450,20 @@ describe('configurations Playwright', () => {
     expect(configModule).toContain("screenshot: 'only-on-failure'")
     expect(configModule).toContain("outputFolder: 'playwright-report-judiciaire'")
     expect(lire('.gitignore').split('\n')).toContain('/playwright-report-judiciaire/')
+  })
+
+  it('CSP levée dans ces parcours seulement (décision du 22/12/2026) : bypassCSP dans le « use » de cette config, ni dans la config générale, ni dans les specs et fixtures ; perte de détection écrite', () => {
+    expect(configModule).toMatch(/\n {2}use: \{\n(?: {4}.*\n)*? {4}bypassCSP: true,\n/)
+    expect(configModule.match(/bypassCSP\s*:/g)).toHaveLength(1)
+    expect(generale).not.toContain('bypassCSP')
+    // Les specs et fixtures peuvent nommer l'option dans un commentaire, jamais la poser (test.use, newContext…).
+    for (const fichier of fichiersE2e) expect(texteE2e(fichier), fichier).not.toMatch(/bypassCSP\s*:/)
+    // Hors des tests, les outils scripts/administrateur-judiciaire/verification/ (capture, explore, scenario) posent aussi
+    // bypassCSP depuis le 30/09/2026 (serveur de développement) : ce contrôle ne les couvre pas.
+    // Avec bypassCSP, Chromium n'applique plus la CSP et n'en signale aucune violation : cette perte est écrite à côté de
+    // l'option et dans les règles de test.
+    expect(configModule).toContain('ne détectent plus les violations de CSP')
+    expect(lire('.claude/rules/testing.md')).toContain('ne détectent plus les violations de CSP')
   })
 
   it('un test qui ne passe qu’au nouvel essai fait échouer le job (les nouveaux essais ne servent qu’aux traces)', () => {
@@ -369,6 +529,17 @@ describe('contrôle du build avant le serveur (e2e-judiciaire/verifier-build.mjs
   })
 })
 
+describe('CSP de production inchangée (décision du 22/12/2026 : levée dans les tests seulement)', () => {
+  it('ni la CSP (lib/securite/csp.ts), ni le middleware, ni next.config.ts n’admettent le faux serveur ou une adresse locale', () => {
+    expect(POLITIQUE_CSP).toContain("connect-src 'self'")
+    expect(POLITIQUE_CSP).not.toMatch(/127\.0\.0\.1|54399|localhost/)
+    for (const fichier of ['lib/securite/csp.ts', 'middleware.ts', 'next.config.ts']) {
+      expect(lire(fichier), fichier).not.toBe('')
+      expect(lire(fichier), fichier).not.toMatch(/127\.0\.0\.1|54399/)
+    }
+  })
+})
+
 describe('déploiement', () => {
   it('deploy-cloudflare.yml ne reprend aucun artefact des tests : le build factice n’est jamais déployé', () => {
     const deploiement = lire('.github/workflows/deploy-cloudflare.yml')
@@ -408,14 +579,54 @@ describe('fixtures communes (e2e-judiciaire/fixtures.ts)', () => {
     for (const texte of [source, session]) expect(texte).not.toMatch(/eyJ[A-Za-z0-9_-]{5,}/)
   })
 
-  // Second lot : si l'application change la clé du mode (CLE_STOCKAGE_MODE), les parcours « mode: 'reel' » s'ouvriraient
-  // en démonstration sans qu'aucun ne le dise avant leur exécution sur le build de production. Ce test le dit dès Vitest.
-  it('mode « reel » posé sous la clé que lit l’application (CLE_STOCKAGE_MODE), et sous aucune autre', () => {
-    expect(source).toContain(`window.localStorage.setItem('${CLE_STOCKAGE_MODE}', 'reel')`)
-    const clesEcrites = fichiersE2e.flatMap((fichier) =>
-      [...texteE2e(fichier).matchAll(/localStorage\.setItem\(\s*['"`](vitfix\.aj\.[^'"`]*)['"`]/g)].map((m) => m[1]),
+  it('filet réseau, CSP levée : vers le faux serveur, seul l’appel getUser du navigateur passe ; tout le reste interrompu et noté', () => {
+    expect(source).toContain("ORIGINE_FAUX_SERVEUR = 'http://127.0.0.1:54399'")
+    expect(source).toContain("REQUETES_NAVIGATEUR_FAUX_SERVEUR: ReadonlySet<string> = new Set(['GET /auth/v1/user'])")
+    expect(source).toMatch(
+      /url\.origin === ORIGINE_FAUX_SERVEUR && REQUETES_NAVIGATEUR_FAUX_SERVEUR\.has\(`\$\{requete\.method\(\)\} \$\{url\.pathname\}`\)\) return route\.continue\(\)/,
     )
-    expect(clesEcrites).toEqual([CLE_STOCKAGE_MODE])
+  })
+
+  it('websockets dans le filet (page.route ne les voit pas, bypassCSP lève connect-src) : chacun noté « WS <adresse> » et fermé', () => {
+    // Les websockets de la page et de ses cadres, sans en joindre aucun serveur (jamais connectToServer) : l'adresse est
+    // notée sans sa requête. Ceux d'un worker échappent à page.routeWebSocket : la limite est écrite (relecture du 23/12/2026).
+    expect(source).toMatch(
+      /await page\.routeWebSocket\(\/\.\*\/, \(ws\) => \{\n\s+const url = new URL\(ws\.url\(\)\)\n\s+notes\.tierces\.push\(`WS \$\{url\.origin\}\$\{url\.pathname\}`\)\n\s+return ws\.close\(\)\n\s+\}\)/,
+    )
+    expect(source).not.toContain('connectToServer')
+    // Enregistré avant la page, comme le filet des requêtes.
+    expect(source.indexOf('page.routeWebSocket(')).toBeLessThan(source.indexOf('await utiliser(page)'))
+    // L'en-tête des fixtures le dit ; l'ancien constat (« Playwright n'intercepte pas les websockets ») n'est plus écrit.
+    expect(source.slice(0, source.indexOf('\nimport '))).toContain('page.routeWebSocket')
+    for (const texte of [...fichiersE2e.map(texteE2e), lire('.claude/rules/testing.md'), lire('playwright.judiciaire.config.ts')])
+      expect(texte).not.toMatch(/n.intercepte pas les websockets/i)
+    expect(lire('.claude/rules/testing.md')).toContain('websockets compris')
+    expect(source.slice(0, source.indexOf('\nimport '))).toContain('un websocket ouvert depuis un worker')
+    expect(lire('.claude/rules/testing.md')).toContain('websockets compris, sauf ceux d’un worker')
+  })
+
+  it('plus aucun motif de CSP admis en console (sans effet tant que bypassCSP est posé : Chromium ne signale alors aucune violation)', () => {
+    expect(source).toContain('const ERREURS_CONSOLE_ADMISES')
+    expect(source).not.toMatch(/Content Security Policy/i)
+  })
+
+  it('mode « reel » posé sous CLE_STOCKAGE_MODE (#1030), importée de mode.ts et passée à addInitScript, jamais écrite en clair', () => {
+    expect(source).toContain(IMPORT_CLE_MODE)
+    expect(source).not.toMatch(/['"`]vitfix\.aj\.mode/)
+    expect(source).toMatch(/\{ modeReel: mode === 'reel', cleMode: CLE_STOCKAGE_MODE \}/)
+    expect(source).toContain("window.localStorage.setItem(cleMode, 'reel')")
+    // Même valeur que celle que lit l'application : « reel » sous cette clé donne le mode données réelles.
+    const stockage = new Map<string, string>([[CLE_STOCKAGE_MODE, 'reel']])
+    vi.stubGlobal('localStorage', { getItem: (cle: string) => stockage.get(cle) ?? null })
+    try {
+      expect(lireModeStocke()).toBe('reel')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    // mode.ts n'importe rien : l'importer dans les fixtures n'amène aucun autre code de l'application dans Playwright.
+    expect(lire('lib/administrateur-judiciaire/mode.ts')).not.toMatch(/^import\b/m)
+    // Second lot compris : aucun fichier des parcours n'écrit une clé du module en clair.
+    for (const fichier of fichiersE2e) expect(texteE2e(fichier)).not.toMatch(/localStorage\.setItem\(\s*['"`]vitfix\.aj\./)
   })
 })
 
@@ -465,8 +676,10 @@ describe('texte des specs et fixtures (dépôt public, rapport publié)', () => 
         expect(IBAN_AUTORISES.has(iban.replace(/ /g, '')), iban).toBe(true)
     })
 
-    it('ni code de l’application importé, ni client Supabase, ni donnée semée par script', () => {
-      expect(source).not.toMatch(/from\s+['"]@\//)
+    it('ni code de l’application importé (sauf la clé du mode dans fixtures.ts), ni client Supabase, ni donnée semée par script', () => {
+      // Seule exception : CLE_STOCKAGE_MODE de mode.ts (module sans import), pour que la clé ne dérive plus (#1030).
+      const sansCleDuMode = fichier === 'fixtures.ts' ? source.replace(IMPORT_CLE_MODE, '') : source
+      expect(sansCleDuMode).not.toMatch(/from\s+['"](?:@\/|\.\.\/)/)
       expect(source).not.toMatch(/@supabase\/|createClient|signInWithPassword/)
       expect(source).not.toMatch(/indexedDB|ajDb|Dexie/)
       expect(source).not.toMatch(/\btest\.only\b|\bdescribe\.only\b/)
@@ -544,5 +757,35 @@ describe('texte des specs et fixtures (dépôt public, rapport publié)', () => 
       .filter((ligne) => /^\s*'?[^;']+;\d+;\d+\/\d+;/.test(ligne))
     expect(lignes.length).toBeGreaterThan(0)
     for (const ligne of lignes) expect(ligne.trim().replace(/^'/, '')).toMatch(/^Copropriétaire fictif \d+;/)
+  })
+
+  it('coquille.spec.ts : bascule par les libellés de DemoBanner.tsx (#1030 : changer de mode n’efface plus rien)', () => {
+    const coquille = texteE2e('coquille.spec.ts')
+    const bandeau = lire('components/administrateur-judiciaire/shell/DemoBanner.tsx')
+    for (const libelle of [
+      'Passer aux données réelles',
+      'Confirmer : passer aux données réelles (la démonstration est conservée)',
+      'Revenir à la démonstration',
+      'Confirmer : ouvrir la démonstration (les données réelles sont conservées)',
+    ]) {
+      expect(bandeau, libelle).toContain(`'${libelle}'`)
+      expect(coquille, libelle).toContain(`'${libelle}'`)
+    }
+    // Ancien comportement (base vidée à la bascule), retiré par #1030 : plus aucune trace dans la spec.
+    expect(coquille).not.toMatch(/vider la démonstration|base de démonstration vidée/)
+  })
+
+  it('coquille.spec.ts : aller et retour complet, les données réelles sont conservées (copropriété créée, retrouvée au retour)', () => {
+    const coquille = texteE2e('coquille.spec.ts')
+    const versReel = "'Confirmer : passer aux données réelles (la démonstration est conservée)'"
+    const versDemo = "'Confirmer : ouvrir la démonstration (les données réelles sont conservées)'"
+    // Démonstration → réel, copropriété créée en réel, → démonstration, → réel, copropriété retrouvée dans le sélecteur.
+    const etapes = [versReel, 'await creerCopropriete(page)', versDemo, versReel, 'await choisirCopro(page, COPRO_FICTIVE.nom)']
+    let position = -1
+    for (const etape of etapes) {
+      const suivante = coquille.indexOf(etape, position + 1)
+      expect(suivante, etape).toBeGreaterThan(position)
+      position = suivante
+    }
   })
 })

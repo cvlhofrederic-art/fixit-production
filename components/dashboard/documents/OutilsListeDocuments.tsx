@@ -61,7 +61,7 @@ export function useRechercheDocuments<T extends object>(
 
 // Deux lignes au plus, retour à la ligne permis : l'indice n'élargit pas la colonne (pas d'ascenseur horizontal).
 const STYLE_INDICE = {
-  fontSize: 10, color: '#888', marginTop: 2, maxWidth: 240, overflow: 'hidden', overflowWrap: 'anywhere',
+  fontSize: 10, color: 'var(--tv-text-mid, #888)', marginTop: 2, maxWidth: 240, overflow: 'hidden', overflowWrap: 'anywhere',
   display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
 } as const
 
@@ -69,7 +69,7 @@ const STYLE_INDICE = {
 export function IndiceResultat({ indice, t }: Readonly<{ indice: IndiceRecherche | null; t: Traduire }>) {
   if (!indice) return null
   return (
-    <div style={STYLE_INDICE} title={indice.texte}>
+    <div className="docs-indice" style={STYLE_INDICE} title={indice.texte}>
       {t(cleTexte(`champs.${indice.champ}`))} : {indice.texte}
     </div>
   )
@@ -98,7 +98,7 @@ export function FiltreStatut<K extends string>({ options, actif, onChoisir }: Re
   onChoisir: (cle: K) => void
 }>) {
   return (
-    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+    <div className="puces-choix" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
       {options.map(option => (
         <button
           key={option.cle}

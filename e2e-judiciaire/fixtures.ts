@@ -8,25 +8,35 @@
  * - Date figée par page.clock.setFixedTime, et non install : les minuteries de la base locale continuent de tourner.
  *   04/06/2026 en démonstration (date de la maquette), 01/12/2026 en données réelles (comme
  *   tests/administrateur-judiciaire/appels-de-fonds-ecran-reel.test.tsx). Langue fr-FR et fuseau Europe/Paris : config.
- * - Avant la page : cookies refusés (choix le plus protecteur) ; mode « reel » posé (vitfix.aj.mode), rien en démonstration.
- * - Filet réseau : toute requête hors de 127.0.0.1:3100 est interrompue et notée. /api/user-storage et /api/devis/sync,
- *   appelés par l'amorçage de la synchronisation monté sur tout le site, reçoivent 401 ; tout autre appel /api/** est
- *   interrompu et noté (les écrans parcourus n'en font aucun). Les appels du client Supabase du navigateur vers
- *   127.0.0.1:54399 sont bloqués par la CSP (connect-src) avant le réseau : ce sont les seules erreurs de console admises,
- *   avec les 401 ci-dessus.
+ * - Avant la page : cookies refusés (choix le plus protecteur) ; mode « reel » posé sous CLE_STOCKAGE_MODE, la clé que lit
+ *   l'application (lib/administrateur-judiciaire/mode.ts, importée : elle ne peut plus dériver), rien en démonstration.
+ * - CSP du site levée dans ces parcours seulement (bypassCSP de playwright.judiciaire.config.ts, décision du 22/12/2026) :
+ *   le navigateur joint donc le faux serveur. Filet réseau : vers le faux serveur, seule la vérification du compte par
+ *   ChargeurApplication (GET /auth/v1/user, getUser) passe ; son pré-vol CORS est rendu par Playwright. Toute autre
+ *   requête hors de 127.0.0.1:3100 est interrompue et notée. /api/user-storage et /api/devis/sync, appelés par l'amorçage
+ *   de la synchronisation monté sur tout le site, reçoivent 401 ; tout autre appel /api/** est interrompu et noté (les
+ *   écrans parcourus n'en font aucun). Websockets, que page.route ne voit pas et que la CSP levée ne borne plus :
+ *   page.routeWebSocket prend ceux de la page et de ses cadres, chacun est noté « WS <adresse> » (sans sa requête) parmi
+ *   les requêtes tierces et fermé sans joindre de serveur (aucun n'est attendu) ; un websocket ouvert depuis un worker
+ *   lui échappe. Seules erreurs de console admises : ces 401.
  * - Après chaque test : aucune requête tierce, aucun appel d'API imprévu, aucune erreur de page ni de console non admise,
  *   et le relevé du faux serveur vide (une requête qu'il n'attendait pas fait échouer le test).
  * - Aucune donnée semée par script : tout se saisit à l'écran, comme le ferait le gestionnaire.
  */
 import { test as base, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { jetonFictif, NOM_COOKIE_SESSION, valeurCookieSession, type Role } from './session-fictive'
 
 export { expect }
-export { enTeteCookieSession, JETON_INCONNU, jetonFictif, type Role } from './session-fictive'
+export { enTeteCookieSession, JETON_INCONNU, JETON_SYNDIC_HORS_LISTE, jetonFictif, type Role } from './session-fictive'
 
 export const ORIGINE = 'http://127.0.0.1:3100'
 export const CHEMIN_MODULE = '/fr/administrateur-judiciaire/'
+const ORIGINE_FAUX_SERVEUR = 'http://127.0.0.1:54399'
 const JOURNAL_FAUX_SERVEUR = 'http://127.0.0.1:54399/__journal'
+
+/** Seul appel du navigateur admis vers le faux serveur : la vérification du compte par ChargeurApplication (getUser). */
+const REQUETES_NAVIGATEUR_FAUX_SERVEUR: ReadonlySet<string> = new Set(['GET /auth/v1/user'])
 
 const DATE_DEMONSTRATION = new Date('2026-06-04T09:00:00+02:00')
 const DATE_REELLE = new Date('2026-12-01T09:00:00+01:00')
@@ -39,9 +49,14 @@ const CHEMINS_AMORCAGE = new Set(['/api/user-storage', '/api/devis/sync'])
 const ERREURS_CONSOLE_ADMISES: readonly RegExp[] = [
   // Réponses 401 de l'amorçage, données ci-dessus.
   /^Failed to load resource: the server responded with a status of 401\b/,
-  // Client Supabase du navigateur : connect-src n'admet pas 127.0.0.1:54399, l'appel est refusé avant le réseau.
-  /Content Security Policy[\s\S]*127\.0\.0\.1:54399|127\.0\.0\.1:54399[\s\S]*Content Security Policy/,
 ]
+
+/** Chemin sans ses barres obliques finales (« /api/devis/sync/ » → « /api/devis/sync »), sans expression régulière. */
+const sansBarresFinales = (chemin: string): string => {
+  let fin = chemin.length
+  while (fin > 0 && chemin[fin - 1] === '/') fin--
+  return chemin.slice(0, fin)
+}
 
 interface Options {
   mode: Mode
@@ -63,31 +78,42 @@ export const test = base.extend<Options & { releveFauxServeur: void }>({
     })
 
     // Filet, enregistré AVANT la route des API : Playwright essaie les routes de la dernière enregistrée à la première.
-    await page.route('**/*', async (route) => {
+    await page.route('**/*', (route) => {
       const requete = route.request()
       const url = new URL(requete.url())
       if (url.origin === ORIGINE) return route.continue()
+      if (url.origin === ORIGINE_FAUX_SERVEUR && REQUETES_NAVIGATEUR_FAUX_SERVEUR.has(`${requete.method()} ${url.pathname}`)) return route.continue()
       notes.tierces.push(`${requete.method()} ${url.origin}${url.pathname}`)
       return route.abort()
     })
-    await page.route('**/api/**', async (route) => {
+    await page.route('**/api/**', (route) => {
       const requete = route.request()
       const url = new URL(requete.url())
-      const chemin = url.pathname.replace(/\/+$/, '')
+      const chemin = sansBarresFinales(url.pathname)
       if (url.origin === ORIGINE && CHEMINS_AMORCAGE.has(chemin)) {
         return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'Parcours E2E sans base' }) })
       }
       notes.apiImprevues.push(`${requete.method()} ${url.origin}${chemin}`)
       return route.abort()
     })
+    // Websockets, que page.route ne voit pas : aucun n'est attendu, chacun est noté puis fermé sans joindre de serveur.
+    await page.routeWebSocket(/.*/, (ws) => {
+      const url = new URL(ws.url())
+      notes.tierces.push(`WS ${url.origin}${url.pathname}`)
+      return ws.close()
+    })
 
-    await page.addInitScript((modeReel: boolean) => {
-      window.localStorage.setItem(
-        'vitfix_cookie_consent',
-        JSON.stringify({ performance: false, personalization: false, advertising: false, date: new Date().toISOString() }),
-      )
-      if (modeReel) window.localStorage.setItem('vitfix.aj.mode', 'reel')
-    }, mode === 'reel')
+    // La clé est passée en argument : le script tourne dans la page, où les imports des fixtures n'existent pas.
+    await page.addInitScript(
+      ({ modeReel, cleMode }: { modeReel: boolean; cleMode: string }) => {
+        window.localStorage.setItem(
+          'vitfix_cookie_consent',
+          JSON.stringify({ performance: false, personalization: false, advertising: false, date: new Date().toISOString() }),
+        )
+        if (modeReel) window.localStorage.setItem(cleMode, 'reel')
+      },
+      { modeReel: mode === 'reel', cleMode: CLE_STOCKAGE_MODE },
+    )
     await page.clock.setFixedTime(mode === 'reel' ? DATE_REELLE : DATE_DEMONSTRATION)
     if (session) {
       await context.addCookies([{ name: NOM_COOKIE_SESSION, value: valeurCookieSession(jetonFictif(session)), url: ORIGINE, sameSite: 'Lax' }])
@@ -126,14 +152,14 @@ export async function ouvrirEcran(page: Page, ancre: string, titre: string): Pro
   await expect(page.getByRole('heading', { level: 1, name: titre, exact: true })).toBeVisible()
 }
 
-const echapperRegex = (texte: string): string => texte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const echapperRegex = (texte: string): string => texte.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
 
 /**
  * Champ nommé par son libellé exact. Le libellé d'un champ obligatoire porte un astérisque masqué aux lecteurs d'écran,
  * mais lu par getByLabel : il est toléré, sans quoi « Nom » trouverait aussi « Nombre de lots ».
  */
 export const champ = (conteneur: Page | Locator, libelle: string): Locator =>
-  conteneur.getByLabel(new RegExp(`^\\s*${echapperRegex(libelle)}\\s*\\*?\\s*$`))
+  conteneur.getByLabel(new RegExp(String.raw`^\s*${echapperRegex(libelle)}\s*\*?\s*$`))
 
 /** Panneau du module (div.panel) nommé par son titre (h3). */
 export const panneau = (page: Page, titre: string | RegExp): Locator =>

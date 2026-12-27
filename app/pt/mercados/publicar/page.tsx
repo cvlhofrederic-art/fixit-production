@@ -27,7 +27,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: 'Publique um pedido de orçamento | VITFIX Portugal',
-    description: 'Receba propostas de profissionais certificados em menos de 2 horas. Gratuito e sem compromisso.',
+    description: 'Receba propostas de profissionais verificados em menos de 2 horas. Gratuito e sem compromisso.',
     locale: 'pt_PT',
     type: 'website',
   },

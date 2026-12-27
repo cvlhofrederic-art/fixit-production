@@ -132,7 +132,7 @@ describe('avertissement du compte recréé (avertissementCompteRecree)', () => {
     const autre = banque('B2', { libelle: '', nature: 'repris_ancien_gestionnaire' })
     const vide = banque('B3', { libelle: 'Jamais servi' })
     expect(avertir([banque('B1'), autre, vide], [...LIGNES_CLOTURE, ecriture('B2', '2026-03-31', 80)])).toEqual({
-      titre: `Des comptes clôturés ont le même IBAN : ${g('Compte principal')}, ${g("Compte repris de l'ancien syndic ou administrateur")}.`,
+      titre: `Des comptes clôturés ont le même IBAN : ${g('Compte principal')}, ${g('Compte repris de l’ancien syndic ou administrateur')}.`,
       conseil:
         'L’argent resté sur eux ne compte pas ici. Saisir le solde d’ouverture de ce compte : le solde du relevé de la banque à la fin du 12/05/2026 (dernier jour connu des comptes clôturés).',
     })

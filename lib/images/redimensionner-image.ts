@@ -55,10 +55,21 @@ interface SourceImage {
   liberer: () => void
 }
 
+/**
+ * Image décodée, orientation EXIF appliquée : une photo de téléphone prise en portrait est enregistrée couchée, avec
+ * une étiquette « tourner de 90° » que le canvas perdrait. Vérifié le 06/12/2026 dans Chromium 156 : avec ou sans
+ * l'option, et par <img>, la photo est redressée. L'option est demandée explicitement pour les autres moteurs ; un
+ * navigateur qui ne la connaît pas refuse l'appel (TypeError) et l'image passe par <img>, qui redresse aussi
+ * (image-orientation: from-image, comportement par défaut depuis 2020). Une image illisible échoue comme avant.
+ */
 async function chargerSource(fichier: Blob): Promise<SourceImage> {
   if (typeof createImageBitmap === 'function') {
-    const bitmap = await createImageBitmap(fichier)
-    return { source: bitmap, largeur: bitmap.width, hauteur: bitmap.height, liberer: () => bitmap.close() }
+    try {
+      const bitmap = await createImageBitmap(fichier, { imageOrientation: 'from-image' })
+      return { source: bitmap, largeur: bitmap.width, hauteur: bitmap.height, liberer: () => bitmap.close() }
+    } catch (erreur) {
+      if (!(erreur instanceof TypeError)) throw erreur
+    }
   }
   const url = URL.createObjectURL(fichier)
   const image = await new Promise<HTMLImageElement>((resoudre, rejeter) => {

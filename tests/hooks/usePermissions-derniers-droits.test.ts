@@ -135,6 +135,26 @@ describe('usePermissions — derniers droits connus du compte', () => {
     expect((await menu()).permissions).toEqual(DEFAUTS_OUVRIER)
   })
 
+  // 26/12/2026 : au rechargement de la page, le rôle arrive après un premier rendu comme artisan, qui déclarait déjà les
+  // droits lus. Les défauts du rôle passaient alors pour définitifs, et l'écran ouvert par le gérant renvoyait à l'accueil.
+  it('rechargement de la page (artisan, puis société) : jamais de défauts du rôle annoncés comme définitifs', async () => {
+    ouvrierConnecte()
+    reponse = async () => new Response(JSON.stringify({ overrides: DEROGATIONS_DU_GERANT }), { status: 200 })
+    const rendus: Array<{ role: string | null; loading: boolean; rapports: boolean }> = []
+    const { rerender, result } = renderHook(({ role }) => {
+      const droits = usePermissions(role, artisan)
+      rendus.push({ role: droits.proTeamRole, loading: droits.loading, rapports: droits.canAccess('rapports') })
+      return droits
+    }, { initialProps: { role: 'artisan' } })
+    expect(result.current.loading).toBe(false)
+
+    rerender({ role: 'pro_societe' })
+    await waitFor(() => expect(result.current).toMatchObject({ loading: false, proTeamRole: 'OUVRIER' }))
+    await waitFor(() => expect(result.current.canAccess('rapports')).toBe(true))
+    expect(rendus.filter((r) => r.role === 'OUVRIER' && !r.loading && !r.rapports)).toEqual([])
+    expect(rendus.some((r) => r.role === 'OUVRIER' && r.loading)).toBe(true)
+  })
+
   it('gérant (aucun rôle d’équipe posé à la connexion) : tout FULL, sans lecture des droits (inchangé)', async () => {
     h.session = { user: { id: SOCIETE }, access_token: 'jeton-de-test' }
     localStorage.setItem(`vitfix_derogations_v1:${SOCIETE}`, JSON.stringify([{ module_id: 'devis', access_level: 'NONE' }]))

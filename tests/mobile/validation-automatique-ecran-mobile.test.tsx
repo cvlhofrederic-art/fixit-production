@@ -12,63 +12,19 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { creerBancEcranMobile, simulationsEcranMobile } from '../helpers/ecran-mobile-simule'
 
-const m = vi.hoisted(() => ({
-  fiche: { id: 'fiche-artisan', user_id: 'compte-artisan', company_name: 'Atelier Test', auto_accept: false },
-  ecritures: [] as Record<string, unknown>[],
-  reponseEcriture: vi.fn(),
-  toastError: vi.fn(),
-  locale: 'fr',
-}))
-
-// Client Supabase. Lectures du chargement : la fiche du compte (`select('*').eq('user_id', …).single()`) et ses
-// prestations (`select('*').eq(…)` attendu tel quel : liste vide). Écriture `update(valeur).eq(colonne, id)
-// .select(colonnes)`, notée à `select` ; sa réponse (`{ data, error, status }`, comme postgrest-js) vient de
-// `m.reponseEcriture`.
-vi.mock('@/lib/supabase', () => {
-  const canal = { on: () => canal }
-  const lecture = (table: string) => Object.assign(Promise.resolve({ data: [], error: null }), {
-    single: async () => ({ data: table === 'profiles_artisan' ? { ...m.fiche } : null, error: null }),
-  })
-  const ecriture = (table: string, valeur: unknown) => ({
-    eq: (colonne: string, id: unknown) => ({
-      select: (colonnes: string) => {
-        m.ecritures.push({ table, valeur, filtre: { [colonne]: id }, colonnes })
-        return m.reponseEcriture()
-      },
-    }),
-  })
-  return {
-    supabase: {
-      auth: { getSession: async () => ({ data: { session: { user: { id: m.fiche.user_id }, access_token: 'jeton-de-test' } } }) },
-      channel: () => canal,
-      removeChannel: () => undefined,
-      from: (table: string) => ({
-        select: () => ({ eq: () => lecture(table) }),
-        update: (valeur: unknown) => ecriture(table, valeur),
-      }),
-    },
-  }
-})
-vi.mock('sonner', () => ({ toast: { error: m.toastError, success: vi.fn(), warning: vi.fn() } }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
-vi.mock('next/image', () => ({ default: () => null }))
-vi.mock('@/lib/i18n/context', () => ({ useTranslation: () => ({ t: (cle: string) => cle, locale: m.locale }) }))
-vi.mock('@/lib/bookings-fetch', () => ({ fetchAllBookings: async () => ({ data: [] }) }))
-vi.mock('@/lib/realtime-reconnect', () => ({ subscribeWithReconnect: () => undefined }))
 // Sections chargées à la demande : seule celle qui reçoit l'interrupteur (Compte) est rendue, réduite à lui.
-vi.mock('next/dynamic', async () => {
-  const { createElement } = await import('react')
-  return {
-    default: () => function SectionReduite(props: { autoAccept?: boolean; toggleAutoAccept?: () => void }) {
-      return props.toggleAutoAccept
-        ? createElement('button', { type: 'button', 'aria-pressed': props.autoAccept, onClick: props.toggleAutoAccept }, 'Validation automatique des RDV')
-        : null
-    },
-  }
-})
+function SectionReduite(props: { autoAccept?: boolean; toggleAutoAccept?: () => void }) {
+  return props.toggleAutoAccept
+    ? <button type="button" aria-pressed={props.autoAccept} onClick={props.toggleAutoAccept}>Validation automatique des RDV</button>
+    : null
+}
 
-import MobileDashboard from '@/app/(commun)/pro/mobile/page'
+// Modules de la page simulés par le banc commun de l'écran mobile (client Supabase décrit dans son en-tête) ; la page
+// est importée à l'ouverture, après vi.doMock. Réponse de l'écriture : `m.reponseEcriture`.
+const m = creerBancEcranMobile()
+for (const [chemin, fabrique] of Object.entries(simulationsEcranMobile(m, SectionReduite))) vi.doMock(chemin, fabrique)
 
 const LIGNE_ECRITE = { data: [{ id: m.fiche.id }], error: null, status: 200 }
 const AUCUNE_LIGNE = { data: [], error: null, status: 200 }
@@ -78,6 +34,7 @@ const RESEAU = 'Connexion au serveur impossible. Vérifiez votre réseau et rée
 /** Ouvre l'écran (la fiche en base sur `depart`), puis l'onglet Compte ; rend l'interrupteur. */
 async function ouvrirCompte(depart = false): Promise<HTMLElement> {
   m.fiche.auto_accept = depart
+  const { default: MobileDashboard } = await import('@/app/(commun)/pro/mobile/page')
   render(<MobileDashboard />)
   fireEvent.click(await screen.findByText('mob.nav.account', {}, { timeout: 5000 }))
   return screen.getByRole('button', { name: 'Validation automatique des RDV' })

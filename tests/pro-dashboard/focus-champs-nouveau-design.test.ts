@@ -99,20 +99,18 @@ describe('focus des champs restés sans repère, nouveau design seulement', () =
     expect(corpsDe(s => s === '.v5-app.dn-app .devis-create .dn-cadre-champ > input:focus')).toContain('outline: 2px solid transparent !important')
   })
 
-  it("formulaire BTP : anneau transparent sur ses champs (couleurs forcées), le sélecteur « Chantier » reprend l'encre", () => {
-    // ChantierSelect est un composant importé : seul select d'un .dv-fg sans la classe jsx- de styled-jsx, il n'a ni
-    // bordure ni halo, et l'anneau transparent de la règle commune lui retirerait son seul repère au clavier. Une règle
-    // plus précise (0,6,1 contre 0,5,1) lui rend l'anneau à l'encre : la règle commune ne doit donc pas passer en
-    // !important, qui l'emporterait quelle que soit la précision.
-    expect(lire('components/DevisFactureFormBTP.tsx')).toContain('<ChantierSelect')
+  it("formulaire BTP : anneau transparent sur ses champs (couleurs forcées), le sélecteur « Chantier » en v5-fi", () => {
+    // ChantierSelect est un composant importé, hors de portée de styled-jsx. Il porte la classe v5-fi depuis le
+    // 18/12/2026 (bordure à l'encre et halo au focus, anneau transparent) : la règle qui lui rendait l'anneau à
+    // l'encre, faute de bordure et de halo, est retirée, sans quoi il serait le seul champ du formulaire à cumuler
+    // anneau, halo et bordure.
+    expect(lire('components/DevisFactureFormBTP.tsx')).toMatch(/<ChantierSelect\s+className="v5-fi"/)
     const toutes = regles(feuille)
     const commune = corpsDe(s => s === '.v5-app.dn-app .dvbtp-root .dv-fg select:focus', toutes)
     expect(commune).toContain('border-color: var(--dn-ink)')
     expect(commune).toContain('outline: 2px solid transparent')
-    expect(commune).not.toContain('!important')
-    const chantier = corpsDe(s => s === '.v5-app.dn-app .dvbtp-root .dv-fg select:not([class*="jsx-"]):focus-visible', toutes)
-    expect(chantier).toContain('outline: 2px solid var(--dn-ink)')
-    expect(chantier).toContain('outline-offset: 2px')
+    expect(corpsDe(s => s.includes('select:not([class*="jsx-"])'), toutes)).toBe('')
+    expect(corpsDe(s => s === '.v5-app.dn-app .v5-fi:focus', toutes)).toContain('box-shadow: 0 0 0 3px var(--dn-yellow-soft)')
   })
 
   it('les champs visés portent leur classe', () => {

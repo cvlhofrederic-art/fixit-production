@@ -5,7 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createClient } from '@supabase/supabase-js'
-import type { CreateListingPayload } from '@/lib/marketplace-btp-types'
+import { annonceSansTelephone } from '@/lib/marketplace-btp-types'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 
 const MARKETPLACE_CATEGORIE_IDS = [
@@ -36,6 +36,10 @@ const listingBodySchema = z.object({
   vendeur_phone: z.string().optional(),
 })
 
+// Filtre « type » de la liste publique : les deux choix de l'écran (MarketplaceProBTPSection : Vente, Location). La
+// valeur entre dans un filtre .or() de la requête faite avec la clé service : toute autre valeur est refusée.
+const typeFiltreSchema = z.enum(['vente', 'location'])
+
 function getAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -61,6 +65,8 @@ export async function GET(req: NextRequest) {
     const ae_only     = searchParams.get('ae_only')       // true → only accessible_ae
     const user_id     = searchParams.get('user_id')       // mes annonces
     const limit       = Math.min(parseInt(searchParams.get('limit') || '50') || 50, 100)
+    // type entre tel quel dans le filtre .or() plus bas : une virgule ou une parenthèse y ajouterait ses conditions.
+    if (type && !typeFiltreSchema.safeParse(type).success) return NextResponse.json({ error: 'Données invalides' }, { status: 400 })
 
     let query = getAdmin()
       .from('marketplace_listings')
@@ -88,7 +94,7 @@ export async function GET(req: NextRequest) {
     if (error) throw error
     // « Mes annonces » (user_id) est propre à un compte, annonces en pause ou vendues comprises : aucun cache ne la
     // garde. La liste publique garde son cache partagé.
-    return NextResponse.json({ listings: data ?? [] }, {
+    return NextResponse.json({ listings: user_id ? data ?? [] : (data ?? []).map(annonceSansTelephone) }, {
       headers: { 'Cache-Control': user_id ? 'private, no-store' : 's-maxage=300, stale-while-revalidate=600' },
     })
   } catch (e) {

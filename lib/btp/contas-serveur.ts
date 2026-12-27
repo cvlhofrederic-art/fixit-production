@@ -182,12 +182,14 @@ export function refusSiNonModifiable(acces: AccesContas, ligne: Pick<LigneConta,
 
 /**
  * Aucune ligne écrite : la conta a changé entre la lecture et l'écriture. Relue pour dire pourquoi : retirée entre-temps
- * (404), remboursée (409 `deja_rembourse`), ou plus une avance de l'employé pour « rembourser » (409 `rien_a_rembourser`).
+ * (404), remboursée (409 `deja_rembourse` ; pour la gestion, selon ce qu'elle voulait faire), ou plus une avance de
+ * l'employé pour « rembourser » (409 `rien_a_rembourser`).
  */
 export async function refusConcurrent(acces: AccesContas, contaId: string, action: string): Promise<NextResponse> {
   if (!(await lireConta(acces.societeId, contaId))) return refusContas(404, 'introuvable')
   if (action === 'rembourser') return refusContas(409, 'rien_a_rembourser')
   if (action === 'passer_societe' && acces.gestion) return refusContas(409, 'rembourse_paye_societe')
+  if (action === 'montant_fige' && acces.gestion) return refusContas(409, 'rembourse_montant_fige')
   return refusContas(409, acces.gestion && action === 'retirer' ? 'rembourse_annuler_avant' : 'deja_rembourse')
 }
 

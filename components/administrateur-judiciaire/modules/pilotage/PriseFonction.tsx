@@ -14,6 +14,7 @@ import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import type { EcheanceCalculee } from '@/lib/administrateur-judiciaire/domain/delais-legaux'
 import { badgeStatutEcheance, type TonPastille } from '@/lib/administrateur-judiciaire/domain/echeances-affichage'
 import { formatEuros } from '@/lib/administrateur-judiciaire/domain/format'
+import { regimeDepuisFondement } from '@/lib/administrateur-judiciaire/domain/fondements'
 import {
   construireChecklistPriseFonction,
   type StatutDiligence,
@@ -90,11 +91,18 @@ export function PriseFonctionModule() {
     3: suffixeDateLimite(compteSepare),
   }
   const statutNotification = notification ? badgeStatutEcheance(notification, AUJOURDHUI_ISO) : null
-  const referenceCourte = (copro.fondement || '').includes('29-1')
-    ? 'L. 1965 art. 29-1'
-    : /\b47\b/.test(copro.fondement || '')
-      ? 'D. 1967 art. 47'
-      : 'D. 1967 art. 46'
+  // Régime non reconnu (fondement vide, mandat ad hoc, dont celui des art. 29-1 A à 29-1 C, administrateur ad hoc de
+  // l'art. 49) : ni l'art. 59 (cas des art. 46 à 48) ni un autre texte n'est affirmé ; indicateur de la notification
+  // neutre, comme la ligne 1 de la check-list, et rapport sur le fondement saisi (réponses du référent métier du
+  // 14/12/2026, #918 · d4 A)
+  const regimeNonReconnu = regimeDepuisFondement(copro.fondement) === null
+  const referenceCourte = regimeNonReconnu
+    ? (copro.fondement || '').trim() || 'fondement à compléter'
+    : (copro.fondement || '').includes('29-1')
+      ? 'L. 1965 art. 29-1'
+      : /\b47\b/.test(copro.fondement || '')
+        ? 'D. 1967 art. 47'
+        : 'D. 1967 art. 46'
   const compteSepareOuvert = diligences.find((diligence) => diligence.id === 3)?.statut === 'Fait'
   return (
     <>
@@ -116,7 +124,7 @@ export function PriseFonctionModule() {
                   docTitle: 'Rapport de prise de fonction',
                   meta: `Ordonnance du ${copro.ordonnance} · ${referenceCourte}`,
                   lines: [
-                    `État des lieux dressé à la prise de fonction ${(copro.fondement || '').includes('29-1') ? "de l'administrateur provisoire" : 'du syndic judiciaire'}.`,
+                    `État des lieux dressé à la prise de fonction ${regimeNonReconnu ? 'du mandataire de justice' : (copro.fondement || '').includes('29-1') ? "de l'administrateur provisoire" : 'du syndic judiciaire'}.`,
                     {
                       h: 'Situation',
                     },
@@ -179,10 +187,15 @@ export function PriseFonctionModule() {
           },
           {
             icon: 'clock',
-            num:
-              notification && notification.dateRetenue ? dateIsoVersFr(notification.dateRetenue).slice(0, 5) : '1 mois',
+            num: regimeNonReconnu
+              ? '—'
+              : notification && notification.dateRetenue
+                ? dateIsoVersFr(notification.dateRetenue).slice(0, 5)
+                : '1 mois',
             lbl: "Notification de l'ordonnance",
-            sub: `${notification ? notification.fondements[0] : 'D. 1967 art. 59'} · ${statutNotification ? statutNotification.label : '1 mois après le prononcé'}`,
+            sub: regimeNonReconnu
+              ? 'à compléter selon le fondement du mandat'
+              : `${notification ? notification.fondements[0] : 'D. 1967 art. 59'} · ${statutNotification ? statutNotification.label : '1 mois après le prononcé'}`,
             accent: statutNotification ? ACCENT_KPI_PAR_TON[statutNotification.kind] : 'gold',
           },
         ]}

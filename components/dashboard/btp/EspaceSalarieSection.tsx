@@ -1,13 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { toast } from 'sonner'
+import { useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
-import { DOSSIER_ENTREPRISE, RUBRIQUES_DOCUMENTS, comparerDocuments, moisLisible, type DocumentSalarieEcran } from '@/lib/btp/documents-salaries'
-import { libelleContrat, libelleRole, messageDocumentsSalaries, type EspaceSalarie } from '@/lib/btp/espace-salarie'
-import { droitsDuPays } from '@/lib/btp/droits-salaries'
-import { chargerEspaceSalarie, retirerDocument } from './espace-salarie/api-documents'
+import { DOSSIER_ENTREPRISE, RUBRIQUES_DOCUMENTS, moisLisible } from '@/lib/btp/documents-salaries'
+import { libelleContrat, libelleRole, messageDocumentsSalaries } from '@/lib/btp/espace-salarie'
+import { useMinhaArea } from '@/hooks/dashboard/useMinhaArea'
 import { BoutonToutTelecharger } from './espace-salarie/BoutonToutTelecharger'
 import { FormulaireDepot } from './espace-salarie/FormulaireDepot'
 import { ListeDocuments } from './espace-salarie/ListeDocuments'
@@ -33,7 +31,7 @@ const nombre = (n: number, isPt: boolean) => n.toLocaleString(isPt ? 'pt-PT' : '
 function Ligne({ libelle, valeur }: { libelle: string; valeur: ReactNode }) {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '.5rem 0', borderBottom: '1px solid #EEE', fontSize: 13, flexWrap: 'wrap' }}>
-      <span style={{ color: '#666' }}>{libelle}</span>
+      <span style={{ color: 'var(--tv-text-secondary, #666)' }}>{libelle}</span>
       <span style={{ fontWeight: 600, textAlign: 'right' }}>{valeur}</span>
     </div>
   )
@@ -41,48 +39,8 @@ function Ligne({ libelle, valeur }: { libelle: string; valeur: ReactNode }) {
 
 export function EspaceSalarieSection({ onNouveauxChange }: { onNouveauxChange?: (nouveaux: number) => void }) {
   const isPt = useLocale() === 'pt'
-  const [espace, setEspace] = useState<EspaceSalarie | null>(null)
-  const [erreur, setErreur] = useState<string | null>(null)
   const [onglet, setOnglet] = useState<Onglet>('documents')
-
-  const appliquer = useCallback((resultat: Awaited<ReturnType<typeof chargerEspaceSalarie>>) => {
-    if (!resultat.ok) { setErreur(resultat.code); return }
-    setErreur(null)
-    setEspace(resultat.espace)
-  }, [])
-  const charger = useCallback(() => chargerEspaceSalarie().then(appliquer), [appliquer])
-
-  // Chargement à l'ouverture ; une réponse arrivée après la fermeture de l'écran est ignorée.
-  useEffect(() => {
-    let actif = true
-    void chargerEspaceSalarie().then(resultat => { if (actif) appliquer(resultat) })
-    return () => { actif = false }
-  }, [appliquer])
-
-  const documents = espace?.documents ?? []
-  const nouveaux = documents.filter(d => !d.deposeParSalarie && !d.consulteLe).length
-  useEffect(() => { if (espace) onNouveauxChange?.(nouveaux) }, [espace, nouveaux, onNouveauxChange])
-
-  // La première ouverture marque le document comme lu côté serveur : l'écran le suit sans tout recharger.
-  const marquerOuvert = (document: DocumentSalarieEcran) => {
-    if (document.consulteLe || document.deposeParSalarie || document.membreId === null) return
-    const maintenant = new Date().toISOString()
-    setEspace(e => e && { ...e, documents: e.documents.map(d => (d.id === document.id ? { ...d, consulteLe: maintenant } : d)) })
-  }
-  // « Tout télécharger » : le serveur a noté comme reçus tous les documents de sa fiche.
-  const marquerToutOuvert = () => {
-    const maintenant = new Date().toISOString()
-    setEspace(e => e && { ...e, documents: e.documents.map(d => (d.consulteLe || d.deposeParSalarie ? d : { ...d, consulteLe: maintenant })) })
-  }
-
-  const retirer = async (document: DocumentSalarieEcran) => {
-    const resultat = await retirerDocument(document.id)
-    if (!resultat.ok) { toast.error(messageDocumentsSalaries(resultat.code, isPt)); return }
-    toast.success(isPt ? 'Justificativo removido.' : 'Justificatif retiré.')
-    setEspace(e => e && { ...e, documents: e.documents.filter(d => d.id !== document.id) })
-  }
-
-  const droits = useMemo(() => droitsDuPays(espace?.societe.pays ?? (isPt ? 'PT' : 'FR')), [espace?.societe.pays, isPt])
+  const { espace, erreur, charger, documents, nouveaux, marquerOuvert, marquerToutOuvert, retirer, ajouter, droits } = useMinhaArea(isPt, onNouveauxChange)
 
   const titre = (
     <div className="v5-pg-t">
@@ -181,13 +139,13 @@ export function EspaceSalarieSection({ onNouveauxChange }: { onNouveauxChange?: 
         {documentsEntreprise}
         <div className="v5-card">
           <div className="v5-st" style={{ marginBottom: '.25rem' }}>{isPt ? 'Enviar um justificativo à empresa' : 'Envoyer un justificatif à votre employeur'}</div>
-          <p style={{ fontSize: 12, color: '#666', margin: '0 0 .5rem' }}>
+          <p className="aide-champ" style={{ fontSize: 12, color: 'var(--tv-text-mid, #666)', margin: '0 0 .5rem' }}>
             {isPt
               ? 'Baixa médica, justificação de uma falta, certificado… A empresa recebe-o na sua ficha.'
               : 'Arrêt de travail, justificatif d’absence, certificat… Votre employeur le reçoit dans votre fiche.'}
           </p>
           <FormulaireDepot membreId={fiche.id} isPt={isPt} categories={['justificatif']} libelleBouton={isPt ? 'Enviar' : 'Envoyer'}
-            onDepose={(document) => setEspace(e => e && { ...e, documents: [document, ...e.documents].sort(comparerDocuments) })} />
+            onDepose={ajouter} />
         </div>
       </div>
     )
@@ -205,7 +163,7 @@ export function EspaceSalarieSection({ onNouveauxChange }: { onNouveauxChange?: 
             <Ligne libelle={isPt ? 'Tipo de contrato' : 'Type de contrat'} valeur={libelleContrat(fiche.typeContrat, isPt) || (isPt ? 'Não indicado' : 'Non renseigné')} />
             <Ligne libelle={isPt ? 'Horário semanal' : 'Durée hebdomadaire'}
               valeur={fiche.heuresHebdo ? `${nombre(fiche.heuresHebdo, isPt)} ${isPt ? 'horas por semana' : 'heures par semaine'}` : (isPt ? 'Não indicado' : 'Non renseignée')} />
-            <p style={{ fontSize: 11, color: '#888', margin: '.5rem 0 0' }}>
+            <p className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', margin: '.5rem 0 0' }}>
               {isPt
                 ? 'Informações da sua ficha no Vitfix. Em caso de diferença, fazem fé o contrato assinado e o recibo de vencimento: fale com o seu responsável.'
                 : 'Informations de votre fiche dans Vitfix. En cas d’écart, votre contrat signé et votre fiche de paie font foi : parlez-en à votre responsable.'}
@@ -223,13 +181,13 @@ export function EspaceSalarieSection({ onNouveauxChange }: { onNouveauxChange?: 
     if (!relie) contenu = nonRelie
     else contenu = (
       <div className="v5-card">
-        <p style={{ fontSize: 12, color: '#666', margin: '0 0 .5rem' }}>
+        <p className="aide-champ" style={{ fontSize: 12, color: 'var(--tv-text-mid, #666)', margin: '0 0 .5rem' }}>
           {isPt
             ? 'Horas registadas no registo de horas, nos últimos 12 meses. Um registo ainda aberto (sem hora de saída) só é contado depois de fechado.'
             : 'Heures enregistrées par le pointage, sur les 12 derniers mois. Un pointage encore ouvert (sans heure de départ) n’est compté qu’une fois fermé.'}
         </p>
         {espace.heures.length === 0
-          ? <p style={{ fontSize: 13, color: '#888' }}>{isPt ? 'Nenhuma hora registada nos últimos 12 meses.' : 'Aucune heure pointée sur les 12 derniers mois.'}</p>
+          ? <p className="etat-vide" style={{ fontSize: 13, color: '#888' }}>{isPt ? 'Nenhuma hora registada nos últimos 12 meses.' : 'Aucune heure pointée sur les 12 derniers mois.'}</p>
           : (
             <div style={{ overflowX: 'auto' }}>
               <table className="v5-dt">
@@ -247,7 +205,7 @@ export function EspaceSalarieSection({ onNouveauxChange }: { onNouveauxChange?: 
                       <td style={{ textAlign: 'right' }}>{m.jours}</td>
                       <td style={{ textAlign: 'right', fontWeight: 600 }}>
                         {nombre(m.heures, isPt)} h
-                        {m.ouverts > 0 && <div style={{ fontSize: 10, color: '#EF6C00', fontWeight: 400 }}>{isPt ? `${m.ouverts} registo(s) aberto(s)` : `${m.ouverts} pointage(s) ouvert(s)`}</div>}
+                        {m.ouverts > 0 && <div className="salarie-detail" style={{ fontSize: 10, color: 'var(--tv-warn, #EF6C00)', fontWeight: 400 }}>{isPt ? `${m.ouverts} registo(s) aberto(s)` : `${m.ouverts} pointage(s) ouvert(s)`}</div>}
                       </td>
                     </tr>
                   ))}
@@ -268,7 +226,7 @@ export function EspaceSalarieSection({ onNouveauxChange }: { onNouveauxChange?: 
               {rubrique.regles.map(regle => (
                 <li key={regle.texte} style={{ fontSize: 13 }}>
                   {regle.texte}
-                  <span style={{ display: 'block', fontSize: 11, color: '#888' }}>{regle.source}</span>
+                  <span className="salarie-detail" style={{ display: 'block', fontSize: 11, color: 'var(--tv-text-mid, #888)' }}>{regle.source}</span>
                 </li>
               ))}
             </ul>

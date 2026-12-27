@@ -12,8 +12,9 @@ import { grafo, noFilAriane, noWebPage } from '@/lib/seo/pt-schemas'
 import { concelhosDaGrelha } from '@/lib/seo/pt-meta'
 
 export const metadata: Metadata = {
-  // Titre sans marque : le template de app/pt/layout.tsx l'ajoute (« … | VITFIX »), phase 1 SEO PT, point 1.4.
-  title: 'Profissionais de construção verificados em Portugal',
+  // Marque écrite ici : le template « %s | VITFIX » de app/pt/layout.tsx ne s'applique qu'aux segments enfants, pas à la page
+  // de son propre segment (/pt/ sortait sans la marque, audit SEO de décembre 2026). 60 caractères, marque comprise.
+  title: { absolute: 'Profissionais de construção verificados em Portugal | VITFIX' },
   description:
     `Profissionais verificados em ${concelhosDaGrelha('curta')}: canalizador, eletricista, pintor. Orçamento grátis por WhatsApp.`,
   // L'objet alternates de la page remplace celui de app/pt/layout.tsx (Next ne fusionne pas ses clés) : la

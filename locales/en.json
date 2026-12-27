@@ -475,23 +475,21 @@
     "contactDpo": "For any questions about your data, contact our DPO:"
   },
   "cookie": {
-    "title": "Cookie settings",
-    "description": "This site uses cookies to improve your experience.",
-    "acceptAll": "Accept all",
-    "rejectAll": "Reject all",
+    "accept": "Accept all",
+    "decline": "Reject all",
     "customize": "Customise",
-    "save": "Save preferences",
+    "hideDetails": "Hide details",
+    "savePrefs": "Save my choices",
+    "fullMessage": "We use cookies to keep the site running properly and, with your consent, to improve your experience. You can customise your choices.",
+    "consentLabel": "Cookie consent",
     "necessary": "Essential",
-    "necessaryDesc": "Required for the site to function properly",
-    "analytics": "Analytics",
-    "analyticsDesc": "Help us understand how you use the site",
-    "marketing": "Marketing",
-    "marketingDesc": "Allow personalised advertising",
-    "preferences": "Preferences",
-    "preferencesDesc": "Remember your settings and choices",
-    "always": "Always active",
-    "moreInfo": "Learn more",
-    "privacyLink": "Privacy policy"
+    "necessaryDesc": "Required for the site to function properly (session, sign-in)",
+    "performanceLabel": "Performance",
+    "performanceDesc": "Help us understand how you use the site (analytics)",
+    "personalizationLabel": "Personalisation",
+    "personalizationDesc": "Remember your preferences for a better experience",
+    "advertisingLabel": "Advertising",
+    "advertisingDesc": "Allow relevant ads to be shown"
   },
   "meta": {
     "defaultTitle": "VITFIX — Find a verified professional near you",
@@ -1165,64 +1163,345 @@
   },
   "legal": {
     "title": "Legal notices",
-    "editor": "Publisher",
-    "host": "Hosting",
-    "ip": "Intellectual property",
-    "responsibility": "Liability",
-    "links": "External links",
-    "personalData": "Personal data",
-    "cookies": "Cookies",
-    "law": "Applicable law",
-    "contact": "Contact",
-    "lastUpdate": "Last updated"
+    "subtitle": "In accordance with the applicable legislation on information society services and electronic commerce.",
+    "editor": {
+      "title": "Website publisher"
+    },
+    "hosting": {
+      "title": "Hosting",
+      "company": "Hosting provider",
+      "address": "Address",
+      "country": "United States",
+      "website": "Website"
+    },
+    "ip": {
+      "title": "Intellectual property",
+      "p1": "All content on the Vitfix website (texts, images, logos, icons, videos, databases, software) is protected by Portuguese and international intellectual property laws.",
+      "p2": "Any reproduction, representation, modification, publication or adaptation of all or part of the elements of the site, by any means or process whatsoever, is prohibited without the prior written authorisation of VITFIX.",
+      "p3": "Any unauthorised exploitation of the site or its content will be considered an infringement and will be subject to legal action in accordance with the applicable legislation."
+    },
+    "trademark": {
+      "title": "Trademarks",
+      "p1": "The “Vitfix” trademarks, the Vitfix logo and all figurative or non-figurative marks appearing on the site are trademarks registered, or in the process of being registered, by VITFIX. Any unauthorised use of these trademarks constitutes an infringement that may give rise to legal proceedings."
+    },
+    "liability": {
+      "title": "Limitation of liability",
+      "p1": "VITFIX cannot be held liable for direct or indirect damage caused to the user's equipment when accessing the site. VITFIX accepts no liability for any use that may be made of the information and content on the site.",
+      "p2": "VITFIX undertakes to secure the site as well as possible; however, it cannot be held liable if unwanted data is imported and installed on its site without its knowledge."
+    },
+    "links": {
+      "title": "Hyperlinks",
+      "p1": "The site may contain hyperlinks to other websites. VITFIX has no control over these sites and accepts no liability for their content or for the processing of personal data they carry out."
+    },
+    "data": {
+      "title": "Personal data",
+      "p1": "In accordance with the General Data Protection Regulation (GDPR — EU 2016/679) and the applicable legislation, you have the rights of access, rectification, erasure and portability in respect of your data.",
+      "p2": "To exercise your rights, or for any question concerning the protection of your personal data, you can contact us:",
+      "p3": "You may also lodge a complaint with the competent data protection authority:"
+    },
+    "law": {
+      "title": "Applicable law",
+      "p1": "These legal notices are governed by Portuguese law. In the event of a dispute, and after an attempt at amicable settlement, exclusive jurisdiction is conferred on the Portuguese courts."
+    }
   },
   "cgu": {
-    "title": "Terms of Service",
-    "object": "Purpose",
-    "access": "Access to the platform",
-    "registration": "Registration",
-    "obligations": "User obligations",
-    "services": "Services",
-    "pricing": "Pricing",
-    "payment": "Payment",
-    "cancellation": "Cancellation",
-    "liability": "Liability",
-    "ip": "Intellectual property",
-    "personalData": "Personal data",
-    "modification": "Modifications",
-    "termination": "Termination",
-    "law": "Applicable law",
-    "disputes": "Disputes",
-    "mediator": "Mediator",
-    "contact": "Contact",
-    "lastUpdate": "Last updated"
+    "title": "Terms and Conditions of Use",
+    "lastUpdate": "Last updated: 1 January 2026",
+    "preamble": {
+      "title": "Preamble",
+      "p1": "These Terms and Conditions of Use (hereinafter the “Terms”) govern access to and use of the Vitfix platform, published by VITFIX.",
+      "p2": "By accessing the platform, the User acknowledges having read these Terms and undertakes to comply with them. The Terms are drawn up in accordance with the following legal texts:",
+      "law1": "Decree-Law No. 7/2004 of 7 January — Electronic Commerce",
+      "law2": "Law No. 67/98 of 26 October — Personal Data Protection",
+      "law3": "Regulation (EU) 2016/679 of 27 April 2016 (GDPR)",
+      "law4": "Consumer Protection Law (Law No. 24/96 of 31 July)",
+      "law5": "Directive 2011/83/EU on consumer rights"
+    },
+    "art1": {
+      "title": "Article 1 — Definitions",
+      "platform": {
+        "label": "“Platform”:",
+        "desc": "the Vitfix website and its associated applications."
+      },
+      "user": {
+        "label": "“User”:",
+        "desc": "any natural or legal person who accesses the Platform."
+      },
+      "client": {
+        "label": "“Client”:",
+        "desc": "a User who engages the services of a Professional through the Platform."
+      },
+      "artisan": {
+        "label": "“Professional”:",
+        "desc": "a construction professional who is registered on the Platform and offers their services."
+      },
+      "service": {
+        "label": "“Service”:",
+        "desc": "a service offered by a Professional and bookable through the Platform."
+      },
+      "booking": {
+        "label": "“Booking”:",
+        "desc": "a commitment made by a Client for work to be carried out by a Professional."
+      },
+      "account": {
+        "label": "“Account”:",
+        "desc": "a personal space created by a User on the Platform."
+      }
+    },
+    "art2": {
+      "title": "Article 2 — Purpose",
+      "p1": "The purpose of the Platform is to connect Clients with qualified Professionals for the performance of maintenance, repair and improvement work.",
+      "p2": "Vitfix acts as a technical intermediary and is not a party to the contract entered into between the Client and the Professional. Vitfix does not directly provide the professional services."
+    },
+    "art3": {
+      "title": "Article 3 — Registration and user account",
+      "sub1": {
+        "title": "3.1 Account creation",
+        "p1": "Access to certain features of the Platform requires the creation of an account. The User undertakes to provide accurate and up-to-date information when registering."
+      },
+      "sub2": {
+        "title": "3.2 Account security",
+        "p1": "The User is solely responsible for the confidentiality of their login details and for all activity carried out under their account. In the event of unauthorised use, the User must inform Vitfix immediately."
+      },
+      "sub3": {
+        "title": "3.3 Professional accounts",
+        "p1": "Professionals wishing to offer their services must provide additional documents:",
+        "req1": "Portuguese tax identification number (NIF/NIPC)",
+        "req2": "Certificate of professional insurance (professional liability)",
+        "req3": "Qualifications and certifications, where applicable (RGE, Qualibat, etc.)",
+        "p2": "Vitfix reserves the right to verify this information and to refuse or suspend any account that does not meet the required quality criteria."
+      }
+    },
+    "art4": {
+      "title": "Article 4 — Services offered",
+      "p1": "The Platform allows Clients to search for, compare and book Professionals for different types of work (plumbing, electrical work, locksmithing, etc.).",
+      "p2": "Each Professional's profile shows the following information:",
+      "item1": "Specialties and service area",
+      "item2": "Indicative prices or fixed-price packages",
+      "item3": "Ratings and reviews from previous clients",
+      "item4": "Availability and time slots"
+    },
+    "art5": {
+      "title": "Article 5 — Booking and performance of the work",
+      "sub1": {
+        "title": "5.1 Booking process",
+        "p1": "The Client selects a Professional, chooses an available time slot and confirms their booking. A confirmation is sent by email to both parties."
+      },
+      "sub2": {
+        "title": "5.2 Confirmation by the professional",
+        "p1": "The Professional has a set period in which to accept or decline the booking. If there is no response within that period, the booking is automatically cancelled."
+      },
+      "sub3": {
+        "title": "5.3 Cancellation",
+        "p1": "The Client may cancel their booking in accordance with the cancellation conditions displayed. The Professional may also cancel in the event of force majeure or justified unavailability."
+      },
+      "sub4": {
+        "title": "5.4 Performance of the work",
+        "p1": "The Professional undertakes to carry out the work professionally, in accordance with the recognised standards of the trade and the regulations in force. A quote may be drawn up before any work exceeding the amount initially estimated."
+      }
+    },
+    "art6": {
+      "title": "Article 6 — Obligations of the user",
+      "intro": "The User undertakes:",
+      "item1": "Not to use the Platform for purposes that are unlawful or contrary to these Terms",
+      "item2": "To provide accurate and up-to-date information",
+      "item3": "Not to impersonate any third party",
+      "item4": "Not to attempt to impair the operation of the Platform",
+      "item5": "To respect the intellectual property rights of Vitfix and of third parties",
+      "item6": "Not to publish defamatory, insulting or discriminatory content",
+      "item7": "Not to circumvent the Platform's security systems",
+      "item8": "Not to use automated systems (bots, scrapers) without authorisation"
+    },
+    "art7": {
+      "title": "Article 7 — Obligations of the professional",
+      "intro": "The Professional undertakes:",
+      "item1": "To hold all the qualifications, insurance and authorisations required to carry out their activity",
+      "item2": "To provide quality services in accordance with the standards in force",
+      "item3": "To honour the prices advertised and to draw up clear quotes",
+      "item4": "To keep the appointments and times agreed",
+      "item5": "To inform the Client of any difficulty or necessary change"
+    },
+    "art8": {
+      "title": "Article 8 — Pricing and payment",
+      "p1": "Prices for the work are set freely by the Professionals. Vitfix may charge a commission on transactions made through the Platform.",
+      "p2": "Payments are secure and are processed through our certified payment partners. Payment details are available on the dedicated page.",
+      "p3": "In the event of a dispute over the amount invoiced, the Client may contact Vitfix customer support to obtain mediation."
+    },
+    "art9": {
+      "title": "Article 9 — Liability of Vitfix",
+      "p1": "As a technical intermediary, Vitfix cannot be held liable for:",
+      "item1": "The quality of the services performed by the Professionals",
+      "item2": "Damage resulting from the use of a Professional's services",
+      "item3": "Disputes between Clients and Professionals",
+      "p2": "Vitfix nevertheless undertakes to use all reasonable means to ensure the quality of the Platform and to facilitate the resolution of disputes."
+    },
+    "art10": {
+      "title": "Article 10 — Personal data",
+      "p1": "Vitfix collects and processes personal data in accordance with the GDPR and the applicable legislation. The data collected is necessary for the operation of the Platform and the provision of the services.",
+      "p2": "In accordance with the regulations, you have the following rights:",
+      "right1": "Right of access to your personal data",
+      "right2": "Right to rectification of inaccurate data",
+      "right3": "Right to erasure (“right to be forgotten”)",
+      "right4": "Right to portability of your data",
+      "right5": "Right to object to processing",
+      "right6": "Right to restriction of processing",
+      "p3": "To exercise your rights, contact our DPO:",
+      "p4": "You may also lodge a complaint with the competent data protection authority",
+      "p5": "For more information, see our",
+      "privacyLink": "Privacy Policy"
+    },
+    "art11": {
+      "title": "Article 11 — Intellectual property",
+      "p1": "All elements of the Platform (texts, images, logos, software, databases) are the exclusive property of VITFIX and are protected by intellectual property law.",
+      "p2": "Any reproduction, even partial, of these elements is strictly prohibited without the prior written authorisation of VITFIX."
+    },
+    "art12": {
+      "title": "Article 12 — Mediation and disputes",
+      "p1": "In the event of a dispute, the Client may refer the matter, free of charge, to a consumer mediator in accordance with the applicable legislation.",
+      "p2": "The Client may also use the European Online Dispute Resolution (ODR) platform:"
+    },
+    "art13": {
+      "title": "Article 13 — Changes to the Terms",
+      "p1": "Vitfix reserves the right to change these Terms at any time. Users will be informed of any substantial change by notification on the Platform or by email.",
+      "p2": "Continued use of the Platform after notification constitutes acceptance of the new Terms.",
+      "p3": "If the User does not accept the changes, they may delete their account in accordance with Article 3."
+    },
+    "art14": {
+      "title": "Article 14 — Applicable law and jurisdiction",
+      "p1": "These Terms are governed by Portuguese law.",
+      "p2": "In the event of a dispute, and after any attempt at amicable settlement has failed, the competent courts for the area of VITFIX's registered office will have exclusive jurisdiction."
+    },
+    "contact": {
+      "title": "Contact",
+      "intro": "For any question concerning these Terms, you can contact us:",
+      "email": "General email:",
+      "dpo": "Data protection officer:"
+    }
   },
   "privacy": {
     "title": "Privacy Policy",
-    "intro": "VITFIX is committed to protecting your personal data.",
-    "dataCollected": "Data collected",
-    "purpose": "Purpose of processing",
-    "legalBasis": "Legal basis",
-    "retention": "Retention period",
-    "rights": "Your rights",
-    "cookies": "Cookies",
-    "contact": "Contact DPO",
-    "lastUpdate": "Last updated"
+    "collection": {
+      "title": "Data collection",
+      "p1": "Vitfix collects the personal data necessary for the operation of the platform: first name, last name, email address, telephone number, postal address, geolocation data (with your consent) and information about the work requested."
+    },
+    "usage": {
+      "title": "Use of data",
+      "intro": "Your personal data is used to:",
+      "item1": "Manage your account and your bookings",
+      "item2": "Connect clients with professionals",
+      "item3": "Improve our services and personalise your experience",
+      "item4": "Send you notifications about your bookings and our services"
+    },
+    "protection": {
+      "title": "Data protection",
+      "p1": "Vitfix implements appropriate technical and organisational measures to protect your personal data against any unauthorised access, alteration, disclosure or destruction. Our servers are hosted by Cloudflare (SOC 2 certified) and our databases by Supabase with encryption at rest.",
+      "subProcessorsTitle": "Processors and third-party services",
+      "subProcessorsIntro": "Your data may be processed by the following processors, as part of the operation of the platform:",
+      "subProcessorCloudflare": "Cloudflare (website hosting and delivery, United States)",
+      "subProcessorSupabase": "Supabase (database and authentication, Frankfurt, European Union; its support team may access it from the United States and Singapore)",
+      "subProcessorStripe": "Stripe (payment processing, Ireland)",
+      "subProcessorSentry": "Sentry (error monitoring, United States)",
+      "subProcessorResend": "Resend (sending of transactional emails, United States)",
+      "subProcessorUpstash": "Upstash (rate limiting and caching, United States)",
+      "subProcessorLangfuse": "Langfuse (AI quality monitoring, Germany)",
+      "subProcessorDocuseal": "Docuseal (electronic signature of documents, United States)",
+      "subProcessorGroq": "Groq (AI inference infrastructure for the conversational agents, United States)",
+      "subProcessorTavily": "Tavily (web search for the AI materials agent, United States)",
+      "subProcessorOpenrouter": "OpenRouter (backup LLM provider for the AI agents, United States)"
+    },
+    "rights": {
+      "title": "Your rights",
+      "intro": "In accordance with the GDPR, you have the following rights over your personal data:",
+      "access": {
+        "label": "Right of access:",
+        "desc": "obtain confirmation that your data is being processed and receive a copy of it."
+      },
+      "rectification": {
+        "label": "Right to rectification:",
+        "desc": "correct inaccurate or incomplete data."
+      },
+      "erasure": {
+        "label": "Right to erasure:",
+        "desc": "request the deletion of your data in the cases provided for by law."
+      },
+      "portability": {
+        "label": "Right to portability:",
+        "desc": "receive your data in a structured, machine-readable format."
+      },
+      "opposition": {
+        "label": "Right to object:",
+        "desc": "object to the processing of your data on legitimate grounds."
+      },
+      "contactInfo": "To exercise your rights, write to our contact for personal data:"
+    },
+    "cookies": {
+      "title": "Cookies",
+      "p1": "Vitfix uses cookies that are strictly necessary for the operation of the platform (authentication, language preferences). No advertising or tracking cookies are used. For more information, see our dedicated page on cookies."
+    },
+    "retention": {
+      "title": "Retention period",
+      "p1": "Your personal data is kept for as long as necessary for the purposes for which it was collected. Account data is kept for the entire duration of your registration and deleted within 30 days after the deletion of your account.",
+      "exceptions": "The exceptions include quotes, invoices and other accounting documents, which are kept for 10 years as required by law, and the security log (date and IP address of sensitive account operations), which is kept for 1 year. What is deleted and what is kept is described in detail on the page",
+      "lienSuppression": "Delete your Vitfix Pro account (in Portuguese)"
+    },
+    "contact": {
+      "title": "Contact",
+      "p1": "For any question concerning the protection of your personal data, you can write to our contact for personal data:"
+    }
   },
   "cookies": {
     "title": "Cookie Policy",
-    "intro": "Learn about the cookies used on VITFIX",
-    "whatAreCookies": "What are cookies?",
-    "typesUsed": "Types of cookies used",
-    "essential": "Essential cookies",
-    "analytics": "Analytics cookies",
-    "marketing": "Marketing cookies",
-    "preferences": "Preference cookies",
-    "manage": "How to manage cookies",
-    "thirdParty": "Third-party cookies",
-    "retention": "Cookie retention period",
-    "moreInfo": "More information",
-    "lastUpdate": "Last updated"
+    "lastUpdate": "Last updated: 1 January 2026",
+    "what": {
+      "title": "What is a cookie?",
+      "p1": "A cookie is a small text file stored on your device (computer, tablet, smartphone) when you visit a website. It allows the site to remember certain information in order to improve your browsing experience."
+    },
+    "used": {
+      "title": "Cookies used on Vitfix"
+    },
+    "necessary": {
+      "title": "Strictly necessary cookies",
+      "badge": "Always active",
+      "desc": "These cookies are essential for the operation of the platform. They enable secure authentication, session management and essential preferences (language, theme). They cannot be disabled."
+    },
+    "table": {
+      "name": "Name",
+      "duration": "Duration",
+      "purpose": "Purpose",
+      "session": "Session",
+      "authSupabase": "Supabase authentication",
+      "sevenDays": "7 days",
+      "keepSession": "Maintaining the session"
+    },
+    "performance": {
+      "title": "Performance cookies",
+      "badge": "Not used",
+      "desc": "Vitfix does not currently use any performance or analytics cookies. We do not track your browsing for statistical purposes."
+    },
+    "personalization": {
+      "title": "Personalisation cookies",
+      "badge": "Not used",
+      "desc": "Vitfix does not use third-party personalisation cookies. Your preferences (language, location) are managed through your user account."
+    },
+    "advertising": {
+      "title": "Advertising cookies",
+      "badge": "Not used",
+      "desc": "Vitfix does not use any advertising or tracking cookies. We do not share your browsing data with advertising networks."
+    },
+    "rights": {
+      "title": "Managing your cookies",
+      "p1": "You can change your cookie preferences at any time directly in your browser settings.",
+      "p2": "Here is how to manage cookies in the main browsers:",
+      "chrome": "Chrome: Settings → Privacy and security → Cookies",
+      "firefox": "Firefox: Settings → Privacy & Security → Cookies",
+      "safari": "Safari: Preferences → Privacy → Cookies",
+      "edge": "Edge: Settings → Cookies and site permissions",
+      "warning": "Please note: deleting necessary cookies may affect the operation of the platform (sign-out, loss of preferences)."
+    },
+    "contact": {
+      "title": "Contact",
+      "p1": "For any question concerning cookies, contact us:"
+    }
   },
   "about": {
     "title": "About VITFIX",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { getAlternateUrls, translateUrl } from '@/lib/i18n/url-translator'
+import { EN_SERVICE_PAGES } from '@/lib/data/en-services-data'
 
 describe('translateUrl', () => {
   describe('home', () => {
@@ -27,6 +28,16 @@ describe('translateUrl', () => {
 
     it('FR mentions-legales → EN legal-notices', () => {
       expect(translateUrl('/fr/mentions-legales', 'en')).toBe('/en/legal-notices')
+    })
+
+    it.each([
+      ['/fr/confidentialite', '/pt/privacidade', '/en/privacy'],
+      ['/fr/confidentialite/mes-donnees', '/pt/privacidade/meus-dados', '/en/privacy/my-data'],
+      ['/fr/cookies', '/pt/politica-cookies', '/en/cookie-policy'],
+    ])('%s, %s et %s mènent l’une à l’autre', (fr, pt, en) => {
+      for (const page of [fr, pt, en]) {
+        expect((['fr', 'pt', 'en'] as const).map((langue) => translateUrl(`${page}/`, langue))).toEqual([fr, pt, en])
+      }
     })
 
     it('FR comment-ca-marche → PT como-funciona', () => {
@@ -65,8 +76,15 @@ describe('translateUrl', () => {
     })
 
     it('Porto page → NL (no equivalent) → null', () => {
-      // Pas de page Porto en NL → drapeau caché.
+      // Les pages Porto NL et ES (lib/data/investor-pages-data.ts) restent hors du sélecteur : cinq drapeaux ne tiennent
+      // pas dans l'en-tête de bureau entre 768 et ~920 px (mesure du 19/12/2026). Drapeau caché.
       expect(translateUrl('/fr/plombier-porto', 'nl')).toBeNull()
+    })
+
+    it('page pour anglophones → FR, NL, ES (aucun équivalent) → null', () => {
+      for (const loc of ['fr', 'nl', 'es'] as const) {
+        expect(translateUrl('/en/english-speaking-plumber-porto', loc)).toBeNull()
+      }
     })
   })
 
@@ -127,5 +145,23 @@ describe('getAlternateUrls', () => {
 
   it('returns null for an unknown page', () => {
     expect(getAlternateUrls('/fr/this-does-not-exist')).toBeNull()
+  })
+})
+
+// Le sélecteur de langue (components/common/LanguageSwitcher.tsx) n'affiche un drapeau que si translateUrl connaît
+// l'équivalent : le drapeau PT des pages anglaises du Porto doit mener où mène leur lien « português »
+// (app/en/[slug]/page.tsx), y compris sur les deux pages pour anglophones, qui n'avaient aucun sélecteur.
+describe('pages anglaises du Porto : drapeau PT aligné sur le lien « português »', () => {
+  it('le drapeau PT des pages anglaises mène là où mène leur lien « português »', () => {
+    const pagesAvecLien = EN_SERVICE_PAGES.filter((p) => p.ptEquivalentSlug)
+    expect(pagesAvecLien).toHaveLength(4)
+    expect(Object.fromEntries(pagesAvecLien.map((p) => [p.slug, translateUrl(`/en/${p.slug}/`, 'pt')]))).toEqual(
+      Object.fromEntries(pagesAvecLien.map((p) => [p.slug, `/pt/servicos/${p.ptEquivalentSlug}`])),
+    )
+  })
+
+  it('depuis la page PT, le drapeau EN mène à la page générale, pas à celle pour anglophones', () => {
+    expect(translateUrl('/pt/servicos/canalizador-porto', 'en')).toBe('/en/plumber-porto')
+    expect(translateUrl('/pt/servicos/eletricista-porto', 'en')).toBe('/en/electrician-porto')
   })
 })
