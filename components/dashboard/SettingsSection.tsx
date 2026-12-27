@@ -15,6 +15,7 @@ import type { Artisan } from '@/lib/types'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { paysOuLangue } from '@/lib/btp/pays-societe'
 import type { Country } from '@/lib/config/companyTypes'
+import { espaceDuDesign } from '@/lib/design-pro/preference'
 import { useThemeVars } from './useThemeVars'
 import { TEXTES_LEGAUX } from './reglages-textes-legaux'
 import { EXEMPLES_VILLES, TEXTES_ZONES } from './reglages-zones'
@@ -55,8 +56,6 @@ interface SettingsSectionProps {
    * affiché, et la page reste en lecture seule. Absent : faux.
    */
   ficheEnTeteSeulement?: boolean
-  /** Ce compte peut choisir le design final (designFinalPermis, lib/design-pro/preference.ts), décidé par la page. Absent : faux. */
-  designFinalPermis?: boolean
   profilePhotoPreview: string
   setProfilePhotoPreview: (v: string) => void
   profilePhotoFile: File | null
@@ -863,7 +862,7 @@ function sousTitreMonProfil(isPt: boolean, lectureSeule: boolean): string {
 export default function SettingsSection({
   artisan, initials, orgRole, pays, settingsForm, setSettingsForm,
   savingSettings, saveSettings, autoAccept, toggleAutoAccept, ficheModifiable = true, ficheEnTeteSeulement = false,
-  designFinalPermis = false, profilePhotoPreview, setProfilePhotoPreview, profilePhotoFile, setProfilePhotoFile,
+  profilePhotoPreview, setProfilePhotoPreview, profilePhotoFile, setProfilePhotoFile,
   profilePhotoUploading, uploadDocument, setProfilePhotoUploading,
   uploadMsg, setUploadMsg,
 }: SettingsSectionProps) {
@@ -1151,8 +1150,8 @@ export default function SettingsSection({
 
           {/* RIGHT COLUMN */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Design du tableau de bord (artisan et société BTP) : Nouveau ou Rétro, choix du compte, retrouvé sur ses autres appareils (06/12/2026). Le super admin y a aussi Final, dans l'espace société (23/12/2026). */}
-            {isV5 && <CarteDesign isPt={isPt} finalPermis={designFinalPermis} />}
+            {/* Design du tableau de bord (artisan et société BTP) : choix du compte, retrouvé sur ses autres appareils (06/12/2026). Une société a en plus le design final (27/12/2026). */}
+            {isV5 && <CarteDesign isPt={isPt} espace={espaceDuDesign(orgRole)} />}
 
             {/* Auto-accept card */}
             {!masquerNonTransmis && (

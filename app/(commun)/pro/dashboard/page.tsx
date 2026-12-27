@@ -22,8 +22,7 @@ import { useDashboardMessaging } from '@/hooks/useDashboardMessaging'
 import { useModulesConfig } from '@/hooks/useModulesConfig'
 import { useModuleCategories } from '@/hooks/useModuleCategories'
 import { useDesignPro } from '@/hooks/useDesignPro'
-import { definirCompteDesignPro, designAffiche, designFinalPermis } from '@/lib/design-pro/preference'
-import { lienPanneauAdmin } from '@/lib/auth/panneau-admin'
+import { definirCompteDesignPro, espaceDuDesign } from '@/lib/design-pro/preference'
 import { executerActionRapide, libelleDuRole, sectionDuModuleSelonLeRole, useMenuNouveau } from '@/components/dashboard/nouveau/useMenuNouveau'
 import { groupeDeLaSection, type CreationDemandee, type IdActionRapide } from '@/components/dashboard/nouveau/menu-nouveau'
 import { estUnEcranFinal } from '@/components/dashboard/final/ecrans'
@@ -279,8 +278,6 @@ function DashboardPage() {
   /** Refus du serveur sur l'identité de la société d'un salarié invité : son message, à afficher en plein écran. */
   const [societeIndisponible, setSocieteIndisponible] = useState<string | null>(null)
   const [showAdminBtn, setShowAdminBtn] = useState(false)
-  // Super admin, sur son compte ou en « vue en tant que » (lib/auth/panneau-admin) : lui seul voit le design final.
-  const [superAdmin, setSuperAdmin] = useState(false)
   /** Prénom et nom de la personne connectée (fenêtre du compte du design final). */
   const [personne, setPersonne] = useState('')
   const [adminLoading, setAdminLoading] = useState(false)
@@ -508,7 +505,6 @@ function DashboardPage() {
     if (!user) { router.push(`/${locale}/auth/login`); return }
     // Design choisi par ce compte (Mon profil) : connu avant que la coquille s'affiche (écran de chargement neutre).
     definirCompteDesignPro(user.id)
-    setSuperAdmin(lienPanneauAdmin(user.app_metadata) !== null)
     setPersonne(nomDeLaPersonne(user.user_metadata))
 
     const role = user.app_metadata?.role || 'artisan'
@@ -995,12 +991,11 @@ function DashboardPage() {
     }, 60)
   }, [convertDevisToFacture, navigateTo, artisan?.id, setSavedDocuments])
 
-  // ── Design du tableau de bord : « nouveau » par défaut, « retro » = coquille V5 (choix dans Mon profil, 06/12/2026) ──
-  const [choixDesign] = useDesignPro()
-  const finalPermis = designFinalPermis(orgRole, superAdmin)
-  const designPro = designAffiche(choixDesign, finalPermis)
-  // Design final (23/12/2026) : la coquille du nouveau design, avec les écrans déjà refaits d'après la maquette. Les
-  // autres écrans gardent le nouveau design.
+  // ── Design du tableau de bord (choix dans Mon profil, 06/12/2026) : « final » par défaut pour une société BTP depuis
+  // le 27/12/2026, « nouveau » pour un artisan ; « retro » = coquille V5 ──
+  const [designPro] = useDesignPro(espaceDuDesign(orgRole))
+  // Design final (23/12/2026) : la coquille du nouveau design, avec les écrans refaits d'après la maquette. Un écran que
+  // la maquette ne montre pas garde le nouveau design.
   const designFinal = designPro === 'final'
   const zoneEcran = useRef<HTMLElement>(null)
   const { reouvertures, rouvrir } = useArriveeSurEcran(zoneEcran, activePage, designFinal)
@@ -1601,7 +1596,7 @@ function DashboardPage() {
               <PerfilFinal
                 artisan={artisan} {...entreeEcranFinal} reglages={setHook} changerLaFiche={setArtisan} initials={initials} pays={paysSociete}
                 ficheModifiable={peutModifierFicheDeMonProfil(estSousCompteSociete(artisan), proPermissions)} ficheEnTeteSeulement={ficheEnTeteSeulement}
-                designFinalPermis={finalPermis} accepteAuto={autoAccept} basculerAcceptation={toggleAutoAccept}
+                accepteAuto={autoAccept} basculerAcceptation={toggleAutoAccept}
               />
             ) : (
             <SettingsSection
@@ -1617,7 +1612,6 @@ function DashboardPage() {
               toggleAutoAccept={toggleAutoAccept}
               ficheModifiable={peutModifierFicheDeMonProfil(estSousCompteSociete(artisan), proPermissions)}
               ficheEnTeteSeulement={ficheEnTeteSeulement}
-              designFinalPermis={finalPermis}
               profilePhotoPreview={profilePhotoPreview}
               setProfilePhotoPreview={setProfilePhotoPreview}
               profilePhotoFile={profilePhotoFile}

@@ -1,7 +1,7 @@
 'use client'
 
 import { useChoixDuDesign } from '@/hooks/dashboard/useChoixDuDesign'
-import type { DesignPro } from '@/lib/design-pro/preference'
+import type { DesignPro, EspaceDesign } from '@/lib/design-pro/preference'
 
 /** Aperçu dessiné de chaque design (menu, carte, accent), pour choisir sans essayer. Final reprend celui de Nouveau. */
 function Apercu({ valeur }: Readonly<{ valeur: DesignPro }>) {
@@ -14,12 +14,12 @@ function Apercu({ valeur }: Readonly<{ valeur: DesignPro }>) {
 }
 
 /**
- * Carte « Design » de Mon profil (artisan et société BTP, 06/12/2026) : le nouveau design (maquette « Vitfix Pro
- * Painel ») ou le design Rétro (V5). Le choix vaut pour le compte connecté, sur tous ses appareils, et s'applique tout
- * de suite. Le super admin y a en plus le design final, dans l'espace société (23/12/2026).
+ * Carte « Design » de Mon profil (artisan et société BTP, 06/12/2026) : le nouveau design de l'espace (celui de la
+ * maquette « Vitfix Pro Painel » pour l'artisan, le design final pour la société) ou le design Rétro (V5). Le choix vaut
+ * pour le compte connecté, sur tous ses appareils, et s'applique tout de suite.
  */
-export default function CarteDesign({ isPt, finalPermis = false }: Readonly<{ isPt: boolean; finalPermis?: boolean }>) {
-  const { design, choix: proposes, choisir } = useChoixDuDesign(isPt, finalPermis)
+export default function CarteDesign({ isPt, espace }: Readonly<{ isPt: boolean; espace: EspaceDesign }>) {
+  const { design, choix: proposes, choisir } = useChoixDuDesign(isPt, espace)
 
   return (
     <div className="v5-card">

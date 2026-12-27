@@ -37,8 +37,8 @@ import type { ActionRapide, GroupeMenuNouveau } from '@/components/dashboard/nou
 import type { ModuleCherchable } from '@/lib/btp/recherche-modules'
 import type { Notification } from '@/lib/types'
 import {
-  abonnerDesignPro, cleDesignPro, definirCompteDesignPro, designAffiche, designFinalPermis, enregistrerDesignPro,
-  lireDesignPro, oublierChoixDeLaPage,
+  abonnerDesignPro, cleDesignPro, definirCompteDesignPro, enregistrerDesignPro, espaceDuDesign, lireDesignPro,
+  oublierChoixDeLaPage,
 } from '@/lib/design-pro/preference'
 import { EVENEMENT_STOCKAGE_RESTAURE } from '@/lib/storage-sync-evenement'
 
@@ -87,47 +87,30 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('préférence de design', () => {
-  it('nouveau par défaut ; le choix du compte enregistré ; une valeur inconnue compte comme absente', () => {
+/** Espaces du tableau de bord et leur design par défaut ; l'autre choix est le Rétro dans les deux. */
+const ESPACES = [['artisan', 'nouveau'], ['societe', 'final']] as const
+
+describe.each(ESPACES)('préférence de design, espace %s', (espace, parDefaut) => {
+  const cle = (compte: string) => cleDesignPro(compte, espace)
+  const lire = () => lireDesignPro(espace)
+  const choisir = (design: 'nouveau' | 'retro' | 'final') => enregistrerDesignPro(design, espace)
+
+  it(`${parDefaut} par défaut ; le choix du compte enregistré ; ce que l’espace ne propose pas compte comme absent`, () => {
     definirCompteDesignPro(COMPTE_A)
-    expect(lireDesignPro()).toBe('nouveau')
-    localStorage.setItem(cleDesignPro(COMPTE_A), 'retro')
-    expect(lireDesignPro()).toBe('retro')
-    localStorage.setItem(cleDesignPro(COMPTE_A), 'violet')
-    expect(lireDesignPro()).toBe('nouveau')
-  })
-
-  it('design final (23/12/2026) : un choix du compte comme les autres, enregistré et relu', () => {
-    definirCompteDesignPro(COMPTE_A)
-    expect(enregistrerDesignPro('final')).toBe(true)
-    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('final')
-    expect(lireDesignPro()).toBe('final')
-  })
-
-  it('design final affiché au seul super admin, dans l’espace société ; ailleurs, il vaut le nouveau design', () => {
-    expect(designFinalPermis('pro_societe', true)).toBe(true)
-    expect(designFinalPermis('pro_societe', false)).toBe(false)
-    // Règle n° 1 : l'espace artisan ne bouge pas, même pour le super admin.
-    expect(designFinalPermis('artisan', true)).toBe(false)
-    expect(designFinalPermis(undefined, true)).toBe(false)
-
-    expect(designAffiche('final', true)).toBe('final')
-    expect(designAffiche('final', false)).toBe('nouveau')
-    for (const permis of [true, false]) {
-      expect(designAffiche('nouveau', permis)).toBe('nouveau')
-      expect(designAffiche('retro', permis)).toBe('retro')
+    expect(lire()).toBe(parDefaut)
+    localStorage.setItem(cle(COMPTE_A), 'retro')
+    expect(lire()).toBe('retro')
+    for (const refuse of ['violet', espace === 'societe' ? 'nouveau' : 'final']) {
+      localStorage.setItem(cle(COMPTE_A), refuse)
+      expect(lire()).toBe(parDefaut)
     }
   })
 
-  it('clé du compte suivie par le miroir user_storage (préfixe fixit_, identifiant du compte)', () => {
-    expect(cleDesignPro(COMPTE_A)).toBe(`fixit_design_pro_${COMPTE_A}`)
-  })
-
   it('compte pas encore connu (chargement) : design par défaut, quel que soit le choix d’un compte', () => {
-    localStorage.setItem(cleDesignPro(COMPTE_A), 'retro')
-    expect(lireDesignPro()).toBe('nouveau')
+    localStorage.setItem(cle(COMPTE_A), 'retro')
+    expect(lire()).toBe(parDefaut)
     definirCompteDesignPro(COMPTE_A)
-    expect(lireDesignPro()).toBe('retro')
+    expect(lire()).toBe('retro')
   })
 
   it('deux comptes sur le même appareil : chacun son design ; la page suit le changement de compte', () => {
@@ -135,18 +118,18 @@ describe('préférence de design', () => {
     const desabonner = abonnerDesignPro(rappel)
     definirCompteDesignPro(COMPTE_A)
     expect(rappel).toHaveBeenCalledTimes(1)
-    expect(enregistrerDesignPro('retro')).toBe(true)
-    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('retro')
+    expect(choisir('retro')).toBe(true)
+    expect(localStorage.getItem(cle(COMPTE_A))).toBe('retro')
 
     definirCompteDesignPro(COMPTE_B)
     expect(rappel).toHaveBeenCalledTimes(3)
-    expect(lireDesignPro()).toBe('nouveau')
-    enregistrerDesignPro('nouveau')
-    expect(localStorage.getItem(cleDesignPro(COMPTE_B))).toBe('nouveau')
-    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('retro')
+    expect(lire()).toBe(parDefaut)
+    choisir(parDefaut)
+    expect(localStorage.getItem(cle(COMPTE_B))).toBe(parDefaut)
+    expect(localStorage.getItem(cle(COMPTE_A))).toBe('retro')
 
     definirCompteDesignPro(COMPTE_A)
-    expect(lireDesignPro()).toBe('retro')
+    expect(lire()).toBe('retro')
     // Même compte redonné : rien ne change, la page n'est pas dérangée.
     const avant = rappel.mock.calls.length
     definirCompteDesignPro(COMPTE_A)
@@ -158,39 +141,40 @@ describe('préférence de design', () => {
     definirCompteDesignPro(COMPTE_A)
     const rappel = vi.fn()
     const desabonner = abonnerDesignPro(rappel)
-    expect(enregistrerDesignPro('retro')).toBe(true)
-    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('retro')
+    expect(choisir('retro')).toBe(true)
+    expect(localStorage.getItem(cle(COMPTE_A))).toBe('retro')
     expect(rappel).toHaveBeenCalledTimes(1)
     desabonner()
-    enregistrerDesignPro('nouveau')
+    choisir(parDefaut)
     expect(rappel).toHaveBeenCalledTimes(1)
   })
 
-  it('stockage refusé : le choix vaut pour la page ouverte et ce compte seulement', () => {
+  it('stockage refusé : le choix vaut pour la page ouverte, ce compte et cet espace seulement', () => {
     definirCompteDesignPro(COMPTE_A)
     refuserLeStockage()
-    expect(enregistrerDesignPro('retro')).toBe(false)
-    expect(lireDesignPro()).toBe('retro')
-    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBeNull()
+    expect(choisir('retro')).toBe(false)
+    expect(lire()).toBe('retro')
+    expect(localStorage.getItem(cle(COMPTE_A))).toBeNull()
+    for (const [autre, sonDefaut] of ESPACES) if (autre !== espace) expect(lireDesignPro(autre)).toBe(sonDefaut)
     definirCompteDesignPro(COMPTE_B)
-    expect(lireDesignPro()).toBe('nouveau')
+    expect(lire()).toBe(parDefaut)
     definirCompteDesignPro(COMPTE_A)
-    expect(lireDesignPro()).toBe('retro')
+    expect(lire()).toBe('retro')
     oublierChoixDeLaPage()
     definirCompteDesignPro(COMPTE_A)
-    expect(lireDesignPro()).toBe('nouveau')
+    expect(lire()).toBe(parDefaut)
   })
 
   it('compte pas encore connu : un choix ne s’enregistre pas, il vaut pour la page', () => {
-    expect(enregistrerDesignPro('retro')).toBe(false)
-    expect(lireDesignPro()).toBe('retro')
-    expect(Object.keys(localStorage).filter(cle => cle.startsWith('fixit_design_pro_'))).toEqual([])
+    expect(choisir('retro')).toBe(false)
+    expect(lire()).toBe('retro')
+    expect(Object.keys(localStorage).filter(nom => nom.startsWith('fixit_design_'))).toEqual([])
   })
 
   it('lecture refusée par le navigateur : design par défaut', () => {
     definirCompteDesignPro(COMPTE_A)
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new DOMException('refusé', 'SecurityError') })
-    expect(lireDesignPro()).toBe('nouveau')
+    expect(lire()).toBe(parDefaut)
   })
 
   it('choix fait dans un autre onglet pour ce compte : la page suit ; un autre compte ou réglage ne la dérange pas', () => {
@@ -198,9 +182,9 @@ describe('préférence de design', () => {
     const rappel = vi.fn()
     const desabonner = abonnerDesignPro(rappel)
     globalThis.dispatchEvent(new StorageEvent('storage', { key: 'fixit_autre_cle' }))
-    globalThis.dispatchEvent(new StorageEvent('storage', { key: cleDesignPro(COMPTE_B) }))
+    globalThis.dispatchEvent(new StorageEvent('storage', { key: cle(COMPTE_B) }))
     expect(rappel).not.toHaveBeenCalled()
-    globalThis.dispatchEvent(new StorageEvent('storage', { key: cleDesignPro(COMPTE_A) }))
+    globalThis.dispatchEvent(new StorageEvent('storage', { key: cle(COMPTE_A) }))
     expect(rappel).toHaveBeenCalledTimes(1)
     // Stockage vidé dans un autre onglet (clé nulle).
     globalThis.dispatchEvent(new StorageEvent('storage', { key: null }))
@@ -212,81 +196,85 @@ describe('préférence de design', () => {
     definirCompteDesignPro(COMPTE_A)
     const rappel = vi.fn()
     const desabonner = abonnerDesignPro(rappel)
-    expect(lireDesignPro()).toBe('nouveau')
+    expect(lire()).toBe(parDefaut)
     // La restauration écrit sans événement « storage » (même onglet), puis prévient la page.
-    localStorage.setItem(cleDesignPro(COMPTE_A), 'retro')
+    localStorage.setItem(cle(COMPTE_A), 'retro')
     globalThis.dispatchEvent(new Event(EVENEMENT_STOCKAGE_RESTAURE))
     expect(rappel).toHaveBeenCalledTimes(1)
-    expect(lireDesignPro()).toBe('retro')
+    expect(lire()).toBe('retro')
     desabonner()
     globalThis.dispatchEvent(new Event(EVENEMENT_STOCKAGE_RESTAURE))
     expect(rappel).toHaveBeenCalledTimes(1)
   })
 })
 
-describe('carte « Design » de Mon profil', () => {
+describe('préférence de design, un espace face à l’autre', () => {
+  it('la société BTP a son espace ; tout autre rôle suit celui de l’artisan (règle n° 1)', () => {
+    expect(espaceDuDesign('pro_societe')).toBe('societe')
+    for (const role of ['artisan', 'pro_conciergerie', 'pro_gestionnaire', undefined]) expect(espaceDuDesign(role)).toBe('artisan')
+  })
+
+  it('clés du compte suivies par le miroir user_storage (préfixe fixit_, identifiant du compte) ; celle de l’artisan n’a pas changé', () => {
+    expect(cleDesignPro(COMPTE_A, 'artisan')).toBe(`fixit_design_pro_${COMPTE_A}`)
+    expect(cleDesignPro(COMPTE_A, 'societe')).toBe(`fixit_design_societe_${COMPTE_A}`)
+  })
+
+  it('société : un choix fait avant l’ouverture du design final (27/12/2026) ne compte plus ; l’artisan garde le sien', () => {
+    definirCompteDesignPro(COMPTE_A)
+    localStorage.setItem(`fixit_design_pro_${COMPTE_A}`, 'retro')
+    expect(lireDesignPro('societe')).toBe('final')
+    expect(lireDesignPro('artisan')).toBe('retro')
+    // Compte qui passe d'un espace à l'autre (super admin) : un choix fait dans l'un ne touche pas l'autre.
+    enregistrerDesignPro('nouveau', 'artisan')
+    enregistrerDesignPro('retro', 'societe')
+    expect([lireDesignPro('artisan'), lireDesignPro('societe')]).toEqual(['nouveau', 'retro'])
+  })
+})
+
+describe.each(ESPACES)('carte « Design » de Mon profil, espace %s', (espace, parDefaut) => {
+  const cle = (compte: string) => cleDesignPro(compte, espace)
   beforeEach(() => { definirCompteDesignPro(COMPTE_A) })
 
-  it('nouveau design coché par défaut ; choisir Rétro l’enregistre pour le compte et le coche', () => {
-    render(<CarteDesign isPt={false} />)
-    const nouveau = screen.getByRole('radio', { name: /Nouveau/ })
-    const retro = screen.getByRole('radio', { name: /Rétro/ })
+  it('deux designs, le nouveau coché par défaut ; choisir Rétro l’enregistre pour le compte et le coche ; on en revient', () => {
+    render(<CarteDesign isPt={false} espace={espace} />)
+    expect(screen.getAllByRole('radio')).toHaveLength(2)
+    const nouveau = screen.getByRole('radio', { name: /^Nouveau/ })
+    const retro = screen.getByRole('radio', { name: /^Rétro/ })
     expect(screen.getByRole('group', { name: 'Choisissez l’apparence du tableau de bord.' })).toBeInTheDocument()
     expect(nouveau).toBeChecked()
     fireEvent.click(retro)
-    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('retro')
+    expect(localStorage.getItem(cle(COMPTE_A))).toBe('retro')
     expect(retro).toBeChecked()
     expect(nouveau).not.toBeChecked()
     expect(mocks.toastInfo).not.toHaveBeenCalled()
     expect(screen.getByText('Ce choix vaut pour votre compte, sur tous vos appareils.')).toBeInTheDocument()
+    fireEvent.click(nouveau)
+    expect(localStorage.getItem(cle(COMPTE_A))).toBe(parDefaut)
+    expect(nouveau).toBeChecked()
   })
 
   it('en portugais, sur le design enregistré par ce compte', () => {
-    localStorage.setItem(cleDesignPro(COMPTE_A), 'retro')
-    render(<CarteDesign isPt />)
+    localStorage.setItem(cle(COMPTE_A), 'retro')
+    render(<CarteDesign isPt espace={espace} />)
     expect(screen.getByRole('group', { name: 'Escolha o aspeto do painel.' })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: /Retro/ })).toBeChecked()
-    expect(screen.getByRole('radio', { name: /Novo/ })).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: /^Retro/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /^Novo/ })).not.toBeChecked()
     expect(screen.getByText('Esta escolha aplica-se à sua conta, em todos os seus dispositivos.')).toBeInTheDocument()
   })
 
   it('autre compte connecté sur l’appareil : la carte montre son propre choix', () => {
-    localStorage.setItem(cleDesignPro(COMPTE_A), 'retro')
+    localStorage.setItem(cle(COMPTE_A), 'retro')
     act(() => { definirCompteDesignPro(COMPTE_B) })
-    render(<CarteDesign isPt={false} />)
-    expect(screen.getByRole('radio', { name: /Nouveau/ })).toBeChecked()
+    render(<CarteDesign isPt={false} espace={espace} />)
+    expect(screen.getByRole('radio', { name: /^Nouveau/ })).toBeChecked()
   })
 
   it('stockage refusé : le design change pour la page et un message le dit', () => {
     refuserLeStockage()
-    render(<CarteDesign isPt={false} />)
-    fireEvent.click(screen.getByRole('radio', { name: /Rétro/ }))
-    expect(screen.getByRole('radio', { name: /Rétro/ })).toBeChecked()
+    render(<CarteDesign isPt={false} espace={espace} />)
+    fireEvent.click(screen.getByRole('radio', { name: /^Rétro/ }))
+    expect(screen.getByRole('radio', { name: /^Rétro/ })).toBeChecked()
     expect(mocks.toastInfo).toHaveBeenCalledWith(expect.stringContaining('cette page seulement'))
-  })
-
-  it('design final non permis : il n’est pas proposé ; s’il est enregistré, c’est Nouveau qui est en vigueur et coché', () => {
-    localStorage.setItem(cleDesignPro(COMPTE_A), 'final')
-    render(<CarteDesign isPt={false} />)
-    expect(screen.getAllByRole('radio')).toHaveLength(2)
-    expect(screen.queryByRole('radio', { name: /Final/ })).toBeNull()
-    expect(screen.getByRole('radio', { name: /Nouveau/ })).toBeChecked()
-  })
-
-  it.each([
-    ['français', false, 'Visible de vous seul. Les écrans pas encore refaits gardent le design Nouveau.', /^Nouveau/],
-    ['portugais', true, 'Visível só para si. Os ecrãs ainda por refazer mantêm o design Novo.', /^Novo/],
-  ])('design final permis, en %s : il se choisit et se quitte', (_langue, isPt, description, nouveau) => {
-    render(<CarteDesign isPt={isPt} finalPermis />)
-    const final = screen.getByRole('radio', { name: /^Final/ })
-    expect(screen.getByText(description)).toBeInTheDocument()
-    expect(final).not.toBeChecked()
-    fireEvent.click(final)
-    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('final')
-    expect(final).toBeChecked()
-    fireEvent.click(screen.getByRole('radio', { name: nouveau }))
-    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('nouveau')
-    expect(final).not.toBeChecked()
   })
 })
 

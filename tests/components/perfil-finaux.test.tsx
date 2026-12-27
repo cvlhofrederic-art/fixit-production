@@ -16,6 +16,7 @@ vi.mock('next/image', async () => {
 vi.mock('@/lib/images/redimensionner-image', () => ({ redimensionnerImage: async () => ({ dataUrl: 'data:image/webp;base64,AAAA' }) }))
 
 import { quitterLEcran } from '@/components/dashboard/final/commun/sortieGardee'
+import { cleDesignPro, definirCompteDesignPro, oublierChoixDeLaPage } from '@/lib/design-pro/preference'
 import { MESSAGES_REFUS_DOCUMENTS } from '@/lib/documents/messages-refus'
 import type { Artisan } from '@/lib/types'
 import { bulles, indicateurs, paroles, poserLesMiniGraphiques, propre } from '../helpers/ecran-final'
@@ -737,13 +738,22 @@ describe('quitter l’écran', () => {
 })
 
 describe('design du tableau de bord', () => {
-  it.each([[true, 3], [false, 2]])('design final permis : %s', async (designFinalPermis, nombre) => {
+  it.each([
+    ['fr', ['Nouveau', 'Rétro']],
+    ['pt', ['Novo', 'Retro']],
+  ] as const)('%s : deux choix, le nouveau par défaut ; le Rétro s’enregistre pour le compte de la société', async (langue, noms) => {
     serveurDuProfil()
-    const { container } = await ouvrirMonProfil({ designFinalPermis })
-    const choix = dans(container, 'Design').getAllByRole('radio')
-    expect(choix).toHaveLength(nombre)
-    fireEvent.click(choix.find((radio) => !(radio as HTMLInputElement).checked)!)
+    oublierChoixDeLaPage()
+    definirCompteDesignPro('compte-du-design')
+    const { container } = await ouvrirMonProfil({ langue })
+    const choix = dans(container, 'Design').getAllByRole<HTMLInputElement>('radio')
+    expect(choix.map((radio) => radio.labels?.[0].querySelector('b')?.textContent)).toEqual(noms)
+    expect(choix.map((radio) => radio.checked)).toEqual([true, false])
+    fireEvent.click(choix[1])
     await laisserFinir()
-    expect(choix.filter((radio) => (radio as HTMLInputElement).checked)).toHaveLength(1)
+    expect(choix.map((radio) => radio.checked)).toEqual([false, true])
+    expect(localStorage.getItem(cleDesignPro('compte-du-design', 'societe'))).toBe('retro')
+    localStorage.removeItem(cleDesignPro('compte-du-design', 'societe'))
+    oublierChoixDeLaPage()
   })
 })
