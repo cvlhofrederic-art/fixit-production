@@ -181,12 +181,13 @@ export function useContas({ userId, authUserId, pays, isPt }: Options) {
 
   /**
    * Vrai si le refus vient d'un changement fait ailleurs : le mois est alors relu. Une dépense créée sans qu'on en ait la
-   * réponse n'est connue que par la `date` de sa saisie : c'est son mois qui se montre.
+   * réponse n'est connue que par la `date` de sa saisie : c'est son mois qui se montre, sans filtre qui la cacherait.
    */
   const relireSiChangee = useCallback((code: string, date?: string): boolean => {
     const changee = CODES_CONTA_CHANGEE.has(code)
     if (code === 'creee_sans_reponse' && date) {
       suivreSonMois(date)
+      setFiltres(FILTRES_VIDES)
       relireLesTotaux()
     }
     if (changee) void relire()

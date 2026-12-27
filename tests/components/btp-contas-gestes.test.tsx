@@ -258,6 +258,19 @@ describe('une nouvelle dépense', () => {
     expect(oublierDepensesBTP).toHaveBeenCalled()
   })
 
+  it('la réponse arrive coupée, un filtre posé la cacherait : il s’ôte, et la liste montre la dépense à vérifier', async () => {
+    const fenetre = await nouvelle()
+    fireEvent.click(screen.getByRole('button', { name: /À rembourser seulement/ }))
+    serveur.detourner = ({ methode }) => {
+      if (methode !== 'POST') return undefined
+      serveur.contas = [uneConta({ fournisseur: 'Arrivée', valeur: 12.5, payePar: 'societe' }), ...serveur.contas]
+      return COUPEE()
+    }
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Enregistrer' }))
+    expect(await screen.findByText(/^Arrivée/)).toBeTruthy()
+    expect(vi.mocked(toast.error).mock.calls).toEqual(DITE)
+  })
+
   it('écran quitté pendant l’envoi, puis rouvert : la réponse coupée la montre aussi', async () => {
     const fenetre = await nouvelle()
     const creation = enSuspens()
