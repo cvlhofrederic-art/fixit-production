@@ -109,7 +109,7 @@ describe('les exports du bureau', () => {
     const lus: string[] = []
     serveur.detourner = ({ url }) => {
       if (url.includes('liens=1')) return enJson({ disponible: true, gestion: true, contas: serveur.contas.filter(({ date }) => date.startsWith('2026-12')), liens })
-      if (!url.startsWith('https://fichiers.test')) return undefined
+      if (!url.startsWith('https://fichiers.test/')) return undefined
       lus.push(url)
       return lus.length === 1 ? new Response(new Uint8Array(4)) : second.reponse
     }
