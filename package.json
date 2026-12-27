@@ -21,6 +21,7 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
+    "test:e2e:judiciaire": "playwright test -c playwright.judiciaire.config.ts",
     "scan:secrets": "gitleaks dir . --redact --config security/.gitleaks.toml --report-path security/outputs/gitleaks.json --report-format json",
     "scan:deps": "trivy fs . --severity HIGH,CRITICAL --ignorefile security/.trivyignore --format json --output security/outputs/trivy.json",
     "scan:code": "semgrep scan --config security/.semgrep.yml --json --output security/outputs/semgrep.json",
