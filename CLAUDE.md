@@ -90,10 +90,10 @@ Lire le fichier concerné AVANT toute modification de son domaine. Non optionnel
 - `app/(commun)/pro/` → dashboard partagé artisan + pro_societe (BTP) — séparation par `orgRole`
 - `components/dashboard/final/` → design final de l'espace société BTP (26/12/2026) : un second écran par module,
   affiché par défaut à toutes les sociétés depuis le 27/12/2026 ; seul le design Rétro reste au choix dans Mon profil
-  (`lib/design-pro/preference.ts`), avec les écrans d'avant. Un module absent de `final/ecrans.ts` garde son écran
-  d'avant. Données, droits et calculs passent par les mêmes hooks que l'écran d'avant (`hooks/dashboard/`, `lib/btp/`) :
-  une correction de logique s'y fait une fois pour les deux ; une correction d'affichage se regarde dans les deux, en
-  portugais et en français. La feuille `app/(commun)/pro/dashboard/vitfix-pro.css`, isolée sous `.vfx`, est celle de la
+  (`lib/design-pro/preference.ts`), avec les écrans d'avant, que des commentaires du code appellent « l'écran actuel ».
+  Un module absent de `final/ecrans.ts` garde son écran d'avant. Données, droits et calculs passent par les mêmes hooks
+  que l'écran d'avant (`hooks/dashboard/`, `lib/btp/`) : une correction de logique s'y fait une fois pour les deux ; une
+  correction d'affichage se regarde dans les deux, en portugais et en français. La feuille `app/(commun)/pro/dashboard/vitfix-pro.css`, isolée sous `.vfx`, est celle de la
   maquette : elle ne se modifie pas et ne se complète pas. Pièces communes dans `final/commun/` ; `page.tsx` charge ces
   écrans avec `ssr: false`, leur code reste hors du Worker (garde `tests/pro-dashboard/ecrans-finaux-hors-serveur.test.ts`).
 - `app/(commun)/{client,artisan}/` → landings pubs

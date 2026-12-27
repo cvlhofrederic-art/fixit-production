@@ -1150,7 +1150,7 @@ export default function SettingsSection({
 
           {/* RIGHT COLUMN */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Design du tableau de bord (artisan et société BTP) : choix du compte, retrouvé sur ses autres appareils (06/12/2026). Une société a en plus le design final (27/12/2026). */}
+            {/* Design du tableau de bord (artisan et société BTP) : Nouveau ou Rétro, choix du compte, retrouvé sur ses autres appareils (06/12/2026). Pour une société, Nouveau est le design final (27/12/2026). */}
             {isV5 && <CarteDesign isPt={isPt} espace={espaceDuDesign(orgRole)} />}
 
             {/* Auto-accept card */}

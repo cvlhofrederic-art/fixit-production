@@ -3,7 +3,7 @@
 import { useChoixDuDesign } from '@/hooks/dashboard/useChoixDuDesign'
 import type { DesignPro, EspaceDesign } from '@/lib/design-pro/preference'
 
-/** Aperçu dessiné de chaque design (menu, carte, accent), pour choisir sans essayer. Final reprend celui de Nouveau. */
+/** Aperçu dessiné de chaque design (menu, carte, accent), pour choisir sans essayer. Même dessin pour les deux « Nouveau ». */
 function Apercu({ valeur }: Readonly<{ valeur: DesignPro }>) {
   return (
     <span className={`choix-design-apercu ${valeur === 'final' ? 'nouveau' : valeur}`} aria-hidden="true">
