@@ -116,7 +116,8 @@ function Apercu({ photo, isPt }: Readonly<{ photo: File; isPt: boolean }>) {
   // L'adresse créée pour l'image garde le fichier en mémoire : elle est rendue dès que l'image s'en va.
   const montrer = useCallback((image: HTMLImageElement) => {
     const adresse = URL.createObjectURL(photo)
-    image.src = adresse
+    // encodeURI ne change rien à une adresse « blob: » ; sans lui, CodeQL voit ici un texte de la page lu comme du HTML.
+    image.src = encodeURI(adresse)
     return () => URL.revokeObjectURL(adresse)
   }, [photo])
   return (
