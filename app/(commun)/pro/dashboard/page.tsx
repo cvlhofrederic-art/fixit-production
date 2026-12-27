@@ -175,6 +175,7 @@ const MeteoFinal = dynamic(() => import('@/components/dashboard/final/meteo/Mete
 const ParrainageFinal = dynamic(() => import('@/components/dashboard/final/parrainage/ParrainageFinal'), { ssr: false, loading: SectionLoader })
 const PipelineFinal = dynamic(() => import('@/components/dashboard/final/pipeline/PipelineFinal'), { ssr: false, loading: SectionLoader })
 const OutillageFinal = dynamic(() => import('@/components/dashboard/final/outillage/OutillageFinal'), { ssr: false, loading: SectionLoader })
+const SegurosFinal = dynamic(() => import('@/components/dashboard/final/seguros/SegurosFinal'), { ssr: false, loading: SectionLoader })
 const PointageFinal = dynamic(() => import('@/components/dashboard/final/pointage/PointageFinal'), { ssr: false, loading: SectionLoader })
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { ssr: false, loading: SectionLoader })
 const FacturesFinal = dynamic(() => import('@/components/dashboard/final/factures/FacturesFinal'), { ssr: false, loading: SectionLoader })
@@ -1823,9 +1824,8 @@ function DashboardPage() {
           {/* ────── SEGUROS (Société BTP) — assurances des viaturas et de l'entreprise, échéances de renouvellement ────── */}
           {activePage === 'seguros' && orgRole === 'pro_societe' && (
             <FiletSocieteBtp actif={orgRole === 'pro_societe'} titre={isPt ? 'Erro nos seguros' : 'Erreur dans les assurances'} locale={isPt ? 'pt' : 'fr'}>
-            <div className="p-4 lg:p-5 animate-fadeIn">
-              <SegurosSection />
-            </div>
+            {designFinal && artisan ? <SegurosFinal artisan={artisan} {...entreeEcranFinal} />
+              : <div className="p-4 lg:p-5 animate-fadeIn"><SegurosSection /></div>}
             </FiletSocieteBtp>
           )}
 
