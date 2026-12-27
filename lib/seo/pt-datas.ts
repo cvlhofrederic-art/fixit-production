@@ -286,7 +286,7 @@ export const DATA_FACTOS_CIDADES = '2026-12-26'
  * Sources et liste des pages : tests/seo/pt-regras-direito.test.ts. Jamais antérieure à DATA_REGRAS_DIREITO (test) ; à
  * reporter au jour réel de la fusion, avec la ligne correspondante de docs/seo/journal-pt.md.
  */
-export const DATA_ENUNCIADOS_CORRIGIDOS = '2026-12-26'
+export const DATA_ENUNCIADOS_CORRIGIDOS = '2026-12-27'
 
 // Les articles de blog portent leur propre date (dateModified, sinon datePublished,
 // lib/data/seo-pages-data.ts) ; `blog` ne vaut que pour l'index /pt/blog/. `paginas` est la date
