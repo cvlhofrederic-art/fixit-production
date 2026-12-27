@@ -12,6 +12,7 @@ const ECRANS_FINAUX: CartePrechargement = typeof window === 'undefined' ? {} : {
   stats: () => import('./statistiques/StatistiquesFinal'),
   devis: () => import('./devis/DevisFinal'),
   factures: () => import('./factures/FacturesFinal'),
+  comptabilite: () => import('./contabilidade/ContabilidadeFinal'),
   situations: () => import('./situations/SituationsFinal'),
   garanties: () => import('./retenues/RetenuesFinal'),
   contrats: () => import('./contrats/ContratsFinal'),

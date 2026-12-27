@@ -178,6 +178,7 @@ const PipelineFinal = dynamic(() => import('@/components/dashboard/final/pipelin
 const OutillageFinal = dynamic(() => import('@/components/dashboard/final/outillage/OutillageFinal'), { ssr: false, loading: SectionLoader })
 const SegurosFinal = dynamic(() => import('@/components/dashboard/final/seguros/SegurosFinal'), { ssr: false, loading: SectionLoader })
 const PointageFinal = dynamic(() => import('@/components/dashboard/final/pointage/PointageFinal'), { ssr: false, loading: SectionLoader })
+const ContabilidadeFinal = dynamic(() => import('@/components/dashboard/final/contabilidade/ContabilidadeFinal'), { ssr: false, loading: SectionLoader })
 const RecettesFinal = dynamic(() => import('@/components/dashboard/final/recettes/RecettesFinal'), { ssr: false, loading: SectionLoader })
 const FacturesFinal = dynamic(() => import('@/components/dashboard/final/factures/FacturesFinal'), { ssr: false, loading: SectionLoader })
 const SituationsFinal = dynamic(() => import('@/components/dashboard/final/situations/SituationsFinal'), { ssr: false, loading: SectionLoader })
@@ -850,6 +851,11 @@ function DashboardPage() {
       openFactureForm(pourLeFormulaire(preremplie))
     })
   }, [changerDEcran, openFactureForm, pourLeFormulaire])
+
+  const ouvrirNouvelleFacture = useCallback(() => {
+    flushSync(() => navigateTo('factures'))
+    openFactureForm()
+  }, [navigateTo, openFactureForm])
 
   // ── Wrap transformBookingToDevis to also navigate ──
   // Société BTP : la date du rendez-vous n'est pas le début du chantier de son devis (02/12/2026) ; note, intitulé et taux
@@ -1645,14 +1651,17 @@ function DashboardPage() {
           {/* ────── COMPTABILITÉ ────── */}
           {activePage === 'comptabilite' && (
             <SectionErrorBoundary locale={isPt ? 'pt' : 'fr'} fallbackTitle={isPt ? 'Erro na contabilidade' : 'Erreur dans la comptabilité'}>
-              <ComptabiliteSection
+              {designFinal && artisan && paysSociete ? <ContabilidadeFinal
+                artisan={artisan} {...entreeEcranFinal} bookings={bookings} lectureReservations={lectureReservations} relireReservations={relireReservations}
+                services={services} pays={paysSociete} nouvelleFacture={ouvrirNouvelleFacture}
+              /> : <ComptabiliteSection
                 bookings={bookings}
                 artisan={artisan!}
                 services={services}
                 orgRole={orgRole}
                 pays={paysSociete}
                 navigateTo={navigateTo}
-              />
+              />}
             </SectionErrorBoundary>
           )}
 
