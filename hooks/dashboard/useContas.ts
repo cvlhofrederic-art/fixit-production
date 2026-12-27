@@ -233,7 +233,7 @@ export function useContas({ userId, authUserId, pays, isPt }: Options) {
     mois, changerMois, donnees, erreur, relire, annee, filtres, setFiltres, contas, resume, visibles, gestion: donnees?.gestion ?? false,
     // La gestion reçoit les chantiers de la société avec le mois : le comptable n'a pas le module Chantiers.
     chantiers: donnees?.chantiers ?? chantiersDuCompte,
-    enregistree, relireSiChangee, fichiersChanges, rembourser, supprimer, archiver, progression,
+    enregistree, relireSiChangee, relireLesTotaux, fichiersChanges, rembourser, supprimer, archiver, progression,
   }
 }
 export type SuiviDesContas = ReturnType<typeof useContas>

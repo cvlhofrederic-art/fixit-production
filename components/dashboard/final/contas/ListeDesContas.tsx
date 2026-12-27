@@ -13,6 +13,7 @@ import { couperUnMotLong } from '../commun/classes'
 import { BoutonAction, Statut, Tuile } from '../commun/Etiquettes'
 import { ABSENT, compte, euros, jourMois, POINT } from '../commun/formats'
 import { TableauAdaptatif, type Colonne } from '../commun/TableauAdaptatif'
+import { useTelephone } from '../commun/useTelephone'
 import { EtatDeLaConta, jourDeLaConta } from './etats'
 import { depensesEnMots, estPdf, motsDesContas, nomDeLaCategorie, nomDeLaConta, TUILES } from './textes'
 
@@ -41,6 +42,7 @@ interface ListeProps {
 /** Tableau des dépenses du mois : une fiche par ligne au téléphone. */
 export function ListeDesContas({ lignes, contas, filtre, vide, ...suite }: Readonly<ListeProps>) {
   const isPt = useLocale() === 'pt'
+  const telephone = useTelephone()
   const jours = new Map(contasParJour(contas).map((jour) => [jour.date, jour]))
   const totalDuJour = (date: string): string => {
     const jour = jours.get(date)
@@ -49,16 +51,16 @@ export function ListeDesContas({ lignes, contas, filtre, vide, ...suite }: Reado
   }
   return (
     <TableauAdaptatif
-      libelle={motsDesContas(isPt, suite.pays).titre} className="tbl" colonnes={colonnesDe({ ...suite, totalDuJour, isPt })} lignes={lignes}
+      libelle={motsDesContas(isPt, suite.pays).titre} className="tbl" colonnes={colonnesDe({ ...suite, totalDuJour, isPt, telephone })} lignes={lignes}
       cleDe={({ id }) => id} filtre={filtre} vide={vide}
     />
   )
 }
 
-type Contexte = Pick<ListeProps, 'gestion' | 'pays' | 'gestes'> & { totalDuJour: (date: string) => string; isPt: boolean }
+type Contexte = Pick<ListeProps, 'gestion' | 'pays' | 'gestes'> & { totalDuJour: (date: string) => string; isPt: boolean; telephone: boolean }
 
 function colonnesDe(contexte: Contexte): readonly Colonne<ContaEcran>[] {
-  const { gestion, pays, gestes, totalDuJour, isPt } = contexte
+  const { gestion, pays, gestes, totalDuJour, isPt, telephone } = contexte
   const T = motsDesContas(isPt, pays)
   const employe: Colonne<ContaEcran> = {
     id: 'employe', titre: T.employe, etroit: { etape: 2, sous: 'depense' }, telephone: ['moitie', 5],
@@ -91,7 +93,7 @@ function colonnesDe(contexte: Contexte): readonly Colonne<ContaEcran>[] {
       id: 'justificatifs', titre: isPt ? 'Comprovativos' : 'Justificatifs', etroit: { etape: 3, sous: 'etat' }, telephone: [gestion ? 'ligne' : 'moitie', gestion ? 7 : 5],
       cellule: (conta) => <Justificatifs conta={conta} gestes={gestes} pays={pays} isPt={isPt} />,
     },
-    { id: 'actions', titre: isPt ? 'Ações' : 'Actions', classe: 'r', telephone: ['actions'], cellule: (conta) => <Actions conta={conta} gestion={gestion} gestes={gestes} pays={pays} isPt={isPt} /> },
+    { id: 'actions', titre: isPt ? 'Ações' : 'Actions', classe: 'r', telephone: ['actions'], cellule: (conta) => <Actions conta={conta} gestion={gestion} gestes={gestes} pays={pays} isPt={isPt} telephone={telephone} /> },
   ]
 }
 
@@ -135,14 +137,14 @@ function Justificatifs({ conta, gestes: { enCours, voir }, pays, isPt }: Readonl
 }
 
 /** Mêmes conditions que l'écran actuel ; le serveur les refait. */
-function Actions({ conta, gestion, gestes, pays, isPt }: Readonly<CelluleProps & { gestion: boolean }>) {
+function Actions({ conta, gestion, gestes, pays, isPt, telephone }: Readonly<CelluleProps & { gestion: boolean; telephone: boolean }>) {
   const T = motsDesContas(isPt, pays)
   const objet = nomDeLaConta(conta, isPt)
   const bouton = { objet, 'aria-disabled': gestes.enCours.has(conta.id) }
   const due = aRembourser(conta)
   return (
-    // Sur une seule rangée : le tableau range plutôt une colonne qu'il n'empile les boutons.
-    <div className="oc-acts" style={{ flexWrap: 'nowrap' }}>
+    // Sur une seule rangée : le tableau range plutôt une colonne qu'il n'empile les boutons. Au téléphone, la feuille les met à la ligne.
+    <div className="oc-acts" style={telephone ? undefined : { flexWrap: 'nowrap' }}>
       {/* Le même bouton avant, pendant et après l'envoi, jamais éteint : il garde le focus quand la réponse arrive. */}
       {gestion && (due || conta.rembourseLe) && (
         <BoutonEcrit icone={due ? HandCoins : Undo2} libelle={due ? T.marquerRembourse : T.annulerRemboursement} objet={objet} {...uneFois(() => gestes.rembourser(conta, due))} />

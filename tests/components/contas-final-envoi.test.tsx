@@ -201,6 +201,34 @@ describe('une nouvelle dépense', () => {
     expect(serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[15, 2]])
   })
 
+  it('deux saisies en attente, écran quitté pendant que la photo de l’une se prépare : l’autre se propose encore', async () => {
+    const premier = await montrer([])
+    ecrire(await ouvrirFenetre(NOUVELLE), /Montant payé/, '16')
+    const creation = enSuspens()
+    premier.serveur.detourner = ({ methode }) => (methode === 'POST' ? creation.reponse : undefined)
+    await enregistrer(screen.getByRole('dialog'))
+    premier.unmount()
+    const second = await montrer([])
+    ecrire(await ouvrirFenetre(NOUVELLE), /Montant payé/, '17')
+    await act(async () => { creation.partir(enJson({ error: 'date_future' }, 400)) })
+    await cliquer(screen.getByRole('button', { name: 'Annuler' }))
+    const reprise = await ouvrirFenetre(NOUVELLE)
+    const montant = (fenetre: HTMLElement) => within(fenetre).getByLabelText<HTMLInputElement>(/Montant payé/).value
+    expect(montant(reprise)).toBe('16')
+    let finir = () => {}
+    reduction.attendre = () => new Promise<void>((r) => { finir = r })
+    await choisir(reprise, photo('lente.jpg'))
+    await enregistrer(reprise)
+    second.unmount()
+    await act(async () => { finir() })
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    await montrer([])
+    const autre = await ouvrirFenetre(NOUVELLE)
+    expect(montant(autre)).toBe('17')
+    await enregistrer(autre)
+    await fermee()
+  })
+
   it('un refus du serveur garde la fenêtre, la saisie et la photo', async () => {
     const { serveur } = await montrer()
     const fenetre = await ouvrirFenetre(NOUVELLE)
@@ -330,6 +358,8 @@ describe('jamais deux fois la même dépense', () => {
     await allerAu('Mois précédent', 'Novembre 2026')
     await allerAu('Mois suivant', 'Décembre 2026')
     expect(await screen.findByRole('row', { name: /47\s€/ })).toBeTruthy()
+    // Les totaux de l'année avaient été lus sans elle.
+    expect(serveur.appels.filter(({ url }) => url.includes('annee='))).toHaveLength(2)
     await allerAu('Mois précédent', 'Novembre 2026')
     await waitFor(() => expect(screen.getByRole('button', { name: NOUVELLE })).toBeEnabled())
     const autre = await ouvrirFenetre(NOUVELLE)

@@ -84,19 +84,23 @@ function rendre(compte: string, tentative: Tentative, id: string): void {
 
 /**
  * Dépenses que la personne a sous les yeux. Si celle dont la réponse s'était perdue y est, sa saisie ne se propose plus ;
- * sauf quand il lui manque un justificatif ou qu'une correction s'est perdue : un nouvel essai les fait partir.
+ * sauf quand il lui manque un justificatif ou qu'une correction s'est perdue : un nouvel essai les fait partir. Vrai la
+ * première fois qu'on l'y voit : les totaux lus avant sont à relire.
  */
-export function noterCellesVues(compte: string, contas: readonly ContaEcran[]): void {
+export function noterCellesVues(compte: string, contas: readonly ContaEcran[]): boolean {
   montrees.set(compte, contas)
   const tentative = perdues.get(compte)
   const vue = tentative && contas.find((conta) => estCelleDe(tentative, conta))
-  if (!vue) return
+  if (!vue) return false
+  const premiere = !tentative.vue
   tentative.vue = true
-  if (tentative.id !== undefined || manquants(vue, tentative.fichiers).length > 0) return
-  // Écran quitté puis rouvert : sa relecture est peut-être encore en route, et doit la reconnaître.
-  tentative.id = vue.id
-  rendre(compte, tentative, vue.id)
-  oublierLaSaisie(compte, tentative.saisie, tentative.fichiers)
+  if (tentative.id === undefined && manquants(vue, tentative.fichiers).length === 0) {
+    // Écran quitté puis rouvert : sa relecture est peut-être encore en route, et doit la reconnaître.
+    tentative.id = vue.id
+    rendre(compte, tentative, vue.id)
+    oublierLaSaisie(compte, tentative.saisie, tentative.fichiers)
+  }
+  return premiere
 }
 
 /**

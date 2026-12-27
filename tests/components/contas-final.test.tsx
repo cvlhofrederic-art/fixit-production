@@ -342,6 +342,14 @@ describe('les exports', () => {
 })
 
 describe('la place manque', () => {
+  it.each([[360, ''], [1366, 'nowrap']])('à %i px, les boutons d’une dépense gardent leur largeur : à la ligne au téléphone, une rangée au-delà', async (largeur, rangee) => {
+    vi.stubGlobal('innerWidth', largeur)
+    await montrer()
+    const actions = bouton('Modifier Carburant Beta').closest<HTMLElement>('.oc-acts')!
+    expect(within(actions).getAllByRole('button')).toHaveLength(3)
+    expect(actions.style.flexWrap).toBe(rangee)
+  })
+
   it('chantier, employé et justificatifs passent sous une autre colonne, et chaque justificatif s’ouvre encore', async () => {
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(500)
     vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(900)

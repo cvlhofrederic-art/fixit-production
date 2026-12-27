@@ -44,7 +44,7 @@ export default function ContasFinal({ artisan, droits, rubrique, aller }: Readon
   // À qui sont les saisies gardées : chez un salarié invité, `user_id` est le compte de sa société.
   const compte = estSousCompteSociete(artisan) ? artisan.id : societe
   const suivi = useContas({ userId: artisan.id, authUserId: societe, pays, isPt })
-  const { mois, donnees, erreur, contas } = suivi
+  const { mois, donnees, erreur, contas, relireLesTotaux } = suivi
   // Avant la réponse du serveur, le droit du compte : le titre et les colonnes ne changent pas sous les yeux.
   const gestion = donnees ? suivi.gestion : droits.modifie('contas')
   const [ouverte, setOuverte] = useState<Ouverte | null>(null)
@@ -53,7 +53,7 @@ export default function ContasFinal({ artisan, droits, rubrique, aller }: Readon
   const patienceEpuisee = usePatienceEpuisee()
   const pret = useUneFoisVrai(patienceEpuisee || donnees !== null || erreur !== null)
   // Sans fenêtre par-dessus, la liste se lit : une dépense dont la réponse s'était perdue y est peut-être.
-  useEffect(() => { if (!ouverte) noterCellesVues(compte, contas) }, [compte, contas, ouverte])
+  useEffect(() => { if (!ouverte && noterCellesVues(compte, contas)) relireLesTotaux() }, [compte, contas, ouverte, relireLesTotaux])
 
   const changerMois = (nouveau: string) => {
     setFrappe('')
