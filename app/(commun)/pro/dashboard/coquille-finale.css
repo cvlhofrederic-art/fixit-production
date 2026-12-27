@@ -20,6 +20,41 @@
 .dn-app.dn-final .dn-nav.ax-tg .dn-item { position: relative; z-index: 1; }
 .dn-app.dn-final .dn-nav > .ax-th { position: absolute; z-index: 0; pointer-events: none; box-sizing: border-box; }
 .dn-app.dn-final .dn-nav .ax-lim, .dn-app.dn-final .dn-nav .ax-lim:hover { background: transparent; transition: none !important; }
+/* Menu blanc, par défaut (maquette du 27/12/2026) ; le bouton à côté du logo rend le menu noir. */
+.dn-app.dn-final .dn-side.dn-blanc { --dn-side: #FFFFFF; --dn-side-2: #F5F5F2; --dn-side-ink: #2B2B28; --dn-side-mute: #75756E; }
+.dn-app.dn-final .dn-blanc::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 1px; background: #E7E7E1; pointer-events: none; }
+.dn-app.dn-final .dn-blanc :is(.dn-logo, .dn-logo-mini) { color: var(--dn-ink); }
+.dn-app.dn-final .dn-blanc .dn-nav { scrollbar-color: #D8D8D1 transparent; }
+.dn-app.dn-final .dn-blanc .dn-nav::-webkit-scrollbar-thumb { background: #D8D8D1; }
+.dn-app.dn-final .dn-blanc :focus-visible { outline-color: var(--dn-ink); }
+.dn-app.dn-final .dn-blanc :is(.dn-grp-h, .dn-item):hover { color: var(--dn-ink); }
+.dn-app.dn-final .dn-blanc :is(.dn-grp-compte, .dn-side-foot) { border-top-color: #E7E7E1; }
+.dn-app.dn-final .dn-blanc .dn-item.danger { color: #C2362F; }
+.dn-app.dn-final .dn-blanc .dn-item.danger:hover { background: #FDECEA; color: #B42318; }
+.dn-app.dn-final .dn-blanc .dn-dot { background: #F5B800; box-shadow: 0 0 0 3px #FFEFB0; }
+.dn-app.dn-final .dn-blanc.mini .dn-grp-h { background: #E7E7E1; }
+/* Chaque icône y prend la couleur de sa famille, la même que dans Modules. */
+.dn-app.dn-final .dn-blanc .dn-item .dn-i { color: var(--dn-famille, #5B5B55); transition: color .15s; }
+.dn-app.dn-final .dn-blanc .dn-item.on .dn-i { color: var(--dn-ink); }
+.dn-app.dn-final .dn-blanc :is(.dn-item.danger, .dn-side-foot .dn-item) .dn-i { color: currentColor; }
+.dn-final .dn-side :is([data-famille='cat-pilotage'], [data-famille='cat-vitrine'], [data-famille='agent_fixy']) { --dn-famille: #A87B00; }
+.dn-final .dn-side :is([data-famille='cat-chantiers'], [data-famille='agent_alfredo']) { --dn-famille: #D9700F; }
+.dn-final .dn-side :is([data-famille='cat-commercial'], [data-famille='agent_max']) { --dn-famille: #2F6FE4; }
+.dn-final .dn-side :is([data-famille='cat-facturation'], [data-famille='agent_tempo']) { --dn-famille: #1E8E48; }
+.dn-final .dn-side [data-famille='cat-achats'] { --dn-famille: #0E8A7E; }
+.dn-final .dn-side [data-famille='cat-finances'] { --dn-famille: #7A4BEA; }
+.dn-final .dn-side :is([data-famille='cat-communication'], [data-famille='agent_lea']) { --dn-famille: #D6317F; }
+.dn-app.dn-final .dn-couleur { position: absolute; z-index: 1; top: 24px; right: 18px; width: 40px; height: 40px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--dn-side-mute); cursor: pointer; transition: background .15s, color .15s, transform .15s; }
+.dn-app.dn-final .dn-couleur .dn-i { width: 19px; height: 19px; stroke-width: 1.9; transition: transform .35s cubic-bezier(.16, 1, .3, 1); }
+.dn-app.dn-final .dn-couleur .dn-i path { fill: currentColor; }
+.dn-app.dn-final .dn-side:not(.dn-blanc) .dn-couleur .dn-i { transform: rotate(180deg); }
+.dn-app.dn-final .dn-couleur:hover { background: var(--dn-side-2); color: var(--dn-side-ink); }
+.dn-app.dn-final .dn-couleur:active { transform: scale(.94); }
+.dn-app.dn-final .dn-side.mini .dn-couleur { display: none; }
+.dn-app.dn-final .dn-side.dn-fondu, .dn-app.dn-final .dn-side.dn-fondu :is(a, button, svg, span, em, div) { transition: background-color .28s ease, color .28s ease, border-color .28s ease !important; }
+@media (max-width: 900px) { .dn-app.dn-final .dn-couleur { top: 22px; right: 14px; width: 44px; height: 44px; } }
+@media (hover: none) { .dn-app.dn-final .dn-side .dn-item:not(.on):hover, .dn-app.dn-final .dn-couleur:hover { background: none; } }
+@media (prefers-reduced-motion: reduce) { .dn-app.dn-final .dn-couleur, .dn-app.dn-final .dn-couleur .dn-i, .dn-app.dn-final .dn-side.dn-fondu, .dn-app.dn-final .dn-side.dn-fondu * { transition: none !important; } }
 /* Tiroir du petit écran : son voile reste dans la page, pour apparaître et disparaître en fondu. */
 .dn-app.dn-final .dn-voile-menu { background: rgba(10, 10, 10, .45); opacity: 0; pointer-events: none; transition: opacity .2s; }
 .dn-app.dn-final .dn-voile-menu.ouvert { opacity: 1; pointer-events: auto; }
