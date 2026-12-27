@@ -476,6 +476,19 @@ describe('jamais deux fois la même dépense', () => {
     expect(enBase(suivant)).toEqual([[99, 1], [43, 1]])
   })
 
+  it('vue dans la liste sans sa photo, puis corrigée par le bureau : la saisie qui attendait la complète, sans en créer une seconde', async () => {
+    const { serveur, unmount } = await montrer([])
+    const fenetre = await remplir(serveur, '44')
+    serveur.detourner = ({ methode }) => (methode === 'POST' ? perdreLaReponse(serveur, 44, []) : PANNE())
+    await enregistrer(fenetre)
+    unmount()
+    const { serveur: suivant } = await montrer(serveur.contas)
+    suivant.contas = suivant.contas.map((conta) => ({ ...conta, categorie: 'materiaux' }))
+    await enregistrer(await ouvrirFenetre(NOUVELLE))
+    await fermee()
+    expect(enBase(suivant)).toEqual([[44, 1]])
+  })
+
   it('jamais arrivée au serveur : elle repart', async () => {
     const { serveur } = await montrer()
     const fenetre = await remplir(serveur, '44')

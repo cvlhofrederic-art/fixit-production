@@ -18,8 +18,8 @@ interface Tentative {
   partis: readonly number[]
   /** La dépense, une fois retrouvée. Sa correction a pu se perdre aussi : sa saisie ne suffit plus à la reconnaître. */
   id?: string
-  /** La personne l'a vue dans la liste : une saisie différente est maintenant une autre dépense. */
-  vue?: boolean
+  /** La dépense où la personne l'a vue dans la liste : une saisie différente est maintenant une autre dépense. */
+  vue?: string
   /** On la cherche, ou on la corrige : sa saisie ne se propose pas, une saisie différente est une autre dépense. */
   enCours?: boolean
 }
@@ -62,9 +62,11 @@ const memeEnvoi = (tentative: Tentative, saisie: SaisieConta, fichiers: readonly
   memeSaisie(tentative.saisie, saisie) && tentative.fichiers.length === fichiers.length
     && sansPareil(fichiers, poidsDuFichier, tentative.fichiers.map(poidsDuFichier)).length === 0
 
-function estCelleDe({ id, saisie, depuis, dejaLa }: Tentative, conta: ContaEcran): boolean {
+function estCelleDe({ id, vue, saisie, depuis, dejaLa }: Tentative, conta: ContaEcran): boolean {
   if (id !== undefined) return conta.id === id
-  return conta.propre && !rendues.has(conta.id) && !dejaLa.has(conta.id)
+  if (rendues.has(conta.id)) return false
+  if (vue === conta.id) return true
+  return conta.propre && !dejaLa.has(conta.id)
     && conta.date === saisie.date && conta.categorie === saisie.categorie && conta.payePar === saisie.payePar
     && conta.valeur === lireMontant(saisie.valeur) && (conta.chantierId ?? '') === saisie.chantierId
     // Sans personne choisie, le serveur met celle du compte.
@@ -103,7 +105,7 @@ export function noterCellesVues(compte: string, contas: readonly ContaEcran[]): 
     const vue = contas.find((conta) => estCelleDe(tentative, conta))
     if (!vue) continue
     premiere ||= !tentative.vue
-    tentative.vue = true
+    tentative.vue = vue.id
     if (tentative.id !== undefined || manquants(vue, tentative.fichiers).length > 0) continue
     // Écran quitté puis rouvert : sa relecture est peut-être encore en route, et doit la reconnaître.
     tentative.id = vue.id
