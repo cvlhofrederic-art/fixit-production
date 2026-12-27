@@ -1,4 +1,6 @@
 import type { AgentBtp, LangueAgentBtp } from '@/lib/btp/agents/agents'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
+import type { Country } from '@/lib/config/companyTypes'
 
 /** Textes d'un agent IA BTP : nom, sous-titre, phrase d'accueil, questions proposées. */
 export interface TextesAgentBtp {
@@ -30,6 +32,24 @@ export const TEXTES_AGENTS_BTP: Record<LangueAgentBtp, Record<AgentBtp, TextesAg
     alfredo: { name: 'Alfredo', title: 'Agente de e-mails IA', intro: 'Eu redijo os seus e-mails a clientes, fornecedores e subempreiteiros.', suggestions: ['Dar seguimento a um orçamento enviado', 'Pedir uma cotação a um fornecedor', 'Convocar uma reunião de obra'] },
     tempo: { name: 'Tempo', title: 'Planeamento IA', intro: 'Organizo o seu planeamento, as suas equipas e os seus prazos.', suggestions: ['Planeamento da semana', 'Obras atrasadas', 'Quem está em cada obra?'] },
   },
+}
+
+/**
+ * Max Expert parle de droit et de normes : accueil et questions d'une société dont l'écran n'est pas dans la langue de son
+ * pays (lib/btp/agents/prompts.ts lui donne les mêmes règles). Les autres agents n'annoncent rien de propre à un pays.
+ */
+const MAX_AUTRE_PAYS: Record<LangueAgentBtp, Pick<TextesAgentBtp, 'intro' | 'suggestions'>> = {
+  // Société portugaise, écran en français.
+  fr: { intro: 'Interrogez-moi sur les normes, la sécurité de chantier, les autorisations, les garanties et les contrats de travaux au Portugal.', suggestions: ['Quel est le délai de garantie d’un ouvrage ?', 'Comment formaliser une sous-traitance ?', 'Que vérifier à la réception des travaux ?'] },
+  // Société française, écran en portugais.
+  pt: { intro: 'Pergunte-me sobre os DTU, as normas, a segurança em obra, as garantias e os contratos de obras em França.', suggestions: ['O que cobre a garantia decenal francesa?', 'Como declarar um subempreiteiro em França?', 'Que reservas registar na receção da obra?'] },
+}
+
+/** Textes de la page d'un agent : la langue de l'écran, avec les sujets du pays de la société (absent : celui de la langue). */
+export function textesAgentBtp(agent: AgentBtp, langue: LangueAgentBtp, pays?: Country): TextesAgentBtp {
+  const textes = TEXTES_AGENTS_BTP[langue][agent]
+  const paysDeLaLangue = paysOuLangue(undefined, langue === 'pt')
+  return agent === 'max' && paysOuLangue(pays, langue === 'pt') !== paysDeLaLangue ? { ...textes, ...MAX_AUTRE_PAYS[langue] } : textes
 }
 
 /** Icône de chaque agent dans le menu BTP (émojis, comme les autres entrées du menu). */

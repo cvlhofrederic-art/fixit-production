@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
@@ -24,6 +25,7 @@ vi.mock('@/components/dashboard/menu-pro/prechargement', () => ({
 
 import CarteDesign from '@/components/dashboard/CarteDesign'
 import EnTeteNouveau from '@/components/dashboard/nouveau/EnTeteNouveau'
+import { ligneDeconnexion } from '@/components/dashboard/final/noms-menu'
 import FenetreDeconnexion from '@/components/dashboard/nouveau/FenetreDeconnexion'
 import MenuNouveau from '@/components/dashboard/nouveau/MenuNouveau'
 import PaletteNouveau from '@/components/dashboard/nouveau/PaletteNouveau'
@@ -35,7 +37,8 @@ import type { ActionRapide, GroupeMenuNouveau } from '@/components/dashboard/nou
 import type { ModuleCherchable } from '@/lib/btp/recherche-modules'
 import type { Notification } from '@/lib/types'
 import {
-  abonnerDesignPro, cleDesignPro, definirCompteDesignPro, enregistrerDesignPro, lireDesignPro, oublierChoixDeLaPage,
+  abonnerDesignPro, cleDesignPro, definirCompteDesignPro, designAffiche, designFinalPermis, enregistrerDesignPro,
+  lireDesignPro, oublierChoixDeLaPage,
 } from '@/lib/design-pro/preference'
 import { EVENEMENT_STOCKAGE_RESTAURE } from '@/lib/storage-sync-evenement'
 
@@ -92,6 +95,28 @@ describe('préférence de design', () => {
     expect(lireDesignPro()).toBe('retro')
     localStorage.setItem(cleDesignPro(COMPTE_A), 'violet')
     expect(lireDesignPro()).toBe('nouveau')
+  })
+
+  it('design final (23/12/2026) : un choix du compte comme les autres, enregistré et relu', () => {
+    definirCompteDesignPro(COMPTE_A)
+    expect(enregistrerDesignPro('final')).toBe(true)
+    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('final')
+    expect(lireDesignPro()).toBe('final')
+  })
+
+  it('design final affiché au seul super admin, dans l’espace société ; ailleurs, il vaut le nouveau design', () => {
+    expect(designFinalPermis('pro_societe', true)).toBe(true)
+    expect(designFinalPermis('pro_societe', false)).toBe(false)
+    // Règle n° 1 : l'espace artisan ne bouge pas, même pour le super admin.
+    expect(designFinalPermis('artisan', true)).toBe(false)
+    expect(designFinalPermis(undefined, true)).toBe(false)
+
+    expect(designAffiche('final', true)).toBe('final')
+    expect(designAffiche('final', false)).toBe('nouveau')
+    for (const permis of [true, false]) {
+      expect(designAffiche('nouveau', permis)).toBe('nouveau')
+      expect(designAffiche('retro', permis)).toBe('retro')
+    }
   })
 
   it('clé du compte suivie par le miroir user_storage (préfixe fixit_, identifiant du compte)', () => {
@@ -239,6 +264,30 @@ describe('carte « Design » de Mon profil', () => {
     expect(screen.getByRole('radio', { name: /Rétro/ })).toBeChecked()
     expect(mocks.toastInfo).toHaveBeenCalledWith(expect.stringContaining('cette page seulement'))
   })
+
+  it('design final non permis : il n’est pas proposé ; s’il est enregistré, c’est Nouveau qui est en vigueur et coché', () => {
+    localStorage.setItem(cleDesignPro(COMPTE_A), 'final')
+    render(<CarteDesign isPt={false} />)
+    expect(screen.getAllByRole('radio')).toHaveLength(2)
+    expect(screen.queryByRole('radio', { name: /Final/ })).toBeNull()
+    expect(screen.getByRole('radio', { name: /Nouveau/ })).toBeChecked()
+  })
+
+  it.each([
+    ['français', false, 'Visible de vous seul. Les écrans pas encore refaits gardent le design Nouveau.', /^Nouveau/],
+    ['portugais', true, 'Visível só para si. Os ecrãs ainda por refazer mantêm o design Novo.', /^Novo/],
+  ])('design final permis, en %s : il se choisit et se quitte', (_langue, isPt, description, nouveau) => {
+    render(<CarteDesign isPt={isPt} finalPermis />)
+    const final = screen.getByRole('radio', { name: /^Final/ })
+    expect(screen.getByText(description)).toBeInTheDocument()
+    expect(final).not.toBeChecked()
+    fireEvent.click(final)
+    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('final')
+    expect(final).toBeChecked()
+    fireEvent.click(screen.getByRole('radio', { name: nouveau }))
+    expect(localStorage.getItem(cleDesignPro(COMPTE_A))).toBe('nouveau')
+    expect(final).not.toBeChecked()
+  })
 })
 
 describe('menu latéral du nouveau design', () => {
@@ -268,6 +317,13 @@ describe('menu latéral du nouveau design', () => {
     return { ...p, rendu }
   }
   const menu = () => screen.getByRole('complementary', { name: 'Menu principal' })
+  /** Entrées que le menu fait défiler jusqu'à les montrer (jsdom n'a pas scrollIntoView). */
+  function suivreLesDefilements(): string[] {
+    const montrees: string[] = []
+    Element.prototype.scrollIntoView = function () { montrees.push(this.getAttribute('data-libelle') ?? '') }
+    return montrees
+  }
+  afterEach(() => { Reflect.deleteProperty(Element.prototype, 'scrollIntoView') })
 
   it('chaque entrée ouvre son écran ; le logo ramène au tableau de bord', () => {
     const p = monter()
@@ -301,6 +357,102 @@ describe('menu latéral du nouveau design', () => {
     cleanup()
     monter()
     expect(screen.getByRole('button', { name: 'Commercial' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('design final : la rubrique de l’écran ouvert se replie aussi ; un écran qui s’ouvre déplie la sienne, qui le reste', () => {
+    const { rendu, ...props } = monter({ designFinal: true })
+    const ouvrir = (activePage: string) => rendu.rerender(<MenuNouveau {...props} activePage={activePage} />)
+    const cliquer = (nom: string) => fireEvent.click(screen.getByRole('button', { name: nom }))
+    const depliees = () => ['Principal', 'Commercial', 'Compte'].filter((nom) => screen.getByRole('button', { name: nom, expanded: true }))
+    const retenues = () => JSON.parse(localStorage.getItem(CLE_RUBRIQUES_REPLIEES) ?? '[]')
+    const etat = (nom: string) => screen.getByRole('button', { name: nom }).getAttribute('aria-expanded')
+
+    cliquer('Principal')
+    expect([etat('Principal'), retenues()]).toEqual(['false', ['principal']])
+    cliquer('Principal')
+    expect(depliees()).toHaveLength(3)
+    cliquer('Principal')
+    cliquer('Commercial')
+    // Un autre écran de la même rubrique, puis d'une autre : chacune se déplie, et le reste une fois quittée.
+    ouvrir('calendar')
+    expect([etat('Principal'), etat('Commercial'), retenues()]).toEqual(['true', 'false', ['commercial']])
+    ouvrir('prestations')
+    ouvrir('home')
+    expect([etat('Commercial'), retenues()]).toEqual(['true', []])
+
+    // Repliée depuis un autre onglet, elle reste dépliée ici ; un seul clic la replie.
+    localStorage.setItem(CLE_RUBRIQUES_REPLIEES, '["principal"]')
+    act(() => { globalThis.dispatchEvent(new Event('storage')) })
+    cliquer('Commercial')
+    expect([etat('Principal'), etat('Commercial')]).toEqual(['true', 'false'])
+    cliquer('Principal')
+    expect([etat('Principal'), retenues()]).toEqual(['false', ['principal', 'commercial']])
+    // Revenu au design actuel, elle est de nouveau tenue dépliée, et un clic change ce qui est retenu, comme avant.
+    rendu.rerender(<MenuNouveau {...props} designFinal={false} />)
+    expect(etat('Principal')).toBe('true')
+    cliquer('Principal')
+    expect([etat('Principal'), retenues()]).toEqual(['true', ['commercial']])
+  })
+
+  it('design final : rouvrir l’écran déjà affiché déplie sa rubrique, et le menu défile jusqu’à son entrée', () => {
+    const { rendu, ...props } = monter({ designFinal: true })
+    const principal = screen.getByRole('button', { name: 'Principal' })
+    fireEvent.click(principal)
+    expect(principal).toHaveAttribute('aria-expanded', 'false')
+    const montrees = suivreLesDefilements()
+    rendu.rerender(<MenuNouveau {...props} reouvertures={1} />)
+    expect(principal).toHaveAttribute('aria-expanded', 'true')
+    expect(localStorage.getItem(CLE_RUBRIQUES_REPLIEES)).toBe('[]')
+    expect(montrees).toEqual(['Tableau de bord'])
+  })
+
+  it.each([
+    ['design final : le menu défile de nouveau', true, ['Agenda', 'Agenda']],
+    ['design actuel : une seule fois, à l’ouverture', false, ['Agenda']],
+  ])('entrée de l’écran ouvert visible une fois rangée par le compte, %s', (_cas, designFinal, attendues) => {
+    const montrees = suivreLesDefilements()
+    const { rendu, ...props } = monter({ designFinal, activePage: 'calendar', rubriquesLues: false })
+    rendu.rerender(<MenuNouveau {...props} rubriquesLues />)
+    expect(montrees).toEqual(attendues)
+  })
+
+  it('design final, menu réduit : un écran qui s’ouvre ne déplie pas sa rubrique, encore repliée une fois le menu agrandi', () => {
+    localStorage.setItem(CLE_MENU_REDUIT, '1')
+    localStorage.setItem(CLE_RUBRIQUES_REPLIEES, '["principal","commercial"]')
+    const { rendu, ...props } = monter({ designFinal: true })
+    rendu.rerender(<MenuNouveau {...props} activePage="prestations" />)
+    expect(JSON.parse(localStorage.getItem(CLE_RUBRIQUES_REPLIEES) ?? '[]')).toEqual(['principal', 'commercial'])
+    fireEvent.click(screen.getByRole('button', { name: 'Agrandir le menu' }))
+    const etats = () => ['Principal', 'Commercial'].map((nom) => screen.getByRole('button', { name: nom }).getAttribute('aria-expanded'))
+    expect(etats()).toEqual(['false', 'false'])
+    // Menu agrandi : un clic déplie la rubrique de l'écran ouvert, et l'écran suivant déplie la sienne.
+    fireEvent.click(screen.getByRole('button', { name: 'Commercial' }))
+    expect(etats()).toEqual(['false', 'true'])
+    rendu.rerender(<MenuNouveau {...props} activePage="home" />)
+    expect(etats()).toEqual(['true', 'true'])
+    // Le design actuel tient toujours dépliée la rubrique de l'écran ouvert, menu réduit ou non.
+    localStorage.setItem(CLE_RUBRIQUES_REPLIEES, '["principal"]')
+    cleanup()
+    localStorage.setItem(CLE_MENU_REDUIT, '1')
+    monter()
+    fireEvent.click(screen.getByRole('button', { name: 'Agrandir le menu' }))
+    expect(etats()).toEqual(['true', 'true'])
+  })
+
+  it('design final, organisation du compte lue juste après l’affichage : seule sa rubrique est retenue dépliée', () => {
+    localStorage.setItem(CLE_RUBRIQUES_REPLIEES, '["principal","commercial"]')
+    const retenues = () => JSON.parse(localStorage.getItem(CLE_RUBRIQUES_REPLIEES) ?? '[]')
+    // Rubriques d'origine : l'écran ouvert est rangé dans « Principal », que le compte a repliée.
+    const { rendu, ...props } = monter({ designFinal: true, activePage: 'calendar', rubriquesLues: false })
+    expect(retenues()).toEqual(['principal', 'commercial'])
+    // Celles du compte : il l'a déplacé dans « Commercial ».
+    const agenda = { id: 'calendar', section: 'calendar', libelle: 'Agenda' }
+    const groupes = GROUPES.map((g) => ({
+      ...g, entrees: [...g.entrees.filter((entree) => entree.id !== 'calendar'), ...(g.id === 'commercial' ? [agenda] : [])],
+    }))
+    rendu.rerender(<MenuNouveau {...props} groupes={groupes} rubriquesLues />)
+    expect(retenues()).toEqual(['principal'])
+    expect(screen.getByRole('button', { name: 'Commercial' })).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('réglage abîmé dans le stockage : toutes les rubriques dépliées', () => {
@@ -426,6 +578,50 @@ describe('menu latéral du nouveau design', () => {
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
+  it('design final, tiroir ouvert sur une rubrique repliée : le focus va sur son titre', () => {
+    // jsdom ne met rien en page : une entrée de rubrique repliée est cachée, comme dans le navigateur.
+    Object.defineProperty(Element.prototype, 'checkVisibility', {
+      configurable: true, value(this: Element) { return !this.closest('.dn-grp.closed .dn-grp-items') },
+    })
+    try {
+      simulerPetitEcran()
+      const { rendu, ...props } = monter({ designFinal: true, activePage: 'prestations' })
+      fireEvent.click(screen.getByRole('button', { name: 'Commercial' }))
+      rendu.rerender(<MenuNouveau {...props} ouvert />)
+      expect(screen.getByRole('button', { name: 'Commercial' })).toHaveFocus()
+    } finally {
+      delete (Element.prototype as { checkVisibility?: unknown }).checkVisibility
+    }
+  })
+
+  it('design final, « Déconnexion » dans le tiroir : il se ferme, et « Annuler » rend le focus au bouton du menu', () => {
+    simulerPetitEcran()
+    function Coquille() {
+      const [ouvert, setOuvert] = useState(false)
+      const [sortie, setSortie] = useState(false)
+      return (
+        <>
+          <button type="button" onClick={() => setOuvert(true)}>Ouvrir le menu</button>
+          <MenuNouveau
+            orgRole="pro_societe" groupes={GROUPES} activePage="home" navigateTo={vi.fn()} isPt={false} ouvert={ouvert}
+            fermer={() => setOuvert(false)} demanderDeconnexion={() => { setOuvert(false); setSortie(true) }} designFinal
+          />
+          {sortie && <FenetreDeconnexion isPt={false} nomCompte="Société Exemple" annuler={() => setSortie(false)} confirmer={vi.fn()} designFinal />}
+        </>
+      )
+    }
+    render(<Coquille />)
+    const boutonMenu = screen.getByRole('button', { name: 'Ouvrir le menu' })
+    act(() => { boutonMenu.focus() })
+    fireEvent.click(boutonMenu)
+    fireEvent.click(within(menu()).getByRole('button', { name: 'Déconnexion' }))
+    expect(menu()).toHaveAttribute('inert')
+    expect(screen.getByRole('button', { name: 'Annuler' })).toHaveFocus()
+    fireEvent.keyDown(globalThis.window, { key: 'Escape' })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(boutonMenu).toHaveFocus()
+  })
+
   it('tiroir refermé alors que le focus est parti ailleurs dans la page : il y reste', () => {
     render(<><button type="button">Ouvrir le menu</button><button type="button">Ailleurs</button></>)
     screen.getByRole('button', { name: 'Ouvrir le menu' }).focus()
@@ -521,6 +717,11 @@ describe('menu latéral du nouveau design', () => {
     monter({ orgRole: 'artisan' })
     fireEvent.focus(screen.getByRole('button', { name: 'Tableau de bord' }))
     expect(mocks.precharger).toHaveBeenLastCalledWith({ carte: 'artisan' }, 'home')
+    cleanup()
+    // Design final : ses écrans refaits, et ceux d'avant pour les autres.
+    monter({ designFinal: true })
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Tableau de bord' }))
+    expect(mocks.precharger).toHaveBeenLastCalledWith(expect.objectContaining({ carte: 'societe', home: expect.any(Function), revenus: expect.any(Function) }), 'home')
   })
 
   it('« Panneau admin » seulement pour un super_admin, dans le bloc Compte', () => {
@@ -530,6 +731,28 @@ describe('menu latéral du nouveau design', () => {
     mocks.lienAdmin = '/admin/dashboard'
     monter()
     expect(screen.getByRole('link', { name: 'Panneau admin' })).toHaveAttribute('href', '/admin/dashboard')
+  })
+
+  it.each([
+    [false, 'link', 'Panneau admin'],
+    [true, 'link', 'Painel de administração'],
+    [false, 'button', 'Agrandir le menu'],
+  ])('design final, menu réduit (portugais : %s) : %s « %s » montre sa bulle comme les autres entrées', (isPt, role, libelle) => {
+    mocks.lienAdmin = '/admin/dashboard'
+    localStorage.setItem(CLE_MENU_REDUIT, '1')
+    const { rendu, ...props } = monter({ isPt, designFinal: true })
+    const entree = screen.getByRole(role, { name: libelle })
+    fireEvent.mouseEnter(entree)
+    expect(screen.getByRole('tooltip')).toHaveTextContent(libelle)
+    fireEvent.mouseLeave(entree)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    act(() => { entree.focus() })
+    expect(screen.getByRole('tooltip')).toHaveTextContent(libelle)
+    act(() => { entree.blur() })
+    // Design actuel : inchangé.
+    rendu.rerender(<MenuNouveau {...props} designFinal={false} />)
+    act(() => { entree.focus() })
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
   it('en portugais', () => {
@@ -731,6 +954,20 @@ describe('recherche rapide (Ctrl K)', () => {
     expect(avant).toHaveFocus()
   })
 
+  it('design final : mots français de la maquette ; un ancien nom d’action la retrouve encore', () => {
+    const pointer: ActionRapide = { id: 'saisir_heures', module: 'pointage', libelle: 'Pointer des heures', motsCles: 'Saisir des heures' }
+    const p = monter({ designFinal: true, actions: [...ACTIONS, pointer] })
+    expect(screen.getByRole('dialog', { name: 'Rechercher modules et actions' }).parentElement).toHaveClass('dn-pal', 'dn-final')
+    expect(p.champ).toHaveAttribute('placeholder', 'Rechercher modules et actions')
+    expect([...document.querySelectorAll('.dn-pal kbd')].map((touche) => touche.textContent)).toEqual(['Esc', '↑', '↓', 'Enter', 'Esc'])
+    fireEvent.change(p.champ, { target: { value: 'saisir' } })
+    expect(libelles()).toEqual(['Pointer des heures'])
+    cleanup()
+    // Design actuel : rien de la feuille du design final ne s'y applique.
+    monter()
+    expect(document.querySelector('.dn-pal')?.className).toBe('dn-pal')
+  })
+
   it('en portugais', () => {
     const p = monter({ isPt: true, actions: [{ id: 'nouveau_devis', module: 'devis', libelle: 'Novo orçamento' }], voirTousLesModules: vi.fn() })
     expect(screen.getByRole('dialog', { name: 'Pesquisar módulos e ações' })).toBeInTheDocument()
@@ -799,6 +1036,18 @@ describe('barre du haut du nouveau design', () => {
     fireEvent.keyDown(champ, { key: 'Enter' })
     expect(p.navigateTo).toHaveBeenCalledWith('prestations')
     expect(screen.queryByRole('combobox')).toBeNull()
+  })
+
+  it('design final : la recherche a sa propre façon d’ouvrir un module ; le menu du compte garde la navigation ordinaire', () => {
+    const p = monter({ designFinal: true, ouvrirParLaRecherche: vi.fn() })
+    fireEvent.keyDown(globalThis.window, { key: 'k', ctrlKey: true })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Rechercher' }), { target: { value: 'presta' } })
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Rechercher' }), { key: 'Enter' })
+    expect(p.ouvrirParLaRecherche).toHaveBeenCalledWith('prestations')
+    expect(p.navigateTo).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Compte Société Exemple' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mon profil' }))
+    expect(p.navigateTo).toHaveBeenCalledWith('settings')
   })
 
   it('le bouton Rechercher ouvre aussi la recherche ; une action rapide passe à la page', () => {
@@ -949,6 +1198,40 @@ describe('barre du haut du nouveau design', () => {
     expect(ailleurs).toHaveFocus()
   })
 
+  it.each([
+    [false, '1 non lue', 'Notifications (1 non lue)'],
+    [true, '1 não lida', 'Notificações (1 não lida)'],
+  ])('design final, une seule notification non lue (portugais : %s) : au singulier', (isPt, texte, nom) => {
+    monter({ isPt, designFinal: true, showNotifDropdown: true })
+    expect(within(screen.getByRole('dialog')).getByText(texte)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: nom })).toBeInTheDocument()
+    cleanup()
+    monter({ isPt, designFinal: true, unreadNotifCount: 2 })
+    expect(screen.getByRole('button', { name: isPt ? 'Notificações (2 não lidas)' : 'Notifications (2 non lues)' })).toBeInTheDocument()
+  })
+
+  it.each([
+    [false, 'déconnexion', 'Déconnexion', 'Compte'],
+    [true, 'sair', 'Sair', 'Conta'],
+  ])('design final, recherche rapide (portugais : %s) : « %s » ouvre la fenêtre de déconnexion', (isPt, saisie, libelle, rubrique) => {
+    const p = monter({ isPt, designFinal: true, cherchables: [...CHERCHABLES, ligneDeconnexion(isPt)] })
+    fireEvent.keyDown(globalThis.window, { key: 'k', ctrlKey: true })
+    const derniere = screen.getAllByRole('option').at(-1)
+    expect([...(derniere?.children ?? [])].slice(1).map((e) => e.textContent)).toEqual([libelle, rubrique])
+    expect(derniere?.querySelector('svg')).toHaveClass('lucide-log-out')
+    const champ = screen.getByRole('combobox')
+    fireEvent.change(champ, { target: { value: saisie } })
+    fireEvent.keyDown(champ, { key: 'Enter' })
+    expect(p.demanderDeconnexion).toHaveBeenCalledTimes(1)
+    expect(p.navigateTo).not.toHaveBeenCalled()
+    expect(screen.queryByRole('combobox')).toBeNull()
+  })
+
+  it('notification de message : une icône à elle', () => {
+    monter({ showNotifDropdown: true })
+    expect([...document.querySelectorAll<HTMLElement>('.dn-al-row .dn-al-ic')].map((icone) => icone.dataset.genre)).toEqual(['devis', 'message'])
+  })
+
   it('Ctrl K depuis le menu du compte : la recherche le referme, puis rend le focus à l’avatar', () => {
     monter()
     const avatar = screen.getByRole('button', { name: 'Compte Société Exemple' })
@@ -974,6 +1257,12 @@ describe('barre du haut du nouveau design', () => {
     const fenetre = screen.getByRole('dialog', { name: 'Compte' })
     expect(within(fenetre).queryByRole('button', { name: 'Modules' })).toBeNull()
     expect(within(fenetre).getByRole('link', { name: 'Panneau admin' })).toHaveAttribute('href', '/admin/dashboard')
+  })
+
+  it('design final : la recherche garde le nom de la maquette, du bouton à la fenêtre', () => {
+    monter({ designFinal: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Rechercher modules et actions (Ctrl K)' }))
+    expect(screen.getByRole('dialog', { name: 'Rechercher modules et actions' })).toBeInTheDocument()
   })
 
   it('en portugais', () => {
@@ -1050,6 +1339,12 @@ describe('fenêtre de déconnexion', () => {
     fenetre.focus()
     expect(fireEvent.keyDown(fenetre, { key: 'Tab', shiftKey: true })).toBe(false)
     expect(screen.getByRole('button', { name: 'Se déconnecter' })).toHaveFocus()
+  })
+
+  it('design final : le bouton rouge dit « Déconnexion », comme la maquette', () => {
+    const p = monter({ designFinal: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Déconnexion' }))
+    expect(p.confirmer).toHaveBeenCalledTimes(1)
   })
 
   it('en portugais ; un clic à côté de la fenêtre l’annule', () => {

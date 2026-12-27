@@ -6,7 +6,7 @@ import { CITIES, SERVICES, BLOG_ARTICLES } from '@/lib/data/seo-pages-data'
 import { SERVICOS_DISTRITO, cobreLocal, lugarServicoNaCidade, resumoNaCidade, urlServicoDistrito } from '@/lib/data/pt-servicos-distrito'
 import { SERVICOS_CONCELHO } from '@/lib/data/pt-servicos-concelho'
 import { PHONE_PT } from '@/lib/constants'
-import { tituloCidade, descricaoCidade, nomeDistrito, emConcelho, deConcelho, concelhoComArtigo, concelhoInicioFrase, substituirCidade, nomeServicoNaCidade } from '@/lib/seo/pt-meta'
+import { categoryLabelPT, tituloCidade, descricaoCidade, nomeDistrito, emConcelho, deConcelho, concelhoComArtigo, concelhoInicioFrase, substituirCidade, nomeServicoNaCidade } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noWebPage } from '@/lib/seo/pt-schemas'
 import { CitySpecialtySection } from '@/components/seo/CitySpecialtySection'
 import { CityChallengesSection } from '@/components/seo/CityChallengesSection'
@@ -128,7 +128,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
           <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-text-muted">
             <span className="flex items-center gap-1.5"><span className="text-yellow">✓</span> Profissionais verificados</span>
             <span className="flex items-center gap-1.5"><span className="text-yellow">✓</span> Orçamento grátis</span>
-            <span className="flex items-center gap-1.5"><span className="text-yellow">✓</span> Serviço 7/7</span>
+            <span className="flex items-center gap-1.5"><span className="text-yellow">✓</span> Serviço 7 dias por semana</span>
             <span className="flex items-center gap-1.5"><span className="text-yellow">✓</span> Resposta rápida</span>
           </div>
         </div>
@@ -368,7 +368,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
                 >
                   <div className="flex items-center gap-2 mb-3">
                     <span className="text-lg">{article.icon}</span>
-                    <span className="text-xs font-semibold uppercase tracking-wider text-yellow">{article.category}</span>
+                    <span className="text-xs font-semibold uppercase tracking-wider text-yellow">{categoryLabelPT(article.category)}</span>
                   </div>
                   <h3 className="font-display font-bold text-dark group-hover:text-yellow transition-colors mb-2 text-[0.93rem]">{article.title}</h3>
                   <p className="text-sm text-text-muted line-clamp-2 leading-relaxed">{article.intro}</p>
@@ -395,7 +395,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 bg-[#25D366] text-white font-display font-bold rounded-full px-7 py-4 text-base hover:bg-[#20ba59] hover:-translate-y-0.5 transition-all shadow-[0_6px_20px_rgba(37,211,102,0.3)]"
             >
-              💬 WhatsApp, Resposta imediata
+              💬 WhatsApp: resposta imediata
             </a>
             <a
               href={`tel:${PHONE_PT}`}

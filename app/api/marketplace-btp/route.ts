@@ -5,7 +5,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createClient } from '@supabase/supabase-js'
-import type { CreateListingPayload } from '@/lib/marketplace-btp-types'
+import { annonceSansTelephone } from '@/lib/marketplace-btp-types'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 
 const MARKETPLACE_CATEGORIE_IDS = [
@@ -94,7 +94,7 @@ export async function GET(req: NextRequest) {
     if (error) throw error
     // « Mes annonces » (user_id) est propre à un compte, annonces en pause ou vendues comprises : aucun cache ne la
     // garde. La liste publique garde son cache partagé.
-    return NextResponse.json({ listings: data ?? [] }, {
+    return NextResponse.json({ listings: user_id ? data ?? [] : (data ?? []).map(annonceSansTelephone) }, {
       headers: { 'Cache-Control': user_id ? 'private, no-store' : 's-maxage=300, stale-while-revalidate=600' },
     })
   } catch (e) {

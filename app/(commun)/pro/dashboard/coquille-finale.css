@@ -1,0 +1,63 @@
+/*
+ * Coquille du design final (maquette du 23/12/2026) : menu latéral, barre du haut et ses fenêtres, recherche rapide,
+ * déconnexion. Chargée après design-nouveau.css, qui en donne déjà l'essentiel : ici, seulement ce qui en diffère dans la
+ * maquette. Tout est sous .dn-final, posée pour ce design seulement : ni le design actuel ni l'espace artisan ne changent.
+ */
+
+/* Encres de la maquette ; son gris (--dn-ink-3) garde la teinte plus lisible du design actuel. */
+.dn-final :is(.dn-side, .dn-top, .dn-modal), .dn-pal.dn-final { --dn-ink: #0A0A0A; --dn-ink-2: #555552; }
+.dn-final :is(.dn-top, .dn-modal), .dn-pal.dn-final { color: var(--dn-ink); line-height: 1.45; }
+/* globals.css donne à tout texte un interligne de 1,6 et à tout bouton 44 px au doigt : la maquette, ni l'un ni l'autre. */
+.dn-final :where(.dn-side, .dn-top, .dn-modal, .dn-pal-box) :where(p, span) { line-height: inherit; }
+.dn-app.dn-final :is(.dn-grp-h, .dn-row) { min-height: 0; min-width: 0; }
+
+/* ═══ Menu latéral ═══ */
+/* Réduit : le point de Fixy et le nombre de Messages restent sur la ligne, au bord droit, et y repoussent l'icône. */
+.dn-app.dn-final .dn-side.mini :is(.dn-nl, .dn-dot) { position: static; }
+.dn-app.dn-final .dn-side.mini .dn-nl { flex: none; min-width: 20px; height: 20px; padding: 0 3px; font-size: 11.5px; }
+/* Repère jaune qui glisse vers l'écran ouvert (repere-menu.ts) : il passe sous les textes, l'entrée perd son fond. */
+.dn-app.dn-final .dn-nav.ax-tg { position: relative; isolation: isolate; }
+.dn-app.dn-final .dn-nav.ax-tg .dn-item { position: relative; z-index: 1; }
+.dn-app.dn-final .dn-nav > .ax-th { position: absolute; z-index: 0; pointer-events: none; box-sizing: border-box; }
+.dn-app.dn-final .dn-nav .ax-lim, .dn-app.dn-final .dn-nav .ax-lim:hover { background: transparent; transition: none !important; }
+/* Tiroir du petit écran : son voile reste dans la page, pour apparaître et disparaître en fondu. */
+.dn-app.dn-final .dn-voile-menu { background: rgba(10, 10, 10, .45); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.dn-app.dn-final .dn-voile-menu.ouvert { opacity: 1; pointer-events: auto; }
+
+/* ═══ Barre du haut et ses fenêtres ═══ */
+.dn-app.dn-final .dn-icon-btn { transition: transform .12s, border-color .15s; }
+.dn-app.dn-final .dn-icon-btn:active { transform: scale(.96); }
+.dn-app.dn-final .dn-pop { padding: 6px; box-shadow: 0 24px 50px -20px rgba(0, 0, 0, .28); transform-origin: 100% 0; }
+.dn-app.dn-final .dn-pop .dn-avatar .dn-i { width: 17px; height: 17px; }
+/* Tuiles des notifications : celles des alertes de la maquette, où un message est bleu. */
+.dn-app.dn-final .dn-pop .dn-al-ic { border-radius: 10px; background: #F3F3F0; color: var(--dn-ink-2); }
+.dn-app.dn-final .dn-pop .dn-al-ic[data-genre='message'] { background: #EEF3FD; color: #1D4ED8; }
+.dn-app.dn-final .dn-pop-notif { width: 280px; right: 0; }
+/* « Tout marquer comme lu », absent de la maquette, passe sous le nombre : la fenêtre garde sa largeur. */
+.dn-app.dn-final .dn-pop-notif .dn-pop-h { flex-wrap: wrap; row-gap: 6px; }
+.dn-app.dn-final .dn-pop-notif .dn-pop-h > span:nth-child(2) { flex-basis: calc(100% - 50px); }
+.dn-app.dn-final .dn-pop-notif .dn-lien { margin-left: 48px; }
+@media (max-width: 351px) { .dn-app.dn-final .dn-pop-notif { right: -54px; } }
+/* Mot sans espace (lien reçu dans un message, adresse e-mail) : coupé à la ligne, il n'élargit pas la fenêtre. */
+.dn-app.dn-final :is(.dn-pop, .dn-modal-box) { overflow-wrap: anywhere; }
+
+/* ═══ Recherche rapide et déconnexion ═══ */
+.dn-pal.dn-final .dn-pal-in input::placeholder { color: #8C8C85; }
+.dn-app.dn-final .dn-modal .dn-btn { transition: transform .12s, border-color .15s, background .15s; }
+.dn-app.dn-final .dn-modal .dn-btn:active { transform: scale(.96); }
+.dn-app.dn-final .dn-modal .dn-btn-red { background: #E0484D; border-color: #E0484D; }
+.dn-app.dn-final .dn-modal .dn-btn-red:hover { background: #C93C41; border-color: #C93C41; }
+
+/* ═══ Mouvement ═══ */
+/* globals.css laisse 0,01 ms de transition à chaque élément : le temps que le tiroir paraisse, le focus n'y entrerait pas. */
+@media (prefers-reduced-motion: reduce) { .dn-app.dn-final .dn-side * { transition: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .dn-app.dn-final .dn-pop { animation: dnf-pop .26s cubic-bezier(.16, 1, .3, 1); }
+  .dn-app.dn-final .dn-tip { animation: dnf-parait .12s; }
+  .dn-app.dn-final .dn-modal { animation: dnf-voile .22s ease-out; }
+  .dn-app.dn-final .dn-modal-box, .dn-pal.dn-final .dn-pal-box { animation: dnf-boite .38s cubic-bezier(.16, 1, .3, 1); }
+}
+@keyframes dnf-pop { from { opacity: 0; transform: scale(.92); } }
+@keyframes dnf-parait { from { opacity: 0; } }
+@keyframes dnf-voile { from { background-color: rgba(10, 10, 10, 0); } }
+@keyframes dnf-boite { from { opacity: 0; transform: translateY(18px) scale(.96); } }

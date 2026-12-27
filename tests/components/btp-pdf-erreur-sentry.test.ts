@@ -5,17 +5,19 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { sourceEditeurBtp } from '../helpers/sources-editeur-btp'
 
 const lire = (chemin: string) => readFileSync(join(process.cwd(), chemin), 'utf8')
 
 describe('formulaire BTP : erreurs PDF', () => {
-  const source = lire('components/DevisFactureFormBTP.tsx')
+  const source = sourceEditeurBtp()
   const debut = source.indexOf('const generatePdf = async (action')
-  const fin = source.indexOf('/* ──────── Rentabilité', debut)
+  const fin = source.indexOf('setPdfLoading(false)', debut)
   const generatePdf = source.slice(debut, fin)
 
   it('generatePdf attrape l’erreur, l’affiche et la remonte à Sentry avec pdf_action et doc_type', () => {
     expect(debut).toBeGreaterThan(0)
+    expect(fin).toBeGreaterThan(debut)
     expect(generatePdf).toContain('await generateDevisPdfV3({')
     expect(generatePdf).toContain('} catch (err: unknown) {')
     expect(generatePdf).toContain('Sentry.captureException(err, { tags: { pdf_action: action, doc_type: docType } })')

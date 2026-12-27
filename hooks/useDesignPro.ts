@@ -12,7 +12,7 @@ import {
 const designDuServeur = (): DesignPro => DESIGN_PRO_PAR_DEFAUT
 
 /**
- * Design du tableau de bord pro (« nouveau » ou « retro ») et la fonction qui le change. Le rendu serveur et
+ * Design du tableau de bord pro choisi par le compte (« nouveau », « retro » ou « final ») et la fonction qui le change. Le rendu serveur et
  * l'hydratation prennent le design par défaut ; le choix enregistré s'applique juste après, pendant l'écran de
  * chargement du tableau de bord (rien de la coquille n'est encore affiché).
  */

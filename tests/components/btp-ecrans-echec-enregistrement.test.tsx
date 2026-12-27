@@ -11,7 +11,7 @@
 // tests/components/btp-pointage-ecran.test.tsx) ; la saisie à la main est dans l'onglet Historique du gérant.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { Artisan } from '@/lib/types'
 
 vi.mock('@/lib/supabase', () => {
@@ -35,6 +35,8 @@ import { ChantiersBTPV2 } from '@/components/dashboard/ChantiersBTPV2'
 import EquipesBTPV2 from '@/components/dashboard/EquipesBTPV2'
 import { PointageGeoSection } from '@/components/dashboard/PointageGeoSection'
 import { RetenuesGarantieSection } from '@/components/dashboard/btp/RetenuesGarantieSection'
+import { DPGFSection } from '@/components/dashboard/btp/DPGFSection'
+import { SituationsTravaux } from '@/components/dashboard/btp/SituationsTravaux'
 import { SousTraitanceDC4Section } from '@/components/dashboard/btp/SousTraitanceDC4Section'
 import { ComptaBTPSection } from '@/components/dashboard/ComptaBTPSection'
 
@@ -174,6 +176,59 @@ describe('Retenues de garantie et sous-traitance', () => {
     await waitFor(() => expect(envois).toHaveLength(1))
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
     expect(container.querySelector('input[type="text"]')).toHaveValue('Plomberie Martin')
+  })
+})
+
+// 26/12/2026 : « payée » restait affiché dans le détail alors que la base avait refusé le changement.
+describe('Situations de travaux — statut', () => {
+  it.each([
+    ['refusé', false, 'proDash.btp.situations.envoyee', 'envoyée'],
+    ['enregistré', true, 'proDash.btp.situations.payee', 'payée'],
+  ])('changement %s : le détail et la liste montrent le statut enregistré', async (_cas, accepte, dansLaListe, dansLeDetail) => {
+    const situation = { id: 's-1', chantier: 'Villa Dupré', client: 'Mme Dupré', numero: 1, date: '2026-12-01', statut: 'envoyée', travaux: [] }
+    lignes.situations = [situation]
+    reponseEcriture = () => {
+      if (!accepte) return REFUS()
+      situation.statut = 'payée'
+      return json({ data: situation })
+    }
+    const artisan = nouvelArtisan()
+    render(<SituationsTravaux userId={artisan.id} orgRole="pro_societe" />)
+    fireEvent.click(await screen.findByText('Villa Dupré'))
+    fireEvent.click(screen.getByRole('button', { name: 'payée' }))
+
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect(envois[0]).toMatchObject({ table: 'situations_btp', action: 'update', id: 's-1', data: { statut: 'payée' } })
+    // La réponse lue, l'écran n'a plus rien à changer.
+    await act(async () => { await new Promise(fini => { setTimeout(fini, 20) }) })
+    expect(screen.getByRole('button', { name: dansLeDetail })).toHaveClass('active')
+    expect(screen.getByText(dansLaListe)).toHaveClass('v5-badge')
+    expect(vi.mocked(toast.error).mock.calls).toHaveLength(accepte ? 0 : 1)
+  })
+})
+
+describe('Appels d’offres — statut', () => {
+  it.each([
+    ['refusé', false, 'proDash.btp.dpgf.enCours'],
+    ['enregistré', true, 'proDash.btp.dpgf.gagne'],
+  ])('changement %s : la liste et le détail montrent le statut enregistré', async (_cas, accepte, statut) => {
+    const appel = { id: 'a-1', titre: 'Toiture du gymnase', client: 'Association', date_remise: '2027-01-08', montant_estime: 1000, statut: 'en_cours', lots: [] }
+    lignes.dpgf = [appel]
+    reponseEcriture = () => {
+      if (!accepte) return REFUS()
+      appel.statut = 'gagné'
+      return json({ data: appel })
+    }
+    render(<DPGFSection userId={nouvelArtisan().id} orgRole="pro_societe" />)
+    fireEvent.click(await screen.findByText('Toiture du gymnase'))
+    fireEvent.click(screen.getByRole('button', { name: 'proDash.btp.dpgf.gagne' }))
+
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect(envois[0]).toMatchObject({ table: 'dpgf_btp', action: 'update', id: 'a-1', data: { statut: 'gagné' } })
+    await act(async () => { await new Promise(fini => { setTimeout(fini, 20) }) })
+    expect(screen.getByRole('button', { name: statut })).toHaveClass('v5-btn-p')
+    expect(screen.getByText(statut, { selector: '.v5-badge' })).toBeInTheDocument()
+    expect(vi.mocked(toast.error).mock.calls).toHaveLength(accepte ? 0 : 1)
   })
 })
 

@@ -3,64 +3,8 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
 import type { ProductLine } from '@/lib/devis-types'
-import { supabase } from '@/lib/supabase'
+import { useAnalyseRentabilite } from '@/hooks/dashboard/useAnalyseRentabilite'
 import { traducteurDevisBtp } from '@/lib/devis-btp-traduction'
-
-interface LigneAnalysee {
-  description: string
-  qty: number
-  unit: string
-  priceHT: number
-  totalHT: number
-  matched: boolean
-  refPrestation?: string
-  refPrixMoyen?: number
-  refPrixMin?: number
-  refPrixMax?: number
-  ecartPct?: number
-  verdict?: 'trop_bas' | 'ok' | 'trop_haut'
-  matchScore?: number
-}
-
-interface AnalyseResult {
-  lignesAnalysees: LigneAnalysee[]
-  totaux: {
-    caHT: number
-    coutMOBrut: number
-    coutChargesPatronales: number
-    coutMOTotal: number
-    chargesFixesProrata: number
-    coutTotal: number
-    beneficeNet: number
-    margePct: number
-    heuresTotal: number
-    coutHoraireMoyen: number
-    chargesPatronalesPct: number
-    chargesFixesMensuelles: number
-  }
-  stats: {
-    nbLignes: number
-    nbMatched: number
-    nbTropBas: number
-    nbOk: number
-    nbTropHaut: number
-    nbNonAnalysees: number
-  }
-  niveau: 'critique' | 'attention' | 'correct' | 'excellent'
-  constat: string
-}
-
-interface Membre {
-  id: string
-  nom?: string
-  prenom?: string
-  poste?: string
-  type_contrat?: string
-  cout_horaire?: number
-  salaire_net_mensuel?: number
-  charges_patronales_pct?: number
-  actif?: boolean
-}
 
 interface Props {
   items: ProductLine[]
@@ -75,14 +19,10 @@ interface Props {
 const fmt = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n)
 const fmtPct = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(1)}%`
 
-// ── Mapping statut juridique → taux charges patronales par défaut ───────────
-function detectChargesPatronales(statut: string | null | undefined): number {
-  if (!statut) return 45
-  const s = statut.toLowerCase()
-  // Auto-entrepreneur / micro / EI : ~22% (cotisations sur CA)
-  if (s.includes('auto') || s.includes('micro') || s.includes('ei') || s.includes('entrepreneur individuel')) return 22
-  // SARL / SAS / SASU / EURL / SA : ~45% (CDI standard ouvrier BTP)
-  return 45
+/** Valeur saisie à la main, sinon celle de la société ; rien si elle n'est pas un nombre que le serveur accepte. */
+function valeurRetenue(saisie: string, auto: number, admise: (valeur: number) => boolean): number | undefined {
+  const valeur = saisie === '' ? auto : Number.parseFloat(saisie)
+  return Number.isFinite(valeur) && admise(valeur) ? valeur : undefined
 }
 
 export default function RentabiliteDevisModal({ items, totalHT: _totalHT, totalTTC, corpsMetier, onClose, langue = 'fr' }: Props) {
@@ -91,182 +31,34 @@ export default function RentabiliteDevisModal({ items, totalHT: _totalHT, totalT
   const tx = useMemo(() => traducteurDevisBtp(langue), [langue])
   const [joursChantier, setJoursChantier] = useState<number>(5)
   const [heuresParJour, setHeuresParJour] = useState<number>(8)
-  const [loading, setLoading] = useState(false)
-  const [bootstrapping, setBootstrapping] = useState(true)
-  const [result, setResult] = useState<AnalyseResult | null>(null)
-
-  // ── Données chargées au mount ─────────────────────────────────────────────
-  const [membres, setMembres] = useState<Membre[]>([])
-  const [selectedMembreIds, setSelectedMembreIds] = useState<Set<string>>(new Set())
-  const [statutJuridique, setStatutJuridique] = useState<string | null>(null)
-  const [chargesPatronalesAuto, setChargesPatronalesAuto] = useState<number>(45)
-  const [coutHoraireMoyen, setCoutHoraireMoyen] = useState<number>(25)
-  const [chargesFixesMensuelles, setChargesFixesMensuelles] = useState<number>(0)
   const [coutHoraireOverride, setCoutHoraireOverride] = useState<string>('')
   const [chargesPctOverride, setChargesPctOverride] = useState<string>('')
   const [chargesFixesOverride, setChargesFixesOverride] = useState<string>('')
 
-  // Charge settings + membres + charges_fixes au mount via /api/btp (Bearer)
+  const {
+    enLecture: bootstrapping, echecLecture, statutJuridique, chargesPatronalesAuto, membres, chargesFixesMensuelles,
+    selectedMembreIds, toggleMembre, coutHoraireSelected, loading, result, analyser,
+  } = useAnalyseRentabilite({ items, corpsMetier })
+
   useEffect(() => {
-    let cancelled = false
-    async function bootstrap() {
-      try {
-        const { data: sessionData } = await supabase.auth.getSession()
-        const token = sessionData?.session?.access_token
-        if (!token) {
-          if (!cancelled) {
-            setBootstrapping(false)
-            toast.error(tx('Session expirée — reconnecte-toi pour analyser le devis'))
-          }
-          return
-        }
-        const headers = { Authorization: `Bearer ${token}` }
-        const [settingsRes, membresRes, chargesRes] = await Promise.all([
-          fetch('/api/btp?table=settings', { headers }),
-          fetch('/api/btp?table=membres', { headers }),
-          fetch('/api/btp?table=charges_fixes', { headers }),
-        ])
-        const settings = settingsRes.ok ? (await settingsRes.json()).settings : null
-        const membresData = membresRes.ok ? (await membresRes.json()).membres : []
-        const chargesData = chargesRes.ok ? (await chargesRes.json()).charges_fixes : []
-
-        if (cancelled) return
-
-        const statut = settings?.statut_juridique || settings?.company_type || null
-        setStatutJuridique(statut)
-        const tauxAuto = settings?.charges_patronales_pct ?? detectChargesPatronales(statut)
-        setChargesPatronalesAuto(tauxAuto)
-
-        const actifs: Membre[] = (membresData || []).filter((m: Membre) => m.actif !== false)
-        setMembres(actifs)
-        // Pré-sélectionner tous les membres actifs
-        setSelectedMembreIds(new Set(actifs.map(m => m.id)))
-
-        // Coût horaire moyen depuis membres
-        if (actifs.length > 0) {
-          const avg = actifs.reduce((s, m) => s + (m.cout_horaire || 25), 0) / actifs.length
-          setCoutHoraireMoyen(Math.round(avg * 10) / 10)
-        } else if (settings?.cout_horaire_moyen) {
-          setCoutHoraireMoyen(settings.cout_horaire_moyen)
-        }
-
-        // Charges fixes mensuelles depuis charges_fixes
-        const totalMensuel = (chargesData || []).reduce((sum: number, c: { montant: number; frequence: string }) => {
-          const m = c.frequence === 'annuel' ? c.montant / 12
-                  : c.frequence === 'trimestriel' ? c.montant / 3
-                  : c.montant
-          return sum + m
-        }, 0)
-        setChargesFixesMensuelles(Math.round(totalMensuel))
-
-        setBootstrapping(false)
-      } catch (e) {
-        console.error('[RentaDevis] bootstrap error', e)
-        if (!cancelled) {
-          setBootstrapping(false)
-          toast.error(tx('Erreur de chargement des données — utilise les overrides manuels'))
-        }
-      }
-    }
-    bootstrap()
-    return () => { cancelled = true }
-  }, [tx])
-
-  const nbPersonnesEffective = selectedMembreIds.size > 0 ? selectedMembreIds.size : 1
-
-  // Coût horaire moyen calculé dynamiquement depuis les membres sélectionnés
-  const coutHoraireSelected = useMemo(() => {
-    if (membres.length === 0 || selectedMembreIds.size === 0) return coutHoraireMoyen
-    const selected = membres.filter(m => selectedMembreIds.has(m.id))
-    if (selected.length === 0) return coutHoraireMoyen
-    return selected.reduce((s, m) => s + (m.cout_horaire || 25), 0) / selected.length
-  }, [membres, selectedMembreIds, coutHoraireMoyen])
-
-  function toggleMembre(id: string) {
-    setSelectedMembreIds(prev => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id); else next.add(id)
-      return next
-    })
-  }
+    if (echecLecture === 'session') toast.error(tx('Session expirée — reconnecte-toi pour analyser le devis'))
+    if (echecLecture === 'panne') toast.error(tx('Erreur de chargement des données — utilise les overrides manuels'))
+  }, [echecLecture, tx])
 
   async function handleAnalyser() {
-    if (!items.length) {
-      toast.error(tx('Ajoute au moins une ligne au devis'))
-      return
-    }
-    if (membres.length > 0 && selectedMembreIds.size === 0) {
-      toast.error(tx('Sélectionne au moins une personne sur le chantier'))
-      return
-    }
-    setLoading(true)
-    try {
-      const { data: sessionData } = await supabase.auth.getSession()
-      const token = sessionData?.session?.access_token
-      if (!token) {
-        toast.error(tx('Session expirée — reconnecte-toi'))
-        setLoading(false)
-        return
-      }
-
-      const body: Record<string, unknown> = {
-        items: items.map(i => ({
-          description: i.description,
-          qty: i.qty,
-          unit: i.unit,
-          priceHT: i.priceHT,
-          totalHT: i.totalHT,
-        })),
-        nbPersonnes: nbPersonnesEffective,
-        joursChantier,
-        heuresParJour,
-      }
-      if (corpsMetier) body.corpsMetier = corpsMetier
-
-      // Override coût horaire = moyenne des membres sélectionnés ou override manuel
-      const coutHoraireFinal = coutHoraireOverride !== ''
-        ? parseFloat(coutHoraireOverride)
-        : coutHoraireSelected
-      if (Number.isFinite(coutHoraireFinal) && coutHoraireFinal > 0) {
-        body.coutHoraireOverride = Math.round(coutHoraireFinal * 100) / 100
-      }
-
-      // Charges patronales auto-détectées (override manuel si saisi)
-      const chargesPctFinal = chargesPctOverride !== ''
-        ? parseFloat(chargesPctOverride)
-        : chargesPatronalesAuto
-      if (Number.isFinite(chargesPctFinal) && chargesPctFinal >= 0) {
-        body.chargesPatronalesPctOverride = chargesPctFinal
-      }
-
-      // Charges fixes mensuelles (override manuel si saisi)
-      const chargesFixesFinal = chargesFixesOverride !== ''
-        ? parseFloat(chargesFixesOverride)
-        : chargesFixesMensuelles
-      if (Number.isFinite(chargesFixesFinal) && chargesFixesFinal >= 0) {
-        body.chargesFixesMensuellesOverride = chargesFixesFinal
-      }
-
-      const res = await fetch('/api/devis/analyser-rentabilite', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(body),
-      })
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({}))
-        throw new Error(j.error || `HTTP ${res.status}`)
-      }
-      const data = (await res.json()) as AnalyseResult
-      setResult(data)
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : tx('Erreur inconnue')
-      toast.error(tx('Analyse échouée : {erreur}', { erreur: msg }))
-    } finally {
-      setLoading(false)
-    }
+    const reponse = await analyser({
+      joursChantier,
+      heuresParJour,
+      // Coût horaire : moyenne des personnes cochées. Un coût nul n'est pas envoyé, le serveur prend alors sa propre moyenne.
+      coutHoraire: valeurRetenue(coutHoraireOverride, coutHoraireSelected, v => v > 0),
+      chargesPatronalesPct: valeurRetenue(chargesPctOverride, chargesPatronalesAuto, v => v >= 0),
+      chargesFixesMensuelles: valeurRetenue(chargesFixesOverride, chargesFixesMensuelles, v => v >= 0),
+    })
+    if (reponse.ok) return
+    if (reponse.raison === 'envoi') toast.error(tx('Analyse échouée : {erreur}', { erreur: reponse.message ?? tx('Erreur inconnue') }))
+    else if (reponse.raison === 'vide') toast.error(tx('Ajoute au moins une ligne au devis'))
+    else if (reponse.raison === 'personne') toast.error(tx('Sélectionne au moins une personne sur le chantier'))
+    else toast.error(tx('Session expirée — reconnecte-toi'))
   }
 
   const niveauStyles: Record<string, { bg: string; color: string; border: string; emoji: string; label: string }> = {

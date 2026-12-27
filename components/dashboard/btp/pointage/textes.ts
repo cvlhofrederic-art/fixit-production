@@ -4,6 +4,10 @@ import {
   ECART_ALERTE_M, PRECISION_APPROXIMATIVE_M, PRECISION_MAX_PLACEMENT_M, type EcartPlacement, type RaisonSansMesure,
 } from './positionSurPlace'
 
+type Langue = 'pt' | 'fr'
+/** Pays de la société (écrit ici : l'appli Vitfix Equipa embarque ce fichier et n'a pas besoin des modules du pays). */
+type PaysSociete = 'PT' | 'FR'
+
 /**
  * « Le mode automatique est facultatif » : sans le téléphone en poche là où il n'est pas proposé (`enPoche` faux : appli
  * Android, d'où il est retiré, voir arrierePlanRetireIci).
@@ -45,39 +49,79 @@ export function noticePointage(isPt: boolean, enPoche: boolean): { titre: string
       }
 }
 
+/** Rappel avant l'activation : ce qui ne dépend que de la langue de l'écran. */
+const RAPPEL: Record<Langue, { titre: string; information: string; confirmation: string }> = {
+  pt: {
+    titre: 'Antes de ativar o registo automático',
+    information: 'Informe previamente cada trabalhador, por escrito: finalidade (registo dos tempos de trabalho), dados registados, quem os consulta e durante quanto tempo são conservados.',
+    confirmation: 'Informei os meus trabalhadores e cumpri as formalidades acima.',
+  },
+  fr: {
+    titre: 'Avant d’activer le pointage automatique',
+    information: 'Informez au préalable chaque salarié, par écrit : finalité (décompte du temps de travail), données enregistrées, qui les consulte et combien de temps elles sont conservées.',
+    confirmation: 'J’ai informé mes salariés et accompli les formalités ci-dessus.',
+  },
+}
+
+/** Obligations de l'employeur selon le pays de la société, dans la langue de l'écran. */
+const OBLIGATIONS: Record<PaysSociete, Record<Langue, string[]>> = {
+  PT: {
+    pt: [
+      'Peça o parecer da comissão de trabalhadores, se existir, e faça uma avaliação de impacto (AIPD).',
+      'O Código do Trabalho (art. 20.º) proíbe a vigilância à distância para controlar o desempenho profissional, e a CNPD considera a geolocalização de telemóveis uma forma de vigilância à distância: em caso de dúvida, consulte o seu jurista.',
+      'Os registos não podem servir para avaliar o desempenho nem para sancionar. O registo manual continua sempre disponível, com o mesmo valor.',
+    ],
+    fr: [
+      'Demandez l’avis de la commission des travailleurs (comissão de trabalhadores), s’il y en a une, et réalisez une analyse d’impact (AIPD).',
+      'Le Code du travail portugais (art. 20) interdit la surveillance à distance pour contrôler la performance professionnelle, et la CNPD considère la géolocalisation des téléphones comme une forme de surveillance à distance : en cas de doute, consultez votre juriste.',
+      'Les pointages ne peuvent servir ni à évaluer la performance ni à sanctionner. Le pointage à la main reste toujours possible, avec la même valeur.',
+    ],
+  },
+  FR: {
+    pt: [
+      'Consulte o CSE (comité social e económico), se existir (empresa com 50 trabalhadores ou mais), e faça uma avaliação de impacto (AIPD).',
+      'A jurisprudência francesa só admite o controlo do tempo de trabalho por geolocalização se nenhum outro meio o permitir: o registo automático continua a ser uma ajuda facultativa para o trabalhador, e o registo manual tem sempre o mesmo valor.',
+      'Os registos não devem servir para medir o desempenho nem para sancionar.',
+    ],
+    fr: [
+      'Consultez le CSE s’il y en a un (entreprise de 50 salariés et plus) et réalisez une analyse d’impact (AIPD).',
+      'La jurisprudence n’admet le contrôle du temps de travail par géolocalisation que si aucun autre moyen ne le permet : le pointage automatique reste une aide facultative pour le salarié, le pointage à la main a toujours la même valeur.',
+      'Les pointages ne doivent servir ni à mesurer la performance ni à sanctionner.',
+    ],
+  },
+}
+
+/** Pointage téléphone en poche : même présentation, puis la position de la CNPD (société portugaise, ou salariés au Portugal). */
+const EN_POCHE: Record<Langue, { presentation: string; avis: Record<PaysSociete, string> }> = {
+  pt: {
+    presentation: 'Na app Vitfix Pro, cada trabalhador pode ainda escolher o registo com o telemóvel no bolso (localização « Sempre », zona de pelo menos 150 m à volta da obra, app fechada): só a obra e a hora lhe chegam, mas o acompanhamento é mais intrusivo; nunca o imponha.',
+    avis: {
+      PT: 'A CNPD (deliberação 7680/2014) não admite que a entidade empregadora ative o GPS dos telemóveis dos trabalhadores: peça o parecer de um advogado antes de o utilizar.',
+      FR: 'Para trabalhadores em Portugal, a CNPD (deliberação 7680/2014) não admite que a entidade empregadora ative o GPS dos telemóveis: peça o parecer de um advogado antes de o utilizar.',
+    },
+  },
+  fr: {
+    presentation: 'Dans l’appli Vitfix Pro, chaque salarié peut en plus choisir le pointage téléphone en poche (localisation « Toujours », zone d’au moins 150 m autour du chantier, appli fermée) : seuls le chantier et l’heure vous parviennent, mais le suivi est plus intrusif ; ne l’imposez jamais.',
+    avis: {
+      PT: 'La CNPD (délibération 7680/2014) n’admet pas que l’employeur fasse activer le GPS des téléphones de ses salariés : demandez l’avis d’un avocat avant de l’utiliser.',
+      FR: 'Pour des salariés au Portugal, la CNPD (délibération 7680/2014) n’admet pas que l’employeur fasse activer le GPS de leurs téléphones : demandez l’avis d’un avocat avant de l’utiliser.',
+    },
+  },
+}
+
 /**
  * Rappel au gérant avant d'activer le pointage automatique (recherche du 16/11/2026 sur les sources officielles :
  * Conseil d'État 15/12/2017 n° 403776, Code du travail L.1222-4 et L.2312-38, CNIL ; Código do Trabalho art. 20,
- * CNPD délibération 7680/2014 et liste des traitements soumis à analyse d'impact). `enPoche` faux dans l'appli Android,
- * d'où le pointage téléphone en poche est retiré (arrierePlanRetireIci) : le point qui le présente n'y est pas affiché.
+ * CNPD délibération 7680/2014 et liste des traitements soumis à analyse d'impact). Le droit est celui du pays de la
+ * société, les mots ceux de l'écran. `enPoche` faux dans l'appli Android, d'où le pointage téléphone en poche est retiré
+ * (arrierePlanRetireIci) : le point qui le présente n'y est pas affiché.
  */
-export function rappelActivation(isPt: boolean, enPoche: boolean): { titre: string; points: string[]; confirmation: string } {
-  const { titre, points, pointEnPoche, confirmation } = isPt
-    ? {
-        titre: 'Antes de ativar o registo automático',
-        points: [
-          'Informe previamente cada trabalhador, por escrito: finalidade (registo dos tempos de trabalho), dados registados, quem os consulta e durante quanto tempo são conservados.',
-          'Peça o parecer da comissão de trabalhadores, se existir, e faça uma avaliação de impacto (AIPD).',
-          'O Código do Trabalho (art. 20.º) proíbe a vigilância à distância para controlar o desempenho profissional, e a CNPD considera a geolocalização de telemóveis uma forma de vigilância à distância: em caso de dúvida, consulte o seu jurista.',
-          'Os registos não podem servir para avaliar o desempenho nem para sancionar. O registo manual continua sempre disponível, com o mesmo valor.',
-        ],
-        pointEnPoche:
-          'Na app Vitfix Pro, cada trabalhador pode ainda escolher o registo com o telemóvel no bolso (localização « Sempre », zona de pelo menos 150 m à volta da obra, app fechada): só a obra e a hora lhe chegam, mas o acompanhamento é mais intrusivo; nunca o imponha. A CNPD (deliberação 7680/2014) não admite que a entidade empregadora ative o GPS dos telemóveis dos trabalhadores: peça o parecer de um advogado antes de o utilizar.',
-        confirmation: 'Informei os meus trabalhadores e cumpri as formalidades acima.',
-      }
-    : {
-        titre: 'Avant d’activer le pointage automatique',
-        points: [
-          'Informez au préalable chaque salarié, par écrit : finalité (décompte du temps de travail), données enregistrées, qui les consulte et combien de temps elles sont conservées.',
-          'Consultez le CSE s’il y en a un (entreprise de 50 salariés et plus) et réalisez une analyse d’impact (AIPD).',
-          'La jurisprudence n’admet le contrôle du temps de travail par géolocalisation que si aucun autre moyen ne le permet : le pointage automatique reste une aide facultative pour le salarié, le pointage à la main a toujours la même valeur.',
-          'Les pointages ne doivent servir ni à mesurer la performance ni à sanctionner.',
-        ],
-        pointEnPoche:
-          'Dans l’appli Vitfix Pro, chaque salarié peut en plus choisir le pointage téléphone en poche (localisation « Toujours », zone d’au moins 150 m autour du chantier, appli fermée) : seuls le chantier et l’heure vous parviennent, mais le suivi est plus intrusif ; ne l’imposez jamais. Pour des salariés au Portugal, la CNPD (délibération 7680/2014) n’admet pas que l’employeur fasse activer le GPS de leurs téléphones : demandez l’avis d’un avocat avant de l’utiliser.',
-        confirmation: 'J’ai informé mes salariés et accompli les formalités ci-dessus.',
-      }
-  return { titre, points: enPoche ? [...points, pointEnPoche] : points, confirmation }
+export function rappelActivation(isPt: boolean, enPoche: boolean, pays: PaysSociete): { titre: string; points: string[]; confirmation: string } {
+  const langue: Langue = isPt ? 'pt' : 'fr'
+  const { titre, information, confirmation } = RAPPEL[langue]
+  const { presentation, avis } = EN_POCHE[langue]
+  const points = [information, ...OBLIGATIONS[pays][langue]]
+  return { titre, points: enPoche ? [...points, `${presentation} ${avis[pays]}`] : points, confirmation }
 }
 
 /**

@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { verifierSessionNavigateur } from '@/lib/auth/session-navigateur'
 import { jetonAcces } from '@/lib/auth/jeton-acces'
+import { ecrireEtVerifier } from '@/lib/agenda/ecriture-verifiee'
 import { messageEchecEnregistrement } from '@/lib/agenda/echec-enregistrement'
 import { formatPrice } from '@/lib/utils'
 import { cleDate } from '@/lib/agenda/dates'
@@ -226,10 +227,12 @@ export default function ClientDashboardPage() {
   // ── Annuler un RDV ──
   const cancelBooking = async (id: string) => {
     setCancellingId(id)
-    try {
-      await supabase.from('bookings').update({ status: 'cancelled' }).eq('id', id)
-      setBookings(prev => prev.map(b => b.id === id ? { ...b, status: 'cancelled' } : b))
-    } catch (e) { console.error(e); toast.error('Erreur lors de l\'annulation') }
+    // Refusé (déjà annoncé) : le rendez-vous reste affiché tel que le professionnel le voit encore.
+    const annule = await ecrireEtVerifier({
+      table: 'bookings', id, valeur: { status: 'cancelled' }, objet: 'annulation par le client', estPt: locale === 'pt',
+      repli: { fr: "Le rendez-vous n'a pas été annulé.", pt: 'A marcação não foi cancelada.' },
+    })
+    if (annule) setBookings(prev => prev.map(b => b.id === id ? { ...b, status: 'cancelled' } : b))
     setCancellingId(null)
     setCancelConfirm(null)
   }

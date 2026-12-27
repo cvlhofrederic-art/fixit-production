@@ -4,7 +4,7 @@
 Plateforme de mise en relation artisans/clients (B2C + B2B) et logiciels métier : Syndic v54, Administrateur
 judiciaire, portail copropriétaire. Production : https://vitfix.io, servie par un Worker Cloudflare (OpenNext).
 Stack : Next.js 16.4 (App Router) · React 19.2 · TS 5 · Tailwind 4 · Zod 4 · Supabase (SSR + Realtime + Storage) ·
-`@opennextjs/cloudflare` 1.20 · wrangler 4.149. IA : Claude Sonnet 5.5 (Syndic, Administrateur judiciaire,
+`@opennextjs/cloudflare` 1.20 · wrangler 4.160. IA : Claude Sonnet 5.5 (Syndic, Administrateur judiciaire,
 Copropriétaire) et Groq (artisan / BTP) — voir `.claude/rules/ai-agents.md`.
 Mobile : Capacitor 8.5, appli Vitfix Pro (`io.vitfix.pro`) qui affiche l'espace mobile du site (`server.url`, voir
 `MOBILE_GUIDE.md`). Observabilité : Sentry 10 · Langfuse 3.
@@ -32,7 +32,7 @@ Lire le fichier concerné AVANT toute modification de son domaine. Non optionnel
 - Dev : `npm run dev` — sans `.env.local`, exporter `CI=1` (`lib/env.ts` tolère alors l'absence des variables serveur ;
   les variables publiques sont dans `wrangler.toml` `[vars]`).
 - Build local : `npm run build` · Build prod (pipeline réel) : `npm run build:cloudflare` (OpenNext).
-- Lint : `npm run lint` (`--max-warnings` = compte exact d'avertissements, 1112 le 30/11/2026 : 0 erreur, aucun
+- Lint : `npm run lint` (`--max-warnings` = compte exact d'avertissements, 1008 le 27/12/2026 : 0 erreur, aucun
   nouvel avertissement). Le plafond se baisse quand on en corrige, et ne se relève que si une montée d'outillage
   révèle de l'existant.
 - Type check : `npx tsc --noEmit` (`NODE_OPTIONS=--max-old-space-size=8192` sur une machine à 8 Go ; le contrôle de
@@ -88,6 +88,14 @@ Lire le fichier concerné AVANT toute modification de son domaine. Non optionnel
   layout minimal à côté de la page, à supprimer. Sur OpenNext, une réécriture ou redirection `:path*` avec un
   paramètre vide n'est pas compilée : une règle exacte précède la règle `:path*` pour tout préfixe qui a une page racine.
 - `app/(commun)/pro/` → dashboard partagé artisan + pro_societe (BTP) — séparation par `orgRole`
+- `components/dashboard/final/` → design final de l'espace société BTP (26/12/2026) : un second écran par module, affiché
+  quand le réglage « Design » de Mon profil vaut « Final », au seul super admin tant que Frédéric ne l'ouvre pas à tous
+  (`designFinalPermis`, `lib/design-pro/preference.ts`). Un module absent de `final/ecrans.ts` garde son écran actuel.
+  Données, droits et calculs passent par les mêmes hooks que l'écran actuel (`hooks/dashboard/`, `lib/btp/`) : une
+  correction de logique s'y fait une fois pour les deux ; une correction d'affichage se regarde dans les deux, en
+  portugais et en français. La feuille `app/(commun)/pro/dashboard/vitfix-pro.css`, isolée sous `.vfx`, est celle de la
+  maquette : elle ne se modifie pas et ne se complète pas. Pièces communes dans `final/commun/` ; `page.tsx` charge ces
+  écrans avec `ssr: false`, leur code reste hors du Worker (garde `tests/pro-dashboard/ecrans-finaux-hors-serveur.test.ts`).
 - `app/(commun)/{client,artisan}/` → landings pubs
 - `app/(commun)/coproprietaire/dashboard` → portail copropriétaire (actif depuis le 17/10/2026) : huit écrans (le super admin y a en plus un lien vers Vitfix Signal)
   `components/coproprietaire-dashboard/ecrans/`, données réelles du syndic via `GET /api/coproprietaire/espace`
@@ -113,6 +121,9 @@ Lire le fichier concerné AVANT toute modification de son domaine. Non optionnel
   résidents (écran Extranet, `?cabinet=` obligatoire). Envoi réel par `POST /api/coproprietaire/signalement`, qui n’accepte
   qu’un immeuble géré par ce cabinet (sinon 404 `immeuble_inconnu`) : jamais de recherche par le seul nom, un homonyme
   enverrait la demande à un autre syndic.
+- `app/(commun)/coproprietaire/invite` + `lib/coproprietaire/invitation.ts` → un résident invité par son syndic (écran
+  Extranet) ouvre son espace (23/12/2026) : lien signé de 7 jours, mot de passe choisi, session posée. Le rôle et l’accès
+  (`acces_portail`, `acces_portail_locataire`) ne s’ouvrent que là : ni à l’envoi, ni par `/api/syndic/coproprios`.
 - `app/(commun)/syndic/register` → « Demander un accès » (23/12/2026) : e-mail à l’équipe par `/api/contact`, aucun compte créé
   (les comptes syndic s’ouvrent sur invitation) ; le reste de `app/(commun)/syndic/` (hors v54) → code conservé, ne pas y toucher
 - `components/dashboard/` → composants `*Section.tsx`

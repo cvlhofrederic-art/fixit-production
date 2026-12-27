@@ -8,6 +8,7 @@ import { proMessagerieActionSchema, proMessagerieSchema, validateBody } from '@/
 import { logger } from '@/lib/logger'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { resumeDocumentPro } from '@/lib/messagerie-pro'
+import { remettreAuClient, rendezVousDuFil } from '@/lib/messagerie-rendez-vous'
 import { round2 } from '@/lib/money'
 
 const PRO_ROLES = ['artisan', 'pro_societe', 'pro_conciergerie', 'pro_gestionnaire']
@@ -309,6 +310,8 @@ export async function POST(req: NextRequest) {
     if (!PRO_ROLES.includes(role)) {
       return NextResponse.json({ error: 'Non autorisé' }, { status: 403 })
     }
+    // Un message part aussi chez le client, dans son rendez-vous : même limite que là-bas (/api/booking-messages).
+    if (!(await checkRateLimit(`pro_msg_post_${user.id}`, 30, 60_000))) return rateLimitResponse()
 
     const body = await req.json()
     const validation = validateBody(proMessagerieSchema, body)
@@ -362,6 +365,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Conversation Pro introuvable' }, { status: 404 })
     }
 
+    // Client particulier : la réponse lui est remise dans les messages de son rendez-vous, les seuls qu'il voit. Sans
+    // rendez-vous, rien ne peut l'être : le professionnel l'apprend, au lieu de voir envoyé un message que personne ne lira.
+    const rendezVous = contact_type === 'pro'
+      ? null
+      : await rendezVousDuFil({ artisanUserId: artisan_user_id, clientId: contact_id, conversationId: conv?.id })
+    if (contact_type !== 'pro' && !rendezVous) {
+      return NextResponse.json({ error: 'Ce client n’a aucun rendez-vous avec vous', code: 'client_sans_rendez_vous' }, { status: 409 })
+    }
+
     if (!conv) {
       const { data: newConv, error: convErr } = await supabaseAdmin
         .from('conversations')
@@ -384,14 +396,19 @@ export async function POST(req: NextRequest) {
     // 2. Insérer le message — toujours au nom du prestataire connecté (sender_id du corps
     //    ignoré : il permettait d'écrire au nom du contact). metadata.cote = 'artisan' :
     //    le syndic et le prestataire peuvent partager le même compte (cf. lib/messagerie-pro.ts).
+    const contenu = content?.trim() || (document ? resumeDocumentPro(document) : '')
+    if (rendezVous) {
+      await remettreAuClient(rendezVous, { expediteur: user.id, type, contenu, pieceJointe: metadata?.url })
+    }
     const msgPayload: Record<string, unknown> = {
       conversation_id: conv.id,
       sender_id: user.id,
       type: type || 'text',
-      content: content?.trim() || (document ? resumeDocumentPro(document) : ''),
+      content: contenu,
       metadata: {
         ...(metadata || {}),
         ...(document ? { document } : {}),
+        ...(rendezVous ? { booking_id: rendezVous.id } : {}),
         cote: 'artisan',
       },
     }
