@@ -4,8 +4,8 @@
 // Données réelles (date figée au 01/12/2026) : mandat créé par Fixy depuis une ordonnance fictive lue en entier
 // (donnees-fictives.ts, vérifiée par Vitest : tests/securite/e2e-judiciaire-donnees.test.ts) ; requête en prorogation
 // saisie sur l'écran « Copropriétés », d'abord datée avant le terme, puis après.
-// Textes de la suite d'une mission expirée provisoires : seuls la date et un fragment sont vérifiés. Non couverts ici :
-// la requête en prorogation (document figé) et l'assistant « Enregistrer une ordonnance », encore simulé.
+// Textes de la suite d'une mission expirée provisoires : seuls la date et un fragment sont vérifiés. Non couvert ici :
+// l'assistant « Enregistrer une ordonnance », encore simulé.
 
 import type { Page } from '@playwright/test'
 import {
