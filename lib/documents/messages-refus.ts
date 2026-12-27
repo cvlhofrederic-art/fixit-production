@@ -205,6 +205,31 @@ export function messageRefusDocuments(refus: { message: string; code?: string },
   return estPt ? connu.pt : connu.fr
 }
 
+/** Ce que la phrase écrit entre `debut`, placé en tête, et `fin` ; '' si elle n'a pas cette forme. */
+const entre = (phrase: string, debut: string, fin: string): string =>
+  phrase.startsWith(debut) && phrase.includes(fin) ? phrase.slice(debut.length, phrase.indexOf(fin)) : ''
+
+const REFUS_ENREGISTREMENT_PT = {
+  email: 'Indique um e-mail válido para o cliente.',
+  factureAIndiquer: 'Indique o número da fatura anulada por esta nota de crédito: a nota de crédito não foi guardada no servidor.',
+  pasUneFacture: (document: string) => `${document} é uma nota de crédito, não uma fatura: a nota de crédito não foi guardada no servidor.`,
+  factureAbsente: (numero: string) => `A fatura ${numero}, anulada por esta nota de crédito, não está guardada no servidor: a nota de crédito não foi guardada.`,
+}
+
+/**
+ * Raison d'un devis ou d'une facture refusés par /api/devis/sync, dite en portugais avec le numéro qu'elle cite : la
+ * route l'écrit en français, sans code. '' pour une raison inconnue (anglais, nom de champ technique) : l'écran garde
+ * sa propre consigne.
+ */
+export function refusEnregistrementEnPortugais(raison: string): string {
+  if (raison.includes('clientEmail')) return REFUS_ENREGISTREMENT_PT.email
+  if (raison.startsWith('Renseignez la facture annulée par cet avoir')) return REFUS_ENREGISTREMENT_PT.factureAIndiquer
+  const avoir = entre(raison, '', ' est un avoir, pas une facture')
+  if (avoir) return REFUS_ENREGISTREMENT_PT.pasUneFacture(avoir === 'Ce document' ? 'Este documento' : avoir)
+  const absente = entre(raison, 'La facture ', " annulée par cet avoir n'est pas enregistrée")
+  return absente && REFUS_ENREGISTREMENT_PT.factureAbsente(absente)
+}
+
 /**
  * Motif d'une réponse en échec dans la langue de l'écran ; '' quand elle n'en porte pas (l'écran garde alors son propre
  * message). 403 (rôle) et 409 (société non résolue) ; 503 seulement pour la panne de lecture des droits d'un compte

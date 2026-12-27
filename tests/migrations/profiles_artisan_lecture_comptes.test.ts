@@ -9,7 +9,8 @@
  * app/api), components, hooks et lib qui importent le client `supabase` de @/lib/supabase (import statique ou
  * dynamique), et ceux qui le reçoivent en paramètre (RECOIVENT_LE_CLIENT). Chaque fichier est lu par le compilateur
  * TypeScript : pour chaque chaîne `.from('profiles_artisan')…`, les colonnes de `.select`, des filtres et des tris ; dans
- * toute sélection, les colonnes d'une ressource imbriquée profiles_artisan (ou jointe par artisan_id). Une méthode
+ * toute sélection, les colonnes d'une ressource imbriquée profiles_artisan (ou jointe par artisan_id). Une table reçue
+ * en paramètre compte dès que son type annonce 'profiles_artisan' (lib/agenda/ecriture-verifiee.ts). Une méthode
  * inconnue, une sélection non littérale ou une requête continuée dans une autre instruction font échouer le test.
  * Hors portée, relevés le 19/12/2026 : les routes serveur (clé service), les fonctions appelées par rpc() et les
  * politiques des autres tables (aucune ne lit une colonne retirée avec les droits de l'appelant).
@@ -161,12 +162,26 @@ function lectures(fichier: string): Lecture[] {
     }
   }
 
+  // Table reçue en paramètre : tout ce que son type annonce peut être lu.
+  const typeAnnonce = (nom: string): string => {
+    const types: string[] = []
+    const chercher = (noeud: ts.Node): void => {
+      if ((ts.isPropertySignature(noeud) || ts.isParameter(noeud)) && noeud.name.getText() === nom) types.push(noeud.type?.getText() ?? '')
+      ts.forEachChild(noeud, chercher)
+    }
+    chercher(source)
+    return types.join(' ')
+  }
+  const viseLesFiches = (table: ts.Expression | undefined): boolean => {
+    if (!table) return false
+    if (ts.isStringLiteralLike(table)) return table.text === 'profiles_artisan'
+    return ts.isIdentifier(table) && typeAnnonce(table.text).includes("'profiles_artisan'")
+  }
+
   const visiter = (noeud: ts.Node): void => {
     if (ts.isCallExpression(noeud) && ts.isPropertyAccessExpression(noeud.expression)) {
       const [premier] = noeud.arguments
-      if (noeud.expression.name.text === 'from' && premier && ts.isStringLiteralLike(premier) && premier.text === 'profiles_artisan') {
-        chaine(noeud)
-      }
+      if (noeud.expression.name.text === 'from' && viseLesFiches(premier)) chaine(noeud)
       if (noeud.expression.name.text === 'select' && premier && ts.isStringLiteralLike(premier)) {
         for (const contenu of imbriquees(premier.text)) {
           trouvees.push({ lieu: `${fichier} : imbriquée (${contenu.trim()})`, colonnes: colonnesDeSelection(contenu) })
@@ -185,7 +200,7 @@ describe('requêtes faites avec la session de l’utilisateur sur profiles_artis
   it('le parcours trouve les lectures connues (tableau de bord, mobile, formulaires, PDF, pages publiques, jointure)', () => {
     const fichiers = new Set(toutes.map((l) => l.lieu.split(' : ')[0]))
     for (const f of ['app/(commun)/pro/dashboard/page.tsx', 'app/(commun)/pro/mobile/page.tsx', 'components/DevisFactureForm.tsx',
-      'lib/pdf/download-saved-devis.ts', 'lib/agenda/validation-automatique.ts', 'app/fr/artisan/[id]/page.tsx',
+      'lib/pdf/download-saved-devis.ts', 'lib/agenda/ecriture-verifiee.ts', 'app/fr/artisan/[id]/page.tsx',
       'lib/conditions-intervention-lecture.ts', 'app/(commun)/client/dashboard/page.tsx']) {
       expect(fichiers).toContain(f)
     }
@@ -193,7 +208,7 @@ describe('requêtes faites avec la session de l’utilisateur sur profiles_artis
       lieu: 'app/(commun)/pro/dashboard/page.tsx : select(' + fichePublique.SELECT_PROPRE_FICHE + ')',
       colonnes: [...fichePublique.COLONNES_PROPRE_FICHE],
     })
-    expect(toutes).toContainEqual({ lieu: 'lib/agenda/validation-automatique.ts : eq(id)', colonnes: ['id'] })
+    expect(toutes).toContainEqual({ lieu: 'lib/agenda/ecriture-verifiee.ts : eq(id)', colonnes: ['id'] })
     expect(toutes.some((l) => l.lieu.startsWith('app/(commun)/client/dashboard/page.tsx : imbriquée'))).toBe(true)
   })
 
@@ -221,7 +236,7 @@ describe('requêtes faites avec la session de l’utilisateur sur profiles_artis
   it('le RIB des PDF BTP passe par /api/artisan-payment-info, jamais par la fiche', () => {
     const source = readFileSync(join(RACINE, 'lib/pdf/download-saved-devis.ts'), 'utf8')
     expect(source).not.toMatch(/paiement_modes/)
-    expect(source).toMatch(/chargerRibProfil\(\)/)
+    expect(source).toMatch(/chargerRibProfil\(genre\)/)
   })
 })
 

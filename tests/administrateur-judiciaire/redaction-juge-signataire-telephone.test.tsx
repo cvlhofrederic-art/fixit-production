@@ -23,6 +23,18 @@ import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
  * change : deux colonnes d'au moins 220 px, comme avant. La grille passe donc dans aj-correctifs.css (une déclaration en
  * ligne l'emporterait sur la règle du téléphone).
  *
+ * Au-dessus du téléphone (réponses du référent métier du 14/12/2026, #1000 · c1, option A : « au-dessus du téléphone
+ * aussi, la liste « Document » se fait aussi étroite que sa colonne ») : de 769 à 1 342 px, la liste gardait ses 480 px
+ * dans une colonne plus étroite et passait sous le champ du signataire, qui cachait souvent sa flèche (de 769 à environ
+ * 1 005 px, puis d'environ 1 025 à 1 290 px ; mesuré dans Chrome le 10/12/2026). La règle des libellés, celle de la
+ * simulation montrée au référent métier (capture 1000-4, option A), vaut maintenant à toutes les largeurs ; la grille
+ * garde ses deux colonnes d'au moins 220 px à partir de 769 px. Mesures de la simulation : flèche visible de 769 à
+ * 1 440 px, champ du signataire inchangé ; la fin d'un nom très long peut passer sous la flèche. La phrase d'aide sous la
+ * liste passe à la ligne à la largeur de la colonne, et non plus à 480 px : une ligne de plus, donc un panneau plus long
+ * d'environ 18,6 px, pour la requête en prorogation (de 769 à environ 1 011 px, d'environ 1 025 à 1 299 px) et pour le
+ * rapport intermédiaire (de 769 à environ 846 px, d'environ 1 025 à 1 118 px) ; lignes comptées dans Chrome le
+ * 16/12/2026 (détail dans aj-correctifs.css).
+ *
  * jsdom ne calcule pas la mise en page : ces tests vérifient les déclarations qui s'appliquent à chaque largeur. La mise
  * en page a été mesurée dans Chrome sur la simulation (les deux en entier, panneau plus long de 75 px à 375 et 414 px,
  * de 93 px à 320 px, aucune page qui défile de côté).
@@ -34,7 +46,7 @@ const CLASSE = 'vfx-grille-document-signataire'
 /** Colonnes attendues, écrites avec « , » suivie d'une espace (voir normaliser). */
 const UNE_COLONNE = 'minmax(0, 1fr)'
 const DEUX_COLONNES = 'minmax(220px, 1fr) minmax(220px, 1fr)'
-/** Valeur initiale : aucune colonne écrite, la colonne implicite suit le contenu (la liste garde ses 480 px). */
+/** Valeur initiale : aucune colonne écrite, la colonne implicite suit le contenu (une liste y garde la largeur de son plus long choix). */
 const SANS_COLONNE = 'none'
 
 const MODULE = join(__dirname, '..', '..', 'components', 'administrateur-judiciaire')
@@ -101,16 +113,16 @@ describe('rédaction du dossier du juge : sur téléphone, « Signataire (facult
       })
     })
 
-  for (const largeur of [769, 1024, 1440])
-    it(`à ${largeur} px : rien ne change (deux colonnes d’au moins 220 px côte à côte, libellés sans colonne écrite)`, async () => {
+  for (const largeur of [769, 1024, 1180, 1440])
+    it(`à ${largeur} px : deux colonnes d’au moins 220 px côte à côte ; la liste prend la largeur de sa colonne (#1000 · c1 A)`, async () => {
       feuillesALargeur(largeur)
       await rendre()
       expect(disposition()).toEqual({
         affichage: 'grid',
         colonnes: DEUX_COLONNES,
         ecart: '10px',
-        colonnesDocument: SANS_COLONNE,
-        colonnesSignataire: SANS_COLONNE,
+        colonnesDocument: UNE_COLONNE,
+        colonnesSignataire: UNE_COLONNE,
       })
     })
 
@@ -120,15 +132,16 @@ describe('rédaction du dossier du juge : sur téléphone, « Signataire (facult
     expect(libelleDe('Signataire').style.alignContent).toBe('start')
   })
 
-  it('à 375 px, le libellé de « Durée de prorogation », hors de cette grille, ne change pas', async () => {
-    feuillesALargeur(375)
-    await rendre()
-    // La durée ne s'affiche qu'avec une prorogation demandée.
-    fireEvent.change(screen.getByRole('combobox', { name: 'Type de document' }), { target: { value: 'requete_prorogation' } })
-    const duree = libelleDe('Durée de prorogation')
-    expect(duree.parentElement).not.toBe(grille())
-    expect(getComputedStyle(duree).gridTemplateColumns).toBe(SANS_COLONNE)
-  })
+  for (const largeur of [375, 1024])
+    it(`à ${largeur} px, le libellé de « Durée de prorogation », hors de cette grille, ne change pas`, async () => {
+      feuillesALargeur(largeur)
+      await rendre()
+      // La durée ne s'affiche qu'avec une prorogation demandée.
+      fireEvent.change(screen.getByRole('combobox', { name: 'Type de document' }), { target: { value: 'requete_prorogation' } })
+      const duree = libelleDe('Durée de prorogation')
+      expect(duree.parentElement).not.toBe(grille())
+      expect(getComputedStyle(duree).gridTemplateColumns).toBe(SANS_COLONNE)
+    })
 
   it('la classe n’est posée que dans RedactionAutomatiqueJuge.tsx', () => {
     const porteurs = readdirSync(MODULE, { recursive: true })

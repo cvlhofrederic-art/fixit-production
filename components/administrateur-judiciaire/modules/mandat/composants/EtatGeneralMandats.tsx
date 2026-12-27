@@ -20,6 +20,7 @@ import {
   filtrerEcheancesAAfficher,
 } from '@/lib/administrateur-judiciaire/domain/echeances-mandat'
 import type { RoleCabinet } from '@/lib/administrateur-judiciaire/domain/roles-cabinet'
+import { estStatutArchive } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 
@@ -84,9 +85,15 @@ export function AlerteEcheancesDepassees({ nombre }: { nombre: number }) {
 }
 
 /**
+ * Pastille du radar pour un mandat « Archivé » : plus de compte à rebours, « Archivé » sans couleur à sa place ; la carte
+ * reste (réponses du référent métier du 14/12/2026, #998 · c1 A).
+ */
+const PASTILLE_ARCHIVE: PastilleUrgence = { lbl: 'Archivé', k: '' }
+
+/**
  * Radar des mandats : une carte par copropriété affichée (base locale en mode réel, démonstration sinon : la même liste
- * que le sélecteur du haut de page), avec la pastille d'urgence de sa fin de mission. Un clic choisit la copropriété
- * de la carte puis ouvre les mandats, qui s'affichent donc sur elle.
+ * que le sélecteur du haut de page), avec la pastille d'urgence de sa fin de mission (mandat archivé : PASTILLE_ARCHIVE).
+ * Un clic choisit la copropriété de la carte puis ouvre les mandats, qui s'affichent donc sur elle.
  */
 export function RadarMandats() {
   const copros = useCoproprietesAffichees()
@@ -105,7 +112,9 @@ export function RadarMandats() {
         }}
       >
         {copros.map((copro) => {
-          const pastille = pastilleUrgence(joursAvantDateFr(copro.echeance))
+          const pastille = estStatutArchive(copro.statut)
+            ? PASTILLE_ARCHIVE
+            : pastilleUrgence(joursAvantDateFr(copro.echeance))
           return (
             <button
               onClick={() => {

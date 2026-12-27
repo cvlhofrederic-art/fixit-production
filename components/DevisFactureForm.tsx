@@ -4,7 +4,8 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import NextImage from 'next/image'
 import { supabase } from '@/lib/supabase'
 import { syncDocumentSafe } from '@/lib/document-sync'
-import { formatPrice } from '@/lib/utils'
+import { avecListes } from '@/lib/rapports-listes'
+import { estFormeSociete, formatPrice } from '@/lib/utils'
 import {
   mulMoney,
   sumMoney,
@@ -53,19 +54,22 @@ import { ChampRemiseGlobale, ChampRemiseLigne } from '@/components/devis/RemiseC
 import { escompteImprimeAuDepart } from '@/lib/escompte-pdf'
 import { champVersionRendu, versionRenduAuDepart, VERSION_RENDU_COMPLET } from '@/lib/version-rendu'
 import { lignesRemisablesArtisan, ventilationTvaArtisan } from '@/lib/totaux-artisan'
-import { localeTva, tauxTvaSelecteur } from '@/lib/tva-calculator'
-import { libellePrixCatalogue, lignesInitialesArtisan, ligneSansTva, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
+import { localeTva, tauxTvaParDefaut, tauxTvaSelecteur } from '@/lib/tva-calculator'
+import { libellePrixCatalogue, ligneAuTaux, lignePreremplie, lignesInitialesArtisan, montantEstUnTotal, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
+import { montantAnnonce, prestationAuPrixClient, tauxTvaCatalogue } from '@/lib/prix-client'
 import {
   appliquerRemiseGlobale, libelleRemiseGlobale, lignesApresRemiseGlobale, lireRemise, montantNetLigne, aUneRemiseDeLigne,
   type LigneRemisable, type Remise,
 } from '@/lib/remise-commerciale'
 import { buildV2Input } from '@/lib/pdf/build-v2-input'
 import { computeEcheanceDate, dateIsoLocale, parsePaymentDelayDays } from '@/lib/pdf/payment-due'
+import { lireDateLocale } from '@/lib/agenda/dates'
 import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
 import type { PdfV3PtFiscalData } from '@/lib/pdf/devis-pdf-v3'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import { fichePortugaise, prefixeSerie } from '@/lib/numerotation-prefixes'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
+import { aNumeroDefinitif, estDocumentEmis } from '@/lib/documents/liste-effective'
 
 // ═══════════════════════════════════════════════
 // HELPERS — saisie décimale FR + input buffered (parité BTP)
@@ -110,10 +114,10 @@ export default function DevisFactureForm({
   const locale = useLocale()
   const localeFormats = useMemo(() => getLocaleFormats(locale), [locale])
 
-  const today = new Date().toISOString().split('T')[0]
+  const today = dateIsoLocale(new Date())
   const dueDate = new Date()
   dueDate.setDate(dueDate.getDate() + 30)
-  const dueDateStr = dueDate.toISOString().split('T')[0]
+  const dueDateStr = dateIsoLocale(dueDate)
 
   // ─── Template settings (persisted across new devis) ───
   // Champs récurrents sauvegardés une fois et auto-remplis sur chaque nouveau devis
@@ -180,7 +184,8 @@ export default function DevisFactureForm({
   const [companyNafLabel, setCompanyNafLabel] = useState('')
   const [officialLegalForm, setOfficialLegalForm] = useState('')
 
-  const [tvaEnabled, setTvaEnabled] = useState(initialData?.tvaEnabled ?? tpl('tvaEnabled') ?? false)
+  // Document neuf d'une société, sans réglage gardé : avec TVA, comme les prix que lisent ses clients (lib/prix-client.ts).
+  const [tvaEnabled, setTvaEnabled] = useState(initialData?.tvaEnabled ?? tpl('tvaEnabled') ?? (reprendLeModele && tauxTvaCatalogue(artisan) > 0))
   const [tvaNumber, setTvaNumber] = useState(initialData?.tvaNumber || tpl('tvaNumber') || '')
 
   const [clientName, setClientName] = useState(initialData?.clientName || '')
@@ -295,6 +300,8 @@ export default function DevisFactureForm({
   // en portugais (#938) ; sans la marque, un orçamento imprimait son IVA avec les matériaux mais son
   // sous-total sans eux, et ses acomptes sur le HT sous un total c/ IVA.
   const [versionRendu] = useState<number>(() => versionRenduAuDepart(initialData))
+  /** Facture déjà émise avec le rendu d'avant : son échéance imprimée ne bouge pas à la réouverture. */
+  const [emiseAvantCorrection] = useState(() => versionRendu < VERSION_RENDU_COMPLET && !!(initialData as { sentAt?: string } | undefined)?.sentAt)
   // Remise commerciale sur le total (lib/remise-commerciale.ts) — France seulement (le
   // Portugal relève d'un autre droit, hors de ce lot).
   const [remiseGlobale, setRemiseGlobale] = useState<Remise | undefined>(() => lireRemise(initialData?.remiseGlobale) ?? undefined)
@@ -302,8 +309,8 @@ export default function DevisFactureForm({
   const [bic, setBic] = useState(initialData?.bic || tpl('bic') || '')
   const [paymentCondition, setPaymentCondition] = useState(initialData?.paymentCondition || t('devis.paymentCondValues.immediate'))
 
-  // Lignes préremplies à prix TTC (Fixy, ordre de mission ; lib/devis-prerempli.ts) : prix HT avec la TVA, prix TTC à
-  // 0 % sans. Leur prix TTC reste à part pour le passage en franchise à la lecture de la fiche (ligneSansTva).
+  // Lignes préremplies à prix TTC (Fixy, ordre de mission, demande d'un client ; lib/devis-prerempli.ts) : prix HT avec la
+  // TVA, prix TTC à 0 % sans. Leurs deux prix restent à part, pour le cas où la TVA du document change (ligneAuTaux).
   const [lignesOuvertes] = useState(() => lignesInitialesArtisan(initialData?.lines, tvaEnabled))
   const prixTtcPreremplis = useRef(lignesOuvertes.prixTtc)
   const [lines, setLines] = useState<ProductLine[]>(lignesOuvertes.lignes || [])
@@ -355,7 +362,8 @@ export default function DevisFactureForm({
     }
   }
   // ─── Linked booking for Vitfix channel ───
-  const [linkedBookingId, setLinkedBookingId] = useState<string | null>(null)
+  // Facture née d'un devis de la même séance : le rendez-vous importé dans le devis la suit (voir « Passer en facture »).
+  const [linkedBookingId, setLinkedBookingId] = useState<string | null>(() => (initialData as { linkedBookingId?: string } | undefined)?.linkedBookingId ?? null)
   const [showSendModal, setShowSendModal] = useState<'pdf' | 'validate' | null>(null)
   const [showReceiptScanner, setShowReceiptScanner] = useState(false)
   const [sendingVitfix, setSendingVitfix] = useState(false)
@@ -399,7 +407,7 @@ export default function DevisFactureForm({
     if (typeof window === 'undefined' || !artisan?.id) return
     try {
       const rapports = JSON.parse(localStorage.getItem(`fixit_rapports_${artisan.id}`) || '[]')
-      setAvailableRapports(rapports)
+      setAvailableRapports(rapports.map(avecListes))
     } catch (e) { console.warn('[DevisFactureForm] Failed to load rapports:', e); setAvailableRapports([]) }
   }, [artisan?.id])
 
@@ -418,15 +426,15 @@ export default function DevisFactureForm({
     const lower = (paymentCondition || '').toLowerCase()
     const isImmediate = /comptant|r[ée]ception|pronto|imm[ée]diat/i.test(lower)
     if (days == null && !isImmediate) return
-    const emission = new Date(docDate)
+    const emission = lireDateLocale(docDate)
     if (isNaN(emission.getTime())) return
-    const newDue = computeEcheanceDate(emission, paymentCondition, { fallbackDays: 30 })
-    // Document au rendu complet (lib/version-rendu.ts) : date du calendrier local. En France, l'ancien
-    // passage par l'heure UTC avançait d'un jour une échéance « fin de mois » (30/12 au lieu du 31/12).
-    // Document d'avant la correction : calcul d'origine, échéance inchangée.
-    const newDueIso = versionRendu >= VERSION_RENDU_COMPLET ? dateIsoLocale(newDue) : newDue.toISOString().split('T')[0]
+    const echeance = (depart: Date) => computeEcheanceDate(depart, paymentCondition, { fallbackDays: 30 })
+    // Date du calendrier local. En France, l'ancien passage par l'heure UTC avançait d'un jour une échéance
+    // « fin de mois » (30/12 au lieu du 31/12) : une facture émise ainsi garde l'échéance imprimée.
+    if (emiseAvantCorrection && paymentDue === echeance(new Date(docDate)).toISOString().split('T')[0]) return
+    const newDueIso = dateIsoLocale(echeance(emission))
     if (newDueIso !== paymentDue) setPaymentDue(newDueIso)
-  }, [paymentCondition, docDate, docType, paymentDue, versionRendu])
+  }, [paymentCondition, docDate, docType, paymentDue, emiseAvantCorrection])
 
   // Load available photos from API
   useEffect(() => {
@@ -516,9 +524,9 @@ export default function DevisFactureForm({
   }, [sigPoints])
 
   // Generate document number — séquence atomique serveur (art. L441-9 C. com.)
-  const isConversion = docType === 'facture' && initialData?.docType === 'devis' && initialData?.docNumber
-
-  const initialDocNumber = (initialData?.docNumber && initialData?.docType === initialDocType) ? initialData.docNumber : ''
+  // Un numéro provisoire « BR-… » (brouillon écrit par la page à la conversion d'un devis) ne se reprend pas : la
+  // validation en tire un de la série, comme dans le formulaire société.
+  const initialDocNumber = (initialData?.docType === initialDocType && aNumeroDefinitif(initialData) && initialData.docNumber) || ''
   const [docNumber, setDocNumber] = useState(initialDocNumber)
   const docNumberRef = useRef(initialDocNumber)
   // Stable id across all saves of this form session : garantit que brouillon et
@@ -529,20 +537,27 @@ export default function DevisFactureForm({
   // d'origine, marques, statut) se lit ici, sinon l'enregistrement suivant le perdrait — et la sauvegarde
   // automatique, déclenchée par le contenu, le referait d'elle-même.
   const documentOuvert = useRef(initialData).current
-  // Document déjà émis, rouvert (numéro et statut autre que brouillon, comme la sauvegarde automatique ; ni
-  // duplicata ni devis converti en facture) : ses coordonnées d'émetteur ne changent pas quand le profil change.
+  // Document déjà émis, rouvert (numéro et statut autre que brouillon, comme la sauvegarde automatique ; pas un
+  // duplicata) : ses coordonnées d'émetteur ne changent pas quand le profil change.
   const statutOuvert = (documentOuvert as { status?: string } | undefined)?.status
   const documentEmisRouvert = !!(documentOuvert as { docNumber?: string } | undefined)?.docNumber
     && !!statutOuvert && statutOuvert !== 'brouillon' && statutOuvert !== 'draft'
-    && !(documentOuvert as { isDuplicate?: boolean } | undefined)?.isDuplicate && !isConversion
-  const docIdRef = useRef<string>((initialData as { id?: string })?.id || stableDocId())
+    && !(documentOuvert as { isDuplicate?: boolean } | undefined)?.isDuplicate
+  const [ouvertEmis] = useState(() => estDocumentEmis(initialData))
+  const [docId, setDocId] = useState<string>(() => (initialData as { id?: string })?.id || stableDocId())
+  // Document de l'autre onglet : son identifiant, et sa date s'il a déjà été affiché (voir changerDeType).
+  const [autreDoc, setAutreDoc] = useState<{ id: string; date?: string }>(() => ({ id: stableDocId() }))
   // Autosave : timestamp du dernier enregistrement automatique du brouillon.
   const [lastAutosaveAt, setLastAutosaveAt] = useState<number | null>(null)
 
-  // Fetch next sequential number from server (atomic DB sequence)
-  // 3 niveaux de fallback : API HTTP → RPC Supabase direct → compteur localStorage
-  const fetchDocNumber = async (): Promise<string> => {
-    if (docNumberRef.current) return docNumberRef.current
+  // Demande de numéro en cours au serveur : un second bouton attend la même réponse au lieu d'en tirer un second (27/12/2026).
+  // Par type : une validation en attente laisse les onglets libres, et la facture ne prend pas le numéro du devis.
+  const demandeDeNumeroRef = useRef<{ type: string; reponse: Promise<string> } | null>(null)
+  // Numéro compté par le navigateur faute de réponse du serveur, qui l'ignore et pourrait le redonner à un autre document.
+  const numeroLocalRef = useRef('')
+
+  /** Numéro suivant de la série, tiré par le serveur (compteur atomique) : API HTTP, puis RPC Supabase. Vide si aucune ne répond. */
+  const numeroDuServeur = async (): Promise<string> => {
     const year = new Date().getFullYear()
 
     // 1) Essai via API HTTP (avec Bearer token)
@@ -590,8 +605,31 @@ export default function DevisFactureForm({
     } catch (err) {
       console.warn('[DevisFactureForm] RPC error, using local counter', err)
     }
+    return ''
+  }
+
+  // Fetch next sequential number from server (atomic DB sequence)
+  // 3 niveaux de fallback : API HTTP → RPC Supabase direct → compteur localStorage
+  // `serveurSeulement` : pas de compteur local, ni celui qu'un aperçu ou un PDF hors ligne a déjà pris.
+  const fetchDocNumber = async (serveurSeulement = false): Promise<string> => {
+    const numeroLocal = docNumberRef.current === numeroLocalRef.current
+    if (docNumberRef.current && !(serveurSeulement && numeroLocal)) return docNumberRef.current
+    let demande = demandeDeNumeroRef.current
+    if (demande?.type !== docType) {
+      demande = { type: docType, reponse: numeroDuServeur() }
+      demandeDeNumeroRef.current = demande
+    }
+    const duServeur = await demande.reponse
+    if (demandeDeNumeroRef.current === demande) demandeDeNumeroRef.current = null
+    if (duServeur) {
+      // Compteurs en phase : le serveur redonne le numéro compté par le navigateur ; il est à lui, un nouvel essai le garde.
+      numeroLocalRef.current = ''
+      return duServeur
+    }
+    if (serveurSeulement) throw new Error('Numéro indisponible : serveur injoignable')
 
     // 3) Dernier recours : compteur basé sur les documents existants en localStorage
+    const year = new Date().getFullYear()
     try {
       const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
       const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
@@ -604,6 +642,7 @@ export default function DevisFactureForm({
         .map(Number)
         .reduce((a: number, b: number) => Math.max(a, b), 0)
       const number = `${prefix}-${year}-${String(maxSeq + 1).padStart(3, '0')}`
+      numeroLocalRef.current = number
       docNumberRef.current = number
       setDocNumber(number)
       return number
@@ -645,9 +684,6 @@ export default function DevisFactureForm({
 
   // svgToImageDataUrl : extrait dans lib/signature-canvas.ts (partagé avec le
   // formulaire BTP, audit 2026-06-10).
-
-  // Référence du devis d'origine (si conversion devis → facture)
-  const sourceDevisRef = isConversion ? initialData.docNumber : null
 
   // ─── Auth helper for API calls ───
   const getAuthHeaders = async (): Promise<Record<string, string>> => {
@@ -735,10 +771,11 @@ export default function DevisFactureForm({
           // Sauf si initialData force explicitement tvaEnabled=true (seuil dépassé)
           // Décision prise sur la forme lue comme avant (mapLegalFormToCode) : la reconnaissance des formes
           // portugaises ne change pas le régime d'IVA par défaut (un ENI portugais n'est pas exonéré d'office).
-          if (isSmallBusinessStatus(mapLegalFormToCode(c.legalForm), locale) && !initialData?.tvaEnabled) {
+          // Une société n'est jamais en franchise d'office : mapLegalFormToCode lit « Sociedade por Quotas » en 'ei'.
+          if (!estFormeSociete(c.legalForm) && isSmallBusinessStatus(mapLegalFormToCode(c.legalForm), locale) && !initialData?.tvaEnabled) {
             setTvaEnabled(false)
             // Mettre les taux TVA des lignes existantes à 0% ; une ligne préremplie intacte reprend son prix TTC
-            setLines(prev => prev.map(l => ligneSansTva(l, prixTtcPreremplis.current)))
+            setLines(prev => prev.map(l => ligneAuTaux(l, 0, prixTtcPreremplis.current)))
           }
         }
 
@@ -1077,29 +1114,25 @@ export default function DevisFactureForm({
       setClientAddress(booking.address || '')
       setPrestationDate(booking.booking_date || '')
 
-      // Service line — utiliser price_ttc (prix affiché au client) comme base
-      // Pour un auto-entrepreneur sans TVA, price_ttc = prix réel facturé (pas de TVA)
-      // Pour un artisan avec TVA, price_ttc est le montant TTC → on calcule le HT
       const serviceName = booking.services?.name || 'Prestation'
-      const bookingPrice = booking.price_ttc || booking.price_ht || 0
-      const mainTaxRate = locale === 'pt' ? 1.23 : 1.2
-      const linePrice = tvaEnabled ? Math.round((bookingPrice / mainTaxRate) * 100) / 100 : bookingPrice
-      const lineTva = tvaEnabled ? (locale === 'pt' ? 23 : 20) : 0
-      // Récupérer l'unité du service lié au booking
       const linkedService = services.find(s => s.id === booking.service_id)
-      const serviceUnit = parseServiceUnit(linkedService ?? null)
-      const serviceDesc = linkedService?.description?.trim()
-        ? `${serviceName}\n${linkedService.description.trim()}`
-        : serviceName
-      setLines([{
+      const serviceUnit = linkedService && montantEstUnTotal(booking, prestationAuPrixClient(linkedService, artisan)) ? 'f' : parseServiceUnit(linkedService ?? null)
+      // Sans les étiquettes du catalogue, comme selectMotif : « [scope:mo] » s'imprimait sur le PDF remis au client.
+      const cleanDesc = linkedService?.description?.replace(/\s*\[[^\]]*\]/g, '').trim()
+      const serviceDesc = cleanDesc ? `${serviceName}\n${cleanDesc}` : serviceName
+      // Montant annoncé au client, comme « Transformer en devis » (hooks/dashboard/useBookings.ts) : le devis retombe dessus,
+      // avec ou sans TVA. Demande sans montant (quantité non donnée) : prix unique du catalogue, repris tel quel comme pour
+      // une prestation choisie (selectMotif), sinon 0, à chiffrer.
+      const { lignes, prixTtc } = lignesInitialesArtisan([lignePreremplie({
         id: Date.now(),
         description: serviceDesc,
-        qty: 1,
-        unit: serviceUnit,
-        priceHT: linePrice,
-        tvaRate: lineTva,
-        totalHT: linePrice,
-      }])
+        unite: serviceUnit,
+        tauxTva: tauxTvaParDefaut(localeTva(locale)),
+        montantTtc: montantAnnonce(booking),
+        prestation: linkedService,
+      })], tvaEnabled)
+      prixTtcPreremplis.current = prixTtc
+      setLines(lignes || [])
 
       // ── Step 2: parse client info from notes ──
       // Two formats exist:
@@ -1341,7 +1374,6 @@ export default function DevisFactureForm({
     const isClientPro = clientSiret.trim().length > 0
     const rcsDefault = t('devis.legal.rcsDefault')
     const capDefault = t('devis.legal.capitalDefault')
-    const dateLocaleStr = locale === 'pt' ? 'pt-PT' : 'fr-FR'
 
     // ══════════════════════════════════════════════
     // 1. IDENTIFICATION — obligatoire sur tout document commercial
@@ -1403,10 +1435,7 @@ export default function DevisFactureForm({
       mentions.push(t('devis.legal.recoveryFee'))
       if (!discount) mentions.push(t('devis.legal.noDiscount'))
       mentions.push(t('devis.legal.retentionOfTitle'))
-      if (sourceDevisRef) {
-        const datePart = prestationDate ? t('devis.legal.invoiceFromDevisDate').replace('{date}', new Date(prestationDate).toLocaleDateString(dateLocaleStr)) : ''
-        mentions.push(t('devis.legal.invoiceFromDevis').replace('{ref}', sourceDevisRef) + datePart + '.')
-      } else if (notes && (notes.includes('Réf. devis') || notes.includes('Ref. orçamento'))) {
+      if (notes && (notes.includes('Réf. devis') || notes.includes('Ref. orçamento'))) {
         const devisRef = notes.match(/(?:Réf\. devis|Ref\. orçamento)\s*:\s*([^\n]+)/)?.[1]?.trim()
         if (devisRef) mentions.push(t('devis.legal.invoiceFromDevis').replace('{ref}', devisRef) + '.')
       }
@@ -1588,8 +1617,8 @@ export default function DevisFactureForm({
     try {
       const { generateDevisPdfV2 } = await import('@/lib/pdf/devis-generator-v2')
       const fresh = await freshArtisanData()
-      // Alerte si assurance expirée
-      if (fresh.freshInsuranceExpiry && new Date(fresh.freshInsuranceExpiry) < new Date()) {
+      // Alerte si assurance expirée ; elle vaut encore le jour même de sa fin (AAAA-MM-JJ, comme today)
+      if (fresh.freshInsuranceExpiry && fresh.freshInsuranceExpiry < today) {
         alert(`⚠️ Votre assurance ${fresh.freshInsuranceName || 'RC Pro'} a expiré le ${new Date(fresh.freshInsuranceExpiry).toLocaleDateString('fr-FR')}.\n\nVous ne pouvez pas générer de document avec une assurance expirée. Renouvelez votre assurance avant de continuer.`)
         setPdfLoading(false)
         return
@@ -1832,7 +1861,7 @@ export default function DevisFactureForm({
         })),
         subtotalHT, totalTTC,
         acomptesEnabled, acomptes,
-        notes: notes ?? null, sourceDevisRef: sourceDevisRef ?? null,
+        notes: notes ?? null, sourceDevisRef: null,
         signatureData, attachedRapport, selectedPhotos,
         artisan: artisan ? { id: artisan.id, logo_url: artisan.logo_url as string | null, company_name: artisan.company_name, rm: artisan.rm as string | null, rc_pro: artisan.rc_pro as string | null } : null,
         ptFiscalData,
@@ -2006,6 +2035,21 @@ export default function DevisFactureForm({
     setTimeout(() => setSavedMsg(''), 3000)
   }
 
+  /**
+   * Message refusé : le brouillon garde le numéro déjà tiré, sinon la prochaine ouverture en prendrait un autre (trou dans la
+   * série). Seul le numéro s'écrit : ce formulaire a pu être quitté, et le brouillon corrigé, émis ou supprimé depuis.
+   */
+  const garderLeNumero = (numero: string) => {
+    const cle = `fixit_drafts_${artisan?.id}`
+    const brouillons = JSON.parse(localStorage.getItem(cle) || '[]') as Array<Record<string, unknown>>
+    const rang = brouillons.findIndex((d) => d.id === docId && !aNumeroDefinitif(d))
+    if (rang < 0) return
+    brouillons[rang] = { ...brouillons[rang], docNumber: numero }
+    localStorage.setItem(cle, JSON.stringify(brouillons))
+    if (artisan?.id) void syncDocumentSafe(brouillons[rang], artisan.id)
+    onSave?.(brouillons[rang] as unknown as DevisFactureData)
+  }
+
   // ─── Send via Vitfix Channel ───
   const handleSendViaVitfix = async () => {
     if (!linkedBookingId) {
@@ -2014,14 +2058,18 @@ export default function DevisFactureForm({
       return
     }
     const currentMode = showSendModal
+    let numero = ''
     setSendingVitfix(true)
     try {
+      // Numéro pris avant l'envoi, comme pour l'e-mail : le serveur refuse un devis sans numéro, et l'enregistrement garde
+      // celui du message. Sans réseau, le message ne part pas : aucun numéro local.
+      numero = await fetchDocNumber(true)
       const headers = await getAuthHeaders()
       const totalVal = tvaEnabled ? totalTTC : subtotalHT
       const totalStr = `${localeFormats.currencyFormat(totalVal)} ${tvaEnabled ? t('devis.ttc') : t('devis.ht')}`
       const typeLabel = docType === 'devis' ? t('devis.emailSubjectDevis') : t('devis.emailSubjectFacture')
 
-      const messageContent = `📄 ${typeLabel} N°${docNumber} — ${totalStr}`
+      const messageContent = `📄 ${typeLabel} N°${numero} — ${totalStr}`
 
       const res = await fetch('/api/booking-messages', {
         method: 'POST',
@@ -2034,7 +2082,7 @@ export default function DevisFactureForm({
           content: messageContent,
           type: docType === 'devis' ? 'devis_sent' : 'text',
           metadata: docType === 'devis' ? {
-            docNumber,
+            docNumber: numero,
             docTitle,
             totalStr,
             docType,
@@ -2056,13 +2104,14 @@ export default function DevisFactureForm({
       console.error('Erreur envoi Vitfix:', err)
       setSavedMsg(`❌ ${t('devis.sendError')}`)
       setTimeout(() => setSavedMsg(''), 4000)
+      if (numero) garderLeNumero(numero)
     } finally {
       setSendingVitfix(false)
     }
   }
 
   const buildData = (): DevisFactureData => ({
-    id: docIdRef.current,
+    id: docId,
     docType,
     docNumber: docNumberRef.current || docNumber,
     docTitle,
@@ -2164,6 +2213,30 @@ export default function DevisFactureForm({
   const lockedFieldStyle: React.CSSProperties = { background: 'var(--v22-bg)', color: 'var(--v22-text-mid)', cursor: 'not-allowed' }
   const normalFieldClass = 'v22-form-input'
 
+  /**
+   * Onglets : l'autre type est un autre document, avec son identifiant et sa date. Avec un seul identifiant, le brouillon
+   * de devis enregistré masquait la facture émise au rechargement (la liste réunit devis et factures par identifiant).
+   */
+  const changerDeType = (type: 'devis' | 'facture') => {
+    if (type === docType) return
+    setDocId(autreDoc.id)
+    // Brouillon de devis d'un autre jour : la facture se date du jour (antidatage interdit, initialDocDate).
+    setDocDate(autreDoc.date ?? (type === 'facture' ? today : docDate))
+    setAutreDoc({ id: docId, date: docDate })
+    setDocType(type)
+  }
+
+  // Le numéro appartient à la série du type (DEV ou FACT) : un document émis, numéroté, ou dont un PDF ou un envoi attend
+  // le numéro, ne change plus de type (25/12/2026). Un devis se facture par « Passer en facture », qui crée la facture à côté.
+  const numeroDemande = pdfLoading || sendingEmail || sendingVitfix
+  const typeFige = ouvertEmis || !!docNumber || numeroDemande
+  /** Onglet de l'autre type quand celui du document est figé : grisé, la raison au survol. */
+  const ongletFige = (type: 'devis' | 'facture') => {
+    if (!typeFige || docType === type) return {}
+    const title = locale === 'pt' ? 'Documento já numerado ou enviado: o tipo já não pode mudar' : 'Document déjà numéroté ou envoyé : son type ne change plus'
+    return { disabled: true, title, style: { opacity: 0.5, cursor: 'not-allowed' } }
+  }
+
   // Are legal fields locked? (verified = data comes from official source)
   const isLegalLocked = companyVerified || !!verifiedCompany?.legalForm
 
@@ -2182,30 +2255,38 @@ export default function DevisFactureForm({
         <div className="devis-top-right" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div className="devis-doc-tabs">
             <button
-              onClick={() => setDocType('devis')}
+              onClick={() => changerDeType('devis')}
               className={`devis-doc-tab ${docType === 'devis' ? 'active' : ''}`}
+              {...ongletFige('devis')}
             >
               {t('devis.devisTab')}
             </button>
             <button
-              onClick={() => setDocType('facture')}
+              onClick={() => changerDeType('facture')}
               className={`devis-doc-tab ${docType === 'facture' ? 'active' : ''}`}
+              {...ongletFige('facture')}
             >
               {t('devis.factureTab')}
             </button>
           </div>
-          {docType === 'devis' && (
+          {docType === 'devis' && onConvertToFacture && (
             <button
               onClick={() => {
-                if (confirm(t('devis.convertConfirm'))) {
-                  setDocType('facture')
-                  if (!prestationDate) setPrestationDate(today)
-                  const devisRefLabel = locale === 'pt' ? 'Ref. orçamento' : 'Réf. devis'
-                  if (!notes.includes('Réf. devis') && !notes.includes('Ref. orçamento')) {
-                    setNotes((prev: string) => `${devisRefLabel}: ${docNumber}${prev ? '\n' + prev : ''}`)
-                  }
-                }
+                if (!confirm(t('devis.convertConfirm'))) return
+                // Devis pas encore émis dont un PDF porte déjà le numéro : enregistré avec lui (la sauvegarde automatique l'ignore).
+                if (docNumber && !ouvertEmis) void handleSaveDraft({ silent: true })
+                // Même conversion que « Facturer » dans la liste : la facture naît à côté du devis, datée du jour, et prend
+                // son numéro FACT à la validation. Elle cite le devis et, sans date de prestation, prend celle du jour.
+                const dejaCite = notes.includes('Réf. devis') || notes.includes('Ref. orçamento')
+                const reference = docNumber && !dejaCite ? `${locale === 'pt' ? 'Ref. orçamento' : 'Réf. devis'}: ${docNumber}` : ''
+                onConvertToFacture({
+                  ...buildData(),
+                  ...(linkedBookingId ? { linkedBookingId } : {}),
+                  prestationDate: prestationDate || today,
+                  notes: [reference, notes].filter(Boolean).join('\n'),
+                })
               }}
+              disabled={numeroDemande}
               className="devis-cta-btn green"
             >
               {t('devis.convertToFacture')}
@@ -2280,7 +2361,7 @@ export default function DevisFactureForm({
                         <option value="">{t('devis.quickImportPlaceholder')}</option>
                         {recentBookings.map((b) => (
                           <option key={b.id} value={b.id}>
-                            {b.booking_date} {b.booking_time?.substring(0, 5)} – {b.services?.name || 'Prestation'} – {formatPrice(b.price_ttc ?? 0)}
+                            {b.booking_date} {b.booking_time?.substring(0, 5)} – {b.services?.name || 'Prestation'}{montantAnnonce(b) ? ` – ${formatPrice(montantAnnonce(b))}` : ''}
                           </option>
                         ))}
                       </select>
@@ -2527,8 +2608,8 @@ export default function DevisFactureForm({
                     onClick={() => {
                       const next = !tvaEnabled
                       setTvaEnabled(next)
-                      const rate = locale === 'pt' ? 23 : 20
-                      setLines(prev => prev.map(l => ({ ...l, tvaRate: next ? rate : 0 })))
+                      const rate = next ? tauxTvaParDefaut(localeTva(locale)) : 0
+                      setLines(prev => prev.map(l => ligneAuTaux(l, rate, prixTtcPreremplis.current)))
                     }}
                     className={`v22-toggle ${tvaEnabled ? 'v22-toggle-on' : 'v22-toggle-off'}`}
                   >

@@ -11,8 +11,8 @@
   Workers AI** (Gemma 4 26B puis Qwen 3.8 27B, `lib/workers-ai.ts`) si Groq échoue ou rend une réponse vide ; ni
   Cerebras ni Claude sur ces routes (sous-traitants non déclarés ; clé Anthropic refusée en production depuis le
   15/11/2026). `iaTexteDisponible()` pour le contrôle de configuration. Une échéance pour toute la chaîne
-  (`budgetMs`, 28 s par défaut : l'écran de Fixy AI abandonne à 30 s ; Groq en prend la moitié quand le relais est
-  possible). Relais possible : pas de nouvel essai Groq après un 429 ; demande de plus de 150 000 caractères : pas de
+  (`budgetMs`, 28 s par défaut : l'écran de Fixy AI abandonne à 30 s, et Cloudflare coupe la requête entre 32 et 37 s
+  quand Workers AI tarde, mesuré le 26/12/2026 ; Groq en prend la moitié quand le relais est possible). Relais possible : pas de nouvel essai Groq après un 429 ; demande de plus de 150 000 caractères : pas de
   relais. Pannes durables (clé refusée, modèle retiré, sortie inattendue) dans Sentry (module `ia-relais`), pannes
   passagères (quota, capacité, délai) en simple avertissement : un retrait de modèle ne doit plus passer inaperçu.
 - **Documents** (pièce d'identité, Kbis, KYC, tickets, factures fournisseurs, OCR de l'agent e-mail) : images lues
@@ -51,9 +51,10 @@
 
 ## Agents actifs
 - Artisan / BTP (Groq, relais Workers AI) : Fixy AI artisan, Fixy Chat, Matériaux AI, Analyse Devis client,
-  Comptable AI, Analyse DCE, résumés des marchés, rapport d'intervention, Email Agent (classement réservé au syndic,
-  OCR syndic et artisan) ; Simulateur travaux sur Groq seul (appels d'outils, secours Cerebras de lib/groq) ; lecture
-  des documents (voir plus haut).
+  Comptable AI (sur /pt, et pour une société portugaise quelle que soit la langue de l'écran : sans le petit
+  modèle de repli), Analyse DCE, résumés des marchés,
+  rapport d'intervention, Email Agent (classement réservé au syndic, OCR syndic et artisan) ; Simulateur travaux
+  sur Groq seul (appels d'outils, secours Cerebras de lib/groq) ; lecture des documents (voir plus haut).
 - Artisan / BTP, Estimation matériaux : `openai/gpt-oss-120b` sans Cerebras, relais par Claude si Groq échoue ou
   rend une réponse inutilisable ; échecs durables de Groq (4xx hors 429, clé absente, réponse inutilisable) dans
   Sentry (`lib/estimation-materiaux/ai/groq-extractor.ts`).
@@ -67,7 +68,8 @@
   confirmation, par le hook de l'écran Chantiers), Max Expert (technique et juridique, sans corpus : « À vérifier »),
   Léa (comptable), Alfredo (rédaction d'e-mails, aucune boîte reliée), Tempo (planning) — `app/api/btp/agent`,
   contexte lu en base selon les droits du compte (`lib/btp/agents/`), page agent du syndic v54 réutilisée
-  (`components/dashboard/btp/agents-ia/`). Fermés au salarié de terrain.
+  (`components/dashboard/btp/agents-ia/`). Fermés au salarié de terrain. Sur /pt, Fixy, Max et Léa : règles des travaux de
+  `lib/droit-travaux-pt.ts`, sans le petit modèle de repli.
 - Syndic v54 (Claude) : Fixy Syndic (actions exécutées après confirmation), Max (juridique, RAG ; hors base :
   réponse générale « à vérifier »), Léa (comptable), Alfredo (e-mails), Tempo (automatisations), Analyse devis
   syndic, classification d'incidents, accessibilité / sécurité incendie.

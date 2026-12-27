@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { SERVICES, CITIES } from '@/lib/data/seo-pages-data'
 import { PHONE_PT } from '@/lib/constants'
-import { pluralizarServico as pluralizar, umProfissional } from '@/lib/seo/pt-pluralize'
+import { nomeEmFrase, pluralizarServico as pluralizar, servicoUrgente, umProfissional } from '@/lib/seo/pt-pluralize'
 import { ogImageMeta } from '@/lib/og'
 import { tituloPertoDeMim, descricaoPertoDeMim, nomeDistrito, concelhosDaGrelha, METIERS_URGENCIA, URGENCIAS_FRASE, emConcelho, nomeServicoNaCidade } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noServicoRegional } from '@/lib/seo/pt-schemas'
@@ -93,9 +93,9 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
   const umaPaginaDistrito = paginasDistrito.length === 1
   const urgencyTexto = service.urgencyText.replace(/\s*em \{city\}/g, '').replace(/\{city\}/g, 'Portugal')
 
-  const waText = `Olá! Preciso de ${displayName.toLowerCase()} perto de mim. Podem ajudar?`
+  const waText = `Olá! Preciso de ${profissional} perto de mim. Podem ajudar?`
   const waHref = `https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(waText)}`
-  const waUrgText = `URGÊNCIA! Preciso de ${displayName.toLowerCase()} urgente perto de mim. Podem vir rapidamente?`
+  const waUrgText = `URGÊNCIA! Preciso de ${servicoUrgente(displayName)} perto de mim. Podem vir rapidamente?`
   const waUrgHref = `https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(waUrgText)}`
 
   // JSON-LD : un `Service` fourni par l'entité unique (#business) dans les 22 concelhos, plus le fil
@@ -182,10 +182,10 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
       <section className="py-14 md:py-18">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-3">
-            {displayName} perto de si, escolha o seu concelho
+            {displayName} perto de si: escolha o seu concelho
           </h2>
           <p className="text-text-muted mb-8 max-w-2xl">
-            Selecione o seu concelho para ver a página de {displayName.toLowerCase()} na sua zona.
+            Selecione o seu concelho para ver a página de {nomeEmFrase(displayName)} na sua zona.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {CITIES.map(c => (
@@ -236,7 +236,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
         <section id="metodo" className="py-14 md:py-18 bg-white">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-4">
-              Como a VITFIX trabalha: {displayName.toLowerCase()}
+              Como a VITFIX trabalha: {nomeEmFrase(displayName)}
             </h2>
             <p className="text-dark/85 leading-relaxed max-w-3xl whitespace-pre-line">{metodo}</p>
           </div>
@@ -279,7 +279,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
                   <span className="text-yellow font-bold text-sm uppercase tracking-wider">Urgência</span>
                 </div>
                 <h3 className="font-display text-xl md:text-2xl font-bold text-white mb-2">
-                  Precisa de {displayName.toLowerCase()} urgente?
+                  Precisa de {servicoUrgente(displayName)}?
                 </h3>
                 <p className="text-white/70 max-w-lg leading-relaxed text-[0.93rem]">{urgencyTexto}</p>
                 {service.urgency.whenToCall.length > 0 && (
@@ -299,7 +299,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
                   style={{ background: '#25D366', boxShadow: '0 6px 24px rgba(37,211,102,0.4)' }}
                 >
                   <WaSvg />
-                  WhatsApp, Urgência
+                  WhatsApp: urgência
                 </a>
                 <a
                   href={`tel:${PHONE_PT}`}
@@ -340,7 +340,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
       <section className="py-14 md:py-18">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-8">
-            Perguntas frequentes, {displayName} perto de mim
+            Perguntas frequentes: {displayName} perto de mim
           </h2>
           <div className="space-y-4">
             <details className="group rounded-2xl border border-border/50 bg-white overflow-hidden">

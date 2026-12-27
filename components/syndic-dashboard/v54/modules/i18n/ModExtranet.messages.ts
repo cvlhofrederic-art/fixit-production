@@ -4,7 +4,7 @@ import { defineMessages } from '@/lib/syndic/v54/i18n'
  * Textes de l'écran « Extranet Condóminos » / « Extranet copropriétaires ».
  * Droit français : le syndic professionnel propose un accès en ligne sécurisé aux documents
  * dématérialisés de la copropriété (loi du 10 juillet 1965, art. 18 I), dont la liste minimale
- * est fixée par le décret n° 2019-502 du 23 mai 2019. L'URL du portail n'est pas traduite.
+ * est fixée par le décret n° 2019-502 du 23 mai 2019. L'adresse donnée aux résidents porte la langue de l'écran.
  */
 interface ExtranetTextes {
   titre: string
@@ -16,19 +16,20 @@ interface ExtranetTextes {
   colonnes: { nom: string; email: string; telephone: string; lot: string; solde: string; acces: string }
   actif: string
   inactif: string
-  /** Ouverture de l'accès au portail (syndic connecté) : compte créé par invitation ou rattaché. */
+  /** Accès au portail (syndic connecté) : invitation par e-mail, puis accès actif quand le résident a ouvert son espace. */
   acces: {
     activer: string
+    invite: string
+    renvoyer: string
     deja: string
     emailManquant: string
-    active: string
     invitationEnvoyee: (email: string) => string
-    compteRattache: (email: string) => string
     erreur: string
     /** Messages par code d'erreur de l'API (les autres codes tombent sur `toasts.reessayerPlusTard`). */
-    erreurs: Record<'email_manquant' | 'compte_autre_role' | 'migration_requise' | 'not_found' | 'unauthorized', string>
+    erreurs: Record<'email_manquant' | 'email_invalide' | 'compte_autre_role' | 'email_non_envoye' | 'deja_actif' | 'migration_requise' | 'not_found' | 'unauthorized', string>
   }
-  portail: { titre: string; texte: string; urlAria: string; copier: string }
+  /** `sansImmeuble` : syndic connecté sans immeuble actif, la page des résidents refuserait toute demande. */
+  portail: { titre: string; texte: string; sansImmeuble: string; urlAria: string; copier: string }
   formulaire: {
     titre: string
     nom: string
@@ -74,15 +75,18 @@ export const EXTRANET_MESSAGES = defineMessages<ExtranetTextes>({
     inactif: 'Inativo',
     acces: {
       activer: 'Ativar acesso',
+      invite: 'Convite enviado',
+      renvoyer: 'Reenviar',
       deja: 'Acesso ativado',
       emailManquant: 'Indique primeiro o email do condómino',
-      active: 'Acesso ao portal ativado',
-      invitationEnvoyee: (email) => `Convite enviado para ${email}`,
-      compteRattache: (email) => `Conta existente associada: ${email}`,
+      invitationEnvoyee: (email) => `Link pessoal enviado para ${email}, válido por 7 dias`,
       erreur: 'Não foi possível ativar o acesso',
       erreurs: {
         email_manquant: 'Indique primeiro o email do condómino.',
-        compte_autre_role: 'Este email já tem uma conta Vitfix de outro tipo (síndico, profissional…).',
+        email_invalide: 'O email deste condómino não é válido.',
+        compte_autre_role: 'Este email já tem uma conta Vitfix de outro tipo (cliente, profissional…). Peça outro email ao condómino.',
+        email_non_envoye: 'O email não foi enviado. Tente novamente dentro de alguns minutos.',
+        deja_actif: 'Este condómino já abriu o seu espaço.',
         migration_requise: 'Portal ainda não ativado nesta base de dados.',
         not_found: 'Condómino não encontrado.',
         unauthorized: 'Sessão expirada. Inicie sessão novamente.',
@@ -90,7 +94,8 @@ export const EXTRANET_MESSAGES = defineMessages<ExtranetTextes>({
     },
     portail: {
       titre: 'Portal Condóminos',
-      texte: 'Cada condómino pode aceder à sua área pessoal para consultar as suas quotas, atas de AG e documentos.',
+      texte: 'Endereço completo a dar aos residentes: sem conta, reportam-lhe um problema, que chega ao seu Canal de Comunicações. Devem escrever o nome do edifício tal como consta em « Edifícios ». A área pessoal (quotas, atas de AG e documentos) é distinta: abre-se condómino a condómino, com o botão « Ativar acesso ».',
+      sansImmeuble: 'O endereço a dar aparecerá aqui assim que tiver um edifício ativo em « Edifícios ».',
       urlAria: 'URL do portal',
       copier: 'Copiar',
     },
@@ -136,23 +141,27 @@ export const EXTRANET_MESSAGES = defineMessages<ExtranetTextes>({
     inactif: 'Inactif',
     acces: {
       activer: "Activer l'accès",
+      invite: 'Invitation envoyée',
+      renvoyer: 'Renvoyer',
       deja: 'Accès activé',
       emailManquant: "Renseignez d'abord l'e-mail du copropriétaire",
-      active: 'Accès au portail activé',
-      invitationEnvoyee: (email) => `Invitation envoyée à ${email}`,
-      compteRattache: (email) => `Compte existant rattaché : ${email}`,
+      invitationEnvoyee: (email) => `Lien personnel envoyé à ${email}, valable 7 jours`,
       erreur: "Impossible d'activer l'accès",
       erreurs: {
         email_manquant: "Renseignez d'abord l'e-mail du copropriétaire.",
-        compte_autre_role: "Cet e-mail a déjà un compte Vitfix d'un autre type (syndic, prestataire…).",
+        email_invalide: "L'e-mail de ce copropriétaire n'est pas valide.",
+        compte_autre_role: "Cet e-mail a déjà un compte Vitfix d'un autre type (client, professionnel…). Demandez une autre adresse au copropriétaire.",
+        email_non_envoye: "L'e-mail n'est pas parti. Réessayez dans quelques minutes.",
+        deja_actif: 'Ce copropriétaire a déjà ouvert son espace.',
         migration_requise: 'Portail pas encore activé sur cette base de données.',
         not_found: 'Copropriétaire introuvable.',
         unauthorized: 'Session expirée. Veuillez vous reconnecter.',
       },
     },
     portail: {
-      titre: 'Espace copropriétaire',
-      texte: "Chaque copropriétaire accède à son espace personnel pour consulter ses appels de fonds, les PV d'AG et les documents de la copropriété (accès en ligne sécurisé que le syndic professionnel doit proposer, sauf décision contraire de l'AG : art. 18 de la loi du 10 juillet 1965 et décret n° 2019-502 du 23 mai 2019).",
+      titre: 'Portail copropriétaires',
+      texte: "Adresse à donner en entier aux résidents : sans compte, ils vous signalent un problème, qui arrive dans votre Canal de communication. Ils doivent écrire le nom de l'immeuble tel qu'il figure dans « Immeubles ». L'espace personnel (appels de fonds, PV d'AG et documents de la copropriété) est distinct : il s'ouvre copropriétaire par copropriétaire, avec le bouton « Activer l'accès » (accès en ligne sécurisé que le syndic professionnel doit proposer, sauf décision contraire de l'AG : art. 18 de la loi du 10 juillet 1965 et décret n° 2019-502 du 23 mai 2019).",
+      sansImmeuble: "L'adresse à donner s'affichera ici dès que vous aurez un immeuble actif dans « Immeubles ».",
       urlAria: "URL de l'extranet",
       copier: 'Copier',
     },

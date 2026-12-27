@@ -16,7 +16,7 @@ import {
   TYPES_PROBLEME, ZONES_COMMUNES, dateLongue, remplir, type LangueCopro, type TextesCopro,
 } from '@/lib/coproprietaire/textes'
 import {
-  DESCRIPTION_MIN_SIGNALEMENT, construireSignalement, envoyerSignalementCopro, type CodeErreurSignalement,
+  DESCRIPTION_MIN_SIGNALEMENT, MESSAGES_ERREUR_SIGNALEMENT, construireSignalement, envoyerSignalementCopro, type CodeErreurSignalement,
 } from '@/lib/copro-signalement'
 import { idLocal } from './DetailDemande'
 import {
@@ -54,13 +54,6 @@ const LIBELLES_LOCAUX: Record<LangueCopro, { bat: string; autreZoneValeur: strin
     demo: 'Demonstração: este pedido é apresentado no seu espaço, mas nada é enviado ao seu administrador.',
     demoAj: 'Demonstração ligada: o pedido chegou ao Administrador judicial (ecrã Doléances), aberto neste navegador.',
   },
-}
-
-const MESSAGES_ERREUR: Record<CodeErreurSignalement, 'erreurInvalide' | 'erreurTropDeDemandes' | 'erreurServeur' | 'erreurReseau'> = {
-  invalide: 'erreurInvalide',
-  trop_de_demandes: 'erreurTropDeDemandes',
-  serveur: 'erreurServeur',
-  reseau: 'erreurReseau',
 }
 
 /** « 4e étage » / « 1er étage » / « 4.º piso » ; étage non numérique rendu tel quel. */
@@ -247,7 +240,7 @@ export default function FormulaireSignalement({ espace, t, langue, jeton, onEnvo
 
         <ChoixCartes nom={`${idBase}-urgence`} legende={t.demandes.urgent} options={optionsUrgence} valeur={urgence} onChange={setUrgence} />
 
-        {erreur && <Encadre ton="erreur">{t.demandes[MESSAGES_ERREUR[erreur]]}</Encadre>}
+        {erreur && <Encadre ton="erreur">{t.demandes[MESSAGES_ERREUR_SIGNALEMENT[erreur]]}</Encadre>}
 
         <div className="space-y-2">
           <Bouton variante="principal" icone="envoyer" pleineLargeur disabled={!complet || envoi} onClick={() => { void envoyer() }}>

@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
  * utilisés par les tests du dépôt.
  */
 
-const CLE_STOCKAGE_MODE = 'vitfix.aj.mode'
+const CLE_STOCKAGE_MODE = 'vitfix.aj.mode.v2'
 const IBAN_DEBITEUR = 'FR76 3000 6000 0112 3456 7890 189'
 const IBAN_FAUX = 'FR76 3000 6000 0112 3456 7890 188'
 const ICS = 'FR12ZZZ123456'

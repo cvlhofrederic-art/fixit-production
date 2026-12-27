@@ -137,6 +137,9 @@ describe('Contabilidade IA — profil fiscal d’une société portugaise', () =
     await waitFor(() => expect(pays).toHaveValue('PT'))
     expect(type).toHaveValue('lda')
     expect(options(type)).toContain('LDA (Sociedade por Quotas)')
+    expect(champ(/Taux IRC/)).toHaveValue(19) // l'impôt de la fiche, pas l'IS
+    fireEvent.click(screen.getByRole('button', { name: /Frais fixes/ }))
+    expect(screen.getByPlaceholderText('ex: Assurance responsabilité civile')).toBeVisible() // pas la décennale
     expect(options(regime)).toEqual(['Régime normal de TVA (Portugal)', 'Exonération, art. 53 du Código do IVA (Portugal, chiffre d’affaires de l’année précédente jusqu’à 15 000 €)'])
   })
 
@@ -209,6 +212,7 @@ describe('Contabilidade IA — profil fiscal d’une société française', () =
     await waitFor(() => expect(pays).toHaveValue('FR'))
     expect(type).toHaveValue('sarl')
     expect(options(type)).toContain('SARL (França)')
+    expect(champ(/Taxa de IS/)).toHaveValue(25) // l'impôt de la fiche, pas l'IRC
     expect(options(type).join(' ')).not.toMatch(/Quotas|Lda/)
     expect(options(regime)).toEqual(['Regime real normal (França)', 'Regime real simplificado (França)', 'Franquia de IVA (França)', 'Mini-real (França)'])
   })

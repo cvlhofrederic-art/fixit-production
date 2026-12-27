@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { safeMarkdownToHTML } from '@/lib/sanitize'
 import { assainirHtml } from '@/lib/security/assainir-html'
 import type { PhrasesActivite } from '@/lib/stats-phrases'
+import { cleDate } from '@/lib/agenda/dates'
 
 type Periode = 'mois_en_cours' | 'mois_precedent' | 'annee_en_cours'
 
@@ -23,7 +24,7 @@ export default function ResumeActivite() {
   useEffect(() => {
     setLoading(true)
     setError(false)
-    fetch(`/api/stats/resume?periode=${periode}`)
+    fetch(`/api/stats/resume?periode=${periode}&aujourdhui=${cleDate(new Date())}`)
       .then(r => {
         if (!r.ok) throw new Error('API error')
         return r.json()
