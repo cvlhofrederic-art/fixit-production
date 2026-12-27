@@ -307,8 +307,13 @@ describe('candidatures', () => {
     expect(boutons(carteDe('Entreprise Une'))).toEqual([])
   })
   it('un refus non enregistré rend le focus au bouton, que le navigateur lui a retiré en le grisant', async () => {
+    // L'essai dit quand vient l'image suivante : laissée au hasard, elle passait parfois avant l'affichage de la réponse.
+    const images: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (suite: FrameRequestCallback) => images.push(suite))
+    const image = () => act(async () => { images.splice(0).forEach((suite) => { suite(0) }) })
     await ouvrir()
     await voir('Façade nord')
+    await image()
     const arriver = attendue(REPONSE, 500)
     const refuser = within(carteDe('Entreprise Une')).getByRole('button', { name: 'Refuser' })
     refuser.focus()
@@ -319,7 +324,8 @@ describe('candidatures', () => {
     passage.remove()
     expect(document.body).toHaveFocus()
     await arriver({})
-    await waitFor(() => expect(refuser).toHaveFocus())
+    await image()
+    expect(refuser).toHaveFocus()
   })
   it('candidatures relues sans succès à l’ouverture : celles déjà lues restent', async () => {
     await ouvrir()
