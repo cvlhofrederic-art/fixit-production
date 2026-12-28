@@ -19,7 +19,6 @@ export interface OptionsDeLaPage {
   pays?: Country
   ficheModifiable?: boolean
   ficheEnTeteSeulement?: boolean
-  designFinalPermis?: boolean
   accepteAuto?: boolean
   /** Faux : la fiche n'a pas été lue. */
   lue?: boolean
@@ -30,7 +29,7 @@ export interface OptionsDeLaPage {
 export const page: { fiche: Artisan | null; aller: Mock<Aller> } = { fiche: null, aller: vi.fn() }
 
 function Page({
-  langue, ancien = false, fiche = GERANT, pays = 'PT', ficheModifiable = true, ficheEnTeteSeulement = false, designFinalPermis = false, accepteAuto = false,
+  langue, ancien = false, fiche = GERANT, pays = 'PT', ficheModifiable = true, ficheEnTeteSeulement = false, accepteAuto = false,
   lue = true, basculerAcceptation,
 }: Readonly<OptionsDeLaPage>) {
   const { t } = useTranslation()
@@ -41,7 +40,7 @@ function Page({
   useEffect(() => { if (lue) initSettingsForm(fiche, 'connexion@exemplo.test') }, [fiche, lue, initSettingsForm])
   useEffect(() => { page.fiche = artisan }, [artisan])
   if (!artisan) return null
-  const communs = { artisan, initials: 'CE', pays, ficheModifiable, ficheEnTeteSeulement, designFinalPermis }
+  const communs = { artisan, initials: 'CE', pays, ficheModifiable, ficheEnTeteSeulement }
   if (ancien) return <SettingsSection {...communs} {...reglages} orgRole="pro_societe" autoAccept={automatique} toggleAutoAccept={() => setAutomatique(!automatique)} />
   return (
     <PerfilFinal

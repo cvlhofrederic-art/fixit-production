@@ -16,7 +16,7 @@ import {
 
 export const metadata: Metadata = {
   title: 'Artisans à Marseille et PACA | Vitfix',
-  description: 'Trouvez un artisan qualifié à Marseille et en région PACA. Devis gratuit, avis vérifiés.',
+  description: 'Trouvez un artisan qualifié à Marseille et en PACA : plombier, électricien, peintre, serrurier, jardinier. Devis gratuit, sans engagement, réponse rapide.',
   // L'objet alternates de la page remplace celui du layout : la canonical seule effaçait les hreflang.
   alternates: {
     canonical: 'https://vitfix.io/fr/',

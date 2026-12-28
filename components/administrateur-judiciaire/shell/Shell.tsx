@@ -35,6 +35,7 @@ import {
   useNomsPrestatairesSelonMode,
 } from '@/lib/administrateur-judiciaire/db/hooks'
 import { useIndexRecherche } from '@/lib/administrateur-judiciaire/db/use-index-recherche'
+import { fermerSession } from '@/lib/administrateur-judiciaire/deconnexion'
 import { NOTIFICATIONS_LUES_INITIALES_DEMO } from '@/lib/administrateur-judiciaire/donnees-selon-mode'
 import {
   rechercherDansIndex,
@@ -211,6 +212,12 @@ export function scorerModule(libelle: string, section: string, requete: string):
   return trouves === requete.length ? 100 : 0
 }
 
+/** « Déconnexion » passe après tout le reste tant que son libellé n'est pas tapé en entier : « déc » puis Entrée ne ferme pas la session. */
+function scoreDansPalette(module: { id: string; label: string; section: string }, requete: string): number {
+  const score = scorerModule(module.label, module.section, requete)
+  return module.id === 'logout' && score < 1e3 ? Math.min(score, 1) : score
+}
+
 /**
  * Éléments de la palette. Avec une requête (déjà réduite et en minuscules) : modules notés et 14 entrées de l'index au
  * plus, triés par score décroissant (tri stable), 18 au plus. Sans requête : récents, favoris hors récents, puis modules
@@ -226,7 +233,7 @@ export function construireElementsPalette(
   if (requete) {
     const modules = MODULES_PALETTE.map((module) => ({
       ...module,
-      _s: scorerModule(module.label, module.section, requete),
+      _s: scoreDansPalette(module, requete),
       _group: 'modules',
     })).filter((module) => module._s > 0)
     const entreesIndex = rechercherDansIndex(index, requete, 14).map((entree) => ({
@@ -695,17 +702,28 @@ export function Shell() {
     if (id !== 'logout') setRecents((actuels) => [id, ...actuels.filter((recent) => recent !== id)].slice(0, NB_RECENTS_MAX))
   }
 
+  /** Vrai dès le clic sur « Déconnexion » : un second clic est ignoré jusqu'à la réponse. */
+  const deconnexionEnCours = useRef(false)
+  /** Ferme la session et quitte le module ; si elle n'a pas pu être fermée, le dit et reste sur l'écran. */
+  const deconnecter = async () => {
+    if (deconnexionEnCours.current) return
+    deconnexionEnCours.current = true
+    if (await fermerSession()) return
+    deconnexionEnCours.current = false
+    push({
+      kind: 'error',
+      title: 'Déconnexion impossible',
+      desc: 'Votre session est toujours ouverte dans ce navigateur. Vérifiez la connexion au réseau, puis réessayez.',
+    })
+  }
+
   /**
-   * Ouvre un écran ; « logout » n'affiche qu'un toast (aucune session dans cette version). Une route retirée du menu
-   * (« cockpit », cible des actes pré-rédigés de l'index) ouvre sa remplaçante, mémorisée comme récente à sa place.
+   * Ouvre un écran ; « logout » (menu et palette) ferme la session. Une route retirée du menu (« cockpit », cible des
+   * actes pré-rédigés de l'index) ouvre sa remplaçante, mémorisée comme récente à sa place.
    */
   const naviguer = (cible: string) => {
     if (cible === 'logout') {
-      push({
-        kind: 'info',
-        title: 'Déconnexion',
-        desc: 'Fin de session (démonstration)',
-      })
+      void deconnecter()
       return
     }
     const routeCible = routeRedirigee(cible)

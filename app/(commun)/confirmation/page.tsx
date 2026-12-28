@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { SELECT_CONFIRMATION_PUBLIQUE } from '@/lib/fiche-publique'
+import { noteArtisan } from '@/lib/note-artisan'
 import { montantLisible } from '@/lib/utils'
 import { subscribeWithReconnect } from '@/lib/realtime-reconnect'
 import { Star, Check, X, Home, Send, MessageSquare } from 'lucide-react'
@@ -240,6 +241,7 @@ function ConfirmationContent() {
   const finDuDelai = new Date(booking.created_at).getTime() + 48 * 3_600_000
   const delaiAnnonce = enAttente && finDuDelai < new Date(`${booking.booking_date}T${booking.booking_time}`).getTime()
   const initials = artisan ? getArtisanInitials(artisan.company_name || '') : '?'
+  const note = noteArtisan(artisan)
   const duration = booking.duration_minutes || 60
   const startTime = formatTime(booking.booking_time)
   const endTime = getEndTime(booking.booking_time, duration)
@@ -277,11 +279,13 @@ function ConfirmationContent() {
                     {artisan.categories?.join(' \u00B7 ') || t('confirmation.artisan.defaultCategory')}
                   </p>
                   <div className="flex items-center gap-1 mt-0.5">
-                    <Star className="w-3.5 h-3.5 fill-[#FFC107] text-yellow" />
-                    <span className="text-sm font-semibold text-yellow">
-                      {artisan.rating_avg || '5.0'}
-                    </span>
-                    <span className="text-xs text-gray-500">({artisan.rating_count || 0} {t('confirmation.artisan.reviews')})</span>
+                    {note === null ? <span className="text-xs text-gray-500">{t('confirmation.artisan.noReviews')}</span> : (<>
+                      <Star className="w-3.5 h-3.5 fill-[#FFC107] text-yellow" />
+                      <span className="text-sm font-semibold text-yellow">
+                        {note}
+                      </span>
+                      <span className="text-xs text-gray-500">({artisan.rating_count || 0} {t('confirmation.artisan.reviews')})</span>
+                    </>)}
                   </div>
                 </div>
               </div>

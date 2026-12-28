@@ -6,6 +6,9 @@ import { MessageSquare, Send, X, Calendar, FileText, Loader2, Mic, Camera } from
 import { FixyAvatar } from '@/components/common/RobotAvatars'
 import ReceiptScanner, { type DevisReceiptLine } from '@/components/common/ReceiptScanner'
 import { useLocale } from '@/lib/i18n/context'
+import { useOrgRoleFacultatif } from '@/lib/hooks/useOrgRoleContext'
+import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
+import { annonceDuTicket, materiauxDuTicket } from '@/lib/btp/ticket-scanne'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import {
   parseDate, parseTime, parseClientName, parseServiceMatch, parseAmount, parseAddress,
@@ -221,6 +224,9 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
   // ─── Voice Recording (Push-to-Talk) ───
   const [showReceiptScanner, setShowReceiptScanner] = useState(false)
+  // Société BTP : taux de ses documents (pays de sa fiche), enlevé des prix TTC d'un ticket scanné et porté par son devis.
+  const societeBtp = useOrgRoleFacultatif()?.orgRole === 'pro_societe'
+  const tauxTvaSociete = societeBtp ? tauxTvaParDefaut(localeTva(langueDocumentsBtp(artisan, locale))) : undefined
   const [isRecording, setIsRecording] = useState(false)
   const [voiceSupported, setVoiceSupported] = useState(false)
   const [voiceTranscript, setVoiceTranscript] = useState('')
@@ -819,6 +825,13 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
     }
   }
 
+  /** Société BTP : les articles d'un ticket scanné ouvrent un nouveau devis. Artisan : comportement d'origine gardé. */
+  const ouvrirDevisDuTicket = (articles: DevisReceiptLine[], tauxTva: number, magasin?: string) => {
+    onCreateDevis({ docType: 'devis', materialLines: materiauxDuTicket(articles, tauxTva) })
+    addMessage('assistant', annonceDuTicket(articles, magasin, locale === 'pt'))
+    setTimeout(() => setIsOpen(false), 1500)
+  }
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!input.trim() || processing) return
@@ -934,7 +947,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           aria-label={locale === 'pt' ? 'Fixy, assistente IA' : 'Fixy — Assistant IA'}
           // Échap ferme Fixy seul : preventDefault, que respecte l'écouteur des fenêtres de l'écran (useFermetureParEchap).
           onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setIsOpen(false) } }}
-          className="bg-white rounded-2xl shadow-2xl flex flex-col border border-gray-200 overflow-hidden max-w-[calc(100vw-2rem)] fixy-fenetre" style={getArtisanChatStyle()}>
+          className="bg-white rounded-2xl shadow-2xl flex flex-col border border-gray-200 overflow-hidden max-w-[calc(100vw-2rem)] fixy-fenetre fixy-cadre" style={getArtisanChatStyle()}>
           {/* Header */}
           <div className="bg-gradient-to-r from-[color:var(--tv-primary-fill,#FFC107)] to-[color:var(--tv-primary-fill,#FFD54F)] px-4 py-3 flex items-center justify-between flex-shrink-0 fixy-entete">
             <div className="flex items-center gap-3">
@@ -1058,7 +1071,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
           {/* Quick actions (only show at beginning) */}
           {messages.length <= 1 && (
-            <div className="px-4 py-2 flex gap-2 border-t border-gray-100 bg-white flex-shrink-0">
+            <div className="px-4 py-2 flex gap-2 border-t border-gray-100 bg-white flex-shrink-0 fixy-raccourcis">
               {quickActions.map((qa) => (
                 <button
                   key={qa.label}
@@ -1089,7 +1102,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
           {/* Input */}
           <form onSubmit={handleSubmit} className="px-4 py-3 border-t border-gray-200 bg-white flex-shrink-0">
-            <div className="flex gap-2">
+            <div className="flex gap-2 fixy-saisie">
               <input
                 ref={inputRef}
                 type="text"
@@ -1171,9 +1184,11 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
       {showReceiptScanner && (
         <ReceiptScanner
           mode="modal"
+          tauxTva={tauxTvaSociete}
           onClose={() => setShowReceiptScanner(false)}
           onInject={(lines: DevisReceiptLine[], storeName?: string) => {
             setShowReceiptScanner(false)
+            if (tauxTvaSociete !== undefined) { ouvrirDevisDuTicket(lines, tauxTvaSociete, storeName); return }
             // Add a message showing what was scanned
             const summary = lines.map(l => locale === 'pt'
               ? `• ${l.description} (x${l.qty}): ${l.priceHT.toFixed(2)} EUR s/ IVA`

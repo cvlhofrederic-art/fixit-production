@@ -202,6 +202,54 @@ describe('une nouvelle dépense', () => {
     expect(serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[15, 2]])
   })
 
+  it.each([
+    ['prête', () => {}, 2],
+    ['illisible', () => { vi.mocked(URL.createObjectURL).mockImplementationOnce(() => { throw new Error('mémoire pleine') }) }, 1],
+  ])('deux photos se préparent, écran quitté pendant l’attente : la première %s, la dépense ne se propose toujours pas, puis part une fois', async (_cas, preparer, attendues) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { unmount } = await montrer([])
+    const fenetre = await ouvrirFenetre(NOUVELLE)
+    ecrire(fenetre, /Montant payé/, '18')
+    const pretes: Array<() => void> = []
+    reduction.attendre = () => new Promise<void>((r) => { pretes.push(r) })
+    await choisir(fenetre, photo('une.jpg'))
+    await choisir(fenetre, photo('deux.jpg'))
+    await enregistrer(fenetre)
+    unmount()
+    const { serveur } = await montrer([])
+    preparer()
+    await act(async () => { pretes[0]() })
+    await waitFor(() => expect(pretes).toHaveLength(2))
+    const rouverte = await ouvrirFenetre(NOUVELLE)
+    expect(within(rouverte).getByLabelText<HTMLInputElement>(/Montant payé/).value).toBe('')
+    await act(async () => { pretes[1]() })
+    await waitFor(() => expect(creations(serveur)).toHaveLength(1))
+    expect(serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[18, attendues]])
+  })
+
+  it('montant effacé pendant cette attente, puis écran quitté : rien ne part, et la saisie revient avec sa photo', async () => {
+    const { unmount } = await montrer([])
+    const fenetre = await ouvrirFenetre(NOUVELLE)
+    ecrire(fenetre, /Montant payé/, '19')
+    ecrire(fenetre, /Fournisseur/, 'Cantine')
+    let finir = () => {}
+    reduction.attendre = () => new Promise<void>((r) => { finir = r })
+    await choisir(fenetre, photo('lente.jpg'))
+    await enregistrer(fenetre)
+    ecrire(fenetre, /Montant payé/, '')
+    unmount()
+    const { serveur } = await montrer([])
+    await act(async () => { finir() })
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    const rouverte = await ouvrirFenetre(NOUVELLE)
+    expect(within(rouverte).getByLabelText<HTMLInputElement>(/Fournisseur/).value).toBe('Cantine')
+    expect(within(rouverte).getByAltText('lente.jpg')).toBeTruthy()
+    ecrire(rouverte, /Montant payé/, '19')
+    await enregistrer(rouverte)
+    await fermee()
+    expect(serveur.contas.map(({ valeur, fichiers }) => [valeur, fichiers.length])).toEqual([[19, 1]])
+  })
+
   it('deux saisies en attente, écran quitté pendant que la photo de l’une se prépare : l’autre se propose encore', async () => {
     const premier = await montrer([])
     ecrire(await ouvrirFenetre(NOUVELLE), /Montant payé/, '16')
@@ -290,6 +338,14 @@ describe('une nouvelle dépense', () => {
     expect(creations(serveur)).toHaveLength(1)
   })
 })
+
+/** Choisit une photo qui se prépare tant qu'on ne la laisse pas finir. */
+async function choisirUnePhotoLente(fenetre: HTMLElement): Promise<() => Promise<void>> {
+  const preparation = Promise.withResolvers<void>()
+  reduction.attendre = () => preparation.promise
+  await choisir(fenetre, photo('lente.jpg', 44))
+  return () => act(async () => { preparation.resolve() })
+}
 
 describe('jamais deux fois la même dépense', () => {
   const remplir = async (serveur: Serveur, montant: string) => {
@@ -510,6 +566,78 @@ describe('jamais deux fois la même dépense', () => {
     expect(enBase(suivant)).toEqual([[39, 1]])
   })
 
+  it('corrigée après une réponse perdue, écran quitté pendant que sa photo se prépare ; la liste montre la première : la même, à jour', async () => {
+    const { serveur, unmount } = await montrer([])
+    const fenetre = await remplir(serveur, '47')
+    serveur.detourner = ({ methode }) => (methode === 'POST' ? perdreLaReponse(serveur, 47) : PANNE())
+    await enregistrer(fenetre)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    ecrire(fenetre, /Montant payé/, '48')
+    const finir = await choisirUnePhotoLente(fenetre)
+    await enregistrer(fenetre)
+    unmount()
+    const { serveur: suivant } = await montrer(serveur.contas)
+    await finir()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(enBase(suivant)).toEqual([[48, 2]])
+  })
+
+  it('un autre achat tapé par-dessus après une réponse perdue, écran quitté pendant que son ticket se prépare ; la liste montre le premier : les deux restent', async () => {
+    const { serveur, unmount } = await montrer([])
+    const fenetre = await remplir(serveur, '4,50')
+    serveur.detourner = ({ methode }) => (methode === 'POST' ? perdreLaReponse(serveur, 4.5) : PANNE())
+    await enregistrer(fenetre)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    await cliquer(within(fenetre).getByRole('button', { name: /^Retirer ticket\.jpg/ }))
+    ecrire(fenetre, /Montant payé/, '22')
+    const finir = await choisirUnePhotoLente(fenetre)
+    await enregistrer(fenetre)
+    unmount()
+    const { serveur: suivant } = await montrer(serveur.contas)
+    await finir()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(enBase(suivant)).toEqual([[22, 1], [4.5, 1]])
+  })
+
+  it('photo lente, écran quitté, saisie rouverte avant qu’elle soit prête, complétée et enregistrée ; sa date passe à un autre mois : la photo s’y ajoute', async () => {
+    const { unmount } = await montrer([])
+    const fenetre = await ouvrirFenetre(NOUVELLE)
+    ecrire(fenetre, /Montant payé/, '49')
+    const finir = await choisirUnePhotoLente(fenetre)
+    unmount()
+    const { serveur } = await montrer([])
+    const rouverte = await ouvrirFenetre(NOUVELLE)
+    ecrire(rouverte, /Note/, 'retour')
+    await enregistrer(rouverte)
+    await fermee()
+    const fiche = await ouvrirFenetre(/^Modifier/)
+    ecrire(fiche, /Date de la dépense/, '2026-11-20')
+    await enregistrer(fiche)
+    await screen.findByRole('heading', { name: 'Novembre 2026' })
+    await finir()
+    const reprise = await ouvrirFenetre(NOUVELLE)
+    expect(within(reprise).getByLabelText<HTMLTextAreaElement>(/Note/).value).toBe('retour')
+    expect(within(reprise).getByAltText('lente.jpg')).toBeTruthy()
+    await enregistrer(reprise)
+    await fermee()
+    expect(serveur.contas.map(({ valeur, date, fichiers }) => [valeur, date, fichiers.length])).toEqual([[49, '2026-11-20', 1]])
+  })
+
+  it('une note tapée pendant que l’envoi attend la photo, écran quitté puis rouvert : la dépense qui part ne se propose pas une seconde fois', async () => {
+    const { unmount } = await montrer([])
+    const fenetre = await ouvrirFenetre(NOUVELLE)
+    ecrire(fenetre, /Montant payé/, '51')
+    const finir = await choisirUnePhotoLente(fenetre)
+    await enregistrer(fenetre)
+    ecrire(fenetre, /Note/, 'retour')
+    unmount()
+    const { serveur } = await montrer([])
+    const suivante = await ouvrirFenetre(NOUVELLE)
+    expect(within(suivante).getByLabelText<HTMLInputElement>(/Montant payé/).value).toBe('')
+    await finir()
+    await waitFor(() => expect(serveur.contas.map(({ valeur, description, fichiers }) => [valeur, description, fichiers.length])).toEqual([[51, 'retour', 1]]))
+  })
+
   it('jamais arrivée au serveur : elle repart', async () => {
     const { serveur } = await montrer()
     const fenetre = await remplir(serveur, '44')
@@ -598,6 +726,40 @@ describe('une dépense enregistrée', () => {
     await waitFor(() => expect(within(rouverte).getByText('retard.jpg')).toBeTruthy())
     expect(within(rouverte).queryByAltText('retard.jpg')).toBeNull()
     expect(screen.queryByRole('button', { name: /Sans justificatif$/ })).toBeNull()
+  })
+
+  it('écran quitté pendant qu’un second justificatif se prépare : la fiche rouverte ne propose pas de renvoyer celui qui va partir', async () => {
+    const { serveur, unmount } = await montrer()
+    const fenetre = await ouvrirFenetre('Modifier Repas Delta')
+    serveur.detourner = ({ methode }) => (methode === 'POST' ? enJson({ error: 'erreur_serveur' }, 500) : undefined)
+    await choisir(fenetre, photo('retard.jpg'))
+    await waitFor(() => expect(within(fenetre).getByRole('alert')).toHaveTextContent("1 justificatif n'est pas parti."))
+    const finir = await choisirUnePhotoLente(fenetre)
+    await enregistrer(fenetre)
+    unmount()
+    const { serveur: suivant } = await montrer(serveur.contas)
+    expect(within(await ouvrirFenetre('Modifier Repas Delta')).queryByAltText('retard.jpg')).toBeNull()
+    await finir()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Dépense mise à jour.'))
+    expect(suivant.contas.find(({ fournisseur }) => fournisseur === 'Delta')?.fichiers.map(({ nom }) => nom)).toEqual(['retard.jpg', 'lente.jpg'])
+  })
+
+  it.each([
+    ['renvoyé', 'Renvoyer', ['retard.jpg', 'lente.jpg']], ['retiré', /^Retirer retard\.jpg/, ['lente.jpg']],
+  ])('écran quitté pendant qu’un second justificatif se prépare, puis celui qui attendait %s dans la fiche rouverte : il ne repart pas avec le second', async (_cas, bouton, attendus) => {
+    const { serveur, unmount } = await montrer()
+    const fenetre = await ouvrirFenetre('Modifier Repas Delta')
+    serveur.detourner = ({ methode }) => (methode === 'POST' ? enJson({ error: 'erreur_serveur' }, 500) : undefined)
+    await choisir(fenetre, photo('retard.jpg'))
+    await waitFor(() => expect(within(fenetre).getByRole('alert')).toHaveTextContent("1 justificatif n'est pas parti."))
+    const finir = await choisirUnePhotoLente(fenetre)
+    unmount()
+    const { serveur: suivant } = await montrer(serveur.contas)
+    const deposes = () => suivant.contas.find(({ fournisseur }) => fournisseur === 'Delta')?.fichiers.map(({ nom }) => nom)
+    await cliquer(within(await ouvrirFenetre('Modifier Repas Delta')).getByRole('button', { name: bouton }))
+    await finir()
+    await waitFor(() => expect(deposes()).toContain('lente.jpg'))
+    expect(deposes()).toEqual(attendus)
   })
 
   it('un fichier trop lourd : rien ne part, et cela se dit', async () => {

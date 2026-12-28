@@ -25,6 +25,7 @@ vi.mock('@/lib/hooks/use-btp-data', async () => {
 
 import PointageFinal from '@/components/dashboard/final/pointage/PointageFinal'
 import { PointageGeoSection } from '@/components/dashboard/PointageGeoSection'
+import { messageErreurPointageManuel } from '@/components/dashboard/btp/pointage/textes'
 import type { ContextePointage } from '@/lib/btp/pointage-regles'
 
 const ARTISAN = { id: 'art-1', user_id: 'soc-a' } as never
@@ -120,6 +121,7 @@ describe.each(ECRANS)('Pointer, %s', (_, ecran) => {
     await suivre()
     banc.refus = ['reseau']
     await arriver()
+    expect(lu()).toContain('Pas de réseau : nouvel essai automatique dans quelques secondes.')
     await banc.avancer(120)
     const envois = banc.envois()
     expect(envois).toHaveLength(2)
@@ -136,6 +138,19 @@ describe.each(ECRANS)('Pointer, %s', (_, ecran) => {
     expect(lectures()).toBe(avant + 1)
     expect(lu()).toContain("Ce chantier ne vous est pas affecté (ou n'est plus en cours).")
     expect(lu()).not.toContain('Villa')
+  })
+
+  it('réseau coupé pendant un pointage à la main : rien n’est enregistré ni renvoyé, et c’est dit ; refait, il part', async () => {
+    await ouvrir()
+    banc.refus = ['reseau']
+    await cliquer(/^Pointer ici.*Villa/)
+    await banc.avancer(300)
+    expect(banc.envois()).toHaveLength(1)
+    expect(banc.journal.filter((l) => l.includes('Pas de réseau : rien n’a été enregistré. Vérifiez la connexion et réessayez.'))).toHaveLength(1)
+    expect(banc.journal.join()).not.toContain('nouvel essai automatique')
+    await cliquer(/^Pointer ici.*Villa/)
+    expect(banc.envois().map((e) => e.mode)).toEqual(['manuel', 'manuel'])
+    expect(lu()).toContain('Pointage à la main en cours')
   })
 
   it('pointage commencé à la main : quitter la zone ne le termine pas', async () => {
@@ -281,4 +296,12 @@ describe.each(ECRANS)('Pointer, %s', (_, ecran) => {
     expect(banc.envois()).toHaveLength(1)
     expect(banc.journal.filter((l) => l.endsWith('position suivie'))).toHaveLength(1)
   })
+})
+
+it.each([
+  ['français', false, 'Pas de réseau : rien n’a été enregistré. Vérifiez la connexion et réessayez.', 'Le pointage n’a pas été enregistré. Réessayez.'],
+  ['portugais', true, 'Sem rede: nada foi registado. Verifique a ligação e tente de novo.', 'O registo não foi guardado. Tente novamente.'],
+] as const)('pointage à la main refusé, en %s : sans réseau, ou pour une autre raison', (_langue, isPt, sansReseau, autre) => {
+  expect(messageErreurPointageManuel('reseau', isPt)).toBe(sansReseau)
+  expect(messageErreurPointageManuel('erreur', isPt)).toBe(autre)
 })

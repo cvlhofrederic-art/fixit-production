@@ -704,11 +704,36 @@ describe('dossier', () => {
 })
 
 describe('droits', () => {
-  it.each([['fr', 'Ces documents sont dans le compte du gérant'], ['pt', 'Estes documentos estão na conta do gerente']] as const)('compte invité, %s : un message, aucun score', (langue, phrase) => {
+  // Le Rétro garde une entrée dès qu'on y touche la date d'un document, même sans fichier.
+  it.each([['fr', 'Ces documents sont dans le compte du gérant'], ['pt', 'Estes documentos estão na conta do gerente']] as const)('compte invité qui n’a rien déposé, %s : un message, aucun score', (langue, phrase) => {
+    ranger({ kbis: { expiryDate: '2027-03-04' } })
     const { container } = ouvrir(langue, {}, { fiche_societe_id: 'fiche-de-la-societe' })
     expect(screen.getByText(phrase)).toBeInTheDocument()
     expect(container.querySelector('.kpi, .cf-r, .cf-dos')).toBeNull()
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['fr', 'Ces documents sont dans le compte du gérant', 'Cette liste est celle de votre compte. Les documents du gérant restent dans le sien.', 'Manquant'],
+    ['pt', 'Estes documentos estão na conta do gerente', 'Esta lista é a da sua conta. Os documentos do gerente ficam na respetiva conta.', 'Em falta'],
+  ] as const)('compte invité qui en avait déposé, %s : il les retrouve ; le dernier retiré, il peut en déposer un autre, puis le message revient', async (langue, message, note, manquant) => {
+    ranger({ rc_pro: depose('a.pdf') })
+    const { unmount } = ouvrir(langue, {}, { fiche_societe_id: 'fiche-de-la-societe' })
+    expect(screen.getByText(note)).toBeInTheDocument()
+    expect(screen.queryByText(message)).toBeNull()
+    expect(document.querySelectorAll('.cf-r')).not.toHaveLength(0)
+    expect(document.querySelector('.cf-list')?.textContent).toContain('a.pdf')
+    localStorage.removeItem(cle())
+    await act(async () => { globalThis.dispatchEvent(new Event('storage')) })
+    const lignes = [...document.querySelectorAll('.cf-r')]
+    expect(lignes).not.toHaveLength(0)
+    expect(lignes.filter((une) => !une.textContent?.includes(manquant))).toEqual([])
+    expect(document.querySelectorAll('input[type="file"]')).not.toHaveLength(0)
+    expect(screen.getByText(note)).toBeInTheDocument()
+    unmount()
+    ouvrir(langue, {}, { fiche_societe_id: 'fiche-de-la-societe' })
+    expect(screen.getByText(message)).toBeInTheDocument()
+    expect(screen.queryByText(note)).toBeNull()
   })
 
   it('lecture seule : voir et obtenir, sans rien changer', () => {
