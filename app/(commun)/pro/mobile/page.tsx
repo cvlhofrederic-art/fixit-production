@@ -1904,7 +1904,6 @@ export default function MobileDashboard() {
           bookings={bookings}
           services={services}
           serviceRanges={serviceRanges}
-          completedBookings={completedBookings}
           complianceDocs={complianceDocs}
           locale={locale}
           dateFmtLocale={dateFmtLocale}
@@ -1922,6 +1921,8 @@ export default function MobileDashboard() {
           setComplianceForm={setComplianceForm}
           ocrInputRef={ocrInputRef}
           expiringCount={expiringCount}
+          nombreFactures={recettesFactures?.nombre}
+          lectureFactures={lectureFactures}
         />
       )}
       {/* ── Modal Compliance OCR ── */}

@@ -8,6 +8,8 @@ import { formatPrice } from '@/lib/utils'
 import { cleDate } from '@/lib/agenda/dates'
 import { COMPLIANCE_TYPES, getComplianceStatus, type ComplianceDoc, type InterventionProof } from '@/components/pro-mobile/conformite'
 import RapportIABandeau from '@/components/pro-mobile/RapportIABandeau'
+import ExportComptable from '@/components/pro-mobile/ExportComptable'
+import type { LectureDesFactures } from '@/components/pro-mobile/useRecettesDesFactures'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { mentionTaxe, tauxTvaCatalogue } from '@/lib/prix-client'
 
@@ -22,7 +24,6 @@ interface MobileDocumentsSectionProps {
   bookings: any[]
   services: any[]
   serviceRanges: Record<string, { priceMin: number; priceMax: number; durationEstimate?: string; pricingUnit?: string }>
-  completedBookings: any[]
   complianceDocs: ComplianceDoc[]
   locale: string
   dateFmtLocale: string
@@ -41,6 +42,9 @@ interface MobileDocumentsSectionProps {
   setComplianceForm: (fn: (f: any) => any) => void
   ocrInputRef: RefObject<HTMLInputElement | null>
   expiringCount: number
+  /** Factures émises, celles de l'accueil : sous l'export comptable. */
+  nombreFactures?: number
+  lectureFactures?: LectureDesFactures
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -49,7 +53,6 @@ export default function MobileDocumentsSection({
   bookings,
   services,
   serviceRanges,
-  completedBookings,
   complianceDocs,
   locale,
   dateFmtLocale,
@@ -67,6 +70,8 @@ export default function MobileDocumentsSection({
   setComplianceForm,
   ocrInputRef,
   expiringCount,
+  nombreFactures = 0,
+  lectureFactures = 'faite',
 }: MobileDocumentsSectionProps) {
   // Devis rapide : sans TVA, 0 % ; sinon le taux normal du pays de l'écran.
   const tvaProposee = tauxTvaCatalogue(artisan) === 0 ? '0' : String(tauxTvaParDefaut(localeTva(locale)))
@@ -329,62 +334,7 @@ export default function MobileDocumentsSection({
 
         {/* ── Export FEC comptable ── */}
         {isModuleEnabled('export_fec') && (
-        <div>
-          <div className="text-sm font-bold text-gray-700 mb-3">📊 Export comptable</div>
-          <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center text-lg">📊</div>
-              <div className="flex-1">
-                <div className="font-semibold text-sm text-gray-900">Fichier des Écritures Comptables</div>
-                <div className="text-xs text-gray-500 mt-0.5">Format FEC (Art. L47 A-1 du LPF)</div>
-              </div>
-            </div>
-            <p className="text-xs text-gray-500 mb-3">Exportez vos écritures au format FEC requis par l&apos;administration fiscale. Inclut toutes les interventions facturées.</p>
-            <button
-              onClick={() => {
-                const headers = 'JournalCode|JournalLib|EcritureNum|EcritureDate|CompteNum|CompteLib|CompAuxNum|CompAuxLib|PieceRef|PieceDate|EcritureLib|Debit|Credit|EcritureLet|DateLet|ValidDate|Montantdevise|Idevise'
-                const lines = [headers]
-                const completedB = bookings.filter(b => b.status === 'completed' && b.price_ttc)
-                completedB.forEach((b: any, idx: number) => {
-                  const num = String(idx + 1).padStart(6, '0')
-                  const date = (b.booking_date || '').replace(/-/g, '')
-                  const ht = ((b.price_ttc || 0) / 1.2).toFixed(2)
-                  const tva = ((b.price_ttc || 0) - Number(ht)).toFixed(2)
-                  const ttc = (b.price_ttc || 0).toFixed(2)
-                  const clientName = b.notes?.match(/Client:\s*([^|.]+)/)?.[1]?.trim() || 'Client'
-                  const ref = `FAC-${date}-${num}`
-                  lines.push(`VE|Journal des Ventes|${num}|${date}|706000|Prestations de services|||${ref}|${date}|${b.services?.name || 'Prestation'}||${ht}||||`)
-                  lines.push(`VE|Journal des Ventes|${num}|${date}|445710|TVA collectée 20%|||${ref}|${date}|TVA ${b.services?.name || 'Prestation'}||${tva}||||`)
-                  lines.push(`VE|Journal des Ventes|${num}|${date}|411000|Clients|${clientName}|${clientName}|${ref}|${date}|${clientName} - ${b.services?.name || 'Prestation'}|${ttc}|||||`)
-                })
-                try {
-                  const expenses = JSON.parse(localStorage.getItem(`fixit_expenses_${artisan?.id}`) || '[]')
-                  expenses.forEach((exp: any, idx: number) => {
-                    const num = String(completedB.length + idx + 1).padStart(6, '0')
-                    const date = (exp.date || '').replace(/-/g, '')
-                    const ref = `ACH-${date}-${num}`
-                    lines.push(`AC|Journal des Achats|${num}|${date}|606000|Achats non stockés|||${ref}|${date}|${exp.label || 'Dépense'}|${(exp.amount || 0).toFixed(2)}|||||`)
-                    lines.push(`AC|Journal des Achats|${num}|${date}|401000|Fournisseurs|||${ref}|${date}|${exp.label || 'Dépense'}||${(exp.amount || 0).toFixed(2)}||||`)
-                  })
-                } catch {}
-                const content = lines.join('\n')
-                const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
-                const url = URL.createObjectURL(blob)
-                const a = document.createElement('a')
-                a.href = url
-                a.download = `FEC_${artisan?.company_name?.replace(/\s+/g, '_') || 'artisan'}_${cleDate(new Date())}.txt`
-                document.body.appendChild(a); a.click(); document.body.removeChild(a)
-                URL.revokeObjectURL(url)
-              }}
-              className="w-full bg-blue-600 text-white py-3 rounded-xl font-bold text-sm active:scale-95 transition"
-            >
-              📥 Télécharger le FEC
-            </button>
-            <div className="text-[10px] text-gray-500 text-center mt-2">
-              {completedBookings.length} écriture(s) de vente · Format compatible DGFiP
-            </div>
-          </div>
-        </div>
+          <ExportComptable fiche={artisan} nombreFactures={nombreFactures} lectureFactures={lectureFactures} locale={locale} t={t} />
         )}
 
         {/* ── Photos Chantier (banque photos géolocalisées) ── */}
