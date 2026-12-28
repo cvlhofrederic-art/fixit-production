@@ -89,9 +89,13 @@ const estMissionSuivie = (copro: CoproprieteAffichee): boolean => !estStatutArch
 const estEcheanceOuProrogation = (copro: CoproprieteAffichee): boolean =>
   estMissionSuivie(copro) && (estEcheanceProche(copro) || estMissionExpiree(copro) || estProrogationDemandee(copro))
 
-/** Fiche détail d'une mission (le libellé de la notification dépend du régime : art. 62-5 si 29-1, sinon art. 59). */
+/**
+ * Fiche détail d'une mission. Libellé de la notification selon le régime : art. 62-5 si 29-1, art. 59 si art. 46 ou 47,
+ * aucun article si le régime n'est pas reconnu (réponses du référent métier du 18/12/2026, #1021 · c3 A).
+ */
 const ficheMission = (copro: CoproprieteAffichee): FicheMission => {
   const regime = regimeDepuisFondement(copro.fondement)
+  const articleNotification = regime === 'ap291' ? '62-5' : '59'
   return {
     title: copro.nom,
     icon: 'scale',
@@ -126,7 +130,7 @@ const ficheMission = (copro: CoproprieteAffichee): FicheMission => {
         v: `${copro.lots} lots`,
       },
       {
-        k: `Notification (art. ${regime === 'ap291' ? '62-5' : '59'} décret)`,
+        k: regime === null ? 'Notification' : `Notification (art. ${articleNotification} décret)`,
         v: copro.notifOrdonnance,
       },
       {
