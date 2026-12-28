@@ -6,7 +6,8 @@
 // envoyées par l'écran, données personnelles masquées avant le modèle puis rétablies dans la réponse. IA par cabinet
 // (décision du 18/12/2026) : les agents ne répondent qu'à un cabinet de la liste AJ_CABINETS_IA_TEXTE, super
 // administrateur compris ; sinon 403 ia_non_activee avant la lecture du corps. Claude, Supabase et l'auth sont simulés ;
-// aucun appel réseau.
+// aucun appel réseau. Les corps portent le marqueur « pseudonymes: 1 » et des champs de nom déjà pseudonymisés, comme
+// le navigateur les envoie (décision du 18/12/2026).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
@@ -15,7 +16,7 @@ import { AUTRE_CAB, CAB, MEMBRE, SUPER_ADMIN, casRefusAccesAJ, comptesAutorises,
 
 const h = vi.hoisted(() => ({
   base: null as unknown as BaseMemoire,
-  utilisateur: { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } } as Record<string, unknown> | null,
+  utilisateur: null as Record<string, unknown> | null,
   getSecret: vi.fn(async (cle: string): Promise<string> => (cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : '')),
   claude: vi.fn(async (_opts: { messages: Array<{ role: string; content: string }> }, _config?: unknown) => ({
     choices: [{ message: { content: 'Réponse de Fixy' } }],
@@ -58,14 +59,14 @@ const requete = (corps: unknown) =>
   new NextRequest('http://localhost/api/administrateur-judiciaire/agent', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(corps),
+    body: JSON.stringify({ pseudonymes: 1, ...(corps as Record<string, unknown>) }),
   })
 
 const CONTEXTE = {
   dateDuJour: '2026-06-04',
   coproprieteSelectionnee: 'Le Clos des Vignes',
   coproprietes: [{ code: 'CV', nom: 'Le Clos des Vignes', lots: 48 }],
-  coproprietairesDebiteurs: [{ nom: 'M. Durand', solde: -9200, note: 'joignable au 06 12 34 56 78 ou durand@exemple.fr' }],
+  coproprietairesDebiteurs: [{ nom: 'Copropriétaire 1', solde: -9200, note: 'joignable au 06 12 34 56 78 ou durand@exemple.fr' }],
 }
 
 describe('/api/administrateur-judiciaire/agent', () => {
@@ -95,6 +96,12 @@ describe('/api/administrateur-judiciaire/agent', () => {
       expect((await POST(requete({ agent: 'fixy', message: 'Bonjour' }))).status).toBe(200)
     }
     expect(h.claude).toHaveBeenCalledTimes(2)
+  })
+
+  it('super administrateur vérifié (liste ADMIN_EMAIL) : répondu sans figurer dans la liste des cabinets', async () => {
+    h.utilisateur = superAdmin
+    expect((await POST(requete({ agent: 'fixy', message: 'Bonjour' }))).status).toBe(200)
+    expect(h.claude).toHaveBeenCalledTimes(1)
   })
 
   it.each(casRefusAccesAJ(h))('403 sans appel à l’IA : %s', async (_cas, poser) => {

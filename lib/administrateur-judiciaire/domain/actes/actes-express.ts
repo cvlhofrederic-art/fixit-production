@@ -135,7 +135,7 @@ export const acteExpressEtatFrais = (mandat: MandatActeExpress): ActeRedige => (
   title: `État de frais & honoraires — ${mandat.nom}`,
   body: `${enteteActe(mandat)}
 
-ÉTAT DE FRAIS ET HONORAIRES · SOUMIS À TAXATION
+ÉTAT DE FRAIS ET HONORAIRES · SOUMIS AU PRÉSIDENT DU TRIBUNAL
 (${texteRemunerationDeLEtatDeFrais(regimeDepuisFondement(mandat.fondement)) ?? `[À COMPLÉTER : ${TEXTE_REMUNERATION_A_COMPLETER}]`})
 
 Mission : ${qualiteMandataire(mandat).toLowerCase()}, ${articleFondementDesignation(mandat) || mandat.fondement}
@@ -153,7 +153,7 @@ Période : [DU] au [AU]
    TVA (le cas échéant) ................................. [  ]
    TOTAL TTC ............................................ [  ]
 
-État soumis à la taxation du Président du ${mandat.tribunal} (RG ${mandat.rg}).
+État soumis au Président du ${mandat.tribunal} pour la fixation de la rémunération (RG ${mandat.rg}).
 ${signatureCabinet(mandat)}`,
 })
 

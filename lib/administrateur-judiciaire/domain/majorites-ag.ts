@@ -145,13 +145,24 @@ function votantsRetenus(vote: VoteAssemblee, membresPour: number, votants: numbe
   return totalConnu && votants > vote.membresTotaux ? null : votants
 }
 
+/** Nombre de copropriétaires (membres du syndicat) : entier, positif ou nul. */
+const entier = (n: number) => Number.isInteger(n) && n >= 0
+
+/**
+ * Nombre de copropriétaires pour saisi (art. 26) : vrai s'il est entier, positif ou nul. Exigé même sans total
+ * (réponses du référent métier du 14/12/2026, #987 · d3 A) : on compte des membres du syndicat, et un nombre comme 0,3
+ * donnait sans total « 0 copropriétaire au plus ».
+ */
+export const membresPourEntier = (membresPour: number): boolean => entier(membresPour)
+
 /**
  * Nombres de copropriétaires saisis dans le calculateur (décision du 02/12/2026, #927 · 2, réponse A) : vrai s'ils sont
- * cohérents. `null` : champ vide. Rien de saisi pour le total et les présents : vrai (le nombre de copropriétaires pour
- * n'est pas contrôlé, comme avant). Sinon, tous entiers et positifs, et copropriétaires pour ≤ présents, représentés ou
- * ayant voté par correspondance ≤ total : ceux qui votent font partie des présents, eux-mêmes membres du syndicat. Un
- * total saisi compte au moins un copropriétaire : un syndicat sans membre n'existe pas, et un total de 0 remplacerait les
- * copropriétaires enregistrés par une base nulle (relecture de la branche, décision du 02/12/2026, #927 · 2).
+ * cohérents. `null` : champ vide. Le nombre de copropriétaires pour est toujours entier, positif ou nul (#987 · d3 A ;
+ * avant, sans total ni présents, il n'était pas contrôlé). Rien de saisi pour le total et les présents : vrai. Sinon, tous
+ * entiers et positifs, et copropriétaires pour ≤ présents, représentés ou ayant voté par correspondance ≤ total : ceux
+ * qui votent font partie des présents, eux-mêmes membres du syndicat. Un total saisi compte au moins un copropriétaire :
+ * un syndicat sans membre n'existe pas, et un total de 0 remplacerait les copropriétaires enregistrés par une base nulle
+ * (relecture de la branche, décision du 02/12/2026, #927 · 2).
  */
 export function membresSaisisCoherents({
   membresPour,
@@ -162,9 +173,8 @@ export function membresSaisisCoherents({
   membresSyndicat: number | null
   membresVotants: number | null
 }): boolean {
-  if (membresSyndicat === null && membresVotants === null) return true
-  const entier = (n: number) => Number.isInteger(n) && n >= 0
   if (!entier(membresPour)) return false
+  if (membresSyndicat === null && membresVotants === null) return true
   if (membresSyndicat !== null && !(entier(membresSyndicat) && membresSyndicat >= Math.max(membresPour, 1))) return false
   if (membresVotants !== null && !(entier(membresVotants) && membresVotants >= membresPour)) return false
   return membresSyndicat === null || membresVotants === null || membresVotants <= membresSyndicat
