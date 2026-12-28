@@ -20,6 +20,28 @@
 .dn-app.dn-final .dn-nav.ax-tg .dn-item { position: relative; z-index: 1; }
 .dn-app.dn-final .dn-nav > .ax-th { position: absolute; z-index: 0; pointer-events: none; box-sizing: border-box; }
 .dn-app.dn-final .dn-nav .ax-lim, .dn-app.dn-final .dn-nav .ax-lim:hover { background: transparent; transition: none !important; }
+/* Barre du total et des boutons d'un devis ou d'une facture : en bas de la fenêtre, à hauteur de la bulle de l'assistant.
+   La marge laissée sous chaque écran pour cette bulle la retenait 134 px plus haut, au milieu du document. */
+.v5-app.dn-app.dn-final .v5-ct:has(.vfx .oc-barra) { padding-bottom: 10px; }
+@media (min-width: 761px) {
+  .v5-app.dn-app.dn-final .v5-ct .oc-barra {
+    margin-bottom: 14px;
+    /* Ses deux ombres, puis le fond de la page jusqu'au bord de la fenêtre : le document ne repasse pas sous elle. */
+    box-shadow: 0 20px 50px -20px rgba(0, 0, 0, .32), 0 0 0 1px rgba(0, 0, 0, .04), 0 24px 0 var(--dn-bg), 0 44px 0 var(--dn-bg);
+  }
+}
+/* Fenêtre de Fixy : quatre raccourcis sur une seule rangée, les emojis passaient sur les mots d'à côté ; et la ligne de
+   saisie, plus large que la fenêtre au téléphone, coupait le bouton « Envoyer ». */
+.dn-app.dn-final .fixy-raccourcis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dn-app.dn-final .fixy-saisie > input { min-width: 0; }
+/* Au téléphone, ou dans une fenêtre peu haute : tout en bas, bien au milieu et jamais plus haute que l'écran. Posée au-dessus
+   de la bulle, son titre et sa croix sortaient par le haut. */
+@media (max-width: 760px), (max-height: 712px) {
+  .dn-app.dn-final .fixy-cadre {
+    inset: auto 16px max(16px, env(safe-area-inset-bottom)) auto !important; width: min(400px, calc(100vw - 32px)) !important;
+    height: min(600px, calc(100vh - 32px)) !important; height: min(600px, calc(100dvh - 32px)) !important;
+  }
+}
 /* Menu blanc, par défaut (maquette du 27/12/2026) ; le bouton à côté du logo rend le menu noir. */
 .dn-app.dn-final .dn-side.dn-blanc { --dn-side: #FFFFFF; --dn-side-2: #F5F5F2; --dn-side-ink: #2B2B28; --dn-side-mute: #75756E; }
 .dn-app.dn-final .dn-blanc::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 1px; background: #E7E7E1; pointer-events: none; }
