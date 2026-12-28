@@ -181,9 +181,10 @@ describe.each(['pro_societe', 'artisan'] as const)('Statistiques (%s) — factur
     expect(barreDuMois(container)).toBe('10k')
   })
 
-  it('facture en attente, un acompte payé : 3 000 € encaissés, 10 000 € facturés sur le mois', () => {
+  it('facture en attente, un acompte payé : 10 000 € facturés, au total comme sur le mois', () => {
     const { container } = monter('stats', role, [facture('pending'), acompte1('paid'), acompte2('pending')])
-    expect(indicateurs(container)[0]).toBe(prix(3000))
+    // Avant le 28/12/2026 : 3 000 €, l'acompte encaissé, sous le libellé « CA facturé ».
+    expect(indicateurs(container)[0]).toBe(prix(10000))
     expect(sousTitreKpi(container, 0)).toBe('1 factures émises')
     // Avant : 20k (facture + acomptes).
     expect(barreDuMois(container)).toBe('10k')

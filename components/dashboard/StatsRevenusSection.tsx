@@ -475,7 +475,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
   // Une facture réglée par des acomptes émis sur elle (« → Acompte ») compte une seule fois : la facture porte le
   // chiffre d'affaires, ses acomptes payés en sont les encaissements (lib/documents/encaissements.ts).
   const devis = docs.filter(d => estDuType(d, 'devis') && !estAnnule(d))
-  const { factures, facturesPayees, encaissements } = chiffresDesFactures(docs, estFactureEnvoyee)
+  const { factures, facturesPayees } = chiffresDesFactures(docs, estFactureEnvoyee)
   const signedDevis = devis.filter(d => estDevisSigne(d.status))
 
   // Chaque chiffre se lit d'abord dans les documents (factures, devis, chantiers), et dans les rendez-vous seulement
@@ -488,7 +488,9 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
   const rendezVousOuverts = bookings.filter(b => b.status === 'confirmed' || b.status === 'pending').length
   const rendezVousTermines = bookings.filter(b => b.status === 'completed').length
 
-  const caTotal = caDesRendezVous ? totalRevenue : totalHT(encaissements)
+  // « CA facturé » : toutes les factures émises, payées ou non, comme le graphique du mois. Jusqu'au 28/12/2026 il ne
+  // comptait que l'argent encaissé, déjà montré par Revenus. La marge brute part du même chiffre.
+  const caTotal = caDesRendezVous ? totalRevenue : factures.reduce((s, f) => s + docRevenueHT(f), 0)
   const travauxSansChantier = avecRendezVous ? rendezVousOuverts : signedDevis.length
   // `chantiersBase.length > 0 ?` et non `chantiersActifs ||` : un décompte de ZÉRO est une réponse, pas une absence de
   // réponse. Avec le `||`, une société dont tous les chantiers sont terminés retombait dans le repli et revoyait le nombre
