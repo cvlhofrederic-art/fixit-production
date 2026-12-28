@@ -26,6 +26,7 @@ export interface BancEcranMobile {
   reservations: Record<string, unknown>[]
   lireDocuments: Mock
   toastError: Mock
+  toastWarning: Mock
   locale: string
 }
 
@@ -39,6 +40,7 @@ export function creerBancEcranMobile(): BancEcranMobile {
     reservations: [],
     lireDocuments: vi.fn(async () => []),
     toastError: vi.fn(),
+    toastWarning: vi.fn(),
     locale: 'fr',
   }
 }
@@ -82,7 +84,7 @@ export function simulationsEcranMobile(banc: BancEcranMobile, section: Component
   }
   return {
     '@/lib/supabase': () => ({ supabase }),
-    sonner: () => ({ toast: { error: banc.toastError, success: vi.fn(), warning: vi.fn() } }),
+    sonner: () => ({ toast: { error: banc.toastError, success: vi.fn(), warning: banc.toastWarning } }),
     'next/navigation': () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }),
     'next/image': () => ({ default: () => null }),
     '@/lib/i18n/context': () => ({ useTranslation: () => ({ t: (cle: string) => cle, locale: banc.locale }) }),
