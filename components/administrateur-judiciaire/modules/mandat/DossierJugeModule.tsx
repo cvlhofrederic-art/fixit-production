@@ -177,7 +177,7 @@ export function DossierJugeModule() {
             >
               {'Non couvert : comptes bancaires détaillés, procédures, sinistres, honoraires. '}
               <Pill kind="amber" noDot>
-                Taxation au barème : point ouvert
+                Rémunération : point ouvert
               </Pill>
             </p>
           </Panel>
