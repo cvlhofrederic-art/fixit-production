@@ -53,18 +53,17 @@ describe('État de frais et honoraires (acte)', () => {
   })
 })
 
+const CAS_ACTES = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'actes.json'), 'utf8')) as CasOracle[]
+const casDe = (fn: string) => CAS_ACTES.filter((c) => c.fn === fn).map((c) => [c.id, c] as const)
+
+it.each(['composerRapportJuge', 'composerAideMemoireAudience'])('les cas de la fixture sont trouvés : %s', (fn) => {
+  expect(casDe(fn).length).toBeGreaterThan(0)
+})
+
 describe('Rapport au juge', () => {
-  const cas = (JSON.parse(readFileSync(join(__dirname, 'fixtures', 'actes.json'), 'utf8')) as CasOracle[]).filter(
-    (c) => c.fn === 'composerRapportJuge',
-  )
-
-  it('les cas de la fixture sont trouvés', () => {
-    expect(cas.length).toBeGreaterThan(0)
-  })
-
   // Aucun barème affirmé : celui de l'arrêté du 8 octobre 2015 ne vaut que pour l'art. 29-1 et le mandataire ad hoc, or
   // la phrase est la même sous tous les régimes (Cass. 2e civ., 28 mars 2019, n° 18-14.364 ; texte-remuneration-mandat.ts).
-  it.each(cas.map((c) => [c.id, c] as const))('%s : dernière phrase, mot pour mot', (_id, c) => {
+  it.each(casDe('composerRapportJuge'))('%s : dernière phrase, mot pour mot', (_id, c) => {
     const lignes = executerCas({ composerRapportJuge }, c) as unknown[]
     expect(lignes.at(-1)).toBe(
       'Non couvert par ce rapport, faute de données enregistrées : comptes bancaires et rapprochements, procédures en cours, sinistres, honoraires et frais (rémunération à établir séparément).',
@@ -74,16 +73,8 @@ describe('Rapport au juge', () => {
 })
 
 describe('Aide-mémoire d’audience', () => {
-  const cas = (JSON.parse(readFileSync(join(__dirname, 'fixtures', 'actes.json'), 'utf8')) as CasOracle[]).filter(
-    (c) => c.fn === 'composerAideMemoireAudience',
-  )
-
-  it('les cas de la fixture sont trouvés', () => {
-    expect(cas.length).toBeGreaterThan(0)
-  })
-
   // Réponse du référent métier du 28/12/2026 (#1111 · 9 A) : plus de « au barème applicable », même raison que le rapport.
-  it.each(cas.map((c) => [c.id, c] as const))('%s : dernière demande au juge, mot pour mot', (_id, c) => {
+  it.each(casDe('composerAideMemoireAudience'))('%s : dernière demande au juge, mot pour mot', (_id, c) => {
     const lignes = executerCas({ composerAideMemoireAudience }, c) as unknown[]
     expect(lignes.at(-1)).toEqual({ li: 'Honoraires et frais : état à soumettre séparément.' })
     expect(JSON.stringify(lignes)).not.toMatch(/barème/i)
