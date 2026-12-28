@@ -47,10 +47,10 @@ afterEach(() => vi.unstubAllGlobals())
 it.each([
   ['nouveau rendez-vous', 'mob.nav.home', 'setShowNewRdv', '+ mob.createRdv'],
   ['nouveau motif', 'mob.nav.home', 'setMotifModal', '+ mob.createMotif'],
-  ['devis rapide', 'mob.nav.home', 'setShowDevisModal', '✨ Générer le devis'],
+  ['devis rapide', 'mob.nav.home', 'setShowDevisModal', '✨ mob.quickQuote.generate'],
   ['messages d’un rendez-vous', 'mob.nav.home', 'openArtisanMessages', '➤'],
   ['preuve d’intervention', 'mob.nav.home', 'setProofBooking', 'mob.pow.next →'],
-  ['document de conformité', 'mob.nav.docs', 'setShowComplianceModal', 'Enregistrer'],
+  ['document de conformité', 'mob.nav.docs', 'setShowComplianceModal', 'common.save'],
 ])('fenêtre « %s » : devant la barre du bas', async (_nom, onglet, ouverture, validation) => {
   await ouvrirFenetre(onglet, ouverture)
   const fenetre = (await screen.findByRole('button', { name: validation })).closest('.fixed.inset-0')!
