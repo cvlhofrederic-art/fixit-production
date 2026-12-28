@@ -1574,19 +1574,17 @@ export default function MobileDashboard() {
             // 1. Mettre à jour le statut booking
             await updateBookingStatus(proofBooking.id, 'completed')
 
-            // 2. Génération IA du texte rapport (non-bloquant)
-            try {
-              fetch(`${API_BASE}/api/rapport-ia`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  booking_id: proofBooking.id,
-                  description: proof.description || undefined,
-                  texte_dictee: proof.description || undefined,
-                  notes: proofBooking.notes || undefined,
-                }),
-              }).catch((e) => { console.warn('Rapport IA non généré, fallback en base:', e) })
-            } catch { toast.error('Erreur lors de la génération du rapport IA') }
+            // 2. Texte du rapport, dans la langue de l'écran (sans attendre ; sans lui, le PDF reprend la description)
+            void fetch(`${API_BASE}/api/rapport-ia`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                booking_id: proofBooking.id,
+                langue: locale === 'pt' ? 'pt' : 'fr',
+                jour: cleDate(new Date(proof.completedAt || Date.now())),
+                description: proof.description || undefined,
+              }),
+            }).catch((e) => { console.warn('Texte du rapport non rédigé :', e) })
 
             // 3. Si booking a un syndic_id → envoyer rapport automatiquement
             const syndicId = proofBooking?.syndic_id || proofBooking?.metadata?.syndic_id
