@@ -14,6 +14,7 @@ import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { ouvrirLesDeuxNiveauxIA } from './aide-niveaux-ia'
 
 /**
  * Sélecteur de copropriété du haut de page (demande du 29/10/2026) : la page de conversation des agents
@@ -30,6 +31,7 @@ const AGENTS: Array<[string, ComponentType, string]> = [
 ]
 
 beforeEach(async () => {
+  ouvrirLesDeuxNiveauxIA()
   localStorage.removeItem(CLE_STOCKAGE_MODE)
   useSelectionDossier.setState({ code: null, coproprietaireId: null })
   await viderBaseLocale()

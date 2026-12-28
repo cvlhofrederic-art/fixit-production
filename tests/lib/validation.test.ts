@@ -41,6 +41,17 @@ describe('Zod Validation Schemas', () => {
       expect(result.success).toBe(false)
     })
 
+    it('accepte l’estimation d’une grande surface (400 m² à 300 €), refusée au-delà de 100 000 € jusqu’au 22/12/2026', () => {
+      const result = validateBody(createBookingSchema, {
+        artisan_id: '550e8400-e29b-41d4-a716-446655440000',
+        booking_date: '2026-03-15',
+        booking_time: '14:30',
+        price_ht: 32000,
+        price_ttc: 120000,
+      })
+      expect(result.success).toBe(true)
+    })
+
     it('should reject duration out of range', () => {
       const result = validateBody(createBookingSchema, {
         artisan_id: '550e8400-e29b-41d4-a716-446655440000',

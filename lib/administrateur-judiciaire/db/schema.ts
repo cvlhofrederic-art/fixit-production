@@ -551,6 +551,12 @@ export interface PositionEnregistree
     Omit<import('@/lib/administrateur-judiciaire/domain/identites-positions').Position, 'id'> {
   /** Position née de la migration d'une ancienne fiche : origine de sa date d'entrée, à vérifier. Absente sinon. */
   reprise?: import('@/lib/administrateur-judiciaire/domain/migration-d2').ReprisePosition | null
+  /**
+   * Position née d'un rattachement à l'écran « Lots & copropriétaires » (décision du 22/12/2026, point 1043 · Q26) :
+   * seule une position marquée s'annule à l'écran (annulation-rattachement.ts). Facultative et non indexée : aucun
+   * changement de version de la base ; absente ou null : non annulable.
+   */
+  rattachement?: import('@/lib/administrateur-judiciaire/domain/annulation-rattachement').MarqueRattachement | null
 }
 
 /** Compte copropriétaire (D2) : le débiteur du syndicat, compte 450 à numéro de série (une série par syndicat). */
@@ -570,8 +576,14 @@ export interface CompteCoproprietaireEnregistre
 /** Règlement enregistré sur le compte copropriétaire : ReglementCompte du domaine, sans l'identifiant du compte. */
 export type ReglementCompteEnregistre = Omit<import('@/lib/administrateur-judiciaire/domain/avis-appel').ReglementCompte, 'compteId'>
 
-/** Clé de répartition du syndicat (un code par syndicat). */
-export type CleRepartitionEnregistree = EntiteEnregistree & import('@/lib/administrateur-judiciaire/domain/repartition-appels').CleRepartition
+/**
+ * Clé de répartition du syndicat (un code par syndicat). Décision du 18/12/2026 : `baseDeclaree`, la base de la clé telle
+ * que l'état de répartition des charges la donne, saisie à l'écran « Lots & copropriétaires » et comparée au total des
+ * lots (écart signalé, non bloquant). Facultative et non indexée : aucun changement de version de la base ; absente ou
+ * null : non saisie.
+ */
+export type CleRepartitionEnregistree = EntiteEnregistree &
+  import('@/lib/administrateur-judiciaire/domain/repartition-appels').CleRepartition & { baseDeclaree?: number | null }
 
 /**
  * Échéance d'appel suivie (echeancier-appels.ts). Son identifiant n'est unique qu'au sein du syndicat (D1 ; ex.

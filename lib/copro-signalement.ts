@@ -15,8 +15,11 @@ export type PrioriteSignalement = 'urgente' | 'normale' | 'planifiee'
 export interface SignalementAEnvoyer {
   description: string
   demandeurNom: string
-  demandeurRole: 'coproprio'
+  /** Absent de la page publique : la question n'y est pas posée. */
+  demandeurRole?: 'coproprio'
   immeuble: string
+  /** Cabinet désigné par l'adresse que le syndic a remise (page publique) : seul destinataire possible sans compte. */
+  cabinetId?: string
   typeIntervention: string
   priorite: PrioriteSignalement
   estPartieCommune: boolean
@@ -45,7 +48,17 @@ export interface SignalementSuivi {
   updatedAt: string
 }
 
-export type CodeErreurSignalement = 'invalide' | 'trop_de_demandes' | 'serveur' | 'reseau'
+export type CodeErreurSignalement = 'invalide' | 'trop_de_demandes' | 'serveur' | 'reseau' | 'immeuble_inconnu' | 'non_authentifie'
+
+/** Message affiché pour chaque échec (clé de `demandes`, lib/coproprietaire/textes.ts). */
+export const MESSAGES_ERREUR_SIGNALEMENT = {
+  invalide: 'erreurInvalide',
+  trop_de_demandes: 'erreurTropDeDemandes',
+  serveur: 'erreurServeur',
+  reseau: 'erreurReseau',
+  immeuble_inconnu: 'erreurImmeubleInconnu',
+  non_authentifie: 'erreurSession',
+} as const satisfies Record<CodeErreurSignalement, string>
 
 export type ResultatEnvoiSignalement =
   | { ok: true; id: string | null }
@@ -101,7 +114,7 @@ export function construireSignalement(p: {
   const email = emailSignalement(profile.email)
   if (email) corps.demandeurEmail = email
   const optionnels: Array<[keyof SignalementAEnvoyer, string | undefined]> = [
-    ['demandeurTelephone', texte(profile.telephone, 20)],
+    ['demandeurTelephone', texte(profile.telephone, 30)],
     ['batiment', texte(profile.batiment, 100)],
     ['etage', texte(profile.etage, 20)],
     ['numLot', texte(profile.numLot, 20)],
@@ -115,13 +128,14 @@ export function construireSignalement(p: {
 
 function codeDepuisStatut(status: number): CodeErreurSignalement {
   if (status === 429) return 'trop_de_demandes'
+  if (status === 401) return 'non_authentifie'
   if (status >= 400 && status < 500) return 'invalide'
   return 'serveur'
 }
 
 /**
  * Envoie le signalement au syndic. Avec le jeton de session, la route rattache le signalement
- * au cabinet du compte connecté ; sans jeton, elle le rattache par le nom de l'immeuble.
+ * au cabinet du compte connecté ; sans jeton, au cabinet désigné (`cabinetId`), s'il gère l'immeuble nommé.
  * Ne lève jamais : l'appelant affiche le message correspondant au code d'erreur.
  */
 export async function envoyerSignalementCopro(
@@ -133,8 +147,10 @@ export async function envoyerSignalementCopro(
   if (jeton) headers.Authorization = `Bearer ${jeton}`
   try {
     const res = await fetchImpl(URL_SIGNALEMENT, { method: 'POST', headers, body: JSON.stringify(corps) })
-    if (!res.ok) return { ok: false, code: codeDepuisStatut(res.status) }
-    const data = (await res.json().catch(() => null)) as { signalement?: { id?: string } } | null
+    const data = (await res.json().catch(() => null)) as { signalement?: { id?: string }; error?: string } | null
+    if (!res.ok) {
+      return { ok: false, code: data?.error === 'immeuble_inconnu' ? 'immeuble_inconnu' : codeDepuisStatut(res.status) }
+    }
     return { ok: true, id: data?.signalement?.id ?? null }
   } catch (e) {
     console.warn('[copro] envoi du signalement impossible', e)

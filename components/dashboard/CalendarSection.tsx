@@ -4,7 +4,10 @@ import { formatPrice } from '@/lib/utils'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { useThemeVars } from './useThemeVars'
 import ModaleAbsence, { type AbsenceForm } from './agenda/ModaleAbsence'
-import { cleDate } from '@/lib/agenda/dates'
+import { cleDate, dateDeCle } from '@/lib/agenda/dates'
+import { noteArtisan } from '@/lib/note-artisan'
+import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
+import { mentionTaxe, prestationAuPrixClient, recetteHorsTaxe } from '@/lib/prix-client'
 import type { Artisan, Service, Booking } from '@/lib/types'
 
 interface NewRdvForm {
@@ -39,7 +42,6 @@ interface CalendarSectionProps {
   services: Service[]
   pendingBookings: Booking[]
   completedBookings: Booking[]
-  totalRevenue: number
   calendarView: 'day' | 'week' | 'month'
   setCalendarView: (v: 'day' | 'week' | 'month') => void
   selectedDay: string
@@ -78,7 +80,7 @@ interface CalendarSectionProps {
 
 export default function CalendarSection(props: CalendarSectionProps) {
   const {
-    artisan, bookings, services, pendingBookings, completedBookings, totalRevenue,
+    artisan, bookings, services, pendingBookings, completedBookings,
     calendarView, setCalendarView, selectedDay, setSelectedDay,
     showNewRdv, setShowNewRdv, newRdv, setNewRdv,
     showAbsenceModal, setShowAbsenceModal, newAbsence, setNewAbsence,
@@ -107,7 +109,11 @@ export default function CalendarSection(props: CalendarSectionProps) {
     'Autre': t('proDash.calendar.autre'),
   }
 
+  const note = noteArtisan(artisan)
   const todayBookings = getBookingsForDate(new Date())
+  // « Revenus du mois » : les interventions terminées du mois en cours, pas celles de toutes les années.
+  const moisEnCours = cleDate(new Date()).slice(0, 7)
+  const termineesDuMois = completedBookings.filter(b => b.booking_date?.startsWith(moisEnCours))
   const fillRate = bookings.length > 0
     ? Math.round((bookings.filter(b => b.status === 'confirmed' || b.status === 'completed').length / bookings.length) * 100)
     : 0
@@ -159,14 +165,14 @@ export default function CalendarSection(props: CalendarSectionProps) {
           </div>
           <div className={isV5 ? 'v5-kpi' : 'v22-stat'}>
             <div className={isV5 ? 'v5-kpi-l' : 'v22-stat-label'}>{t('proDash.calendar.revenusMois')}</div>
-            <div className={isV5 ? 'v5-kpi-v' : 'v22-stat-val'}>{formatPrice(totalRevenue)}</div>
+            <div className={isV5 ? 'v5-kpi-v' : 'v22-stat-val'}>{formatPrice(termineesDuMois.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0))}</div>
             <div className={isV5 ? 'v5-kpi-s' : 'v22-stat-delta'} style={{ color: isV5 ? 'var(--tv-green, #2E7D32)' : tv.green }}>
-              {completedBookings.length} {t('proDash.home.terminees')}
+              {termineesDuMois.length} {t('proDash.home.terminees')}
             </div>
           </div>
           <div className={isV5 ? 'v5-kpi' : 'v22-stat'}>
             <div className={isV5 ? 'v5-kpi-l' : 'v22-stat-label'}>{t('proDash.calendar.noteMoyenne')}</div>
-            <div className={isV5 ? 'v5-kpi-v' : 'v22-stat-val'}>{artisan?.rating_avg || '5.0'}/5</div>
+            <div className={isV5 ? 'v5-kpi-v' : 'v22-stat-val'}>{note === null ? '—' : `${note}/5`}</div>
             <div className={isV5 ? 'v5-kpi-s' : 'v22-stat-delta'} style={{ color: isV5 ? 'var(--tv-primary, #F57F17)' : tv.primary }}>
               {artisan?.rating_count || 0} {t('proDash.home.avis')}
             </div>
@@ -185,7 +191,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
 
           {/* DAY VIEW */}
           {calendarView === 'day' && (() => {
-            const dayDate = new Date(selectedDay)
+            const dayDate = dateDeCle(selectedDay)
             const dayBookings = getBookingsForDate(dayDate)
             const absenceInfo = isDateAbsent(dayDate)
             const isToday = dayDate.toDateString() === new Date().toDateString()
@@ -247,7 +253,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                                 <div>{b.booking_time?.substring(0, 5)}</div>
                                 {b.duration_minutes && <div>{b.duration_minutes} min</div>}
                               </div>
-                              {b.price_ttc && <span className="v22-amount" style={{ flexShrink: 0 }}>{formatPrice(b.price_ttc)}</span>}
+                              {!!b.price_ttc && <span className="v22-amount" style={{ flexShrink: 0 }}>{formatPrice(b.price_ttc)}</span>}
                             </div>
                           )
                         })}
@@ -466,13 +472,13 @@ export default function CalendarSection(props: CalendarSectionProps) {
                   <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Serviço *' : 'Prestation *'}</label>
                   <select value={newRdv.service_id} onChange={(e) => setNewRdv({...newRdv, service_id: e.target.value})} className={isV5 ? 'v5-fi' : 'v22-form-input'}>
                     <option value="">{isPt ? 'Escolher um serviço...' : 'Choisir une prestation...'}</option>
-                    {services.filter(s => s.active).map((s) => <option key={s.id} value={s.id}>{s.name} \u2014 {formatPrice(s.price_ttc ?? 0)}</option>)}
+                    {services.filter(s => s.active).map((s) => <option key={s.id} value={s.id}>{s.name} \u2014 {formatPrice(prestationAuPrixClient(s, artisan).price_ttc ?? 0)}{mentionTaxe(artisan, 'ttc', locale)}</option>)}
                   </select>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
                   <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Data *' : 'Date *'}</label>
-                    <input type="date" value={newRdv.date} onChange={(e) => setNewRdv({...newRdv, date: e.target.value})} min={new Date().toISOString().split('T')[0]} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
+                    <input type="date" value={newRdv.date} onChange={(e) => setNewRdv({...newRdv, date: e.target.value})} min={cleDate(new Date())} className={isV5 ? 'v5-fi' : 'v22-form-input'} />
                   </div>
                   <div className={isV5 ? 'v5-fg' : 'v22-form-group'}>
                     <label className={isV5 ? 'v5-fl' : 'v22-form-label'}>{isPt ? 'Hora *' : 'Heure *'}</label>
@@ -575,11 +581,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
 
                 {/* Infos client structurées */}
                 {(() => {
-                  const notes = selectedBooking.notes || ''
-                  const clientName = notes.match(/Client:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
-                  const clientPhone = notes.match(/T[ée]l(?:[ée]phone)?:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
-                  const clientEmail = notes.match(/Email:\s*([^|.\n]+)/i)?.[1]?.trim() || ''
-                  const cleanNotes = notes.replace(/Client:\s*[^|.\n]+/i, '').replace(/T[ée]l(?:[ée]phone)?:\s*[^|.\n]+/i, '').replace(/Email:\s*[^|.\n]+/i, '').replace(/\|/g, '').trim()
+                  const { nom: clientName, tel: clientPhone, email: clientEmail, reste: cleanNotes } = coordonneesDeLaNote(selectedBooking.notes)
                   return (
                     <>
                       {/* Tableau client */}
@@ -608,7 +610,7 @@ export default function CalendarSection(props: CalendarSectionProps) {
                           </>}
                           <div style={{ padding: '6px 10px', background: tv.bg, fontWeight: 500, borderBottom: `1px solid ${tv.border}` }}>{isPt ? 'Morada' : 'Adresse'}</div>
                           <div style={{ padding: '6px 10px', borderBottom: `1px solid ${tv.border}` }}>{selectedBooking.address || (isPt ? 'Não indicado' : 'Non renseignée')}</div>
-                          {selectedBooking.price_ttc && <>
+                          {!!selectedBooking.price_ttc && <>
                             <div style={{ padding: '6px 10px', background: tv.bg, fontWeight: 500 }}>{isPt ? 'Valor' : 'Montant'}</div>
                             <div style={{ padding: '6px 10px', fontWeight: 700, color: tv.green }}>{formatPrice(selectedBooking.price_ttc)}</div>
                           </>}

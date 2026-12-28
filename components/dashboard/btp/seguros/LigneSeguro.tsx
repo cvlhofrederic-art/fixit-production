@@ -2,9 +2,9 @@
 
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { LIMITES_SEGURO, dateValide, echeanceSuivante, etatSeguro, type SeguroEcran } from '@/lib/btp/seguros-regles'
-import type { EnvoyerSeguros } from './useSeguros'
-import { lireMontant, montantSaisi } from './FormulaireSeguro'
+import { echeanceSuivante, etatSeguro, type SeguroEcran } from '@/lib/btp/seguros-regles'
+import { montantSaisi, versRenouvellement } from '@/lib/btp/seguros-ecran'
+import type { ActionsSeguros } from '@/hooks/dashboard/useSegurosEcran'
 import { LIBELLES_ETAT, dateCourte, delai, libelleType, messageErreurSeguros, prixParPeriode } from './textes'
 
 // Une assurance dans la liste (04/12/2026) : son état coloré (vencido, a renovar, em dia), sa date de renouvellement
@@ -20,15 +20,14 @@ interface Props {
   aujourdhui: string
   gestion: boolean
   isPt: boolean
-  envoyer: EnvoyerSeguros
-  recharger: () => Promise<void>
+  actions: ActionsSeguros
   onModifier: () => void
   editionOuverte: boolean
 }
 
 type Mode = 'lecture' | 'renouveler' | 'supprimer'
 
-export function LigneSeguro({ seguro: s, sousTitre = null, aujourdhui, gestion, isPt, envoyer, recharger, onModifier, editionOuverte }: Readonly<Props>) {
+export function LigneSeguro({ seguro: s, sousTitre = null, aujourdhui, gestion, isPt, actions, onModifier, editionOuverte }: Readonly<Props>) {
   const [mode, setMode] = useState<Mode>('lecture')
   const [nouvelleEcheance, setNouvelleEcheance] = useState('')
   const [nouvellePrime, setNouvellePrime] = useState('')
@@ -44,40 +43,34 @@ export function LigneSeguro({ seguro: s, sousTitre = null, aujourdhui, gestion, 
 
   async function renouveler() {
     if (envoi) return
-    if (!dateValide(nouvelleEcheance) || nouvelleEcheance <= s.echeance) {
-      toast.error(messageErreurSeguros('echeance_non_repoussee', isPt))
-      return
-    }
-    const prime = lireMontant(nouvellePrime)
-    if (prime !== null && (Number.isNaN(prime) || prime > LIMITES_SEGURO.primeMax)) {
-      toast.error(isPt ? 'Valor do prémio inválido (ex.: 350,00).' : 'Montant de la prime illisible (ex. : 350,00).')
+    const saisi = versRenouvellement(s, nouvelleEcheance, nouvellePrime)
+    if ('refus' in saisi) {
+      const primeIllisible = isPt ? 'Valor do prémio inválido (ex.: 350,00).' : 'Montant de la prime illisible (ex. : 350,00).'
+      toast.error(saisi.refus === 'prime' ? primeIllisible : messageErreurSeguros('echeance_non_repoussee', isPt))
       return
     }
     setEnvoi(true)
-    const resultat = await envoyer({ action: 'renouveler', id: s.id, echeance: nouvelleEcheance, prime })
+    const resultat = await actions.renouveler(s.id, saisi.renouvellement)
     setEnvoi(false)
     if (!resultat.ok) {
       toast.error(messageErreurSeguros(resultat.code, isPt))
-      if (resultat.code === 'seguro_introuvable') await recharger()
       return
     }
     toast.success(isPt ? `Seguro renovado até ${dateCourte(nouvelleEcheance)}.` : `Assurance renouvelée jusqu’au ${dateCourte(nouvelleEcheance)}.`)
     setMode('lecture')
-    await recharger()
   }
 
   async function supprimer() {
     if (envoi) return
     setEnvoi(true)
-    const resultat = await envoyer({ action: 'supprimer', id: s.id })
+    const resultat = await actions.supprimer(s.id)
     setEnvoi(false)
     setMode('lecture')
-    if (!resultat.ok && resultat.code !== 'seguro_introuvable') {
+    if (!resultat.ok) {
       toast.error(messageErreurSeguros(resultat.code, isPt))
       return
     }
     toast.success(isPt ? 'Seguro apagado.' : 'Assurance supprimée.')
-    await recharger()
   }
 
   const details = [

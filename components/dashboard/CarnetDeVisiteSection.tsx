@@ -3,11 +3,11 @@
 import { useState, useRef } from 'react'
 import Image from 'next/image'
 import { toast } from 'sonner'
-import { supabase } from '@/lib/supabase'
+import { useReferencesChantier } from '@/hooks/dashboard/useReferencesChantier'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { getProfilePath } from '@/lib/utils'
 import { idFicheDocuments } from '@/lib/documents/identite-documents'
-import { useLiensFrais } from '@/hooks/useLiensFrais'
+import { CATEGORIE_PAR_DEFAUT, CATEGORIES_REFERENCES, CATEGORIES_REFERENCES_PT, titreDuFichier, type ReferenceChantier } from '@/lib/references-chantier'
 
 function safeBlobUrl(file: File): string {
   const url = URL.createObjectURL(file)
@@ -16,48 +16,17 @@ function safeBlobUrl(file: File): string {
 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
 
-// Catégories de la vue V5 : la valeur française reste celle qui est enregistrée et comparée ;
-// seul l'affichage en portugais passe par cette table.
-const CATEGORIES_V5_PT: Record<string, string> = {
-  'VRD / Terrassement': 'Infraestruturas / Terraplanagem',
-  'Gros œuvre / Maçonnerie': 'Estrutura / Alvenaria',
-  'Charpente / Couverture': 'Estruturas de madeira / Coberturas',
-  'Second œuvre': 'Acabamentos',
-  'Menuiserie / Serrurerie': 'Carpintaria / Serralharia',
-  'Électricité CFO/CFA': 'Eletricidade / Telecomunicações',
-  'Plomberie / CVC': 'Canalização / AVAC',
-  'Façade / ITE': 'Fachadas / Capoto',
-  'Aménagement intérieur': 'Remodelação de interiores',
-  'Réhabilitation': 'Reabilitação',
-  'Neuf': 'Construção nova',
-  'Autre': 'Outro',
-}
-
 export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: import('@/lib/types').Artisan; orgRole?: OrgRole }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const isPt = locale === 'pt'
   // Titre réservé au BTP en portugais (« Referências de obra », comme son menu) ; « Referências » côté artisan.
   const isBtp = orgRole === 'pro_societe'
-  const libelleCategorie = (c: string) => (isPt ? (CATEGORIES_V5_PT[c] ?? c) : c)
+  const libelleCategorie = (c: string) => (isPt ? (CATEGORIES_REFERENCES_PT[c] ?? c) : c)
   const dateLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
-  const storageKey = `fixit_portfolio_${artisan?.id}`
   const isSociete = orgRole === 'pro_societe' || orgRole === 'artisan'
 
-  const PORTFOLIO_CATEGORIES = isSociete ? [
-    'VRD / Terrassement',
-    'Gros œuvre / Maçonnerie',
-    'Charpente / Couverture',
-    'Second œuvre',
-    'Menuiserie / Serrurerie',
-    'Électricité CFO/CFA',
-    'Plomberie / CVC',
-    'Façade / ITE',
-    'Aménagement intérieur',
-    'Réhabilitation',
-    'Neuf',
-    'Autre',
-  ] : [
+  const PORTFOLIO_CATEGORIES: readonly string[] = isSociete ? CATEGORIES_REFERENCES : [
     t('proDash.carnet.plomberie'),
     t('proDash.carnet.electricite'),
     t('proDash.carnet.peinture'),
@@ -69,92 +38,44 @@ export default function CarnetDeVisiteSection({ artisan, orgRole }: { artisan: i
     t('proDash.carnet.autre'),
   ]
 
-  interface PortfolioPhoto {
-    id: string
-    url: string
-    title: string
-    category: string
-    uploadedAt: string
-    maitreOuvrage?: string
-    montantHT?: string
-    corps?: string
-  }
-
-  const [photos, setPhotos] = useState<PortfolioPhoto[]>(() => {
-    if (typeof window === 'undefined') return []
-    try { return JSON.parse(localStorage.getItem(storageKey) || '[]') } catch { return [] }
-  })
-  const [uploading, setUploading] = useState(false)
+  // Société BTP : miniatures et agrandissement par un lien frais. Côté artisan, rien ne change.
+  const { photos, uploading, lienPhoto, ajouter, retirer: removePhoto } = useReferencesChantier({ artisan, liensFrais: orgRole === 'pro_societe' })
   const [showForm, setShowForm] = useState(false)
   const [newTitle, setNewTitle] = useState('')
-  const [newCategory, setNewCategory] = useState(isSociete ? 'Gros œuvre / Maçonnerie' : t('proDash.carnet.autre'))
+  const [newCategory, setNewCategory] = useState<string>(isSociete ? CATEGORIE_PAR_DEFAUT : t('proDash.carnet.autre'))
   const [newMaitreOuvrage, setNewMaitreOuvrage] = useState('')
   const [newMontantHT, setNewMontantHT] = useState('')
   const [newCorps, setNewCorps] = useState('')
   const [pendingFile, setPendingFile] = useState<File | null>(null)
-  const [preview, setPreview] = useState<PortfolioPhoto | null>(null)
+  const [preview, setPreview] = useState<ReferenceChantier | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-
-  const saveToStorage = (updated: PortfolioPhoto[]) => {
-    setPhotos(updated)
-    localStorage.setItem(storageKey, JSON.stringify(updated))
-  }
-
-  // Société BTP : miniatures et agrandissement par un lien frais (le lien gardé au dépôt cesse de s'afficher au bout
-  // de 7 jours) ; la valeur enregistrée n'est pas réécrite. Côté artisan, rien ne change.
-  const lienPhoto = useLiensFrais(orgRole === 'pro_societe', photos.map(p => p.url))
 
   const handleFileSelect = (file: File) => {
     setPendingFile(file)
-    setNewTitle(file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '))
+    setNewTitle(titreDuFichier(file.name))
     setShowForm(true)
   }
 
   const handleUpload = async () => {
     if (!pendingFile || !artisan?.id) return
-    setUploading(true)
-    try {
-      const { data: { session } } = await supabase.auth.getSession()
-      const authHeaders: Record<string, string> = session?.access_token ? { 'Authorization': `Bearer ${session.access_token}` } : {}
-      const fd = new FormData()
-      fd.append('file', pendingFile)
-      fd.append('bucket', 'artisan-documents')
-      fd.append('folder', `portfolio/${artisan.id}`)
-      const res = await fetch('/api/upload', { method: 'POST', headers: authHeaders, body: fd })
-      const data = await res.json()
-      if (!data.url) {
-        toast.error(t('proDash.alerts.uploadError'))
-        return
-      }
-      const newPhoto: PortfolioPhoto = {
-        id: Date.now().toString(),
-        url: data.url,
-        title: newTitle || t('proDash.carnet.realisations'),
-        category: newCategory,
-        uploadedAt: new Date().toISOString(),
-        ...(isSociete && newMaitreOuvrage ? { maitreOuvrage: newMaitreOuvrage } : {}),
-        ...(isSociete && newMontantHT ? { montantHT: newMontantHT } : {}),
-        ...(isSociete && newCorps ? { corps: newCorps } : {}),
-      }
-      const updated = [newPhoto, ...photos]
-      saveToStorage(updated)
-      setShowForm(false)
-      setPendingFile(null)
-      setNewTitle('')
-      setNewCategory(isSociete ? 'Gros œuvre / Maçonnerie' : t('proDash.carnet.autre'))
-      setNewMaitreOuvrage('')
-      setNewMontantHT('')
-      setNewCorps('')
-    } catch (e) {
-      console.error('Portfolio upload error:', e)
+    const issue = await ajouter(pendingFile, {
+      title: newTitle || t('proDash.carnet.realisations'),
+      category: newCategory,
+      ...(isSociete && newMaitreOuvrage ? { maitreOuvrage: newMaitreOuvrage } : {}),
+      ...(isSociete && newMontantHT ? { montantHT: newMontantHT } : {}),
+      ...(isSociete && newCorps ? { corps: newCorps } : {}),
+    })
+    if (issue !== 'ajoutée') {
       toast.error(t('proDash.alerts.uploadError'))
-    } finally {
-      setUploading(false)
+      return
     }
-  }
-
-  const removePhoto = (id: string) => {
-    saveToStorage(photos.filter(p => p.id !== id))
+    setShowForm(false)
+    setPendingFile(null)
+    setNewTitle('')
+    setNewCategory(isSociete ? CATEGORIE_PAR_DEFAUT : t('proDash.carnet.autre'))
+    setNewMaitreOuvrage('')
+    setNewMontantHT('')
+    setNewCorps('')
   }
 
   const categories = [t('proDash.carnet.toutes'), ...PORTFOLIO_CATEGORIES.filter(c => photos.some(p => p.category === c))]

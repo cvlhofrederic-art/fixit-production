@@ -58,7 +58,8 @@ export interface SourcesRappels {
   agendasMasques: ReadonlySet<string>
 }
 
-const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+/** « 09:30 » */
+export const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 const jjmm = (cle: string) => { const [, m, j] = cle.split('-'); return `${j}/${m}` }
 
 function delaiTexte(minutes: number, isPt: boolean): string {
@@ -94,38 +95,67 @@ export function empreinte(texte: string): string {
   return (h >>> 0).toString(36)
 }
 
+/** Un rappel, à son heure : celui d'un événement, ou de la fin d'un chantier (`jours` avant). */
+export type RappelAgenda =
+  | { a: Date; genre: 'evenement'; evenement: EvenementEcran }
+  | { a: Date; genre: 'fin-chantier'; chantier: JalonChantier; jours: number }
+
+/**
+ * Tous les rappels des sources, passés et à venir : événements prévus des agendas affichés, puis fins des chantiers
+ * encore ouverts. Les notifications et le Tableau de bord final partent d'ici.
+ */
+export function tousLesRappels(s: SourcesRappels): RappelAgenda[] {
+  const connus = new Set(s.agendas.map(a => a.id))
+  const rappels: RappelAgenda[] = []
+  for (const evenement of s.evenements) {
+    if (s.agendasMasques.has(evenement.agendaId) || !connus.has(evenement.agendaId)) continue
+    const a = instantRappel(evenement)
+    if (a) rappels.push({ a, genre: 'evenement', evenement })
+  }
+  for (const chantier of s.chantiers) {
+    if (!chantier.dateFin || STATUTS_CHANTIER_CLOS.has(chantier.statut ?? '')) continue
+    for (const jours of JOURS_AVANT_FIN) {
+      const a = dateDeCle(chantier.dateFin)
+      a.setDate(a.getDate() - jours)
+      a.setHours(HEURE_RAPPEL_FIN, 0, 0, 0)
+      rappels.push({ a, genre: 'fin-chantier', chantier, jours })
+    }
+  }
+  return rappels
+}
+
+/** Rappels d'aujourd'hui, dans l'ordre des heures, y compris ceux qui ont déjà sonné. */
+export function rappelsDuJour(s: SourcesRappels, maintenant: Date): RappelAgenda[] {
+  const jour = maintenant.toDateString()
+  return tousLesRappels(s).filter(r => r.a.toDateString() === jour).sort((x, y) => x.a.getTime() - y.a.getTime())
+}
+
 /**
  * Rappels à venir sur cet appareil, du plus proche au plus lointain, dans les JOURS_RAPPELS prochains jours (au plus
  * MAX_RAPPELS). Un rappel dont l'heure est antérieure à `depuis` (par défaut : maintenant) n'y figure pas ; le
- * navigateur passe `depuis` = maintenant - FENETRE_RAPPEL_ECHU_MS pour montrer un rappel qui vient d'échoir.
+ * navigateur passe `depuis` = maintenant - FENETRE_RAPPEL_ECHU_MS pour montrer un rappel qui vient d'échoir. Une fin de
+ * chantier déjà passée ne sonne plus : le chronogramme la montre en retard.
  */
 export function rappelsAVenir(s: SourcesRappels, maintenant: Date, isPt: boolean, depuis: Date = maintenant): RappelPrevu[] {
   const limite = maintenant.getTime() + JOURS_RAPPELS * 86_400_000
   const plancher = depuis.getTime()
   const parId = new Map(s.agendas.map(a => [a.id, a]))
-  const rappels: RappelPrevu[] = []
-  for (const e of s.evenements) {
-    if (s.agendasMasques.has(e.agendaId) || !parId.has(e.agendaId)) continue
-    const a = instantRappel(e)
-    if (!a || a.getTime() <= plancher || a.getTime() > limite) continue
-    const texte = texteRappelEvenement(e, parId.get(e.agendaId) ?? null, isPt)
-    rappels.push({ cle: `rappel-agenda:${e.id}:${a.toISOString().slice(0, 16)}:${empreinte(texte.titre + texte.corps)}`, a, ...texte })
-  }
-  // Une fin déjà passée ne sonne plus : le chronogramme la montre en retard.
-  for (const c of s.chantiers) {
-    if (!c.dateFin || STATUTS_CHANTIER_CLOS.has(c.statut ?? '')) continue
-    for (const j of JOURS_AVANT_FIN) {
-      const jour = dateDeCle(c.dateFin)
-      jour.setDate(jour.getDate() - j)
-      jour.setHours(HEURE_RAPPEL_FIN, 0, 0, 0)
-      if (jour.getTime() <= plancher || jour.getTime() > limite) continue
+  const rappels = tousLesRappels(s)
+    .filter(({ a }) => a.getTime() > plancher && a.getTime() <= limite)
+    .map((r): RappelPrevu => {
+      if (r.genre === 'evenement') {
+        const e = r.evenement
+        const texte = texteRappelEvenement(e, parId.get(e.agendaId) ?? null, isPt)
+        return { cle: `rappel-agenda:${e.id}:${r.a.toISOString().slice(0, 16)}:${empreinte(texte.titre + texte.corps)}`, a: r.a, ...texte }
+      }
+      const { chantier: c, jours: j } = r
       const titre = j === 1
         ? (isPt ? '🏁 Fim da obra amanhã' : '🏁 Fin de chantier demain')
         : (isPt ? `🏁 Fim da obra dentro de ${j} dias` : `🏁 Fin de chantier dans ${j} jours`)
-      const corps = `${surUneLigne(c.titre)}${c.client ? ` · ${surUneLigne(c.client, 60)}` : ''} · ${isPt ? 'fim prevista a' : 'fin prévue le'} ${jjmm(c.dateFin)}`
-      rappels.push({ cle: `fin-chantier:${c.chantierId}:${c.dateFin}:${j}:${empreinte(titre + corps)}`, a: jour, titre, corps })
-    }
-  }
+      const client = c.client ? ` · ${surUneLigne(c.client, 60)}` : ''
+      const corps = `${surUneLigne(c.titre)}${client} · ${isPt ? 'fim prevista a' : 'fin prévue le'} ${jjmm(c.dateFin ?? '')}`
+      return { cle: `fin-chantier:${c.chantierId}:${c.dateFin}:${j}:${empreinte(titre + corps)}`, a: r.a, titre, corps }
+    })
   return rappels.sort((x, y) => x.a.getTime() - y.a.getTime()).slice(0, MAX_RAPPELS)
 }
 
@@ -204,18 +234,18 @@ export interface BilanRappels {
 }
 
 /**
- * Accorde les notifications programmées sur le téléphone à la liste voulue : annule celles qui n'y sont plus
- * (rendez-vous supprimé, déplacé, annulé, agenda masqué, rappel retiré), programme les nouvelles. L'autorisation n'est
- * demandée qu'une fois, et seulement s'il y a quelque chose à programmer. Une annulation en échec garde sa trace
- * pour être refaite au passage suivant.
- */
-/**
  * Augmente à chaque déconnexion (annulerRappelsTelephone) : un passage lancé avant ne programme plus rien après, même
  * s'il finit après l'annulation (relecture du 29/11/2026), comme l'alerte météo (generationAlertes).
  */
 let generation = 0
 export const generationRappels = (): number => generation
 
+/**
+ * Accorde les notifications programmées sur le téléphone à la liste voulue : annule celles qui n'y sont plus
+ * (rendez-vous supprimé, déplacé, annulé, agenda masqué, rappel retiré), programme les nouvelles. L'autorisation n'est
+ * demandée qu'une fois, et seulement s'il y a quelque chose à programmer. Une annulation en échec garde sa trace
+ * pour être refaite au passage suivant.
+ */
 export async function synchroniserRappelsTelephone(
   voulus: readonly RappelPrevu[], outils: OutilsRappel, generationDuPassage: number = generation,
 ): Promise<BilanRappels> {

@@ -5,7 +5,7 @@
 //   la TVA, prix TTC à 0 % sans (franchise), y compris quand la lecture de la fiche passe le document en franchise ;
 //   une ligne au prix unique du catalogue garde ce prix dans les deux cas.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, cleanup, waitFor } from '@testing-library/react'
 import type { ArtisanBasic } from '@/lib/devis-types'
 import { lignePreremplie } from '@/lib/devis-prerempli'
 
@@ -24,13 +24,13 @@ const MODELE = { tvaEnabled: true, tvaNumber: 'FR 40 123456824', iban: 'FR76 300
 const PRIX_LIGNE = 'Prix unitaire HT — jusqu\'à 4 décimales (norme étude de prix)'
 const LIGNE_FIXY = lignePreremplie({ id: 1, description: 'Élagage', tauxTva: 20, montantTtc: 850 })
 
-const monter = (initialData: unknown) => render(
-  <DevisFactureForm artisan={ARTISAN} services={[]} bookings={[]} onBack={vi.fn()} initialData={initialData as never} />,
+const monter = (initialData: unknown, forme: object = {}) => render(
+  <DevisFactureForm artisan={{ ...ARTISAN, ...forme }} services={[]} bookings={[]} onBack={vi.fn()} initialData={initialData as never} />,
 )
 const prixAffiche = () => (screen.getByTitle(PRIX_LIGNE) as HTMLInputElement).value
-/** Réponse de /api/artisan-company : forme juridique lue par la vérification de l'entreprise. */
-const fiche = (legalForm?: string) => vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(
-  String(url).startsWith('/api/artisan-company') && legalForm ? JSON.stringify({ company: { legalForm }, verified: true }) : '{}',
+/** Réponse de /api/artisan-company : forme juridique (et nom) lus par la vérification de l'entreprise. */
+const fiche = (legalForm?: string, name?: string) => vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(
+  String(url).startsWith('/api/artisan-company') && legalForm ? JSON.stringify({ company: { legalForm, name }, verified: true }) : '{}',
   { status: 200 },
 )))
 
@@ -90,6 +90,46 @@ describe('formulaire artisan — ligne préremplie à prix TTC', () => {
     monter({ docType: 'devis', clientName: 'Dupont', lines: [LIGNE_FIXY] })
     expect(prixAffiche()).toBe('708,33')
     await waitFor(() => expect(prixAffiche()).toBe('850'))
+  })
+})
+
+// Une société facture la TVA (23/12/2026, lib/prix-client.ts) : le client a lu 850 € TVA comprise sur sa fiche publique.
+describe('formulaire artisan — TVA d’une société, qui saisit ses prix hors taxe', () => {
+  const SARL = { legal_form: 'SARL', language: 'fr' }
+  const DEVIS = { docType: 'devis', clientName: 'Dupont', lines: [LIGNE_FIXY] }
+  const basculerTva = () => fireEvent.click(screen.getByText(/^devis\.tax(En|Dis)abled$/).closest('.encadre-doux')!.querySelector('button')!)
+
+  it('sans modèle enregistré : TVA appliquée dès l’ouverture (708,33 € HT, 850 € TTC)', () => {
+    monter(DEVIS, SARL)
+    expect(screen.getByText('devis.taxEnabled')).toBeInTheDocument()
+    expect(prixAffiche()).toBe('708,33')
+  })
+
+  it.each([
+    ['modèle de l’artisan sans TVA', { tvaEnabled: false }, DEVIS],
+    ['document déjà créé, sans réglage de TVA', {}, { ...DEVIS, companyStatus: 'sarl' }],
+  ])('%s : ce réglage passe avant', (_cas, modele, document) => {
+    localStorage.setItem(CLE_MODELE, JSON.stringify(modele))
+    monter(document, SARL)
+    expect(screen.getByText('devis.taxDisabled')).toBeInTheDocument()
+    expect(prixAffiche()).toBe('850')
+  })
+
+  it('société portugaise sur l’écran français : la lecture de sa fiche ne lui retire pas la TVA', async () => {
+    fiche('Sociedade por Quotas (Lda.)', 'Jardins Lidos')
+    monter(DEVIS, { legal_form: 'Sociedade por Quotas (Lda.)', language: 'pt' })
+    await screen.findByDisplayValue('Jardins Lidos')
+    await act(async () => {})
+    expect(screen.getByText('devis.taxEnabled')).toBeInTheDocument()
+    expect(prixAffiche()).toBe('708,33')
+  })
+
+  it('TVA retirée, puis remise : le client paie toujours 850 €', () => {
+    monter(DEVIS, SARL)
+    basculerTva()
+    expect(prixAffiche()).toBe('850')
+    basculerTva()
+    expect(prixAffiche()).toBe('708,33')
   })
 })
 

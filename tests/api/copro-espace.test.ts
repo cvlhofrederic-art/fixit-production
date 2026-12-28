@@ -487,3 +487,69 @@ describe('GET /api/coproprietaire/espace — super admin (démo)', () => {
     expect(espace.profil.id).toBe(ID_FICHE_1)
   })
 })
+
+// Décision du 18/12/2026 : une intervention ordonnée par le module judiciaire (marquée dans syndic_missions) n'est
+// plus servie au portail copropriétaire ni à son assistant. Avant, sa zone (par exemple « Lot 27 ») était montrée à
+// tout l'immeuble.
+describe('GET /api/coproprietaire/espace — ordres du module judiciaire', () => {
+  const MARQUE = 'administrateur_judiciaire'
+  const CONV = 'ffffffff-ffff-4fff-8fff-fffffffffff1'
+  const missionDuModule = (): Ligne => ({
+    id: 'mis-module', cabinet_id: CABINET, immeuble: 'Résidence Le Prado', signalement_id: null, artisan: 'Plomberie des Quais', type: 'Électricité',
+    description: 'OS-2026-901 — Remplacement de la minuterie du hall', priorite: 'urgente', statut: 'acceptee', date_creation: '2026-10-12',
+    date_intervention: '2026-10-22', montant_devis: null, montant_facture: null, batiment: null, etage: null, num_lot: null, locataire: null,
+    telephone_locataire: null, acces_logement: null, demandeur_email: null, demandeur_role: MARQUE, est_partie_commune: true, zone_signalee: 'Lot 27',
+    created_at: '2026-10-12T08:00:00Z', deleted_at: null,
+  })
+  const ordre = (id: string, missionId: string, created_at: string, duModule: boolean): Ligne => ({
+    id, conversation_id: CONV, type: 'ordre_mission', deleted_at: null, created_at,
+    metadata: { cote: 'donneur_ordre', syndic_mission_id: missionId, ...(duModule ? { origine: MARQUE } : {}) },
+    ordre_mission: { titre: 'Ordre', statut: 'accepte', syndic_mission_id: missionId, ...(duModule ? { origine: MARQUE } : {}) },
+  })
+
+  beforeEach(() => {
+    h.etat.user = utilisateur('coproprio', 'Geraldine.Xavier@Email.com')
+    h.etat.tables.syndic_missions.push(missionDuModule())
+    h.etat.tables.conversations = [{ id: CONV, contact_id: CABINET, contact_type: 'pro', deleted_at: null }]
+    // Même conversation : ordre du Syndic (révision de l'ascenseur), puis ordre du module, puis devis du prestataire.
+    h.etat.tables.conversation_messages = [
+      ordre('ordre-syndic', 'mis-commune', '2026-10-06T08:00:00Z', false),
+      ordre('ordre-module', 'mis-module', '2026-10-12T08:00:00Z', true),
+      { id: 'devis-module', conversation_id: CONV, type: 'text', deleted_at: null, created_at: '2026-10-12T10:00:00Z', ordre_mission: null,
+        metadata: { cote: 'artisan', document: { type: 'devis', reference: 'D-2026-077', montant_ttc: 480, description: 'Minuterie du hall', date: '2026-10-12' } } },
+    ]
+  })
+
+  it('l’intervention du module et sa zone ne sont plus listées ; celles du Syndic le sont', async () => {
+    const res = await lire()
+    expect(res.status).toBe(200)
+    const { espace } = await res.json()
+    expect(espace.interventions.immeuble.map((i: { id: string }) => i.id).sort()).toEqual(['mis-commune', 'mis-moi'])
+    expect(JSON.stringify(espace)).not.toMatch(/Lot 27|minuterie|OS-2026-901|mis-module/i)
+  })
+
+  it('la lecture de syndic_missions porte le filtre, mot pour mot', async () => {
+    await lire()
+    // Le faux client de ce fichier applique neq sans la règle SQL sur NULL : l'expression reçue est donc vérifiée aussi.
+    expect(filtres('syndic_missions')).toContainEqual(['or', '', 'demandeur_role.is.null,demandeur_role.neq.administrateur_judiciaire'])
+  })
+
+  it('document envoyé après un ordre du module : il n’est pas rattaché à la mission du Syndic qui précède', async () => {
+    const { espace } = await (await lire()).json()
+    const commune = espace.interventions.immeuble.find((i: { id: string }) => i.id === 'mis-commune')
+    expect(commune.documents).toEqual([])
+    expect(JSON.stringify(espace)).not.toContain('D-2026-077')
+    // Les ordres des conversations sont toujours tous lus, ceux du module compris : c'est ce qui évite le mauvais rattachement.
+    const lecturesOrdres = requetesSur('conversation_messages').filter(r => r.filtres.some(f => f.op === 'in' && f.colonne === 'conversation_id'))
+    expect(lecturesOrdres.length).toBeGreaterThan(0)
+    for (const r of lecturesOrdres) expect(r.filtres.map(f => f.op)).not.toContain('or')
+  })
+
+  it('assistant du portail : le prompt construit sur cet espace ne cite pas l’intervention du module', async () => {
+    const { construirePromptCopro } = await import('@/lib/copro-ia-contexte')
+    const { espace } = await (await lire()).json()
+    const prompt = construirePromptCopro('fr', espace, new Date('2026-10-20T10:00:00Z'))
+    expect(prompt).toContain('Révision annuelle')
+    expect(prompt).not.toMatch(/Lot 27|minuterie|OS-2026-901/i)
+  })
+})

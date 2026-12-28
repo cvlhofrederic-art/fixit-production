@@ -16,7 +16,12 @@ on:
       - "apps/equipe/**"
       - ".github/workflows/mobile-ios-equipa*.yml"
       - "app/api/btp/pointage/**"
+      # Fiche Obra (version 1.1) : ses routes, et le module partagé que l'appli embarque.
+      - "app/api/btp/equipa/**"
+      - "app/api/btp/documents-obra/**"
+      - "lib/btp/documents-obra.ts"
       - "lib/btp/pointage-regles.ts"
+      - "lib/btp/equipe-par-jour.ts"
       - "lib/btp/pointage-geo.ts"
       - "lib/geo.ts"
       - "components/dashboard/btp/pointage/textes.ts"

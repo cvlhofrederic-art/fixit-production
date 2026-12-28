@@ -23,6 +23,13 @@ function tronquer(texte: string, max: number): string {
   return /[\uD800-\uDBFF]$/.test(coupe) ? coupe.slice(0, -1) : coupe
 }
 
+/** L'agent n'a pas répondu. `statut` : code du refus de la route, absent si c'est l'IA elle-même qui est injoignable. */
+export class EchecAgentBtp extends Error {
+  constructor(raison: string, readonly statut?: number) {
+    super(`/api/btp/agent → ${raison}`)
+  }
+}
+
 export async function demanderAgentBtp(
   agent: AgentBtp,
   message: string,
@@ -37,9 +44,9 @@ export async function demanderAgentBtp(
     ? { agent, message, locale: langue, conversation_history: conversationHistory }
     : { agent, message, locale: langue }
   const res = await fetchAuthentifie('/api/btp/agent', { method: 'POST', body: JSON.stringify(corps) })
-  if (!res.ok) throw new Error(`/api/btp/agent → HTTP ${res.status}`)
+  if (!res.ok) throw new EchecAgentBtp(`HTTP ${res.status}`, res.status)
   const j = (await res.json()) as Record<string, unknown>
-  if (j.fallback === true && typeof j.error === 'string') throw new Error(`/api/btp/agent → ${j.error}`)
+  if (j.fallback === true && typeof j.error === 'string') throw new EchecAgentBtp(j.error)
   const texte = typeof j.response === 'string' ? j.response : ''
   // Revérifiée ici aussi : seule une création de chantier exploitable donne une carte de confirmation.
   const recue = j.action && typeof j.action === 'object' ? (j.action as { type?: unknown; chantier?: unknown }) : null

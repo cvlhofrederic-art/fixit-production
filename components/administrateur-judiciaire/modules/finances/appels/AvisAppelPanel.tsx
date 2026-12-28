@@ -3,6 +3,7 @@
 import { useId, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { ConfirmerAppelModal, OuvrirExerciceModal } from '@/components/administrateur-judiciaire/modules/finances/appels/AppelsModals'
+import { RepriseFiches } from '@/components/administrateur-judiciaire/modules/finances/appels/RepriseFiches'
 import {
   COMPTES_APERCU_REPLIE,
   apercuEcriture,
@@ -29,7 +30,6 @@ import { regimeDepuisFondement } from '@/lib/administrateur-judiciaire/domain/fo
 import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
 import { numeroCompteCoproprietaire } from '@/lib/administrateur-judiciaire/domain/identites-positions'
 import { segmentComptableSyndicat } from '@/lib/administrateur-judiciaire/domain/journal-traitements'
-import { libelleFicheEcartee, motifLisible, type FicheEcarteeDetaillee } from '@/lib/administrateur-judiciaire/domain/migration-d2'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 
 /**
@@ -66,58 +66,6 @@ function segmentDe(code: string): { segment: string | null; erreur: string | nul
 const regimeAp = (fondement: string): RegimeAdministrateurProvisoire | null => {
   const regime = regimeDepuisFondement(fondement)
   return regime === 'ap291' || regime === 'ap47' ? regime : null
-}
-
-/** Une ligne par fiche écartée : « Lot <n°>, <nom> — <motif> ». */
-function LignesEcartees({ ecartees, codeCopro }: Readonly<{ ecartees: readonly FicheEcarteeDetaillee[]; codeCopro: string }>) {
-  return ecartees.map((e) => (
-    <span key={e.coproprietaireId} style={{ display: 'block' }}>
-      {libelleFicheEcartee({ ...e, motif: motifLisible(e.motif, codeCopro) })}
-    </span>
-  ))
-}
-
-/**
- * Bandeau de la reprise D2 (décision du 22/11/2026, point 10) : compte les seules fiches que la reprise créerait, nomme
- * celles qu'elle écarte avec leur motif (même Alert, une ligne par fiche) ; le bouton dit qu'il agit sur toutes les
- * copropriétés. Plus rien à reprendre : le bandeau « non reprise » et son bouton disparaissent ; les fiches écartées
- * restent nommées avec leur motif dans le même encadré, sans bouton (point 1 de la page de validation de la PR) ; aucune
- * fiche écartée : rien.
- */
-function RepriseFiches({
-  nombre,
-  ecartees,
-  codeCopro,
-  onReprendre,
-}: Readonly<{ nombre: number; ecartees: readonly FicheEcarteeDetaillee[]; codeCopro: string; onReprendre: () => void }>) {
-  const se = ecartees.length > 1 ? 's' : ''
-  if (nombre === 0) {
-    if (ecartees.length === 0) return null
-    return (
-      <Alert kind="" icon="info" title={`${pluriel(ecartees.length, 'fiche')} écartée${se} par la reprise`}>
-        <LignesEcartees ecartees={ecartees} codeCopro={codeCopro} />
-      </Alert>
-    )
-  }
-  const s = nombre > 1 ? 's' : ''
-  return (
-    <Alert kind="" icon="info" title={`${nombre} fiche${s} copropriétaire non reprise${s} en identités, comptes et positions (D2)`}>
-      <span style={{ display: 'block' }}>
-        La reprise crée une identité, un compte et une position par ancienne fiche, pour toutes les copropriétés ; une
-        indivision ou une vente reste à régulariser.
-      </span>
-      {ecartees.length > 0 && (
-        <>
-          <span style={{ display: 'block' }}>{`${pluriel(ecartees.length, 'fiche')} écartée${se} par la reprise :`}</span>
-          <LignesEcartees ecartees={ecartees} codeCopro={codeCopro} />
-        </>
-      )}
-      <button type="button" className="btn ghost sm" style={{ marginTop: 6 }} onClick={onReprendre}>
-        <Icon name="refresh" />
-        Reprendre les fiches de toutes les copropriétés
-      </button>
-    </Alert>
-  )
 }
 
 /** « Nom — qualité part · compte série » (part et compte omis s'ils manquent). */
@@ -167,6 +115,10 @@ const COULEUR_GRAVITE = { bloquant: 'var(--rust-700)', avertissement: 'var(--amb
  */
 const DEBUT_BLOQUANT = 'Bloque la diffusion de l’avis'
 
+/** Marque de chaque avis d'un appel refusé pour anomalie : ses montants, encore affichés, peuvent être faux (décision du 22/12/2026). */
+const nonAppelable = (anomalies: number): string =>
+  `Non appelable tant que ${anomalies > 1 ? 'les anomalies ne sont pas levées' : 'l’anomalie n’est pas levée'}.`
+
 function ListeAvis({ vue, donnees, segment }: Readonly<{ vue: VueAvisAppel; donnees: DonneesAppelsLues; segment: string }>) {
   if (!vue.avis || vue.avis.parCompte.length === 0) return null
   const libelleEcheance = (id: string) => vue.echeances.find((e) => e.id === id)?.libelle ?? id
@@ -190,6 +142,7 @@ function ListeAvis({ vue, donnees, segment }: Readonly<{ vue: VueAvisAppel; donn
                 <b>{`à payer ${eur(a.totalAPayerCentimes)}`}</b>
               </span>
             </div>
+            {vue.anomalies.length > 0 && <div style={{ fontSize: 12, color: COULEUR_GRAVITE.bloquant }}>{nonAppelable(vue.anomalies.length)}</div>}
             <div style={STYLE_DETAIL}>
               {a.lignes.map((l) => `${libelleEcheance(l.echeanceId)} · ${libelleLot(numeroLot(l.lotId))} (clé ${l.cle}) ${eur(l.centimes)}`).join(' — ')}
             </div>

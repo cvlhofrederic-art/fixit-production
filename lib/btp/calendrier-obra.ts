@@ -145,7 +145,7 @@ export interface FicheCalendrier {
 
 /**
  * Calendrier d'une fiche d'obra, le même pour tous les écrans (Obras, Rentabilidade, Gantt, accueil ; 30/11/2026,
- * « sois cohérent ») : pays de son code postal, sinon `paysParDefaut` (la langue de l'écran, comme Obras) ; semaine de
+ * « sois cohérent ») : pays de son code postal, sinon `paysParDefaut` (celui de la société, comme Obras) ; semaine de
  * travail et jours de chacun lus dans jours_travail.
  */
 export function calendrierDeLaFiche(fiche: FicheCalendrier, paysParDefaut: PaysObra | null): JourOuvre {

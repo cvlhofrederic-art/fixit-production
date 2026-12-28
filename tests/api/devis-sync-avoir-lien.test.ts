@@ -13,6 +13,7 @@
 // Base simulée fidèle (tests/helpers/simulation-devis-sync.ts) : filtres appliqués, contrainte UNIQUE, CHECK des
 // montants, clé étrangère et type uuid de `avoir_de_facture_id`. Données fictives.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { refusEnregistrementEnPortugais } from '@/lib/documents/messages-refus'
 import type { SimulationDevisSync } from '../helpers/simulation-devis-sync'
 
 type Ligne = Record<string, unknown>
@@ -116,6 +117,7 @@ describe('synchro d\'un avoir — lien vers la facture corrigée', () => {
     const { status, corps } = await synchroniser(avoir({ parentInvoiceNumber: 'FACT-2026-199' }))
     expect(status).toBe(400)
     expect(String(corps.error)).toMatch(/FACT-2026-199.*n'est pas enregistrée/)
+    expect(refusEnregistrementEnPortugais(String(corps.error))).toMatch(/^A fatura FACT-2026-199, anulada por esta nota de crédito, não está guardada/)
     expect(simu.ecritures).toEqual([])
   })
 
@@ -128,8 +130,17 @@ describe('synchro d\'un avoir — lien vers la facture corrigée', () => {
       const { status, corps } = await synchroniser(avoir({ parentInvoiceNumber: numero }))
       expect(status).toBe(400)
       expect(String(corps.error)).toMatch(/est un avoir, pas une facture/)
+      expect(refusEnregistrementEnPortugais(String(corps.error))).toMatch(new RegExp(`^${numero} é uma nota de crédito, não uma fatura`))
     }
     expect(ligneAvoir()).toBeUndefined()
+  })
+
+  it('avoir négatif sans facture indiquée, ou adresse e-mail incomplète : refus 400, dit aussi en portugais', async () => {
+    const sansFacture = await synchroniser(avoir({ parentInvoiceNumber: '' }))
+    expect([sansFacture.status, refusEnregistrementEnPortugais(String(sansFacture.corps.error))]).toEqual([400, expect.stringMatching(/^Indique o número da fatura anulada/)])
+    const adresse = await synchroniser(avoir({ clientEmail: 'client@' }))
+    expect([adresse.status, refusEnregistrementEnPortugais(String(adresse.corps.error))]).toEqual([400, 'Indique um e-mail válido para o cliente.'])
+    expect(simu.ecritures).toEqual([])
   })
 
   it('avoir qui se désigne lui-même : refus 400, la ligne enregistrée reste reliée à sa facture', async () => {

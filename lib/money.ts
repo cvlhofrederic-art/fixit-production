@@ -61,6 +61,13 @@ export const round2 = (n: number): number => {
 }
 
 /**
+ * Arrondi au centime, la moitié vers le haut, d'un prix calculé pour le client (lib/prix-client.ts). Au-delà de 2 €,
+ * l'epsilon de `round2` ne rattrape plus l'erreur binaire : 29,50 € s/ IVA font 36,285 €, soit 36,29 €, et round2 rend 36.28.
+ * Les documents gardent `round2` : leur TVA s'arrondit à part, et leur total tombe sur le même centime.
+ */
+export const auCentime = (montant: number): number => Math.round(Number((montant * 100).toPrecision(12))) / 100
+
+/**
  * Arrondi à 4 décimales (PU étude de prix BTP), symétrique.
  * Norme : Bertrand & Faucou, "Étude de prix BTP" 7ème éd., chap. 4 — les
  * coefficients de matériaux et débours s'expriment souvent au 1/10 de centime.

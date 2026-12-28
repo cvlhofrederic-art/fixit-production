@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react'
 import type { Availability } from '@/lib/types'
-import { cleDate } from '@/lib/agenda/dates'
+import { cleDate, dateDeCle } from '@/lib/agenda/dates'
 
 export function useCalendar(
   bookings: any[],
@@ -11,12 +11,12 @@ export function useCalendar(
   t: (key: string) => string,
 ) {
   const [calendarView, setCalendarView] = useState<'day' | 'week' | 'month'>('week')
-  const [selectedDay, setSelectedDay] = useState(() => new Date().toISOString().split('T')[0])
+  const [selectedDay, setSelectedDay] = useState(() => cleDate(new Date()))
   const [selectedWeekStart, setSelectedWeekStart] = useState(() => {
     const now = new Date()
     const day = now.getDay()
     const diff = now.getDate() - day + (day === 0 ? -6 : 1)
-    return new Date(now.setDate(diff)).toISOString().split('T')[0]
+    return cleDate(new Date(now.setDate(diff)))
   })
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const now = new Date()
@@ -25,17 +25,17 @@ export function useCalendar(
 
   const changeWeek = useCallback((direction: number) => {
     setSelectedWeekStart(prev => {
-      const d = new Date(prev)
+      const d = dateDeCle(prev)
       d.setDate(d.getDate() + direction * 7)
-      return d.toISOString().split('T')[0]
+      return cleDate(d)
     })
   }, [])
 
   const changeDay = useCallback((direction: number) => {
     setSelectedDay(prev => {
-      const d = new Date(prev)
+      const d = dateDeCle(prev)
       d.setDate(d.getDate() + direction)
-      return d.toISOString().split('T')[0]
+      return cleDate(d)
     })
   }, [])
 
@@ -48,7 +48,7 @@ export function useCalendar(
   }, [])
 
   const getWeekDates = useCallback(() => {
-    const start = new Date(selectedWeekStart)
+    const start = dateDeCle(selectedWeekStart)
     return Array.from({ length: 7 }, (_, i) => {
       const d = new Date(start)
       d.setDate(start.getDate() + i)
@@ -73,7 +73,7 @@ export function useCalendar(
 
   const getCalendarTitle = useCallback(() => {
     if (calendarView === 'day') {
-      const d = new Date(selectedDay)
+      const d = dateDeCle(selectedDay)
       return d.toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
     }
     if (calendarView === 'month') {

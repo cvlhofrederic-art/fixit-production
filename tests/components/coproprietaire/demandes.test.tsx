@@ -342,6 +342,12 @@ describe('FormulaireSignalement', () => {
     simulerFetch(async () => json({ error: 'rate_limited' }, 429))
     fireEvent.click(boutonEnvoyerAuSyndic())
     expect(await screen.findByText(t.demandes.erreurTropDeDemandes)).toBeInTheDocument()
+
+    // Session expirée depuis l'ouverture de la page : le résident sait quoi faire, son texte est gardé.
+    simulerFetch(async () => json({ error: 'non_authentifie' }, 401))
+    fireEvent.click(boutonEnvoyerAuSyndic())
+    expect(await screen.findByText(/^Votre session a expiré : le signalement n’a pas été envoyé.*rechargez la page/)).toBeInTheDocument()
+    expect(screen.getByLabelText(t.demandes.decrivez)).toHaveValue(description)
   })
 
   it('en démonstration : aucun appel réseau, demande ajoutée localement et visible dans la liste', async () => {

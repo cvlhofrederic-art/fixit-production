@@ -1,10 +1,10 @@
 'use client'
 
-import { useRef, useState } from 'react'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import type { ModuleDef, ModuleConfig } from '@/hooks/useModulesConfig'
 import type { ModCategory, CatMod } from '@/hooks/useModuleCategories'
-import { buildDefaultCategories, nomDeRubrique, nomRubriqueApresSaisie } from '@/hooks/useModuleCategories'
+import { nomDeRubrique } from '@/hooks/useModuleCategories'
+import { useOrganisationMenu } from '@/hooks/dashboard/useOrganisationMenu'
 import ModulesArtisan from '@/components/dashboard/ModulesArtisan'
 import { estRoleV22, menuV22, type RoleV22 } from '@/components/dashboard/menu-pro/menu-v22'
 
@@ -70,190 +70,20 @@ function OrganisationDuMenu({
   void orgRole
   const primary = 'var(--tv-primary-border, #FFC107)'
 
-  // Local fallback state when the parent didn't wire up the hook
-  const [localCats, setLocalCats] = useState<ModCategory[]>(() => buildDefaultCategories(ALL_MODULES))
-  const categories = extCategories ?? localCats
-  const applyCats = extSetCategories ?? setLocalCats
-  // La dernière rubrique ne se supprime pas (défaut du 06/12/2026, société BTP puis tous les rôles). Sans aucune
-  // rubrique, les modules de la rubrique supprimée disparaissaient de cette page, commit([]) rallumait tous les modules
-  // éteints et le menu latéral de la société BTP retombait sur l'ancien menu figé.
-  const derniereRubriqueGardee = categories.length <= 1
-
-  // Drag state
-  const dragType = useRef<'cat' | 'mod' | null>(null)
-  const dragCatId = useRef<string | null>(null)
-  const dragModId = useRef<string | null>(null)
-  const [dragHoverCat, setDragHoverCat] = useState<string | null>(null)
-  const [dragHoverRow, setDragHoverRow] = useState<{ catId: string; modId: string; pos: 'above' | 'below' } | null>(null)
-  const [draggingRow, setDraggingRow] = useState<string | null>(null)
-
-  // ── Commit: persist categories (via hook/setter) + mirror to modulesConfig
-  const commit = (next: ModCategory[]) => {
-    applyCats(next)
-    const flat: ModuleConfig[] = []
-    let order = 0
-    next.forEach(cat => {
-      cat.modules.forEach(m => {
-        const def = ALL_MODULES.find(x => x.id === m.id)
-        const enabled = def?.locked ? true : m.on
-        flat.push({ id: m.id, enabled, order: order++ })
-      })
-    })
-    ALL_MODULES.forEach(def => {
-      if (!flat.find(f => f.id === def.id)) flat.push({ id: def.id, enabled: true, order: order++ })
-    })
-    saveModulesConfig(flat)
-  }
-
-  // ── Actions ───────────────────────────────────────────────────
-  const renameCat = (catId: string, name: string) => {
-    commit(categories.map(c => c.id === catId ? { ...c, name: nomRubriqueApresSaisie(c, name, isPt) } : c))
-  }
-
-  const toggleCatOpen = (catId: string) => {
-    commit(categories.map(c => c.id === catId ? { ...c, open: !c.open } : c))
-  }
-
-  const deleteCategory = (catId: string) => {
-    const cat = categories.find(c => c.id === catId)
-    if (!cat || derniereRubriqueGardee) return
-    const remaining = categories.filter(c => c.id !== catId)
-    if (cat.modules.length > 0 && remaining.length > 0) {
-      remaining[0] = { ...remaining[0], modules: [...remaining[0].modules, ...cat.modules] }
-    }
-    commit(remaining)
-  }
+  const {
+    categories, derniereRubriqueGardee, renameCat, toggleCatOpen, deleteCategory, addCategory: ajouterRubrique,
+    toggleMod, moveModUp, moveModDown, moveModToPos, resetAll,
+    dragType, dragHoverCat, dragHoverRow, draggingRow, clearDrag,
+    onCatDragStart, onModDragStart, onBlockDragOver, onBlockDragLeave, onBlockDrop, onRowDragOver,
+  } = useOrganisationMenu({ ALL_MODULES, categories: extCategories, setCategories: extSetCategories, saveModulesConfig, isPt })
 
   const addCategory = () => {
-    const id = 'cat-' + Date.now()
-    commit([...categories, { id, name: isPt ? 'Nova categoria' : 'Nouvelle catégorie', open: true, modules: [] }])
+    ajouterRubrique()
     setTimeout(() => {
       const inputs = document.querySelectorAll<HTMLInputElement>('.mc-cat-name')
       const last = inputs[inputs.length - 1]
       if (last) { last.select(); last.focus() }
     }, 50)
-  }
-
-  const toggleMod = (catId: string, modId: string, val: boolean) => {
-    commit(categories.map(c => c.id === catId ? {
-      ...c,
-      modules: c.modules.map(m => m.id === modId ? { ...m, on: val } : m),
-    } : c))
-  }
-
-  const moveModUp = (catId: string, modId: string) => {
-    commit(categories.map(c => {
-      if (c.id !== catId) return c
-      const idx = c.modules.findIndex(m => m.id === modId)
-      if (idx <= 0) return c
-      const mods = [...c.modules]
-      ;[mods[idx - 1], mods[idx]] = [mods[idx], mods[idx - 1]]
-      return { ...c, modules: mods }
-    }))
-  }
-
-  const moveModDown = (catId: string, modId: string) => {
-    commit(categories.map(c => {
-      if (c.id !== catId) return c
-      const idx = c.modules.findIndex(m => m.id === modId)
-      if (idx === -1 || idx >= c.modules.length - 1) return c
-      const mods = [...c.modules]
-      ;[mods[idx], mods[idx + 1]] = [mods[idx + 1], mods[idx]]
-      return { ...c, modules: mods }
-    }))
-  }
-
-  // Move a mod to an arbitrary position (1-based) within its category
-  const moveModToPos = (catId: string, modId: string, newPos: number) => {
-    const cat = categories.find(c => c.id === catId)
-    if (!cat) return
-    const currentIdx = cat.modules.findIndex(m => m.id === modId)
-    if (currentIdx < 0) return
-    const targetIdx = Math.max(0, Math.min(newPos - 1, cat.modules.length - 1))
-    if (targetIdx === currentIdx) return
-    const mods = [...cat.modules]
-    const [mod] = mods.splice(currentIdx, 1)
-    mods.splice(targetIdx, 0, mod)
-    commit(categories.map(c => c.id === catId ? { ...c, modules: mods } : c))
-  }
-
-  const resetAll = () => {
-    commit(buildDefaultCategories(ALL_MODULES))
-  }
-
-  // ── Drag & drop ───────────────────────────────────────────────
-  const onCatDragStart = (e: React.DragEvent, catId: string) => {
-    dragType.current = 'cat'
-    dragCatId.current = catId
-    e.dataTransfer.effectAllowed = 'move'
-  }
-  const clearDrag = () => {
-    dragType.current = null
-    dragCatId.current = null
-    dragModId.current = null
-    setDragHoverCat(null)
-    setDragHoverRow(null)
-    setDraggingRow(null)
-  }
-  const onModDragStart = (e: React.DragEvent, catId: string, modId: string) => {
-    dragType.current = 'mod'
-    dragCatId.current = catId
-    dragModId.current = modId
-    setDraggingRow(modId)
-    e.dataTransfer.effectAllowed = 'move'
-    e.stopPropagation()
-  }
-  const onBlockDragOver = (e: React.DragEvent, catId: string) => {
-    e.preventDefault()
-    if (dragType.current === 'cat' && dragCatId.current !== catId) setDragHoverCat(catId)
-  }
-  const onBlockDragLeave = (e: React.DragEvent, catId: string) => {
-    const related = e.relatedTarget as Node | null
-    if (!related || !(e.currentTarget as HTMLElement).contains(related)) {
-      if (dragHoverCat === catId) setDragHoverCat(null)
-    }
-  }
-  const onBlockDrop = (e: React.DragEvent, targetCatId: string) => {
-    e.preventDefault()
-    if (dragType.current === 'cat') {
-      const from = dragCatId.current
-      if (!from || from === targetCatId) return clearDrag()
-      const fromIdx = categories.findIndex(c => c.id === from)
-      const toIdx = categories.findIndex(c => c.id === targetCatId)
-      if (fromIdx < 0 || toIdx < 0) return clearDrag()
-      const next = [...categories]
-      const [moved] = next.splice(fromIdx, 1)
-      next.splice(toIdx, 0, moved)
-      commit(next)
-      clearDrag()
-    } else if (dragType.current === 'mod') {
-      const srcCatId = dragCatId.current
-      const modId = dragModId.current
-      if (!srcCatId || !modId) return clearDrag()
-      const next = categories.map(c => ({ ...c, modules: [...c.modules] }))
-      const srcCat = next.find(c => c.id === srcCatId)
-      const dstCat = next.find(c => c.id === targetCatId)
-      if (!srcCat || !dstCat) return clearDrag()
-      const modIdx = srcCat.modules.findIndex(m => m.id === modId)
-      if (modIdx === -1) return clearDrag()
-      const [mod] = srcCat.modules.splice(modIdx, 1)
-      let insertIdx = dstCat.modules.length
-      if (dragHoverRow && dragHoverRow.catId === targetCatId) {
-        const rowIdx = dstCat.modules.findIndex(m => m.id === dragHoverRow.modId)
-        if (rowIdx >= 0) insertIdx = dragHoverRow.pos === 'above' ? rowIdx : rowIdx + 1
-      }
-      dstCat.modules.splice(insertIdx, 0, mod)
-      commit(next)
-      clearDrag()
-    }
-  }
-  const onRowDragOver = (e: React.DragEvent, catId: string, modId: string) => {
-    if (dragType.current !== 'mod') return
-    e.preventDefault()
-    e.stopPropagation()
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    const pos: 'above' | 'below' = e.clientY < rect.top + rect.height / 2 ? 'above' : 'below'
-    setDragHoverRow({ catId, modId, pos })
   }
 
   return (

@@ -8,6 +8,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { appelsDe, clientMemoire, nouvelleBase, type BaseMemoire } from '../api/syndic-supabase-memoire'
+import { creerFauxPostgrest } from '../helpers/faux-postgrest'
+import { CABINET as CABINET_DU_JEU, COLONNES_SYNDIC_MISSIONS, ID_COPRO, ID_MODULE, missionsDuJeu } from '../helpers/jeu-ordres-module'
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), withScope: vi.fn() }))
 
@@ -176,5 +178,43 @@ describe('helpers', () => {
       .toBe('Le Prado, bât. A, étage 3, lot 12')
     expect(localisationSignalement({ immeuble_nom: 'Le Prado', batiment: null, etage: null, num_lot: null, est_partie_commune: true, zone_signalee: 'Hall' }))
       .toBe('Le Prado, parties communes : Hall')
+  })
+})
+
+// Décision du 18/12/2026 : un ordre du module judiciaire n'est plus recopié dans l'ancien canal syndic_messages, que
+// lit l'ancien tableau de bord de l'espace Syndic. Le prestataire le reçoit toujours par les trois autres voies.
+describe('livrerMission — ordre du module judiciaire et ancien canal', () => {
+  const marque = { origine: 'administrateur_judiciaire' as const, reference_aj: 'OS-2026-901' }
+
+  it('avec une marque d’origine : aucune écriture dans syndic_messages ; rendez-vous, conversation, ordre et notification livrés', async () => {
+    base.lignes.profiles_artisan = [{ id: 'profil-1', user_id: ARTISAN }]
+    base.inserts.bookings = { id: 'booking-1' }
+    base.inserts.conversations = { id: 'conv-neuve' }
+    base.inserts.conversation_messages = { id: 'msg-ordre' }
+    const r = await livrerMission(sb(), mission({ references: { syndic_mission_id: 'mis-901' }, marque }))
+    expect(r).toEqual({ bookingId: 'booking-1', conversationId: 'conv-neuve', messageId: 'msg-ordre', ordreEnvoye: true, notificationEnvoyee: true })
+    expect(appelsDe(base, 'syndic_messages')).toHaveLength(0)
+    expect(appelsDe(base, 'bookings', 'insert')).toHaveLength(1)
+    expect(appelsDe(base, 'conversations', 'insert')).toHaveLength(1)
+    expect((appelsDe(base, 'conversation_messages', 'insert')[0].donnees as { type: string }).type).toBe('ordre_mission')
+    expect(appelsDe(base, 'artisan_notifications', 'insert')).toHaveLength(1)
+  })
+
+  it('sans marque : la copie dans syndic_messages reste écrite', async () => {
+    await livrerMission(sb(), mission())
+    expect(appelsDe(base, 'syndic_messages', 'insert')).toHaveLength(1)
+  })
+})
+
+// Garde : retirerMissionNonLivree sert aussi la route du module. Elle ne doit pas porter le filtre qui écarte les
+// ordres du module des lecteurs de l'espace Syndic, sinon un ordre du module non livré resterait en base.
+describe('retirerMissionNonLivree — ordre du module judiciaire', () => {
+  it('supprime la mission marquée, et elle seule', async () => {
+    const faux = creerFauxPostgrest({ syndic_missions: COLONNES_SYNDIC_MISSIONS, bookings: new Set(['id', 'status', 'statut']) })
+    faux.tables.syndic_missions.push(...missionsDuJeu())
+    await retirerMissionNonLivree({ from: faux.from } as unknown as SupabaseClient, ID_MODULE, CABINET_DU_JEU, null, 'essai')
+    expect(faux.tables.syndic_missions.map((l) => l.id)).not.toContain(ID_MODULE)
+    expect(faux.tables.syndic_missions).toHaveLength(3)
+    expect(faux.tables.syndic_missions.map((l) => l.id)).toContain(ID_COPRO)
   })
 })
