@@ -965,7 +965,7 @@ export function etatDeFinDeMission(
       .filter((r) => r.ordonnance === null)
       .map((r) => `Rétribution ${r.id} (${r.tiers}) sans ordonnance enregistrée : la règle professionnelle 900.2 demande l'ordonnance qui l'a fixée.`),
     ...CATEGORIES_ELEMENT.filter((c) => parCategorie[c].resteAPercevoirHtCentimes < 0).map(
-      (c) => `${c} : perçu au-delà du taxé (${euros(-parCategorie[c].resteAPercevoirHtCentimes)} HT), à vérifier.`,
+      (c) => `${c} : perçu au-delà du montant fixé (${euros(-parCategorie[c].resteAPercevoirHtCentimes)} HT), à vérifier.`,
     ),
   ]
   return {

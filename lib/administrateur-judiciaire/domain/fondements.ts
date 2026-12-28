@@ -32,7 +32,8 @@ export const FICHES_REGIMES: Record<Regime, FicheRegime> = {
     pouvoirs: [
       'Tous les pouvoirs du syndic (art. 18 à 18-2)',
       "L'AG et le conseil syndical conservent leurs pouvoirs",
-      'Rémunération fixée / soumise à taxation',
+      // Sans « taxation » (suite de #1001 · c1) : C. com. art. R. 814-27, cabinet inscrit (texte-remuneration-mandat.ts).
+      'Rémunération fixée par le président du tribunal',
     ],
   },
   ap47: {
