@@ -1058,7 +1058,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
           {/* Quick actions (only show at beginning) */}
           {messages.length <= 1 && (
-            <div className="px-4 py-2 flex gap-2 border-t border-gray-100 bg-white flex-shrink-0">
+            <div className="px-4 py-2 flex gap-2 border-t border-gray-100 bg-white flex-shrink-0 fixy-raccourcis">
               {quickActions.map((qa) => (
                 <button
                   key={qa.label}
@@ -1089,7 +1089,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
           {/* Input */}
           <form onSubmit={handleSubmit} className="px-4 py-3 border-t border-gray-200 bg-white flex-shrink-0">
-            <div className="flex gap-2">
+            <div className="flex gap-2 fixy-saisie">
               <input
                 ref={inputRef}
                 type="text"
