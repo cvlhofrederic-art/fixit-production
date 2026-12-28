@@ -6,8 +6,9 @@ import {
   type FiltresContas,
   type ResumeContas,
 } from '@/lib/btp/contas'
+import type { Country } from '@/lib/config/companyTypes'
 import { euros } from './ListeContas'
-import { TEXTES_CONTAS } from './textes'
+import { textesContas } from './textes'
 
 // Résumé d'un mois : total, ce qui reste à rembourser, contas sans justificatif ; puis la répartition par catégorie
 // (chaque catégorie filtre la liste) et, pour la gestion, par employé. Bandeau de l'année : le total de chaque mois.
@@ -15,13 +16,15 @@ import { TEXTES_CONTAS } from './textes'
 interface Props {
   resume: ResumeContas
   isPt: boolean
+  /** Pays de la fiche de la société (NIF ou facture à son nom) ; absent : celui de la langue. */
+  pays?: Country
   gestion: boolean
   filtres: FiltresContas
   onFiltres: (filtres: FiltresContas) => void
 }
 
-export function ResumeMois({ resume, isPt, gestion, filtres, onFiltres }: Readonly<Props>) {
-  const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
+export function ResumeMois({ resume, isPt, pays, gestion, filtres, onFiltres }: Readonly<Props>) {
+  const T = textesContas(isPt, pays)
   const langue = isPt ? 'pt' : 'fr'
   const basculerCategorie = (c: CategorieConta) => onFiltres({ ...filtres, categorie: filtres.categorie === c ? null : c })
   return (
@@ -114,7 +117,7 @@ export function BandeauAnnee({ annee, totaux, moisActif, isPt, onMois }: Readonl
   isPt: boolean
   onMois: (mois: string) => void
 }>) {
-  const T = TEXTES_CONTAS[isPt ? 'pt' : 'fr']
+  const T = textesContas(isPt)
   const max = Math.max(...totaux, 0)
   return (
     <div className="v5-card" style={{ padding: '10px 14px', marginBottom: 12 }}>

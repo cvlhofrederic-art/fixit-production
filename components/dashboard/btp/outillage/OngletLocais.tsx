@@ -2,11 +2,12 @@
 
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { useActionsOutillage, type EnvoyerOutillage } from '@/hooks/dashboard/useOutillage'
+import { useParId } from '@/hooks/dashboard/useInventaireOutillage'
 import type { ContexteOutillage } from '@/lib/btp/outillage-regles'
-import { DEPOT, LIMITES_POINT, type Emplacement, type PointOutillage } from '@/lib/btp/outillage-emplacements'
-import type { EnvoyerOutillage } from './useOutillage'
-import { estA, nomDepot, nomObra, triObras, useParId } from './emplacements'
-import { messageErreurOutillage } from './textes'
+import { DEPOT, LIMITES_POINT, type PointOutillage } from '@/lib/btp/outillage-emplacements'
+import { nomDepot, nombreA, obrasOccupees, saisieDuPoint } from '@/lib/btp/outillage-ecran'
+import { messageErreurOutillage, retourAuDepot } from '@/lib/btp/outillage-textes'
 
 // Onglet « Locais » (gestion, 28/11/2026) : où se trouve le matériel. L'armazém (fixe), les pontos de obra que la
 // société nomme comme elle veut, avec leur morada (créés, modifiés, apagados à tout moment : ce qui s'y trouve revient
@@ -24,32 +25,32 @@ interface Props {
 
 const elements = (n: number, isPt: boolean) => (isPt ? `${n} elemento${n === 1 ? '' : 's'}` : `${n} élément${n > 1 ? 's' : ''}`)
 
-function FormulairePoint({ point, isPt, envoyer, onFini }: Readonly<{
+function FormulairePoint({ point, isPt, envoyer, recharger, onFini }: Readonly<{
   point: PointOutillage | null
   isPt: boolean
   envoyer: EnvoyerOutillage
-  onFini: (enregistre: boolean) => void
+  recharger: () => Promise<void>
+  onFini: () => void
 }>) {
   const [nom, setNom] = useState(point?.nom ?? '')
   const [adresse, setAdresse] = useState(point?.adresse ?? '')
-  const [envoi, setEnvoi] = useState(false)
+  const { envoi, enregistrerPoint } = useActionsOutillage({ envoyer, recharger })
 
   async function enregistrer() {
     if (envoi) return
-    if (!nom.trim()) {
+    const saisi = saisieDuPoint(nom, adresse)
+    if (!saisi) {
       toast.error(isPt ? 'Indique o nome do ponto de obra.' : 'Indiquez le nom du point de chantier.')
       return
     }
-    const saisi = { nom: nom.trim(), adresse: adresse.trim() || null }
-    setEnvoi(true)
-    const resultat = await envoyer(point ? { action: 'modifier_point', id: point.id, point: saisi } : { action: 'creer_point', point: saisi })
-    setEnvoi(false)
+    const resultat = await enregistrerPoint(point, saisi)
+    if (!resultat) return
     if (!resultat.ok) {
       toast.error(messageErreurOutillage(resultat.code, isPt))
       return
     }
     toast.success(isPt ? `« ${saisi.nom} » guardado.` : `« ${saisi.nom} » enregistré.`)
-    onFini(true)
+    onFini()
   }
 
   return (
@@ -67,7 +68,7 @@ function FormulairePoint({ point, isPt, envoyer, onFini }: Readonly<{
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
         <button type="button" className="v5-btn v5-btn-p" disabled={envoi} onClick={() => { void enregistrer() }}>{isPt ? 'Guardar' : 'Enregistrer'}</button>
-        <button type="button" className="v5-btn" disabled={envoi} onClick={() => onFini(false)}>{isPt ? 'Cancelar' : 'Annuler'}</button>
+        <button type="button" className="v5-btn" disabled={envoi} onClick={onFini}>{isPt ? 'Cancelar' : 'Annuler'}</button>
       </div>
     </div>
   )
@@ -76,26 +77,16 @@ function FormulairePoint({ point, isPt, envoyer, onFini }: Readonly<{
 export function OngletLocais({ contexte, isPt, envoyer, recharger }: Readonly<Props>) {
   const [edition, setEdition] = useState<{ point: PointOutillage | null } | null>(null)
   const [aSupprimer, setASupprimer] = useState<string | null>(null)
-  const [envoi, setEnvoi] = useState(false)
+  const { envoi, supprimerPoint } = useActionsOutillage({ envoyer, recharger })
   const parId = useParId(contexte.outils)
-  const combien = (e: Emplacement) => contexte.outils.filter(o => estA(o, e, parId)).length
-  const obrasOccupees = contexte.lieux
-    .map(l => ({ ...l, n: combien({ type: 'chantier', id: l.id }) }))
-    .filter(l => l.n > 0)
-    .sort((a, b) => triObras(nomObra(a), nomObra(b)))
+  const obras = obrasOccupees(contexte, parId)
 
   async function supprimer(p: PointOutillage) {
-    if (envoi) return
-    setEnvoi(true)
-    const resultat = await envoyer({ action: 'supprimer_point', id: p.id })
-    setEnvoi(false)
+    const resultat = await supprimerPoint(p.id)
+    if (!resultat) return
     setASupprimer(null)
-    if (!resultat.ok) {
-      toast.error(messageErreurOutillage(resultat.code, isPt))
-      return
-    }
-    toast.success(isPt ? `« ${p.nom} » apagado.` : `« ${p.nom} » supprimé.`)
-    await recharger()
+    if (resultat.ok) toast.success(isPt ? `« ${p.nom} » apagado.` : `« ${p.nom} » supprimé.`)
+    else toast.error(messageErreurOutillage(resultat.code, isPt))
   }
 
   return (
@@ -110,7 +101,7 @@ export function OngletLocais({ contexte, isPt, envoyer, recharger }: Readonly<Pr
                 : 'Le dépôt de la société : tout ce qui n’est ni sur un chantier, ni à un point de chantier, ni dans un véhicule.'}
             </div>
           </div>
-          <span className="v5-badge v5-badge-gray">{elements(combien(DEPOT), isPt)}</span>
+          <span className="v5-badge v5-badge-gray">{elements(nombreA(DEPOT, contexte.outils, parId), isPt)}</span>
         </div>
       </div>
 
@@ -128,10 +119,7 @@ export function OngletLocais({ contexte, isPt, envoyer, recharger }: Readonly<Pr
       {edition && (
         <FormulairePoint
           key={edition.point?.id ?? 'nouveau'} point={edition.point} isPt={isPt} envoyer={envoyer}
-          onFini={(enregistre) => {
-            setEdition(null)
-            if (enregistre) void recharger()
-          }}
+          recharger={recharger} onFini={() => setEdition(null)}
         />
       )}
 
@@ -144,7 +132,8 @@ export function OngletLocais({ contexte, isPt, envoyer, recharger }: Readonly<Pr
       )}
 
       {contexte.points.map(p => {
-        const n = combien({ type: 'point', id: p.id })
+        const n = nombreA({ type: 'point', id: p.id }, contexte.outils, parId)
+        const retour = retourAuDepot(n, isPt)
         return (
           <div key={p.id} className="v5-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'flex-start' }}>
@@ -158,9 +147,7 @@ export function OngletLocais({ contexte, isPt, envoyer, recharger }: Readonly<Pr
               {aSupprimer === p.id ? (
                 <>
                   <span style={{ marginRight: 6 }}>
-                    {isPt
-                      ? `Apagar « ${p.nom} »?${n > 0 ? ` ${n === 1 ? 'O elemento que lá está volta' : `Os ${n} elementos que lá estão voltam`} para o Armazém.` : ''}`
-                      : `Supprimer « ${p.nom} » ?${n > 0 ? ` ${n === 1 ? 'L’élément qui s’y trouve revient' : `Les ${n} éléments qui s’y trouvent reviennent`} au dépôt.` : ''}`}
+                    {`${isPt ? `Apagar « ${p.nom} »?` : `Supprimer « ${p.nom} » ?`}${retour && ` ${retour}`}`}
                   </span>
                   <button type="button" className="v5-btn v5-btn-sm v5-btn-d" disabled={envoi} onClick={() => { void supprimer(p) }}>{isPt ? 'Sim, apagar' : 'Oui, supprimer'}</button>{' '}
                   <button type="button" className="v5-btn v5-btn-sm" disabled={envoi} onClick={() => setASupprimer(null)}>{isPt ? 'Não' : 'Non'}</button>
@@ -176,15 +163,15 @@ export function OngletLocais({ contexte, isPt, envoyer, recharger }: Readonly<Pr
         )
       })}
 
-      {obrasOccupees.length > 0 && (
+      {obras.length > 0 && (
         <>
           <div className="v5-st" style={{ margin: 0 }}>{isPt ? 'Obras com material' : 'Chantiers avec du matériel'}</div>
           <div className="v5-card carte-tableau" style={{ padding: 0 }}>
             <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-              {obrasOccupees.map(l => (
+              {obras.map(l => (
                 <li key={l.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: 8, borderBottom: '1px solid #f3f3f3', fontSize: 13 }}>
-                  <span><span aria-hidden="true">🏗️ </span>{nomObra(l)}</span>
-                  <span className="v5-badge v5-badge-gray">{elements(l.n, isPt)}</span>
+                  <span><span aria-hidden="true">🏗️ </span>{l.nom}</span>
+                  <span className="v5-badge v5-badge-gray">{elements(l.nombre, isPt)}</span>
                 </li>
               ))}
             </ul>

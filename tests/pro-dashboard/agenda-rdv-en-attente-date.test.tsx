@@ -40,7 +40,7 @@ function monter(enAttente: object = EN_ATTENTE, fiche: object | null = null, aut
   const rien = vi.fn()
   render(
     <CalendarSection
-      artisan={null} bookings={[]} services={[]} pendingBookings={[enAttente] as never} completedBookings={[]} totalRevenue={0}
+      artisan={null} bookings={[]} services={[]} pendingBookings={[enAttente] as never} completedBookings={[]}
       calendarView="week" setCalendarView={rien} selectedDay="2026-12-16" setSelectedDay={rien}
       showNewRdv={false} setShowNewRdv={rien} newRdv={{ client_name: '', service_id: '', date: '', time: '', address: '', notes: '', phone: '', duration: '' }} setNewRdv={rien}
       showAbsenceModal={false} setShowAbsenceModal={rien} newAbsence={{ start_date: '', end_date: '', reason: '', label: '' }} setNewAbsence={rien}

@@ -67,7 +67,7 @@ const primeiraFrase = (cidade: string) => ({ 'ponte-de-lima': PRIMEIRA_FRASE_PON
 const VERBA_2_27 = 'verba 2.27 (empreitadas de beneficiação, remodelação, renovação, restauro, reparação ou conservação de imóveis ou partes autónomas destes afetos à habitação; os materiais incorporados pagam 23% quando excedem 20% do valor global da prestação de serviços)'
 /** Exemple : simple multiplication par une surface nommée, jamais un devis. */
 const EXEMPLO_150 = '7 950 a 8 700 €, sem IVA (8 427 a 10 701 € com IVA)'
-const RESERVA = 'preço final depende da espessura do isolamento, do estado e do acesso da fachada'
+const RESERVA = 'preço final depende da espessura do isolamento, do estado da fachada e das condições de acesso'
 /** Ancienne réponse sans prix de Braga, Aveiro et Ovar (27/10), retirée le 28/10/2026. */
 const RESPOSTA_SEM_PRECO_RETIRADA = 'O preço do capoto (sistema ETICS) depende da área e da espessura do isolamento, do estado e do acesso da fachada. O orçamento é gratuito.'
 /** Fourchettes, totaux et délais de retour de référence retirés. */

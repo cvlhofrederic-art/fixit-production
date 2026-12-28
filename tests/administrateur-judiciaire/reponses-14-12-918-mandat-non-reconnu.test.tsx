@@ -2,21 +2,19 @@ import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { ReactElement } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEMO_COPROPRIETES } from '@/components/administrateur-judiciaire/data/coproprietes'
 import { DossierJuridictionnelModule } from '@/components/administrateur-judiciaire/modules/pilotage/DossierJuridictionnel'
 import { PriseFonctionModule } from '@/components/administrateur-judiciaire/modules/pilotage/PriseFonction'
-import { ToastContext } from '@/components/administrateur-judiciaire/ui/toast'
 import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-store'
-import { repoMandats } from '@/lib/administrateur-judiciaire/db/repositories'
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { acteExpressNotificationOrdonnance } from '@/lib/administrateur-judiciaire/domain/actes/actes-express'
 import { genererActeJuge, type ActeJugeRedige } from '@/lib/administrateur-judiciaire/domain/actes/actes-juge'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
+import { fonderVillaMontaigne, push, rendre } from './aide-villa-montaigne'
 import { revivre, type CasOracle } from './oracle'
 
 /**
@@ -109,23 +107,6 @@ describe('#918 · d4 (4) et (6) — rapport au juge d’un mandat non reconnu', 
 })
 
 // (1), (3) et (5) Écrans « Prise de fonction » et « Dossier juridictionnel », Villa Montaigne (fondement écrit pour l'essai)
-const push = vi.fn()
-
-async function rendre(element: ReactElement): Promise<void> {
-  await act(async () => {
-    render(<ToastContext.Provider value={{ push, dismiss: vi.fn() }}>{element}</ToastContext.Provider>)
-  })
-}
-
-/** Le mandat de démonstration de Villa Montaigne (C4) reçoit le fondement donné ; le store relit la base. */
-async function fonderVillaMontaigne(fondement: string): Promise<void> {
-  const mandat = (await repoMandats.list()).find((m) => m.coproprieteId === 'C4')
-  if (!mandat) throw new Error('Mandat de démonstration de Villa Montaigne introuvable.')
-  await repoMandats.update(mandat.id, { fondement })
-  useDonneesStore.setState({ loaded: false, loading: false })
-  await useDonneesStore.getState().loadAll()
-}
-
 /** Chiffre du haut (Kpis) dont le libellé est donné : nombre et ligne du dessous. */
 const chiffre = (libelle: string): { num: string; sub: string } => {
   const carte = Array.from(document.querySelectorAll('.kpi')).find((k) => k.querySelector('.lbl')?.textContent === libelle)

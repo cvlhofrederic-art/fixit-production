@@ -22,7 +22,7 @@ est injecté dans les pages de vitfix.io ; `estAppMobile()` (`lib/app-mobile.ts`
   tableau de bord. Même décision pour les deux chemins d'entrée : le middleware pour une session déjà ouverte au
   démarrage, la table des destinations pour une connexion au formulaire ou par Google. Aucun autre rôle de compte
   n'est touché. Le module du pointage sait déjà qu'il tourne dans l'appli (`appliNative()`,
-  `components/dashboard/btp/pointage/arrierePlan.ts`, lu par `useArrierePlan` depuis `OngletPointer`) : c'est là
+  `components/dashboard/btp/pointage/arrierePlan.ts`, lu par `useArrierePlan` depuis `usePointer`) : c'est là
   que s'affiche le pointage « téléphone en poche » (géorepérage du système, `@capgo/background-geolocation`), sur
   iPhone seulement depuis le 26/11/2026 (voir « Téléphone en poche retiré de l'appli Android » plus bas).
 - **Portée exacte de cette règle** : le middleware ne peut pas distinguer l'appli d'un navigateur (`estAppMobile()`
@@ -341,17 +341,22 @@ relancer en `draft`.
   formulaire disent la même chose que cette page : les fichiers du compte (photo de profil, logo, photos de chantier,
   documents de Conformité, photos des Références chantiers, justificatifs d'inscription) et ses sessions de suivi GPS
   (type Localisation : position, nom affiché, intitulé et adresse de l'intervention, liens des photos, heure de
-  départ), quel que soit leur âge, sont effacés avec lui ; les fichiers les plus anciens, rangés hors du dossier du
+  départ), quel que soit leur âge, sont effacés avec lui ; pour une société, les documents de ses salariés et de
+  l'entreprise, ses notes de frais et leurs justificatifs et les documents pour l'équipe de ses chantiers aussi, jamais
+  avec le compte d'un salarié (la page invite à les télécharger avant, sur vitfix.io : pas d'archive ZIP dans l'appli) ;
+  les fichiers les plus anciens, rangés hors du dossier du
   compte, sont effacés à la main par le support dans les 30 jours, après vérification (réponse 207 : le support en est
   prévenu par un e-mail que la route envoie avant de répondre ; docs/conformite/sentry-alerts.md, alerte 8 — l'alerte
   Sentry, elle, ne part pas du Worker) ; une demande par e-mail ou un compte refusé en ligne suit la même procédure, à
   la main (même document, « Suppression faite à la main »). Conservés, avec leur durée et leur raison : devis et
   factures, leur numérotation et leurs brouillons, avec le profil professionnel qu'ils désignent réduit aux mentions de
   l'émetteur que portent ces documents (nom, forme juridique, capital, adresse, identifiants légaux, assurance et
-  médiateur), et les autres pièces comptables d'une société (10 ans, la loi), les chantiers auxquels ces documents se
+  médiateur), et les autres pièces comptables d'une société (dépenses saisies dans les chantiers, situations de travaux,
+  retenues de garantie : 10 ans, la loi), les chantiers auxquels ces documents se
   rattachent (titre, dates, budget, statut, taux et montants et rayon du pointage, sans client, adresse, description, équipe ni
   position : 10 ans, comme eux), ce qu'un salarié a fait pour sa société (à
-  elle, qui le gère : pointages et leur position compris) et le journal de sécurité (1 an : export des données et
+  elle, qui le gère : pointages et leur position, notes de frais et documents de sa fiche compris) et le journal de
+  sécurité (1 an : export des données et
   demande de suppression). Une copie d'un fichier effacé peut rester dans un
   cache 24 heures au plus (un an pour une photo ou un logo envoyé avant la mise en production de ce correctif) : l'offre
   FREE de Supabase n'invalide pas le cache à l'effacement. Relevé de la production du 27/11/2026 : aucune session de
@@ -391,8 +396,9 @@ relancer en `draft`.
 - **Avant de donner l'adresse de la page à Google Play** : valider le cas B de la procédure du support avec le
   comptable (docs/conformite/sentry-alerts.md, liste d'actions) : colonnes gardées dans la fiche (assurance, médiateur,
   forme juridique, capital), compte qui n'a que la numérotation ou que des brouillons, conservation des brouillons,
-  colonnes gardées des chantiers que désignent les documents conservés, forme de la fermeture du compte. La page
-  annonce l'état d'aujourd'hui ; la réaligner sur la décision.
+  colonnes gardées des chantiers que désignent les documents conservés, forme de la fermeture du compte, effacement
+  des notes de frais et de leurs justificatifs avec le compte de la société. La page annonce l'état d'aujourd'hui ; la
+  réaligner sur la décision.
 - **Avant de donner l'adresse de la page à Google Play** : appliquer en production
   `supabase/migrations/20261128c_suppression_compte_avis_rapports_messages.sql` (Frédéric clique Run ; le plus simple,
   juste après la 20261128b ; elle ne dépend d'aucune version du site, aucun retour arrière n'est nécessaire). Relevé du

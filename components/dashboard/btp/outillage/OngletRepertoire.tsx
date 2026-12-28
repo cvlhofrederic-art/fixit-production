@@ -1,16 +1,14 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
-import {
-  CATEGORIES_OUTIL, ORDRE_GROUPES, correspondRecherche, groupeDe, parGroupe,
-  type CategorieOutil, type ContexteOutillage, type GroupeOutil, type OutilEcran, type VerificationEcran,
-} from '@/lib/btp/outillage-regles'
-import { emplacementDuChoix } from '@/lib/btp/outillage-emplacements'
-import type { EnvoyerOutillage } from './useOutillage'
-import { BarreDeplacement, ChoixEmplacement, estA, ouEst, useParId } from './emplacements'
-import { FormulaireElement, brouillonNeuf, type Brouillon } from './FormulaireElement'
-import { iconeGroupe, jourEtDate, libelleGroupe, messageErreurOutillage } from './textes'
+import { useActionsOutillage, type EnvoyerOutillage } from '@/hooks/dashboard/useOutillage'
+import { useInventaireOutillage, useSelectionOutils } from '@/hooks/dashboard/useInventaireOutillage'
+import type { ContexteOutillage, OutilEcran, VerificationEcran } from '@/lib/btp/outillage-regles'
+import { derniereMention, type BrouillonOutil } from '@/lib/btp/outillage-ecran'
+import { iconeGroupe, jourEtDate, libelleGroupe, messageErreurOutillage } from '@/lib/btp/outillage-textes'
+import { BarreDeplacement, ChoixEmplacement, ouEst } from './emplacements'
+import { FormulaireElement } from './FormulaireElement'
 
 // Onglet « Ferramentas » (gestion) : les outils de la société (les viaturas ont leur onglet depuis le 28/11/2026),
 // rangés par catégorie (ferramentas de mão, andaimes…), où ils sont (armazém, obra, ponto de obra ou viatura), leur
@@ -20,17 +18,6 @@ import { iconeGroupe, jourEtDate, libelleGroupe, messageErreurOutillage } from '
 // passées.
 
 const GRIS = '#555'
-
-/** Ce que dit de cet élément la vérification la plus récente qui le cite (les vérifications arrivent de la plus récente). */
-export function derniereMention(outilId: string, verifications: readonly VerificationEcran[]): { vendredi: string; manque: boolean; enPanne: boolean; compte: string } | null {
-  for (const v of verifications) {
-    const ligne = v.lignes.find(l => l.outilId === outilId)
-    // « 3/4 » pour un lot dont une partie seulement manque.
-    const compte = ligne && ligne.attendus > 1 && ligne.presents < ligne.attendus ? ` ${ligne.presents}/${ligne.attendus}` : ''
-    if (ligne) return { vendredi: v.vendredi, manque: ligne.presents < ligne.attendus, enPanne: ligne.enPanne, compte }
-  }
-  return null
-}
 
 /** Badge de la dernière vérification d'un élément, ou un tiret. */
 export function BadgeMention({ outilId, verifications, isPt }: Readonly<{ outilId: string; verifications: readonly VerificationEcran[]; isPt: boolean }>) {
@@ -56,60 +43,22 @@ interface Props {
 }
 
 export function OngletRepertoire({ contexte, isPt, envoyer, recharger }: Readonly<Props>) {
-  const [recherche, setRecherche] = useState('')
-  const [filtreGroupe, setFiltreGroupe] = useState<'' | GroupeOutil>('')
-  const [filtreLieu, setFiltreLieu] = useState('')
-  const [edition, setEdition] = useState<{ element: OutilEcran | null; initial?: Brouillon } | null>(null)
+  const {
+    parId, outils, recherche, setRecherche, filtreLieu, setFiltreLieu, groupeActif, setFiltreGroupe, groupesDuRepertoire,
+    trouves, groupes, nombreDans, sansCategorie, brouillonDesFiltres,
+  } = useInventaireOutillage(contexte, isPt)
+  const [edition, setEdition] = useState<{ element: OutilEcran | null; initial?: BrouillonOutil } | null>(null)
   const [aRetirer, setARetirer] = useState<string | null>(null)
-  const [selection, setSelection] = useState<ReadonlySet<string>>(new Set())
-  const [envoi, setEnvoi] = useState(false)
-
-  const parId = useParId(contexte.outils)
-  const outils = useMemo(() => contexte.outils.filter(o => o.type === 'outil'), [contexte.outils])
-  // Lieu et recherche d'abord (le nombre de chaque catégorie en dépend), puis la catégorie choisie.
-  const trouves = useMemo(() => {
-    const lieu = filtreLieu ? emplacementDuChoix(filtreLieu) : null
-    return outils
-      .filter(o => !lieu || estA(o, lieu, parId))
-      .filter(o => correspondRecherche(recherche, [o.nom, o.reference, o.notes, libelleGroupe(groupeDe(o), isPt)]))
-  }, [outils, filtreLieu, parId, recherche, isPt])
-  // Boutons de catégorie : celles qui ont au moins un outil. Une catégorie choisie qui s'est vidée (dernier outil
-  // « Sem categoria » classé, dernier andaime retiré) ne filtre plus : l'écran revient à « Tudo ».
-  const groupesDuRepertoire = ORDRE_GROUPES.filter(g => g !== 'vehicule' && outils.some(o => groupeDe(o) === g))
-  const groupeActif: '' | GroupeOutil = filtreGroupe && groupesDuRepertoire.includes(filtreGroupe) ? filtreGroupe : ''
-  const groupes = useMemo(() => parGroupe(trouves.filter(o => !groupeActif || groupeDe(o) === groupeActif)), [trouves, groupeActif])
   const affiches = groupes.flatMap(g => g.outils)
-  const nombreDans = (g: GroupeOutil) => trouves.filter(o => groupeDe(o) === g).length
-  const sansCategorie = outils.filter(o => groupeDe(o) === 'sans').length
-  // La sélection ne garde que des outils encore affichés (un filtre changé les retire).
-  const selectionnes = affiches.filter(o => selection.has(o.id)).map(o => o.id)
-  const tousCoches = affiches.length > 0 && selectionnes.length === affiches.length
-
-  const basculer = (id: string) => setSelection(s => {
-    const suite = new Set(s)
-    if (suite.has(id)) suite.delete(id)
-    else suite.add(id)
-    return suite
-  })
-
-  /** Nouvel outil : dans la catégorie et à l'emplacement que montrent les filtres, s'il y en a. */
-  function nouveau() {
-    const categorie = (CATEGORIES_OUTIL as readonly string[]).includes(groupeActif) ? groupeActif as CategorieOutil : null
-    setEdition({ element: null, initial: brouillonNeuf(filtreLieu || undefined, categorie) })
-  }
+  const selection = useSelectionOutils(affiches)
+  const { envoi, retirer: envoyerLeRetrait } = useActionsOutillage({ envoyer, recharger })
 
   async function retirer(o: OutilEcran) {
-    if (envoi) return
-    setEnvoi(true)
-    const resultat = await envoyer({ action: 'retirer', id: o.id })
-    setEnvoi(false)
+    const resultat = await envoyerLeRetrait(o.id)
+    if (!resultat) return
     setARetirer(null)
-    if (!resultat.ok) {
-      toast.error(messageErreurOutillage(resultat.code, isPt))
-      return
-    }
-    toast.success(isPt ? `« ${o.nom} » retirado do inventário.` : `« ${o.nom} » retiré du répertoire.`)
-    await recharger()
+    if (resultat.ok) toast.success(isPt ? `« ${o.nom} » retirado do inventário.` : `« ${o.nom} » retiré du répertoire.`)
+    else toast.error(messageErreurOutillage(resultat.code, isPt))
   }
 
   return (
@@ -124,7 +73,7 @@ export function OngletRepertoire({ contexte, isPt, envoyer, recharger }: Readonl
           contexte={contexte} isPt={isPt} valeur={filtreLieu} onChange={setFiltreLieu} filtre className="v5-filter-sel"
           ariaLabel={isPt ? 'Filtrar por localização' : 'Filtrer par emplacement'}
         />
-        <button type="button" className="v5-btn v5-btn-p" disabled={edition !== null} onClick={nouveau}>
+        <button type="button" className="v5-btn v5-btn-p" disabled={edition !== null} onClick={() => setEdition({ element: null, initial: brouillonDesFiltres() })}>
           {isPt ? '+ Adicionar ferramenta' : '+ Ajouter un outil'}
         </button>
       </div>
@@ -156,16 +105,13 @@ export function OngletRepertoire({ contexte, isPt, envoyer, recharger }: Readonl
       {edition && (
         <FormulaireElement
           key={edition.element?.id ?? 'nouveau'} type="outil" element={edition.element} initial={edition.initial} contexte={contexte} isPt={isPt} envoyer={envoyer}
-          onFini={(enregistre) => {
-            setEdition(null)
-            if (enregistre) void recharger()
-          }}
+          recharger={recharger} onFini={() => setEdition(null)}
         />
       )}
 
       <BarreDeplacement
-        ids={selectionnes} contexte={contexte} isPt={isPt} envoyer={envoyer}
-        onFait={() => { setSelection(new Set()); void recharger() }} onAnnuler={() => setSelection(new Set())}
+        ids={selection.ids} contexte={contexte} isPt={isPt} envoyer={envoyer} recharger={recharger}
+        onFait={selection.vider} onAnnuler={selection.vider}
       />
 
       {outils.length === 0 && !edition && (
@@ -183,8 +129,8 @@ export function OngletRepertoire({ contexte, isPt, envoyer, recharger }: Readonl
               <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--tv-border, #eee)' }}>
                 <th style={{ padding: 8, width: 28 }}>
                   <input
-                    type="checkbox" checked={tousCoches} aria-label={isPt ? 'Selecionar todas as ferramentas mostradas' : 'Sélectionner tous les outils affichés'}
-                    onChange={() => setSelection(tousCoches ? new Set() : new Set(affiches.map(o => o.id)))}
+                    type="checkbox" checked={selection.tousCoches} aria-label={isPt ? 'Selecionar todas as ferramentas mostradas' : 'Sélectionner tous les outils affichés'}
+                    onChange={selection.toutBasculer}
                   />
                 </th>
                 <th style={{ padding: 8 }}>{isPt ? 'Ferramenta' : 'Outil'}</th>
@@ -203,9 +149,9 @@ export function OngletRepertoire({ contexte, isPt, envoyer, recharger }: Readonl
                   </th>
                 </tr>
                 {g.outils.map(o => (
-                  <tr key={o.id} style={{ borderBottom: '1px solid #f3f3f3', background: selection.has(o.id) ? 'var(--tv-primary-bg, #eff6ff)' : undefined }}>
+                  <tr key={o.id} style={{ borderBottom: '1px solid #f3f3f3', background: selection.coche(o.id) ? 'var(--tv-primary-bg, #eff6ff)' : undefined }}>
                     <td style={{ padding: 8 }}>
-                      <input type="checkbox" checked={selection.has(o.id)} onChange={() => basculer(o.id)} aria-label={isPt ? `Selecionar ${o.nom}` : `Sélectionner ${o.nom}`} />
+                      <input type="checkbox" checked={selection.coche(o.id)} onChange={() => selection.basculer(o.id)} aria-label={isPt ? `Selecionar ${o.nom}` : `Sélectionner ${o.nom}`} />
                     </td>
                     <td style={{ padding: 8 }}>
                       <div style={{ fontWeight: 600 }}><span aria-hidden="true">{iconeGroupe(g.groupe)} </span>{o.nom}</div>

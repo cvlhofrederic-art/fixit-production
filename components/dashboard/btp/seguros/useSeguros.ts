@@ -24,12 +24,16 @@ export function useSeguros() {
   const [erreur, setErreur] = useState<string | null>(null)
   const fuseau = useMemo(fuseauDuTelephone, [])
   const monte = useRef(true)
+  // Deux lectures peuvent se croiser : la plus ancienne ne connaît pas le dernier changement, elle ne doit pas l'effacer.
+  const derniereLecture = useRef(0)
 
   const recharger = useCallback(async (): Promise<void> => {
+    const lecture = ++derniereLecture.current
+    const utile = () => monte.current && lecture === derniereLecture.current
     try {
       const res = await fetch(`${URL_SEGUROS}?fuseau=${encodeURIComponent(fuseau)}`, { headers: await enTetes(), cache: 'no-store' })
       const corps = await res.json().catch(() => null) as (ContexteSeguros & { error?: string }) | null
-      if (!monte.current) return
+      if (!utile()) return
       if (!res.ok || !corps) {
         setErreur(res.status === 403 ? (corps?.error ?? 'acces_refuse') : 'chargement')
         return
@@ -38,9 +42,9 @@ export function useSeguros() {
       setErreur(null)
     } catch (err) {
       console.warn('[btp/seguros] chargement impossible :', err instanceof Error ? err.message : err)
-      if (monte.current) setErreur('reseau')
+      if (utile()) setErreur('reseau')
     } finally {
-      if (monte.current) setChargement(false)
+      if (utile()) setChargement(false)
     }
   }, [fuseau])
 

@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { toast } from 'sonner'
+import { useState } from 'react'
+import { usePortailClient } from '@/hooks/dashboard/usePortailClient'
 import { useLocale } from '@/lib/i18n/context'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
 import { Users, ExternalLink, Mail, Phone, MapPin, HardHat, ToggleLeft, ToggleRight, Eye, Clock, ChevronDown, ChevronUp } from 'lucide-react'
@@ -17,26 +17,6 @@ interface ChantierItem {
   statut: string
   description: string
   equipe: string
-}
-
-interface PortalClient {
-  name: string
-  email: string
-  phone: string
-  address: string
-  type: 'particulier' | 'syndic' | 'societe'
-  chantiers: ChantierItem[]
-  portalActive: boolean
-  lastConsultation: string | null
-}
-
-// Contact info dérivé des champs du chantier (plus de données fictives hardcodées)
-function getContactFromChantier(ch: ChantierItem): { email: string; phone: string; type: 'particulier' | 'syndic' | 'societe' } {
-  const name = (ch.client || '').toLowerCase()
-  const type = name.includes('syndic') || name.includes('copro') ? 'syndic' as const
-    : name.includes('sci') || name.includes('sas') || name.includes('sarl') ? 'societe' as const
-    : 'particulier' as const
-  return { email: (ch as any).client_email || '', phone: (ch as any).client_phone || '', type }
 }
 
 function getTypeBadge(type: string, isPt: boolean): { label: string; cls: string } {
@@ -70,69 +50,7 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
   })
   const [expandedClient, setExpandedClient] = useState<string | null>(null)
 
-  // Build clients from chantiers
-  const clients: PortalClient[] = []
-  const clientMap = new Map<string, PortalClient>()
-
-  for (const ch of chantiers) {
-    if (!ch.client) continue
-    const existing = clientMap.get(ch.client)
-    if (existing) {
-      existing.chantiers.push(ch)
-    } else {
-      const contact = getContactFromChantier(ch)
-      const client: PortalClient = {
-        name: ch.client,
-        email: contact.email,
-        phone: contact.phone,
-        address: ch.adresse || '',
-        type: contact.type,
-        chantiers: [ch],
-        portalActive: portalStates[ch.client] || false,
-        lastConsultation: null,
-      }
-      clientMap.set(ch.client, client)
-      clients.push(client)
-    }
-  }
-
-  // Also sync to manual clients in localStorage
-  useEffect(() => {
-    if (clients.length === 0 || !artisanId) return
-    const storageKey = `fixit_manual_clients_${artisanId}`
-    let existing: any[] = []
-    try { existing = JSON.parse(localStorage.getItem(storageKey) || '[]') } catch {
-      // Liste illisible : la réécrire avec les seuls clients des obras effacerait les autres. Elle reste telle quelle.
-      toast.error(isPt
-        ? 'Lista de clientes ilegível: os clientes das obras não foram acrescentados.'
-        : 'Liste des clients illisible : les clients des chantiers n’y ont pas été ajoutés.')
-      return
-    }
-
-    const existingNames = new Set(existing.map((c: any) => c.name))
-    let added = false
-
-    for (const client of clients) {
-      if (!existingNames.has(client.name)) {
-        existing.push({
-          id: `chantier_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-          name: client.name,
-          email: client.email,
-          phone: client.phone,
-          type: client.type === 'syndic' ? 'syndic' : client.type === 'societe' ? 'societe' : 'particulier',
-          mainAddress: client.address,
-          mainAddressLabel: isPt ? (client.type === 'societe' ? 'Sede social' : 'Domicílio') : (client.type === 'societe' ? 'Siège social' : 'Domicile'),
-          notes: isPt ? `Cliente proveniente das obras (${client.chantiers.map(c => c.titre).join(', ')})` : `Client issu des chantiers BTP (${client.chantiers.map(c => c.titre).join(', ')})`,
-          source: 'manual',
-        })
-        added = true
-      }
-    }
-
-    if (added) {
-      localStorage.setItem(storageKey, JSON.stringify(existing))
-    }
-  }, [clients.length, artisanId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const { clients } = usePortailClient({ artisanId, obras: chantiers, isPt })
 
   const togglePortal = (clientName: string) => {
     const updated = { ...portalStates, [clientName]: !portalStates[clientName] }

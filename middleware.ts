@@ -22,8 +22,12 @@ import { isSeoPublicRoute } from '@/lib/seo/routes-publiques'
 const SUPPORTED_LOCALES = ['fr', 'pt', 'en', 'nl', 'es']
 const DEFAULT_LOCALE = 'fr'
 // Langues sous lesquelles next.config.ts réécrit les pages communes de app/(commun)/ (connexion, tableaux de bord,
-// espaces syndic et copropriétaire). EN, NL et ES n'en ont pas : leurs redirections vers ces pages visent /pt/.
+// espaces syndic et copropriétaire). EN, NL et ES n'en ont pas : leurs redirections vers ces pages visent /pt/, comme
+// une adresse sans langue (invitation d'une équipe, bouton d'un e-mail, lien de gestion d'une annonce de travaux :
+// /marches/, en FR et PT aussi), qui répondait 404 sous /en/, /nl/ et /es/.
 const LANGUES_PAGES_COMMUNES = ['fr', 'pt']
+const PAGE_COMMUNE = /^\/(?:auth|pro|client|syndic|coproprietaire|administrateur-judiciaire|vitfixsignal|confirmation|marches)(?:\/|$)/
+const langueDePageCommune = (locale: string) => (LANGUES_PAGES_COMMUNES.includes(locale) ? locale : 'pt')
 
 function getLocaleFromPath(pathname: string): string | null {
   for (const locale of SUPPORTED_LOCALES) {
@@ -345,7 +349,7 @@ export async function middleware(request: NextRequest) {
       //   developers.google.com/search/blog/2013/04/x-default-hreflang-for-international-pages
       locale = detectPreferredLocale(request)
       const url = request.nextUrl.clone()
-      url.pathname = `/${locale}${pathname}`
+      url.pathname = `/${PAGE_COMMUNE.test(pathname) ? langueDePageCommune(locale) : locale}${pathname}`
       const response = NextResponse.redirect(url, 302)
       response.headers.set('Vary', 'Accept-Language')
       poserCookieLangue(request, response, locale)
@@ -457,8 +461,7 @@ export async function middleware(request: NextRequest) {
     const separateur = path.indexOf('?')
     const chemin = separateur === -1 ? path : path.slice(0, separateur)
     const requete = separateur === -1 ? null : path.slice(separateur + 1)
-    const langueCible = LANGUES_PAGES_COMMUNES.includes(locale) ? locale : 'pt'
-    url.pathname = isInternalRoute ? chemin : `/${langueCible}${chemin}`
+    url.pathname = isInternalRoute ? chemin : `/${langueDePageCommune(locale)}${chemin}`
     if (requete !== null) url.search = requete
     else if (viderRequete) url.search = ''
     const resp = NextResponse.redirect(url)
@@ -510,7 +513,7 @@ export async function middleware(request: NextRequest) {
     if (role === 'artisan') return localeRedirect('/artisan/dashboard')
     if (['pro_societe', 'pro_conciergerie', 'pro_gestionnaire'].includes(role || '')) return localeRedirect('/pro/dashboard')
     if (isSyndicRole(role)) return localeRedirect('/syndic/dashboard')
-    if (role === 'coproprio') return localeRedirect('/coproprietaire/dashboard')
+    if (role === 'coproprio' || role === 'locataire') return localeRedirect('/coproprietaire/dashboard')
     return localeRedirect('/client/dashboard')
   }
 

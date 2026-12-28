@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   title: `Profissionais perto de mim: ${SERVICES.length} serviços em ${CITIES.length} concelhos`,
   description: `Eletricista, canalizador, pintor ou faz-tudo perto de si: ${SERVICES.length} serviços em ${concelhosDaGrelha('curta')}. Orçamento grátis.`,
   openGraph: {
-    title: 'Profissionais Perto de Mim : VITFIX',
+    title: 'Profissionais Perto de Mim: VITFIX',
     description: `Encontre um profissional verificado perto de si em ${concelhosDaGrelha('curta')}.`,
     siteName: 'VITFIX',
     locale: 'pt_PT',

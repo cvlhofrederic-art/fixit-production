@@ -120,6 +120,7 @@ describe('redirections depuis EN, NL et ES : vers les pages PT', () => {
     ['/es/', 'pro_societe', '/pt/pro/dashboard'],
     ['/en/', 'syndic', '/pt/syndic/dashboard'],
     ['/nl/', 'coproprio', '/pt/coproprietaire/dashboard'],
+    ['/es/', 'locataire', '/pt/coproprietaire/dashboard'],
     ['/en/auth/login', 'artisan', '/pt/artisan/dashboard'],
   ])('compte connecté sur %s (%s) → %s', async (chemin, role, attendu) => {
     connecte(role)
@@ -143,6 +144,16 @@ describe('redirections depuis EN, NL et ES : vers les pages PT', () => {
     connecte('artisan')
     expect(await visiter('/fr/')).toMatchObject({ statut: 307, vers: '/fr/artisan/dashboard' })
     expect(await visiter('/pt/')).toMatchObject({ statut: 307, vers: '/pt/artisan/dashboard' })
+  })
+})
+
+// Accueil et connexion : le locataire, invité par le syndic comme le copropriétaire, partait sur l'espace client.
+describe('résident connecté (copropriétaire ou locataire) : vers l’espace de sa copropriété', () => {
+  it.each(['coproprio', 'locataire'])('%s', async (role) => {
+    connecte(role)
+    expect(await visiter('/fr/')).toMatchObject({ statut: 307, vers: '/fr/coproprietaire/dashboard' })
+    expect(await visiter('/pt/auth/login')).toMatchObject({ statut: 307, vers: '/pt/coproprietaire/dashboard' })
+    expect(await visiter('/fr/coproprietaire/dashboard/')).toMatchObject({ statut: 200, vers: null })
   })
 })
 

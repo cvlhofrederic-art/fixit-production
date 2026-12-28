@@ -34,9 +34,9 @@ piégé ne peut que faire changer le mot de passe du compte de l'attaquant.
 
 Détails :
 
-- langue de la page : celle du chemin (le middleware préfixe le lien sans langue par la langue du visiteur et la
-  transmet par l'en-tête `x-locale`), puis le cookie `locale`, sinon fr ; en, nl et es → pt (pages communes seulement
-  en fr et pt, règles `/:locale(en|nl|es)/auth/confirm` de `next.config.ts`) ;
+- langue de la page : celle du chemin (le middleware préfixe le lien sans langue par celle du visiteur, pt s'il est en,
+  nl ou es, et la transmet par l'en-tête `x-locale`), puis le cookie `locale`, sinon fr ; en, nl et es → pt (pages
+  communes seulement en fr et pt, règles `/:locale(en|nl|es)/auth/confirm` de `next.config.ts`) ;
 - lien incomplet, malformé ou d'un autre `type` : `?erreur=lien-invalide` (« lien expiré » tout de suite) ou page de
   connexion ; la destination ne vient jamais du lien (`next`, `redirect_to` ignorés) ;
 - `POST /api/auth/update-password` : refusé depuis une autre origine (middleware), cookie SameSite=Lax jamais envoyé par un POST venu d'un autre site ; 10
