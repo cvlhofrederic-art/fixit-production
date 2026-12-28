@@ -213,12 +213,26 @@ export function messageErreurPointage(code: string, isPt: boolean): string {
   return isPt ? 'O registo não foi guardado. Tente novamente.' : 'Le pointage n’a pas été enregistré. Réessayez.'
 }
 
-/** Refus d'un pointage fait à la main : sans réseau, rien ne le renvoie, contrairement à une arrivée ou un départ automatique. */
+/**
+ * Refus d'un geste (pointage à la main, téléphone en poche activé, réglage du gérant) : sans réseau, rien ne le renvoie,
+ * contrairement à une arrivée ou un départ automatique.
+ */
 export function messageErreurPointageManuel(code: string, isPt: boolean): string {
   if (code !== 'reseau') return messageErreurPointage(code, isPt)
   return isPt
     ? 'Sem rede: nada foi registado. Verifique a ligação e tente de novo.'
     : 'Pas de réseau : rien n’a été enregistré. Vérifiez la connexion et réessayez.'
+}
+
+/**
+ * Coupure du téléphone en poche refusée : sans réseau, ce téléphone ne suit déjà plus rien, mais le serveur le croit
+ * encore actif et rien ne le lui redira. Réactivé puis coupé avec du réseau, il disparaît aussi du serveur.
+ */
+export function messageErreurCoupureArrierePlan(code: string, isPt: boolean): string {
+  if (code !== 'reseau') return messageErreurPointage(code, isPt)
+  return isPt
+    ? 'Sem rede: desligado apenas neste telemóvel. Com rede, volte a ativá-lo e desligue-o de novo.'
+    : 'Pas de réseau : coupé sur ce téléphone seulement. Avec du réseau, réactivez-le puis coupez-le de nouveau.'
 }
 
 /** Durée en heures décimales → « 7 h 30 ». */

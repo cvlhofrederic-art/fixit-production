@@ -161,7 +161,7 @@ export const DEMO_EVENEMENTS_PLANNING: EvenementPlanning[] = [
     day: 'fri',
     start: '15:00',
     end: '16:00',
-    label: 'État de frais & taxation — Le Méridien',
+    label: 'État de frais au président — Le Méridien',
     code: 'LM',
     kind: 'amber',
     owner: 'JM',

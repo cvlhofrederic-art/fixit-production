@@ -279,6 +279,72 @@ describe.each(ECRANS)('Pointer, %s', (_, ecran) => {
     expect(banc.envois()).toHaveLength(0)
   })
 
+  /** Cinq minutes après un geste fait sans réseau : dit une fois, et rien n'est reparti tout seul. */
+  const rienNeRepart = async (action: string) => {
+    await banc.avancer(300)
+    expect(banc.envois().map((envoi) => envoi.action)).toEqual([action])
+    expect(banc.journal.filter((l) => l.includes('Pas de réseau : rien n’a été enregistré. Vérifiez la connexion et réessayez.'))).toHaveLength(1)
+    expect(banc.journal.join()).not.toContain('nouvel essai automatique')
+  }
+
+  it('iPhone, réseau coupé pendant l’activation : rien n’est activé ni renvoyé, et c’est dit ; refaite, elle part', async () => {
+    banc.installer(contexteRelie(), new Date(...LUNDI, 7, 50))
+    banc.dansLAppli('ios')
+    render(ecran())
+    await banc.avancer(1)
+    banc.refus = ['reseau']
+    await cliquer(/^Activer sur ce téléphone$/)
+    await rienNeRepart('appareil')
+    expect(banc.zones.size).toBe(0)
+    await cliquer(/^Activer sur ce téléphone$/)
+    await banc.avancer(1)
+    expect(banc.envois().map((envoi) => envoi.action)).toEqual(['appareil', 'appareil'])
+    expect(banc.zones.size).toBeGreaterThan(0)
+  })
+
+  it('iPhone, coupé sans réseau : ce téléphone ne suit plus rien, et l’écran dit quoi faire ; fait, le serveur le sait', async () => {
+    banc.installer(contexteRelie(), new Date(...LUNDI, 7, 50))
+    banc.dansLAppli('ios')
+    render(ecran())
+    await banc.avancer(1)
+    await cliquer(/^Activer sur ce téléphone$/)
+    await banc.avancer(1)
+    banc.refus = ['reseau']
+    await cliquer(/^Couper sur ce téléphone$/)
+    await banc.avancer(300)
+    expect(banc.zones.size).toBe(0)
+    expect(banc.envois().map((envoi) => envoi.action)).toEqual(['appareil', 'appareil_retirer'])
+    const consigne = 'Pas de réseau : coupé sur ce téléphone seulement. Avec du réseau, réactivez-le puis coupez-le de nouveau.'
+    expect(banc.journal.filter((l) => l.includes(consigne))).toHaveLength(1)
+    expect(banc.journal.join()).not.toContain('nouvel essai automatique')
+    expect(banc.contexte.appareilArrierePlan).not.toBeNull()
+    await cliquer(/^Activer sur ce téléphone$/)
+    await banc.avancer(1)
+    await cliquer(/^Couper sur ce téléphone$/)
+    await banc.avancer(1)
+    expect(banc.contexte.appareilArrierePlan).toBeNull()
+    expect(banc.zones.size).toBe(0)
+    expect(banc.journal.filter((l) => l.includes('Pointage téléphone en poche coupé'))).toHaveLength(1)
+  })
+
+  it.each([['allumé', false], ['coupé', true]] as const)('gérant, pointage automatique %s sans réseau : le réglage ne bouge pas, et c’est dit ; refait, il part', async (_geste, actif) => {
+    await ouvrir({ gerant: true, comptes: {}, affectationIndividuelle: true, pointageAutoActive: actif })
+    await act(async () => { fireEvent.click(screen.getByText('Affectations')) })
+    await banc.avancer(1)
+    if (!actif) fireEvent.click(screen.getByLabelText(/J.ai informé mes salariés/))
+    const basculer = () => act(async () => {
+      fireEvent.click(screen.queryByRole('switch') ?? bouton(/^(Activer pour ma société|Désactiver)$/))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    banc.refus = ['reseau']
+    await basculer()
+    await rienNeRepart('reglage_auto')
+    expect(banc.contexte.pointageAutoActive).toBe(actif)
+    await basculer()
+    expect(banc.envois().map((envoi) => envoi.actif)).toEqual([!actif, !actif])
+    expect(banc.contexte.pointageAutoActive).toBe(!actif)
+  })
+
   it.each([['Android', 'android'], ['site', null]] as const)('%s : aucune carte « téléphone en poche »', async (_nom, plateforme) => {
     banc.installer(contexteRelie(), new Date(...LUNDI, 7, 50))
     if (plateforme) banc.dansLAppli(plateforme)
