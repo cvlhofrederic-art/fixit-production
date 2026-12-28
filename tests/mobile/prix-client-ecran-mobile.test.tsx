@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import MobileDocumentsSection from '@/components/pro-mobile/pages/MobileDocumentsSection'
 import MobileHomeSection from '@/components/pro-mobile/pages/MobileHomeSection'
-import { creerBancEcranMobile, simulationsEcranMobile } from '../helpers/ecran-mobile-simule'
+import { creerBancEcranMobile, lireVraisTextes, simulationsEcranMobile } from '../helpers/ecran-mobile-simule'
 
 const PRESTATION = { id: 's1', artisan_id: 'fiche-artisan', name: 'Pose de prise', description: '[unit:forfait|min:100|max:150] [scope:mo]', price_ht: 100, price_ttc: 150, duration_minutes: 60, active: true }
 // Fourchette gardée sur l'appareil à la création d'une prestation.
@@ -42,7 +42,7 @@ const simulations = {
 for (const [chemin, fabrique] of Object.entries(simulations)) vi.doMock(chemin, fabrique)
 
 async function ouvrir(langue: string, forme: object, bouton: string): Promise<void> {
-  banc.locale = langue
+  await lireVraisTextes(banc, langue as 'fr' | 'pt')
   banc.fiche = { ...FICHE, ...forme }
   const { default: MobileDashboard } = await import('@/app/(commun)/pro/mobile/page')
   render(<MobileDashboard />)
@@ -70,7 +70,7 @@ describe('nouveau rendez-vous : le prix que paie le client', () => {
     fireEvent.change(menu, { target: { value: 's1' } })
     fireEvent.change(document.querySelector('input[type="date"]')!, { target: { value: '2026-12-28' } })
     fireEvent.change(document.querySelector('input[type="time"]')!, { target: { value: '10:00' } })
-    fireEvent.click(screen.getByRole('button', { name: '+ mob.createRdv' }))
+    fireEvent.click(screen.getByRole('button', { name: /^\+ (Créer le RDV|Criar marcação)$/ }))
     await waitFor(() => expect(banc.ecritures).toHaveLength(1))
     expect(banc.ecritures[0]).toMatchObject({ table: 'bookings', valeur: { service_id: 's1', price_ht, price_ttc } })
   })
@@ -122,7 +122,7 @@ describe('devis rapide', () => {
     ['société en France', 'fr', SOCIETE, '20% (normal)'],
     ['société au Portugal', 'pt', SOCIETE_PT, '23% (normal)'],
     ['sans TVA en France', 'fr', SANS_TVA, '0% (exonéré)'],
-    ['sans TVA au Portugal', 'pt', SANS_TVA_PT, '0% (exonéré)'],
+    ['sans TVA au Portugal', 'pt', SANS_TVA_PT, '0% (isento)'],
     ['forme juridique inconnue', 'fr', {}, '0% (exonéré)'],
     ['société portugaise, écran français', 'fr', SOCIETE_PT, '20% (normal)'],
     ['société française, écran portugais', 'pt', SOCIETE, '23% (normal)'],

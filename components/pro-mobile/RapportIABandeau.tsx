@@ -2,10 +2,12 @@
 
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
+import { useTranslation } from '@/lib/i18n/context'
 
 // Bandeau du rapport rédigé automatiquement pour une intervention (texte du rapport IA, modifiable avant envoi), affiché
 // par components/pro-mobile/pages/MobileDocumentsSection.tsx. La page de l'app mobile en gardait une copie inutilisée.
 export default function RapportIABandeau({ bookingId }: Readonly<{ bookingId: string }>) {
+  const { t } = useTranslation()
   const [contenu, setContenu] = useState<{ introduction?: string; travaux_realises?: string; observations?: string; conclusion?: string; source?: string } | null>(null)
   const [editing, setEditing] = useState(false)
   const [editData, setEditData] = useState({ introduction: '', travaux_realises: '', observations: '', conclusion: '' })
@@ -48,26 +50,23 @@ export default function RapportIABandeau({ bookingId }: Readonly<{ bookingId: st
     <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
       <div className="flex items-center justify-between mb-1">
         <span className="text-xs font-bold text-emerald-700">
-          ✨ Texte rédigé automatiquement
+          {t('mob.reportText.title')}
         </span>
         <button
           onClick={() => setEditing(!editing)}
           className="text-xs font-semibold text-emerald-600 underline"
         >
-          {editing ? 'Fermer' : 'Modifier'}
+          {t(editing ? 'common.close' : 'common.edit')}
         </button>
       </div>
       <p className="text-[11px] text-emerald-600 mb-1">
-        Généré depuis les données du chantier. Modifiable avant envoi.
+        {t('mob.reportText.intro')}
       </p>
       {editing && (
         <div className="space-y-2 mt-2">
           {(['introduction', 'travaux_realises', 'observations', 'conclusion'] as const).map(field => (
             <div key={field}>
-              <label className="text-[10px] font-bold text-gray-500 uppercase">{
-                field === 'travaux_realises' ? 'Travaux réalisés' :
-                field.charAt(0).toUpperCase() + field.slice(1)
-              }</label>
+              <label className="text-[10px] font-bold text-gray-500 uppercase">{t(`mob.reportText.${field}`)}</label>
               <textarea
                 value={editData[field]}
                 onChange={e => setEditData(prev => ({ ...prev, [field]: e.target.value }))}
@@ -82,7 +81,7 @@ export default function RapportIABandeau({ bookingId }: Readonly<{ bookingId: st
             className="w-full bg-emerald-600 text-white text-xs font-bold py-2 rounded-xl active:scale-95 transition"
             style={{ opacity: saving ? 0.5 : 1 }}
           >
-            {saving ? '⏳ Enregistrement...' : '💾 Sauvegarder les modifications'}
+            {saving ? `⏳ ${t('mob.saving')}` : `💾 ${t('mob.reportText.save')}`}
           </button>
         </div>
       )}

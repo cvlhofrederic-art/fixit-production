@@ -48,11 +48,11 @@ async function ouvrirFormulaire(): Promise<void> {
 /** Ouvre « Nouveau motif », remplit le formulaire et crée la prestation ; rend la ligne écrite. */
 async function creerPrestation(saisie: Saisie): Promise<Record<string, unknown>> {
   await ouvrirFormulaire()
-  fireEvent.change(screen.getByLabelText('Nom du service'), { target: { value: 'Pose de prise' } })
-  if (saisie.duree) fireEvent.change(screen.getByPlaceholderText('Ex : 1h à 3h, ~2h, une demi-journée…'), { target: { value: saisie.duree } })
+  fireEvent.change(screen.getByLabelText('mob.services.nameLabel'), { target: { value: 'Pose de prise' } })
+  if (saisie.duree) fireEvent.change(screen.getByPlaceholderText('mob.services.durationPlaceholder'), { target: { value: saisie.duree } })
   fireEvent.change(screen.getByPlaceholderText('Min'), { target: { value: saisie.min } })
   fireEvent.change(screen.getByPlaceholderText('Max'), { target: { value: saisie.max } })
-  if (saisie.unite) fireEvent.change(screen.getByDisplayValue('Forfait'), { target: { value: saisie.unite } })
+  if (saisie.unite) fireEvent.change(screen.getByDisplayValue('proDash.motifs.forfait'), { target: { value: saisie.unite } })
   fireEvent.click(screen.getByRole('button', { name: '+ mob.createMotif' }))
   await waitFor(() => expect(m.ecritures).toHaveLength(1))
   expect(m.ecritures[0].table).toBe('services')
@@ -127,10 +127,10 @@ describe('écran mobile : une prestation créée est écrite comme au tableau de
     })
   })
 
-  it('le prix se saisit sous le libellé du tableau de bord, « Fourchette de prix (€) », sans mention TTC', async () => {
+  it('le prix se saisit sous le libellé du tableau de bord (« Fourchette de prix »), sans mention TTC', async () => {
     await ouvrirFormulaire()
 
-    expect(screen.getByText('Fourchette de prix (€)')).toBeTruthy()
+    expect(screen.getByText('proDash.motifs.fourchettePrix (€)')).toBeTruthy()
     expect(screen.queryByText('Prix TTC (€)')).toBeNull()
   })
 })
