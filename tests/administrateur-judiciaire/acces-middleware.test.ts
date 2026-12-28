@@ -50,10 +50,11 @@ describe('accès à /administrateur-judiciaire', () => {
     }
   })
 
-  it.each(['fr', 'pt', 'en', 'es', 'nl'])('sans session ni langue dans l’URL (navigateur en « %s ») : langue ajoutée, puis connexion syndic en français', async (langue) => {
+  // Adresse sans langue : EN, ES et NL passent par /pt/, comme les autres pages communes (règle de main du 26/12/2026).
+  it.each([['fr', 'fr'], ['pt', 'pt'], ['en', 'pt'], ['es', 'pt'], ['nl', 'pt']])('sans session ni langue dans l’URL (navigateur en « %s ») : langue ajoutée, puis connexion syndic en français', async (langue, prefixe) => {
     const reponse = await middleware(new NextRequest('https://vitfix.io/administrateur-judiciaire/', { headers: { 'accept-language': langue } }))
     const etape = new URL(reponse.headers.get('location') ?? '').pathname
-    expect(etape).toBe(`/${langue}/administrateur-judiciaire/`)
+    expect(etape).toBe(`/${prefixe}/administrateur-judiciaire/`)
     expect(await visiter(etape)).toMatchObject({ statut: 307, vers: '/fr/syndic/login' })
   })
 
