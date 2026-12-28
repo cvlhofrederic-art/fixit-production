@@ -8,7 +8,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { renderHook } from '@testing-library/react'
-import { SECTIONS_AUTRES_METIERS, MODULE_DE_LA_SECTION, SECTIONS_SOCIETE_BTP } from '@/lib/btp/sections-tableau-de-bord'
+import {
+  SECTIONS_AUTRES_METIERS, MODULE_DE_LA_SECTION, SECTIONS_SOCIETE_BTP, sectionOuverteAuCompte,
+} from '@/lib/btp/sections-tableau-de-bord'
 import { ALL_PRO_MODULES } from '@/lib/permissions'
 import { useModulesConfig } from '@/hooks/useModulesConfig'
 import { ecranDeLaNotification } from '@/components/dashboard/menu-pro/useNotificationsPro'
@@ -75,6 +77,12 @@ describe('sections du tableau de bord ouvertes à une société BTP', () => {
   })
 })
 
+/** Sections sans module dans la matrice des droits, « prestations » à part (elle suit le module « motifs »). */
+const SANS_MODULE_DE_LA_MATRICE = [
+  'comm_pro', 'portail_client', 'canal', 'modules', 'help',
+  'agent_fixy', 'agent_max', 'agent_lea', 'agent_alfredo', 'agent_tempo', 'espace_salarie',
+]
+
 // ── Sections que la matrice des droits ne gouverne pas (24/11/2026) ────────────────────────────────────────
 //
 // Depuis que le tableau de bord vérifie la permission avant d'ouvrir une section, une section sans module
@@ -87,11 +95,7 @@ describe('sections du tableau de bord ouvertes à une société BTP', () => {
 // paie, son contrat, ses droits) ; ouvert à tout sous-compte, salarié de terrain compris, et jamais au gérant
 // (SECTIONS_DES_SOUS_COMPTES). Les routes ne lui montrent que SA fiche.
 describe('sections sans module de permission', () => {
-  const SANS_MODULE = [
-    'comm_pro', 'portail_client', 'canal', 'prestations', 'modules', 'help',
-    'agent_fixy', 'agent_max', 'agent_lea', 'agent_alfredo', 'agent_tempo',
-    'espace_salarie',
-  ]
+  const SANS_MODULE = ['prestations', ...SANS_MODULE_DE_LA_MATRICE]
 
   it('la liste des sections hors matrice est exactement celle-ci', () => {
     const horsMatrice = [...SECTIONS_SOCIETE_BTP].filter((section) => !ALL_PRO_MODULES.includes(section as never))
@@ -108,5 +112,22 @@ describe('sections sans module de permission', () => {
       expect(SECTIONS_SOCIETE_BTP.has(section)).toBe(true)
       expect(ALL_PRO_MODULES).toContain(section)
     }
+  })
+})
+
+// La page renvoie sur l'accueil une section fermée au compte ; le Tableau de bord final n'en montre pas non plus le lien.
+// Une seule règle pour les deux.
+describe('section ouverte ou fermée à un sous-compte', () => {
+  const compte = (modules: string[], salarieDeTerrain = false) => ({ proCanAccess: (id: string) => modules.includes(id), salarieDeTerrain })
+  const ouvertes = (sections: string[], droits: ReturnType<typeof compte>) => sections.filter((section) => sectionOuverteAuCompte(section, droits))
+
+  it('un module de la matrice suit le droit du compte, sous son propre nom ou sous celui de son adresse', () => {
+    expect(ouvertes(['devis', 'factures', 'prestations'], compte(['devis', 'motifs']))).toEqual(['devis', 'prestations'])
+    expect(ouvertes(['devis', 'factures', 'prestations'], compte([]))).toEqual([])
+  })
+
+  it('hors matrice : ouvertes au bureau ; au salarié de terrain, son espace et l’aide seulement', () => {
+    expect(ouvertes(SANS_MODULE_DE_LA_MATRICE, compte([]))).toEqual(SANS_MODULE_DE_LA_MATRICE)
+    expect(ouvertes(SANS_MODULE_DE_LA_MATRICE, compte([], true))).toEqual(['help', 'espace_salarie'])
   })
 })

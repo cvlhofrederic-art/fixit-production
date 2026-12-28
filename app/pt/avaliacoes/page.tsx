@@ -67,7 +67,7 @@ export default async function AvisPage() {
 
           <p className="text-text-muted max-w-xl mx-auto text-lg leading-relaxed">
             {isPt
-              ? 'Plataforma jovem em fase de lançamento : as primeiras avaliações verificadas dos nossos clientes irão aparecer aqui após cada intervenção. Em breve, integração Trustpilot oficial.'
+              ? 'Plataforma jovem em fase de lançamento: as primeiras avaliações verificadas dos nossos clientes irão aparecer aqui após cada intervenção. Em breve, integração Trustpilot oficial.'
               : 'Plateforme jeune en phase de lancement : les premiers avis vérifiés de nos clients apparaîtront ici après chaque intervention. Intégration Trustpilot officielle bientôt.'}
           </p>
         </div>
@@ -81,7 +81,7 @@ export default async function AvisPage() {
               { icon: '✅', text: 'Profissionais verificados' },
               { icon: '🔒', text: 'Perfis autenticados' },
               { icon: '📋', text: 'Avaliação após cada intervenção' },
-              { icon: '🚫', text: 'Política rigorosa anti-avaliações falsas' },
+              { icon: '🚫', text: 'Política rigorosa contra avaliações falsas' },
             ] : [
               { icon: '✅', text: 'Artisans vérifiés' },
               { icon: '🔒', text: 'Profils authentifiés' },
@@ -107,8 +107,8 @@ export default async function AvisPage() {
             </h2>
             <p className="text-text-muted leading-relaxed mb-2">
               {isPt
-                ? 'Após cada intervenção concluída pela nossa rede, convidamos o cliente a deixar a sua avaliação. Os primeiros testemunhos certificados serão publicados aqui assim que disponíveis, com integração Trustpilot oficial.'
-                : 'Après chaque intervention réalisée par notre réseau, nous invitons le client à laisser son avis. Les premiers témoignages certifiés seront publiés ici dès qu\'ils seront disponibles, avec intégration Trustpilot officielle.'}
+                ? 'Após cada intervenção reservada na plataforma e concluída, o cliente pode deixar a sua avaliação. Os primeiros testemunhos certificados serão publicados aqui assim que disponíveis, com integração Trustpilot oficial.'
+                : 'Après chaque intervention réservée sur la plateforme et terminée, le client peut laisser son avis. Les premiers témoignages certifiés seront publiés ici dès qu\'ils seront disponibles, avec intégration Trustpilot officielle.'}
             </p>
             <p className="text-sm text-text-muted/70 mt-6 italic">
               {isPt

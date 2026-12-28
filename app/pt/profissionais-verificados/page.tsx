@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: 'Como verificamos cada profissional: identidade e seguro',
   description: 'Como a VITFIX verifica cada profissional: identidade, seguro de responsabilidade civil, qualificações e experiência, antes de publicar o perfil.',
   openGraph: {
-    title: 'Profissionais Verificados em Portugal : Garantia VITFIX',
+    title: 'Profissionais Verificados em Portugal: Garantia VITFIX',
     description: 'Seguro RC Pro, identidade e qualificações verificadas. Confie nos profissionais do VITFIX para os seus trabalhos em casa.',
     siteName: 'VITFIX',
     locale: 'pt_PT',
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Profissionais Verificados : Garantia VITFIX',
+    title: 'Profissionais Verificados: Garantia VITFIX',
     description: 'RC Pro, identidade e qualificações verificadas. Profissionais de confiança em Portugal.',
   },
   alternates: {
@@ -48,7 +48,7 @@ const verificationSteps = [
   {
     icon: '⭐',
     title: 'Avaliações verificadas',
-    description: 'Cada avaliação só pode ser deixada por um cliente que realizou efetivamente uma reserva paga. Zero avaliações falsas ou infladas.',
+    description: 'Só o cliente que fez a reserva pode deixar uma avaliação, e só depois de concluída a intervenção.',
   },
 ]
 
@@ -66,7 +66,7 @@ const faqs = [
   },
   {
     question: 'As avaliações são reais?',
-    answer: 'Absolutamente. Só pode deixar uma avaliação um cliente que realizou uma reserva paga e confirmada através da plataforma. Não aceitamos avaliações anónimas nem convidadas.',
+    answer: 'Absolutamente. Só pode deixar uma avaliação o cliente que fez a reserva na plataforma, depois de concluída a intervenção. Não aceitamos avaliações anónimas.',
   },
   {
     question: 'O que acontece se não ficar satisfeito?',
@@ -83,7 +83,7 @@ const jsonLd = {
   '@graph': [
     {
       '@type': 'WebPage',
-      name: 'Profissionais Verificados em Portugal : Garantia VITFIX',
+      name: 'Profissionais Verificados em Portugal: Garantia VITFIX',
       description: 'Informação sobre o processo de verificação dos profissionais VITFIX em Portugal.',
       url: 'https://vitfix.io/pt/profissionais-verificados/',
       inLanguage: 'pt-PT',

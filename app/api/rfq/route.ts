@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js'
 import type { CreateRFQPayload } from '@/lib/rfq-types'
 import { sendRFQToSuppliers } from '@/lib/email-rfq'
+import { estFournisseurReel } from '@/lib/rfq-fournisseurs'
 import { logger } from '@/lib/logger'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { getUserRole, isProSocieteRole } from '@/lib/auth-helpers'
@@ -156,8 +157,13 @@ export async function POST(req: NextRequest) {
       .eq('country', country)
       .eq('active', true)
 
-    if (suppliers?.length) {
-      const offerInserts = suppliers.map(s => ({
+    // Jamais aux fournisseurs d'exemple des migrations : sans vraie fiche, la demande est seulement enregistrée, et
+    // l'écran le dit.
+    const fournisseurs = (suppliers ?? []).filter(estFournisseurReel)
+    let envois = 0
+
+    if (fournisseurs.length) {
+      const offerInserts = fournisseurs.map(s => ({
         rfq_id: rfq.id,
         supplier_id: s.id,
         supplier_name: s.name,
@@ -177,11 +183,11 @@ export async function POST(req: NextRequest) {
           email: o.supplier_email,
           token: o.token,
         }))
-        await sendRFQToSuppliers(rfq, rfqItems || [], suppliersWithTokens)
+        envois = await sendRFQToSuppliers(rfq, rfqItems || [], suppliersWithTokens)
       }
     }
 
-    return NextResponse.json({ rfq, itemCount: rfqItems?.length ?? 0 }, { status: 201 })
+    return NextResponse.json({ rfq, itemCount: rfqItems?.length ?? 0, fournisseurs: fournisseurs.length, envois }, { status: 201 })
   } catch (e) {
     if (e instanceof PerimetreIllisible) return reponsePerimetreIllisible()
     logger.error('[RFQ POST]', e)

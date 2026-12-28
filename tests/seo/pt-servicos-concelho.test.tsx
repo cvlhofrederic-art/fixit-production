@@ -299,7 +299,7 @@ describe('poda-arvores-agueda : prestations confirmées seulement ; plan du site
   it('la liste de prestations d’Águeda remplace celle du métier, sans « plataforma », « fitossanitário » ni « relatório técnico » ; Aveiro garde la liste du métier', async () => {
     const agueda = render(await ServiceCityPage({ params: Promise.resolve({ slug: 'poda-arvores-agueda' }) })).container
     expect(agueda.textContent).toContain('Abate por partes com acesso por corda (IRATA), sem grua')
-    expect(agueda.textContent).not.toMatch(/Poda em altura com plataforma|Tratamento fitossanitário|Relatório técnico para câmara/)
+    expect(agueda.textContent).not.toMatch(/Poda em altura com plataforma|Tratamento fitossanitário|Relatório técnico para a câmara municipal/)
     const aveiro = render(await ServiceCityPage({ params: Promise.resolve({ slug: 'poda-arvores-aveiro' }) })).container
     expect(aveiro.textContent).toContain('Tratamento fitossanitário')
   })

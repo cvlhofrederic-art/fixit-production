@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
+import { dureeEcrite, JOURS_DEPUIS_LUNDI, minutesEntre, plageAffichee, type TypePlage } from '@/lib/agenda/horaires'
 import type { Artisan, Service, Availability } from '@/lib/types'
 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
@@ -22,39 +23,8 @@ interface HorairesSectionProps {
   orgRole?: OrgRole
 }
 
-type SlotType = 'rdv' | 'visite'
-
-// Défauts par slot_type tant qu'aucune donnée BDD n'existe (rare : seed les crée)
-//   • rdv    → Mon-Fri actifs 08:00-17:30 (créneaux directs sans visite préalable)
-//   • visite → tout off au départ 14:00-17:30 (artisan active à la demande)
-function getSlotDefaults(slotType: SlotType, day: number) {
-  if (slotType === 'visite') {
-    return { is_available: false, start_time: '14:00', end_time: '17:30' }
-  }
-  const isWeekday = day >= 1 && day <= 5
-  return { is_available: isWeekday, start_time: '08:00', end_time: '17:30' }
-}
-
-function findSlot(availability: any[], day: number, slotType: SlotType) {
-  return availability.find(a => a.day_of_week === day && (a.slot_type || 'rdv') === slotType)
-}
-
-// Backward-compat for HorairesBtp (single slot, RDV uniquement)
-function getDayDefaults(day: number) {
-  return getSlotDefaults('rdv', day)
-}
-
-function formatHoursMinutes(totalMinutes: number): string {
-  const h = Math.floor(totalMinutes / 60)
-  const m = totalMinutes % 60
-  return `${h}h${m.toString().padStart(2, '0')}`
-}
-
-function diffMinutes(start: string, end: string): number {
-  const [sH, sM] = start.split(':').map(Number)
-  const [eH, eM] = end.split(':').map(Number)
-  return Math.max(0, (eH * 60 + eM) - (sH * 60 + sM))
-}
+/** Les deux plages d'un jour de l'artisan, dans l'ordre de l'écran. */
+const SLOT_ORDER: readonly TypePlage[] = ['rdv', 'visite']
 
 export default function HorairesSection(props: HorairesSectionProps) {
   // Fork par rôle : artisan → nouveau design (mockup vitfix_horaires_redesign)
@@ -106,9 +76,6 @@ function HorairesArtisan({
     saveDone: isPt ? 'Guardado' : 'Sauvegardé',
   }
 
-  const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const
-  const SLOT_ORDER: readonly SlotType[] = ['rdv', 'visite'] as const
-
   // Compteur de motifs par mode (auto / manuel) — affiché en read-only sur chaque plage.
   // validation_auto !== false → mode auto (RDV directe). false → manuel (Visite & devis).
   const motifCounts = useMemo(() => {
@@ -124,19 +91,15 @@ function HorairesArtisan({
   const stats = useMemo(() => {
     let activePlages = 0
     let totalMinutes = 0
-    for (const d of DAY_ORDER) {
+    for (const jour of JOURS_DEPUIS_LUNDI) {
       for (const slotType of SLOT_ORDER) {
-        const r = findSlot(availability, d, slotType)
-        const def = getSlotDefaults(slotType, d)
-        const isActive = r ? r.is_available : def.is_available
-        if (!isActive) continue
+        const { actif, debut, fin } = plageAffichee(availability, jour, slotType)
+        if (!actif) continue
         activePlages += 1
-        const s = r?.start_time?.substring(0, 5) || def.start_time
-        const e = r?.end_time?.substring(0, 5) || def.end_time
-        totalMinutes += diffMinutes(s, e)
+        totalMinutes += minutesEntre(debut, fin)
       }
     }
-    return { activeDays: activePlages, total: formatHoursMinutes(totalMinutes) }
+    return { activeDays: activePlages, total: dureeEcrite(totalMinutes) }
   }, [availability])
 
   const [justSaved, setJustSaved] = useState(false)
@@ -242,12 +205,8 @@ function HorairesArtisan({
         </div>
 
         <div className="h2-days">
-          {DAY_ORDER.map((day) => {
-            const dayHasAnyActive = SLOT_ORDER.some(st => {
-              const r = findSlot(availability, day, st)
-              const def = getSlotDefaults(st, day)
-              return r ? r.is_available : def.is_available
-            })
+          {JOURS_DEPUIS_LUNDI.map((day) => {
+            const dayHasAnyActive = SLOT_ORDER.some(st => plageAffichee(availability, day, st).actif)
 
             return (
               <div key={day} className={`h2-day ${dayHasAnyActive ? 'active' : 'inactive'}`}>
@@ -257,11 +216,7 @@ function HorairesArtisan({
                 </div>
 
                 {SLOT_ORDER.map((slotType) => {
-                  const r = findSlot(availability, day, slotType)
-                  const defaults = getSlotDefaults(slotType, day)
-                  const isActive = r ? r.is_available : defaults.is_available
-                  const startTime = r?.start_time?.substring(0, 5) || defaults.start_time
-                  const endTime = r?.end_time?.substring(0, 5) || defaults.end_time
+                  const { actif: isActive, debut: startTime, fin: endTime } = plageAffichee(availability, day, slotType)
                   const motifs = motifCounts[slotType]
                   const slotLabel = slotType === 'rdv' ? L.slotRdv : L.slotVisite
                   const slotHint = slotType === 'rdv' ? L.slotRdvHint : L.slotVisiteHint
@@ -356,6 +311,8 @@ function HorairesBtp({
   const { t } = useTranslation()
   const locale = useLocale()
   const isPt = locale === 'pt'
+  // La société n'a qu'une plage par jour, celle des rendez-vous.
+  const semaine = JOURS_DEPUIS_LUNDI.map(jour => ({ jour, ...plageAffichee(availability, jour, 'rdv') }))
   const labels = {
     sectionTitle: isPt ? 'Lotes disponíveis' : 'Lots disponibles',
     allItems: isPt ? 'Todos os lotes' : 'Tous les lots',
@@ -435,20 +392,11 @@ function HorairesBtp({
         <div className="h-card-h">
           <span className="v5-st" style={{ marginBottom: 0 }}><span className="emoji-retro emoji-titre">⏱️</span> {isPt ? 'Horários de intervenção' : 'Plages d’intervention'}</span>
           <span className="h-badge">
-            ✓ {[1, 2, 3, 4, 5, 6, 0].filter(d => {
-              // BTP n'utilise qu'une plage : on filtre slot_type='rdv' (back-compat avec rows pré-migration où slot_type est null/undefined)
-              const r = availability.find(a => a.day_of_week === d && (a.slot_type || 'rdv') === 'rdv')
-              return r ? r.is_available : (d >= 1 && d <= 5)
-            }).length} {isPt ? 'dias ativos' : 'jours actifs'}
+            ✓ {semaine.filter(({ actif }) => actif).length} {isPt ? 'dias ativos' : 'jours actifs'}
           </span>
         </div>
         <div className="h-card-body">
-          {[1, 2, 3, 4, 5, 6, 0].map((day) => {
-            const availRaw = availability.find((a) => a.day_of_week === day && (a.slot_type || 'rdv') === 'rdv')
-            const defaults = getDayDefaults(day)
-            const isActive = availRaw ? availRaw.is_available : defaults.is_available
-            const startTime = (availRaw?.start_time?.substring(0, 5)) || defaults.start_time
-            const endTime = (availRaw?.end_time?.substring(0, 5)) || defaults.end_time
+          {semaine.map(({ jour: day, actif: isActive, debut: startTime, fin: endTime }) => {
             const dayServiceIds = dayServices[String(day)] || []
             const activeServices = services.filter(s => s.active)
 

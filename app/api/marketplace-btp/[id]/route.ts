@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
+import { annonceSansTelephone } from '@/lib/marketplace-btp-types'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { VALID_UUID } from '@/lib/validation'
 
@@ -94,7 +95,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     // Incrémenter vues atomiquement via RPC (évite race condition read-modify-write)
     void supabase.rpc('increment_listing_vues', { listing_id: id }).then(() => {})
 
-    return NextResponse.json({ listing: { ...data, marketplace_demandes: demandes } })
+    return NextResponse.json({ listing: { ...(userId ? data : annonceSansTelephone(data)), marketplace_demandes: demandes } })
   } catch (e) {
     logger.error('[MPL GET ID]', e)
     return NextResponse.json({ error: 'Internal error' }, { status: 500 })

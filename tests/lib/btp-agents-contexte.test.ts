@@ -12,6 +12,7 @@ import {
 } from '@/lib/btp/agents/contexte'
 import { construirePromptAgentBtp, dateDuJour, formaterContexte, tableDesDates } from '@/lib/btp/agents/prompts'
 import { AGENTS_BTP, agentDeLaSection, sectionDeLAgent, SECTIONS_AGENTS_BTP } from '@/lib/btp/agents/agents'
+import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
 
 const AUJOURDHUI = '2026-11-28'
 
@@ -51,6 +52,27 @@ describe('résumés des listes', () => {
     expect(villa).toMatchObject({ id: 'c1', titre: 'Villa Dupont', statut: 'En cours', budget: 48000, montantFacture: 12000, membres: ['Paulo Silva'], dateFin: '2026-12-20' })
     expect(ecole).toMatchObject({ titre: 'Rénovation école', statut: 'Terminé', budget: 9000 })
     expect(ecole.membres).toBeUndefined()
+  })
+
+  // 26/12/2026 : aucun écran ne remplit ces deux colonnes, à 0 par défaut dans la base. Léa lisait « facturé 0 € » et
+  // « acompte reçu 0 € » sur chaque chantier, donc que rien n'était facturé ni encaissé.
+  it.each([
+    [0, 0], ['0.00', '0.00'], [null, null],
+  ])('montant facturé et acompte jamais remplis (%s, %s) : tus, pas donnés pour nuls', (montant_facture, acompte_recu) => {
+    const lignes = [{ ...chantiers[0], montant_facture, acompte_recu }]
+    const [villa] = resumerChantiers(lignes)
+    expect(villa.budget).toBe(48000)
+    expect(villa).not.toHaveProperty('montantFacture')
+    expect(villa).not.toHaveProperty('acompteRecu')
+    const ctx = construireContexteAgentBtp({
+      agent: 'lea', societe: {}, sousCompte: false, peutCreerChantier: false, aujourdhui: AUJOURDHUI, lectures: { chantiers: lu(lignes) },
+    })
+    expect(formaterContexte(ctx, 'fr')).not.toMatch(/facturé|acompte reçu/)
+    expect(formaterContexte(ctx, 'pt')).not.toMatch(/faturado|adiantamento recebido/)
+  })
+
+  it('montant facturé et acompte réels : transmis', () => {
+    expect(resumerChantiers([{ ...chantiers[0], montant_facture: '1200.50', acompte_recu: 300 }])[0]).toMatchObject({ montantFacture: 1200.5, acompteRecu: 300 })
   })
 
   it('heures : 7 jours et 30 jours par chantier, présents du jour, pointages hors période ignorés', () => {
@@ -189,6 +211,22 @@ describe('prompts', () => {
     expect(prompt).toContain('português europeu')
     expect(prompt).toContain('Data de hoje: 2026-11-28.')
     expect(prompt).toContain('Empresa: BTP Test.')
+  })
+
+  it('Fixy, Max et Léa en portugais : règles vérifiées des travaux ; rien en français ni pour les autres agents', () => {
+    const regles = [
+      `- Título do empreiteiro: ${TITULO_EMPREITEIRO_PT}.`,
+      `- IVA nas obras: ${IVA_OBRAS_PT}.`,
+      `- Autoliquidação (art. 2.º n.º 1 alínea j) do Código do IVA): ${AUTOLIQUIDACAO_IVA_PT}.`,
+    ]
+    for (const agent of AGENTS_BTP) {
+      const pt = construirePromptAgentBtp(agent, 'pt', ctx(true), AUJOURDHUI)
+      const fr = construirePromptAgentBtp(agent, 'fr', ctx(true), AUJOURDHUI)
+      for (const regle of regles) {
+        expect(pt.includes(regle), `${agent} pt : ${regle.slice(0, 40)}`).toBe(['fixy', 'max', 'lea'].includes(agent))
+        expect(fr.includes(regle), `${agent} fr : ${regle.slice(0, 40)}`).toBe(false)
+      }
+    }
   })
 
   it('date du jour dans le fuseau du pays, table des 7 jours suivants', () => {

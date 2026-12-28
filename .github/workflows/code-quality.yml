@@ -45,12 +45,12 @@ jobs:
       - name: Lancer ESLint
         run: npm run lint
         env:
-          NODE_OPTIONS: --max-old-space-size=6144
+          NODE_OPTIONS: --max-old-space-size=8192
 
       - name: Vérifier les types TypeScript
         run: npx tsc --noEmit
         env:
-          NODE_OPTIONS: --max-old-space-size=6144
+          NODE_OPTIONS: --max-old-space-size=8192
 
       - name: Syndic v54 — type IconName synchronisé avec le registre
         # Gate non-bypassable (vs husky --no-verify) : lib/syndic/icon-names.ts

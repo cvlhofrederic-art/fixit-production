@@ -42,13 +42,18 @@
 //   reste à son parrain sans rien de lui) et les rapports ; plus parmi les refus, l'avis laissé, le rapport et le message
 //   envoyé (migration 20261128c : chaque clé qui retient encore le compte après les deux migrations est nommée) ; à la
 //   société, les rapports et les messages d'un salarié ;
+// - décision de Frédéric du 19/12/2026 (documents tenus pour une société BTP) : dits effacés pour une société, les
+//   documents de ses salariés et de l'entreprise, ses notes de frais et les documents pour l'équipe de ses chantiers,
+//   exactement ce que la route n'efface qu'avec le compte d'une société (dossiersDuCompte), à télécharger avant depuis
+//   les écrans nommés comme dans le menu BTP (useModulesConfig) ; à la société pour un salarié, ses notes de frais et les
+//   documents de sa fiche ; au refus, les « autres pièces comptables » gardées nommées ;
 // - reliée à sa jumelle dans l'autre langue ; aperçu de partage (openGraph) propre à la page ;
 // - jamais indexée, canonical sur elle-même, sans hreflang, hors des sitemaps ;
 // - portugais européen sur la page PT.
 import React from 'react'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { render } from '@testing-library/react'
+import { render, renderHook } from '@testing-library/react'
 import { NextRequest } from 'next/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Metadata } from 'next'
@@ -64,6 +69,10 @@ import {
   type LangueSuppression,
 } from '@/lib/suppression-compte'
 import { BTP_TABLES_ECRIVABLES } from '@/lib/btp/schema-tables-btp'
+import { useModulesConfig } from '@/hooks/useModulesConfig'
+import { MODULES_COMPTE } from '@/components/dashboard/menu-pro/menu-btp'
+import { nomDeModuleFinal } from '@/components/dashboard/final/noms-menu'
+import { dossiersDuCompte } from '@/lib/suppression-compte-fichiers'
 import {
   BLOQUANTES_APRES_MIGRATIONS_B_C, CLES_PRODUCTION_28_11_2026, FERMETURE_CASCADES_28_11_2026, nomCle,
 } from '../helpers/cles-suppression-compte'
@@ -202,14 +211,19 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
     effaceTitre: 'Ce qui est effacé',
     conserveTitre: 'Ce qui est conservé, et combien de temps',
     documentsTitre: 'Si la suppression en ligne est refusée',
-    jamaisEfface: /charges fixes|pièces jointes|rapports? d’intervention|dernières 24 heures|plus de 24 heures/i,
+    jamaisEfface: /charges fixes|pièces jointes|rapports? d’intervention|dernières 24 heures|plus de 24 heures|dépenses saisies dans les chantiers|situations de travaux|retenues de garantie/i,
     efface: [
       'Vos fichiers', 'photo de profil', 'logo', 'photos de chantier', 'justificatifs d’inscription', 'Suivi GPS', 'vos sessions de suivi',
       'position', 'nom affiché', 'adresse de l’intervention', 'liens des photos', 'heure de départ', 'après avoir vérifié qu’il est bien à vous',
       'Votre profil de particulier : nom, téléphone et adresse.', 'avis reçus', 'avis laissés', 'déclarations sociales', 'parrainages',
       // Chaque catégorie des lignes « profil », « activité » et « société » (relecture adverse du 28/11/2026).
       'nom de l’entreprise', 'coordonnées', 'présentation', 'prestations', 'disponibilités', 'absences', 'réservations',
-      'messages envoyés', 'notifications', 'abonnement', 'Pour une société : la liste de son équipe.',
+      'messages envoyés', 'notifications', 'abonnement', 'Pour une société : la liste de son équipe, ',
+      // Documents tenus pour une société BTP, effacés avec elle (décision de Frédéric du 19/12/2026).
+      'les documents de ses salariés et de l’entreprise (fiches de paie, contrats, attestations…)',
+      'ses notes de frais avec leurs justificatifs, même rattachées à un chantier', 'les documents pour l’équipe de ses chantiers',
+      'Téléchargez-les sur vitfix.io (écrans ',
+      'avant de supprimer le compte ou de nous demander sa suppression : nous ne pourrons plus vous les fournir ensuite.',
       // Cinquième passe : les favoris (client_favorites), et seulement les parrainages faits par le compte (celui par
       // lequel il s'est inscrit reste à son parrain : décision de Frédéric en attente).
       'favoris', 'déclarations sociales et vos parrainages.', 'messages envoyés, rapports de chantier, notifications',
@@ -224,7 +238,7 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'charges_fixes.owner_id': 'charges fixes',
       'devis.artisan_user_id': 'devis ou des factures', 'factures.artisan_user_id': 'devis ou des factures',
       'marches.publisher_user_id': 'une offre publiée', 'marches_candidatures.artisan_user_id': 'une candidature déposée sur la Bourse aux Marchés',
-      'dc4_btp.owner_id': 'DC4', 'depenses_btp.owner_id': 'dépenses',
+      'dc4_btp.owner_id': 'DC4', 'depenses_btp.owner_id': 'dépenses saisies dans les chantiers',
       'doc_sequences.artisan_user_id': 'la numérotation de ses devis et factures', 'pointages_btp.owner_id': 'pointages',
       'retenues_btp.owner_id': 'retenues de garantie', 'situations_btp.owner_id': 'situations de travaux',
       // Les chantiers du compte, effacés en cascade avec lui, retenus par ce qui les désigne sans action.
@@ -238,7 +252,7 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
     ],
     conserve: [
       'Devis et factures, avec leur numérotation et leurs brouillons', 'que nous appliquons aussi aux brouillons',
-      'Pour une société : ses autres pièces comptables (dépenses, situations de travaux, retenues de garantie)',
+      'Pour une société : ses autres pièces comptables (dépenses saisies dans les chantiers, situations de travaux, retenues de garantie)',
       // Chantiers que désigne un document conservé (requêtes 5 et 7 de la procédure, cas B) et leurs colonnes gardées.
       'Pour une société, les chantiers auxquels se rattachent ces devis, factures et autres pièces comptables',
       'leur titre, leurs dates, leur budget, leur statut, leurs taux et montants (marge prévue, taux de TVA, montant facturé, acompte reçu, pénalité de retard) et le rayon du pointage',
@@ -251,7 +265,10 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'les photos et les rapports de ses chantiers', 'changés dans Mon profil', 'votre fiche dans son équipe',
       'les messages que vous avez envoyés dans ses conversations',
       'vos pointages (heures et, pour un pointage géolocalisé, position)',
-      'ajoutées aux Références chantiers', 'documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui', 'Journal de sécurité',
+      'vos notes de frais avec leurs justificatifs, les documents de votre fiche (fiches de paie, contrat, justificatifs que vous avez envoyés…)',
+      'Une fois votre compte supprimé, vous n’y aurez plus accès : téléchargez avant, sur vitfix.io (écran ',
+      'vos fiches de paie et vos autres documents.',
+      'ajoutées aux Références de chantier', 'documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui', 'Journal de sécurité',
       'adresse IP',
     ],
     dureeOuRaison: [
@@ -266,21 +283,21 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
     refusEfface: ['vos autres données, vos fichiers compris, sont supprimées dans les 30 jours.'],
     descriptionConserve: 'celles qui sont conservées',
     donneesChantier: [
-      'devis ou des factures', 'pointages', 'dépenses', 'situations de travaux', 'retenues de garantie', 'DC4', 'charges fixes',
+      'devis ou des factures', 'pointages', 'dépenses saisies dans les chantiers', 'situations de travaux', 'retenues de garantie', 'DC4', 'charges fixes',
       'la numérotation de ses devis et factures', 'Bourse aux Marchés',
     ],
     mentionsConservation: [
       'La suppression en ligne les efface aussitôt ; ce qu’elle ne peut pas effacer elle-même, notamment les fichiers les plus anciens, enregistrés hors du dossier de votre compte, notre équipe l’efface à la main dans ce délai, après avoir vérifié qu’il est bien à vous.',
       'Une copie d’un fichier effacé peut toutefois rester disponible à son ancienne adresse, dans le cache de notre hébergeur de fichiers ou d’un navigateur qui l’a déjà ouvert, pendant 24 heures au plus ; jusqu’à un an pour une photo de profil ou un logo plus anciens, enregistrés avec une durée de cache d’un an.',
-      'C’est le cas d’un compte qui contient des devis ou des factures, ou des données que la suppression en ligne n’efface pas : pour une société, ses pointages, dépenses, situations de travaux, retenues de garantie, DC4 et charges fixes ; pour tout compte, la numérotation de ses devis et factures, une offre publiée ou une candidature déposée sur la Bourse aux Marchés.',
-      'Nous traitons alors votre demande à la main : vos devis et vos factures, avec leur numérotation et les mentions de leur émetteur, et les autres pièces comptables d’une société sont conservés pendant les 10 ans qu’impose la loi, comme les chantiers auxquels ces documents se rattachent ; vos autres données, vos fichiers compris, sont supprimées dans les 30 jours.',
+      'C’est le cas d’un compte qui contient des devis ou des factures, ou des données que la suppression en ligne n’efface pas : pour une société, ses pointages, dépenses saisies dans les chantiers, situations de travaux, retenues de garantie, DC4 et charges fixes ; pour tout compte, la numérotation de ses devis et factures, une offre publiée ou une candidature déposée sur la Bourse aux Marchés.',
+      'Nous traitons alors votre demande à la main : vos devis et vos factures, avec leur numérotation et les mentions de leur émetteur, et les autres pièces comptables d’une société (dépenses saisies dans les chantiers, situations de travaux, retenues de garantie) sont conservés pendant les 10 ans qu’impose la loi, comme les chantiers auxquels ces documents se rattachent ; vos autres données, vos fichiers compris, sont supprimées dans les 30 jours.',
     ],
     motifConservation: /conserv|gard|\brest(e|ent|er|ant)\b|sauf|except|n’efface pas|pas effac|ne peut pas effacer|ne sont pas supprim/i,
     journalOperations: '(export de vos données, demande de suppression)',
     journalSansConnexions: /connexion|connect/i,
     tablesRestrict: {
       doc_sequences: 'la numérotation de ses devis et factures', situations_btp: 'situations de travaux', retenues_btp: 'retenues de garantie',
-      dc4_btp: 'DC4', depenses_btp: 'dépenses', pointages_btp: 'pointages',
+      dc4_btp: 'DC4', depenses_btp: 'dépenses saisies dans les chantiers', pointages_btp: 'pointages',
     },
     description: [150, 160],
     jumelle: 'Versão portuguesa',
@@ -294,7 +311,7 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
     effaceTitre: 'O que é eliminado',
     conserveTitre: 'O que é conservado e durante quanto tempo',
     documentsTitre: 'Se a eliminação online for recusada',
-    jamaisEfface: /encargos fixos|anexos|relatórios de intervenção|últimas 24 horas|mais de 24 horas/i,
+    jamaisEfface: /encargos fixos|anexos|relatórios de intervenção|últimas 24 horas|mais de 24 horas|despesas registadas nas obras|autos de medição|retenções (?:de|para) garantia/i,
     efface: [
       'Os seus ficheiros', 'fotografia de perfil', 'logótipo', 'fotografias de obra', 'documentos da inscrição', 'Seguimento GPS',
       'as suas sessões de seguimento', 'localização', 'nome apresentado', 'morada da intervenção', 'ligações das fotografias', 'hora de partida',
@@ -302,7 +319,12 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'O seu perfil de particular: nome, telefone e morada.', 'avaliações recebidas', 'avaliações deixadas',
       'declarações à Segurança Social', 'programa de recomendação',
       'nome da empresa', 'contactos', 'apresentação', 'serviços', 'disponibilidades', 'ausências', 'reservas',
-      'mensagens enviadas', 'notificações', 'subscrição', 'No caso de uma empresa: a lista da sua equipa.',
+      'mensagens enviadas', 'notificações', 'subscrição', 'No caso de uma empresa: a lista da sua equipa, ',
+      'os documentos dos seus trabalhadores e da empresa (recibos de vencimento, contratos, declarações…)',
+      'as compras da equipa registadas em Contas, mesmo quando ligadas a uma obra, com os respetivos comprovativos',
+      'os documentos para a equipa das suas obras',
+      'Descarregue-os em vitfix.io (ecrãs ',
+      'antes de eliminar a conta ou de nos pedir que a eliminemos: depois, já não os poderemos fornecer.',
       'favoritos', 'declarações à Segurança Social e as suas referenciações no programa de recomendação.',
       'mensagens enviadas, relatórios de obra, notificações',
     ],
@@ -316,7 +338,7 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'charges_fixes.owner_id': 'encargos fixos',
       'devis.artisan_user_id': 'orçamentos ou faturas', 'factures.artisan_user_id': 'orçamentos ou faturas',
       'marches.publisher_user_id': 'uma oferta publicada', 'marches_candidatures.artisan_user_id': 'uma candidatura apresentada na Bolsa de Mercados',
-      'dc4_btp.owner_id': 'DC4', 'depenses_btp.owner_id': 'despesas',
+      'dc4_btp.owner_id': 'DC4', 'depenses_btp.owner_id': 'despesas registadas nas obras',
       'doc_sequences.artisan_user_id': 'a numeração dos seus orçamentos e faturas', 'pointages_btp.owner_id': 'registos de ponto',
       'retenues_btp.owner_id': 'retenções de garantia', 'situations_btp.owner_id': 'autos de medição',
       'dc4_btp.chantier_id': 'DC4', 'devis.chantier_id': 'orçamentos ou faturas', 'factures.chantier_id': 'orçamentos ou faturas',
@@ -329,7 +351,7 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
     ],
     conserve: [
       'Orçamentos e faturas, com a respetiva numeração e os respetivos rascunhos', 'que aplicamos também aos rascunhos',
-      'No caso de uma empresa: os seus outros documentos contabilísticos (despesas, autos de medição, retenções de garantia)',
+      'No caso de uma empresa: os seus outros documentos contabilísticos (despesas registadas nas obras, autos de medição, retenções de garantia)',
       'No caso de uma empresa, as obras a que se referem esses orçamentos, faturas e outros documentos contabilísticos',
       'o título, as datas, o valor previsto, o estado, as taxas e os montantes (margem prevista, taxa de IVA, montante faturado, adiantamento recebido, penalização por atraso) e o raio do registo de ponto',
       'sem cliente, morada, descrição, equipa nem localização',
@@ -339,6 +361,9 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'as fotografias e os relatórios das obras da empresa', 'alterou em O meu perfil', 'a sua ficha na equipa',
       'as mensagens que enviou nas conversas da empresa',
       'os seus registos de ponto (horas e, quando o registo é feito com localização, a posição)',
+      'as compras registadas em seu nome em Contas, com os respetivos comprovativos, os documentos da sua ficha (recibos de vencimento, contrato, justificativos que enviou…)',
+      'Depois de eliminar a sua conta, deixará de ter acesso a eles: descarregue antes, em vitfix.io (ecrã ',
+      'os seus recibos de vencimento e os outros documentos.',
       'acrescentou às Referências de obra', 'documentos de Conformidade carregados a partir da sua conta são eliminados com a sua conta',
       'Registo de segurança', 'endereço IP',
     ],
@@ -354,21 +379,21 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
     refusEfface: ['os seus outros dados, incluindo os seus ficheiros, são eliminados no prazo de 30 dias.'],
     descriptionConserve: 'os que são conservados',
     donneesChantier: [
-      'orçamentos ou faturas', 'registos de ponto', 'despesas', 'autos de medição', 'retenções de garantia', 'DC4', 'encargos fixos',
+      'orçamentos ou faturas', 'registos de ponto', 'despesas registadas nas obras', 'autos de medição', 'retenções de garantia', 'DC4', 'encargos fixos',
       'a numeração dos seus orçamentos e faturas', 'Bolsa de Mercados',
     ],
     mentionsConservation: [
       'A eliminação online apaga-os de imediato; o que não consegue apagar por si só, nomeadamente os ficheiros mais antigos, guardados fora da pasta da sua conta, é apagado manualmente pela nossa equipa dentro desse prazo, depois de confirmar que lhe pertence.',
       'Uma cópia de um ficheiro eliminado pode, no entanto, continuar disponível no endereço antigo do ficheiro, na cache do nosso serviço de alojamento de ficheiros ou de um navegador que já o tenha aberto, durante 24 horas, no máximo; até um ano, no caso de uma fotografia de perfil ou de um logótipo mais antigos, guardados com uma duração de cache de um ano.',
-      'É o caso de uma conta que tenha orçamentos ou faturas, ou dados que a eliminação online não apaga: no caso de uma empresa, os seus registos de ponto, despesas, autos de medição, retenções de garantia, declarações DC4 e encargos fixos; em qualquer conta, a numeração dos seus orçamentos e faturas, uma oferta publicada ou uma candidatura apresentada na Bolsa de Mercados.',
-      'Tratamos então o pedido manualmente: os seus orçamentos e faturas, com a respetiva numeração e as menções do emitente, e os outros documentos contabilísticos de uma empresa são conservados durante os 10 anos exigidos por lei, tal como as obras a que esses documentos se referem; os seus outros dados, incluindo os seus ficheiros, são eliminados no prazo de 30 dias.',
+      'É o caso de uma conta que tenha orçamentos ou faturas, ou dados que a eliminação online não apaga: no caso de uma empresa, os seus registos de ponto, despesas registadas nas obras, autos de medição, retenções de garantia, declarações DC4 e encargos fixos; em qualquer conta, a numeração dos seus orçamentos e faturas, uma oferta publicada ou uma candidatura apresentada na Bolsa de Mercados.',
+      'Tratamos então o pedido manualmente: os seus orçamentos e faturas, com a respetiva numeração e as menções do emitente, e os outros documentos contabilísticos de uma empresa (despesas registadas nas obras, autos de medição, retenções de garantia) são conservados durante os 10 anos exigidos por lei, tal como as obras a que esses documentos se referem; os seus outros dados, incluindo os seus ficheiros, são eliminados no prazo de 30 dias.',
     ],
     motifConservation: /conserv|guard|\bfica(m|r)?\b|permanec|continua|mant[ée]m|mantid|exceto|salvo|exce[çc][ãa]o|não apaga|não consegue apagar|não (é|são) eliminad/i,
     journalOperations: '(exportação dos seus dados, pedido de eliminação)',
     journalSansConnexions: /in[íi]cios? de sess[ãa]o|login/i,
     tablesRestrict: {
       doc_sequences: 'a numeração dos seus orçamentos e faturas', situations_btp: 'autos de medição', retenues_btp: 'retenções de garantia',
-      dc4_btp: 'DC4', depenses_btp: 'despesas', pointages_btp: 'registos de ponto',
+      dc4_btp: 'DC4', depenses_btp: 'despesas registadas nas obras', pointages_btp: 'registos de ponto',
     },
     description: [120, 155],
     jumelle: 'Version française',
@@ -508,6 +533,49 @@ describe.each(LANGUES)('page publique de suppression du compte (%s)', (langue) =
     expect(conserve).toContain(attendu.unAn)
     const documents = texte(sectionTitree(racine, attendu.documentsTitre))
     for (const donnee of attendu.donneesChantier) expect(documents, donnee).toContain(donnee)
+  })
+
+  // Décision de Frédéric du 19/12/2026 : la route efface les documents des salariés et de l'entreprise, les notes de
+  // frais et les documents pour l'équipe avec le compte d'une société, jamais avec celui d'un salarié (dossiersDuCompte ;
+  // leurs lignes, owner_id en cascade). Un seau que la route réserve à la société sans que la page le sache fait échouer
+  // ce test ; les écrans où les télécharger avant sont nommés comme dans le menu du tableau de bord BTP, que la liste des
+  // modules construit (useModulesConfig) : un écran renommé change la parenthèse que la page doit dire.
+  it('société BTP : ce que la route n’efface qu’avec la société est dit effacé, à télécharger avant depuis les écrans des menus', () => {
+    const seauxDe = (sousCompteSociete: boolean) => new Set(dossiersDuCompte({
+      userId: '0a000000-0000-4000-8000-000000000001', ficheId: null, sousCompteSociete,
+    }).map((d) => d.seau))
+    const duSalarie = seauxDe(true)
+    expect([...seauxDe(false)].filter((seau) => !duSalarie.has(seau)).sort()).toEqual(['contas-btp', 'documents-obra', 'documents-salaries'])
+    const lignes = [...sectionTitree(afficher(langue), attendu.effaceTitre).querySelectorAll('li')].map(texte)
+    const societe = lignes.find((ligne) => ligne.startsWith(langue === 'fr' ? 'Pour une société :' : 'No caso de uma empresa:'))
+    expect(societe).toBeTruthy()
+    const { result, unmount } = renderHook(() => useModulesConfig('artisan-test', (cle: string) => cle, langue === 'pt'))
+    const [equipes, contas, chantiers] = ['equipes', 'contas', 'chantiers']
+      .map((id) => result.current.ALL_MODULES.find((m) => m.id === id)?.label ?? `(module ${id} absent du menu)`)
+    unmount()
+    expect(societe).toContain(langue === 'fr' ? `(écrans ${equipes}, ${contas} et ${chantiers})` : `(ecrãs ${equipes}, ${contas} e ${chantiers})`)
+  })
+
+  // Les documents de sa fiche restent à la société, mais le salarié qui supprime son compte ne les ouvre plus
+  // (/api/btp/espace-salarie, compte connecté et relié à sa fiche) : la page l'invite à les télécharger avant, depuis
+  // l'écran nommé comme dans le menu du nouveau design, celui d'une société par défaut (27/12/2026). Le nom du Rétro
+  // commence par les mêmes mots : la phrase vaut dans les deux.
+  it('salarié d’une société : ses documents, à télécharger avant depuis l’écran nommé comme dans le menu', () => {
+    const lignes = [...sectionTitree(afficher(langue), attendu.conserveTitre).querySelectorAll('li')].map(texte)
+    const salarie = lignes.find((ligne) => ligne.startsWith(langue === 'fr' ? 'Salarié d’une société' : 'Trabalhador de uma empresa'))
+    const enRetro = MODULES_COMPTE.find((module) => module.id === 'espace_salarie')?.[langue] ?? '(écran absent du menu)'
+    const ecran = nomDeModuleFinal('espace_salarie', enRetro, langue === 'pt')
+    expect(enRetro.startsWith(ecran)).toBe(true)
+    expect(salarie).toContain(langue === 'fr' ? `(écran ${ecran})` : `(ecrã ${ecran})`)
+  })
+
+  // L'écran Notes de frais appelle « dépense » chaque note (components/dashboard/btp/contas/textes.ts), et la fiche
+  // d'un chantier montre parmi ses dépenses les notes qui y sont rattachées (lib/btp/contas-obra.ts) : elles sont
+  // effacées avec la société. La page ne dit donc jamais « dépenses » seul pour celles qu'elle garde 10 ans
+  // (depenses_btp).
+  it('dépenses conservées : « saisies dans les chantiers », jamais le mot seul, qui vaut aussi pour une note de frais', () => {
+    const seul = langue === 'fr' ? /dépenses?\b(?! saisies dans les chantiers)/i : /despesas?\b(?! registadas nas obras)/i
+    expect(texte(afficher(langue))).not.toMatch(seul)
   })
 
   // Contrôle final du 27/11/2026, relevé de la production du même jour : « conservé » ne garde que ce qui est vrai

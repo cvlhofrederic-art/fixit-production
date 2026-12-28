@@ -169,6 +169,27 @@ describe('import', () => {
     expect(apres.activityLog).toHaveLength(1)
   })
 
+  it('rattachement fait à l’écran Lots : sa marque et le journal survivent ; il s’annule après la restauration, sans redonner sa série', async () => {
+    const depart = await ouvrirPage('reel')
+    const suivi = { createdAt: '2026-12-01T09:00:00.000Z', updatedAt: '2026-12-01T09:00:00.000Z', createdBy: null, updatedBy: null }
+    await depart.ajDb.table('lots').add({ id: 'L1', coproprieteId: 'C1', numero: '1', tantiemes: { numerateur: 1, denominateur: 1 }, ...suivi })
+    await depart.ajDb.table('identites').add({ id: 'i1', nature: 'physique', nom: 'Personne Fictive', prenom: null, ...suivi })
+    const saisie = { lotId: 'L1', identiteId: 'i1', dateEntree: '2026-12-01' }
+    const jour = { aujourdhui: '2026-12-19' }
+    const { position, compte } = await (await import('@/lib/administrateur-judiciaire/db/lots')).rattacherCoproprietaire('C1', saisie, jour)
+    const { contenu: fichier } = await depart.exporterBase(PHRASE, { iterations: ITERATIONS })
+    await changerDePoste(depart.ajDb)
+
+    const arrivee = await ouvrirPage('reel')
+    await arrivee.importerBase(fichier, PHRASE, { iterationsMinimales: ITERATIONS })
+    expect(await arrivee.ajDb.positions.toArray()).toEqual([position])
+    expect(position.rattachement).toEqual({ compteCree: true })
+    const lots = await import('@/lib/administrateur-judiciaire/db/lots')
+    expect((await lots.lireAnnulationsPossibles('C1')).map((a) => a.positionId)).toEqual([position.id])
+    expect((await lots.annulerRattachement('C1', position.id)).compteRetire).toBe(true)
+    expect([compte.serie, (await lots.rattacherCoproprietaire('C1', saisie, jour)).compte.serie]).toEqual(['00001', '00002'])
+  })
+
   it('refus nommés, sans aucune écriture : autre version, autre compte, autre mode, base non vide, format, fichier tronqué, phrase', async () => {
     const depart = await ouvrirPage('reel')
     await remplirToutesLesTables(depart.ajDb)

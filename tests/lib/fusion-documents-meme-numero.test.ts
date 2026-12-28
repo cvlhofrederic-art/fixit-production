@@ -12,10 +12,10 @@
 // Inchangé : même identifiant → même document ; copie locale à identifiant historique (horodaté, non UUID) et copie
 // de la base au même numéro → un seul document (incident des doublons du 05/06/2026) ; artisan : fusion d'origine.
 
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { dedupeDocsByIdentity, docIdentityKey, memeDocument, numeroPorteParUnAutreDocument, optionsFusionPourRole } from '../../lib/devis-utils'
+import { dedupeDocsByIdentity, docIdentityKey, memeDocument, numeroPorteParUnAutreDocument, optionsFusionPourRole, versionSuivante } from '../../lib/devis-utils'
 import { fusionnerDocumentsDeLaBase, persistEmittedDocsToCache } from '../../lib/document-sync'
 import { cleDocument, cleDocumentBtp } from '../../components/dashboard/documents/OutilsListeDocuments'
 
@@ -133,6 +133,90 @@ describe('brouillon de la base face au document émis du navigateur (même ident
 
   it('artisan (sans option) : la base prime, comme avant', () => {
     expect(dedupeDocsByIdentity([EMIS], [BROUILLON_BASE])).toEqual([BROUILLON_BASE])
+  })
+})
+
+// 27/12/2026 : page rechargée avant que le dernier enregistrement n'arrive en base, l'ancienne version de la base remplaçait la
+// dernière frappe, puis se réécrivait par-dessus. Et la vieille copie de ce navigateur revenait dans la liste, après la version
+// d'un autre appareil. L'heure des appareils ne départage pas deux versions : le numéro, lui, augmente toujours.
+describe('deux versions d’un même brouillon', () => {
+  const [HIER, AUJOURDHUI] = ['2026-12-26T10:00:00.000Z', '2026-12-27T10:00:00.000Z']
+  const version = (clientName: string, champs: object) => (
+    { id: '6f1c2a34-0000-4000-8000-0000000000e1', docNumber: '', docType: 'devis', status: 'brouillon', clientName, ...champs })
+  const ici = (champs: object) => version('Ici', champs)
+  const enBase = (champs: object) => version('Base', { status: 'draft', _fromSupabase: true, ...champs })
+  type Version = ReturnType<typeof version>
+  const garde = (enPlace: Version, entrant: Version, options?: typeof BTP) => dedupeDocsByIdentity([enPlace], [entrant], options)
+
+  it.each<[string, Version, Version, string]>([
+    ['plus ancienne', ici({ versionBrouillon: 2 }), enBase({ versionBrouillon: 1 }), 'Ici'],
+    ['plus récente', ici({ versionBrouillon: 1 }), enBase({ versionBrouillon: 2 }), 'Base'],
+    ['la même', ici({ versionBrouillon: 1 }), enBase({ versionBrouillon: 1 }), 'Base'],
+    ['d’avant le numéro', ici({ versionBrouillon: Date.parse(AUJOURDHUI) }), enBase({ savedAt: HIER }), 'Ici'],
+    ['d’avant le numéro, enregistrée depuis par un autre appareil', ici({ versionBrouillon: Date.parse(HIER) }), enBase({ savedAt: AUJOURDHUI }), 'Base'],
+    ['et copie d’ici sans numéro : sa date ne prouve rien', ici({ savedAt: AUJOURDHUI }), enBase({ savedAt: HIER }), 'Base'],
+    ['émise entre-temps', ici({ versionBrouillon: 2 }), enBase({ status: 'sent', docNumber: 'DEV-1', versionBrouillon: 1 }), 'Base'],
+  ])('BTP, version lue en base %s', (_cas, copie, lue, attendu) => {
+    expect(garde(copie, lue, BTP).map((d) => d.clientName)).toEqual([attendu])
+    // Artisan : la base prime, comme avant.
+    expect(garde(copie, lue)).toEqual([lue])
+  })
+
+  it.each<[string, Version, Version, string]>([
+    ['plus ancienne que la base', enBase({ versionBrouillon: 2 }), ici({ versionBrouillon: 1 }), 'Base'],
+    ['plus récente que la base', enBase({ versionBrouillon: 1 }), ici({ versionBrouillon: 2 }), 'Ici'],
+    // Le chantier a pu changer en base sans que le numéro bouge.
+    ['au numéro de la base', enBase({ versionBrouillon: 1 }), ici({ versionBrouillon: 1 }), 'Base'],
+    ['sans numéro, face à la base', enBase({ savedAt: HIER }), ici({ savedAt: AUJOURDHUI }), 'Base'],
+    ['plus ancienne que la liste', version('Liste', { versionBrouillon: 2 }), ici({ versionBrouillon: 1 }), 'Liste'],
+    ['au numéro de la liste', version('Liste', { versionBrouillon: 1 }), ici({ versionBrouillon: 1 }), 'Ici'],
+    ['tirée d’un document de la base, sans en être un', version('Liste', { _fromSupabase: true, versionBrouillon: 2 }), ici({ _fromSupabase: true, versionBrouillon: 1 }), 'Liste'],
+  ])('BTP, copie de ce navigateur %s', (_cas, liste, copie, attendu) => {
+    expect(garde(liste, copie, BTP).map((d) => d.clientName)).toEqual([attendu])
+    expect(garde(liste, copie)).toEqual([copie])
+  })
+
+  it('BTP, base relue : la dernière lecture remplace la précédente, même revenue à une version plus ancienne', () => {
+    const relue = enBase({ versionBrouillon: 1 })
+    expect(garde(version('Lue avant', { status: 'draft', _fromSupabase: true, versionBrouillon: 2 }), relue, BTP)).toEqual([relue])
+  })
+
+  it('BTP : la dernière frappe prend le chantier que l’écran Chantiers a donné au devis en base, jamais celui d’une vieille copie', () => {
+    const derniere = ici({ versionBrouillon: 2, chantierId: 'chantier-avant' })
+    expect(garde(derniere, enBase({ versionBrouillon: 1, chantierId: 'chantier-choisi' }), BTP)).toEqual([{ ...derniere, chantierId: 'chantier-choisi' }])
+    expect(garde(derniere, enBase({ versionBrouillon: 1 }), BTP)).toEqual([derniere])
+    expect(garde(derniere, ici({ versionBrouillon: 1, chantierId: 'chantier-ancien' }), BTP)).toEqual([derniere])
+  })
+
+  it('BTP : chantier reçu de la base à l’ouverture de la page ; la même version, relue dans ce navigateur, ne ramène pas l’ancien', () => {
+    const copie = ici({ versionBrouillon: 2, chantierId: 'chantier-avant' })
+    const [liste] = garde(copie, enBase({ versionBrouillon: 1, chantierId: 'chantier-choisi' }), BTP)
+    expect(garde(liste, copie, BTP)).toEqual([{ ...copie, chantierId: 'chantier-choisi' }])
+    // Chantier changé ensuite dans l'éditeur : c'est une nouvelle version.
+    const suivante = ici({ versionBrouillon: 3, chantierId: 'chantier-nouveau' })
+    expect(garde(liste, suivante, BTP)).toEqual([suivante])
+    // Une copie sans chantier le reste : une fois réenregistrée, elle laisse celui de la base, qui a pu changer depuis.
+    const sans = ici({ versionBrouillon: 2 })
+    expect(garde(ici({ versionBrouillon: 2, chantierId: 'chantier-choisi' }), sans, BTP)).toEqual([sans])
+    expect(garde(sans, copie, BTP)).toEqual([copie])
+  })
+
+  it('BTP : identifiant différent au même numéro, ce n’est pas une version de lui', () => {
+    const [ancienne, lue] = [ici({ id: '1779539827817', docNumber: 'DEV-1', versionBrouillon: 2 }), enBase({ docNumber: 'DEV-1', versionBrouillon: 1 })]
+    expect(garde(ancienne, lue, BTP)).toEqual([lue])
+  })
+
+  it('le numéro d’une version dépasse celui des versions qu’elle remplace, même quand l’heure de l’appareil retarde', () => {
+    vi.useFakeTimers({ now: Date.parse(HIER) })
+    try {
+      expect(versionSuivante(undefined)).toBe(Date.parse(HIER))
+      expect(versionSuivante({ savedAt: AUJOURDHUI })).toBe(Date.parse(AUJOURDHUI) + 1000)
+      const demain = Date.parse(AUJOURDHUI) + 86_400_000
+      expect(versionSuivante({ savedAt: HIER, versionBrouillon: demain }, { savedAt: AUJOURDHUI })).toBe(demain + 1000)
+      expect(versionSuivante({ savedAt: 'illisible' })).toBe(Date.parse(HIER))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

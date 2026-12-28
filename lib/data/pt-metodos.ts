@@ -56,7 +56,7 @@ O orçamento é apresentado antes da intervenção e distingue o desentupimento 
 
 No fim, o profissional confirma o escoamento com água corrente e, se detetou uma anomalia na tubagem, explica-a e propõe a reparação em separado.`,
 
-  'faz-tudo': `O faz-tudo trata das pequenas reparações e montagens que não justificam um especialista: fixar uma prateleira ou um móvel, substituir uma fechadura, um puxador ou uma torneira simples, montar mobiliário, afinar portas e janelas, pequenos retoques de pintura ou de silicone.
+  'faz-tudo': `O faz-tudo trata das pequenas reparações e montagens que não justificam um especialista: fixar uma prateleira ou um móvel, substituir uma fechadura, um puxador ou uma torneira simples, montar mobiliário, afinar portas e janelas, fazer pequenos retoques de pintura ou de silicone.
 
 Como os trabalhos são variados, o orçamento é feito à tarefa ou por intervenção, com a lista do que vai ser feito e os materiais necessários indicados antes de começar. Quando um problema ultrapassa a pequena reparação (instalação elétrica, rede de água, estrutura), o faz-tudo deve dizê-lo e encaminhar para o profissional adequado em vez de improvisar.
 
@@ -106,7 +106,7 @@ A montagem termina com a verificação do funcionamento e dos acabamentos. Para 
 
   jardineiro: `O jardineiro trata da manutenção regular (corte de relva, sebes, limpeza de canteiros, rega) e de trabalhos pontuais (plantações, preparação de solo, pequenos arranjos exteriores). Começa por uma visita para conhecer o terreno: exposição, tipo de solo, estado das plantas e do sistema de rega.
 
-O orçamento escrito distingue a manutenção periódica (frequência, tarefas incluídas) dos trabalhos únicos, e indica o destino dos resíduos verdes. As plantações seguem o calendário adequado à espécie e ao clima da zona; plantar fora de época aumenta as perdas.
+O orçamento escrito distingue a manutenção periódica (frequência, tarefas incluídas) dos trabalhos pontuais, e indica o destino dos resíduos verdes. As plantações seguem o calendário adequado à espécie e ao clima da zona; plantar fora de época aumenta as perdas.
 
 Em cada visita, o profissional verifica a rega e o estado das plantas e assinala problemas (pragas, doenças, drenagem) antes que se agravem.`,
 
@@ -118,19 +118,19 @@ No fim, o espaço é entregue varrido e os comprovativos de deposição ficam di
 
   'poda-arvores': `A poda e o abate de árvores são trabalhos de risco, feitos com equipamento de acesso e de corte adequado e com a zona de queda protegida. O profissional começa por avaliar a árvore (espécie, estado sanitário, inclinação, proximidade de casas, cabos ou vias) e decide a técnica: poda de formação ou de limpeza, redução de copa, abate por secções com cordas.
 
-O orçamento escrito indica a técnica, o equipamento, a remoção dos ramos e do tronco e a eventual destoça. Em Portugal, o abate de algumas espécies está sujeito a autorização: os sobreiros e as azinheiras estão protegidos por lei, e muitos municípios exigem licença para árvores em zona urbana. O profissional deve verificá-lo antes de intervir.
+O orçamento escrito indica a técnica, o equipamento e a remoção dos ramos, do tronco e, se for o caso, do cepo. Em Portugal, o abate de algumas espécies está sujeito a autorização: os sobreiros e as azinheiras estão protegidos por lei, e muitos municípios exigem licença para árvores em zona urbana. O profissional deve verificá-lo antes de intervir.
 
 A poda respeita a época adequada a cada espécie; cortes excessivos ou fora de época enfraquecem a árvore.`,
 
-  'limpeza-condominio': `A limpeza de condomínio é um serviço regular definido num plano: entradas, escadas, patamares, elevadores, garagens, zonas técnicas, com a frequência e as tarefas de cada passagem. O profissional visita o edifício para avaliar as superfícies, os acessos e as necessidades específicas (vidros, pavimentos encerados, zonas exteriores).
+  'limpeza-condominio': `A limpeza de condomínio é um serviço regular definido num plano: entradas, escadas, patamares, elevadores, garagens, zonas técnicas, com a frequência e as tarefas de cada intervenção. O profissional visita o edifício para avaliar as superfícies, os acessos e as necessidades específicas (vidros, pavimentos encerados, zonas exteriores).
 
 O orçamento escrito indica o plano de limpeza, os produtos e o material utilizados, a frequência e o modo de comunicação com a administração para pedidos pontuais (após obras, mudanças, eventos). A fatura pode ser emitida em nome do condomínio, com o respetivo NIF e o descritivo dos serviços.
 
-É boa prática manter um registo das passagens, para que a administração possa verificar que o plano é cumprido.`,
+É boa prática manter um registo das limpezas efetuadas, para que a administração possa verificar que o plano é cumprido.`,
 
   'estores-portoes': `Este serviço cobre estores (manuais e elétricos), persianas, portões de garagem e automatismos. Numa avaria, o profissional começa por identificar a causa: fita ou correia partida, mola, eixo, motor, automatismo ou fotocélulas. Trocar um motor quando o problema é mecânico é um erro comum que o diagnóstico evita.
 
-O orçamento escrito indica as peças (compatíveis com o modelo existente ou substituição completa), o motor e o automatismo propostos, e a ligação elétrica. Os automatismos de portões devem incluir os dispositivos de segurança previstos pelas normas (deteção de obstáculos, fotocélulas) e ser afinados após a instalação.
+O orçamento escrito indica as peças compatíveis com o modelo existente ou a substituição completa, o motor e o automatismo propostos, e a ligação elétrica. Os automatismos de portões devem incluir os dispositivos de segurança previstos pelas normas (deteção de obstáculos, fotocélulas) e ser afinados após a instalação.
 
 No fim, o profissional testa os fins de curso, a força e os comandos, e explica a manutenção (lubrificação, limpeza das guias).`,
 }
