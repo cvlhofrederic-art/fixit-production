@@ -106,8 +106,7 @@ export function ditLaNote(travaux: string, observations: string, note: string): 
 
 // ── Note mise au propre par l'IA ─────────────────────────────────────────────
 
-const CONSIGNES: Record<LangueRapport, (note: string) => string> = {
-  fr: (note) => `Tu mets au propre la note d'un artisan, pour le rapport d'intervention remis à son client.
+const consigneFr = (note: string): string => `Tu mets au propre la note d'un artisan, pour le rapport d'intervention remis à son client.
 
 NOTE DE L'ARTISAN :
 """
@@ -125,9 +124,9 @@ RÈGLES :
 Exemple : la note « joint evier cuisine changé, 2 colliers posés, siphon a changer » devient « Joint de l'évier de la cuisine changé, 2 colliers posés. » et « Siphon à changer. »
 
 Réponds seulement avec ce JSON :
-{"travaux_realises": "ce que l'artisan a fait", "observations": "le reste de la note : constats, choses à faire ; une chaîne vide s'il n'y en a pas"}`,
+{"travaux_realises": "ce que l'artisan a fait", "observations": "le reste de la note : constats, choses à faire ; une chaîne vide s'il n'y en a pas"}`
 
-  pt: (note) => `Passas a limpo a nota de um profissional, para o relatório de intervenção entregue ao seu cliente.
+const consignePt = (note: string): string => `Passas a limpo a nota de um profissional, para o relatório de intervenção entregue ao seu cliente.
 
 NOTA DO PROFISSIONAL:
 """
@@ -145,8 +144,7 @@ REGRAS:
 Exemplo: a nota «vedante torneira cozinha trocado, 2 abraçadeiras colocadas, falta trocar sifao» passa a «Vedante da torneira da cozinha trocado, 2 abraçadeiras colocadas.» e «Falta trocar o sifão.»
 
 Responde apenas com este JSON:
-{"travaux_realises": "o que o profissional fez", "observations": "o resto da nota: constatações, o que falta fazer; uma cadeia vazia se não houver"}`,
-}
+{"travaux_realises": "o que o profissional fez", "observations": "o resto da nota: constatações, o que falta fazer; uma cadeia vazia se não houver"}`
 
 /** Sans le message de JSON.parse, qui cite la réponse et finirait dans les journaux. */
 function lireReponse(contenu: string | null | undefined): Record<string, unknown> | null {
@@ -155,7 +153,7 @@ function lireReponse(contenu: string | null | undefined): Record<string, unknown
 
 async function mettreAuPropre(note: string, langue: LangueRapport) {
   const reponse = await appelerIA({
-    messages: [{ role: 'user', content: CONSIGNES[langue](note) }],
+    messages: [{ role: 'user', content: langue === 'pt' ? consignePt(note) : consigneFr(note) }],
     temperature: 0.2,
     max_tokens: 900,
     response_format: { type: 'json_object' },
