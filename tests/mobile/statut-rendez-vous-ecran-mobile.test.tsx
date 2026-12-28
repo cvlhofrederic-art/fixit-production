@@ -67,7 +67,11 @@ it('refus non enregistré : il reste en attente, et c’est dit', async () => {
 })
 
 it('accepté depuis la notification mais non enregistré : elle reste affichée, sans rappel programmé ; enregistré, elle se ferme', async () => {
+  const avantAbonnement = banc.notifier
   await ouvrir()
+  // La page ne s'abonne aux notifications qu'après son affichage, et `ouvrir()` peut finir juste avant : sur une machine
+  // lente, la notification envoyée trop tôt se perdait et le bouton n'apparaissait jamais.
+  await waitFor(() => expect(banc.notifier).not.toBe(avantAbonnement))
   act(() => banc.notifier({ id: 'n1', title: 'Nouvelle demande', type: 'new_booking', data_json: { booking_id: 'rdv-1' } }))
   banc.reponseEcriture.mockResolvedValueOnce({ data: null, error: { message: 'refusé' }, status: 403 })
   fireEvent.click(screen.getByRole('button', { name: 'mob.confirm' }))
