@@ -22,6 +22,7 @@ import dynamic from 'next/dynamic'
 import type { User } from '@supabase/supabase-js'
 import type { Artisan, Booking, Service, Availability, ChatMessage } from '@/lib/types'
 import { COMPLIANCE_TYPES, getComplianceStatus, type ComplianceType, type ComplianceDoc, type ProofPhoto, type InterventionProof } from '@/components/pro-mobile/conformite'
+import { useRecettesDesFactures } from '@/components/pro-mobile/useRecettesDesFactures'
 
 // Dynamic imports for extracted page sections
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -868,6 +869,7 @@ export default function MobileDashboard() {
   const [devisForm, setDevisForm] = useState({ client: '', service: '', description: '', montantHT: '', tva: String(tauxTvaParDefaut(localeTva(locale))), validite: '30' })
   const [devisGenere, setDevisGenere] = useState<string | null>(null)
   const [devisCopied, setDevisCopied] = useState(false)
+  const { recettes: recettesFactures, lecture: lectureFactures } = useRecettesDesFactures(artisan?.id)
 
   const DAY_NAMES = [t('proDash.days.sunShort'), t('proDash.days.monShort'), t('proDash.days.tueShort'), t('proDash.days.wedShort'), t('proDash.days.thuShort'), t('proDash.days.friShort'), t('proDash.days.satShort')]
 
@@ -1745,6 +1747,8 @@ export default function MobileDashboard() {
           confirmedBookings={confirmedBookings}
           completedBookings={completedBookings}
           totalRevenue={totalRevenue}
+          recettesFactures={recettesFactures}
+          lectureFactures={lectureFactures}
           activeTrackings={activeTrackings}
           trackingCopied={trackingCopied}
           artisanNotifs={artisanNotifs}

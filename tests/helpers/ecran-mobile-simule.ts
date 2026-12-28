@@ -9,6 +9,7 @@
  *   vient de `banc.reponseEcriture` ; `insert(valeur).select().single()`, qui rend la ligne écrite avec l'identifiant
  *   `ligne-creee`, comme la base, sauf si le test pose `banc.refusCreation`.
  * - Notification reçue en direct : `banc.notifier(ligne)`.
+ * - Rendez-vous : `banc.reservations`. Devis et factures de la base : `banc.lireDocuments`. Vides au départ.
  * - Sections chargées par next/dynamic : toutes remplacées par `section`, que le test réduit à ce qu'il éprouve.
  */
 import type { ComponentType } from 'react'
@@ -22,6 +23,8 @@ export interface BancEcranMobile {
   /** Réponse d'une création que la base refuse. */
   refusCreation?: { data: null; error: { message: string }; status: number }
   notifier: (ligne: Record<string, unknown>) => void
+  reservations: Record<string, unknown>[]
+  lireDocuments: Mock
   toastError: Mock
   locale: string
 }
@@ -33,6 +36,8 @@ export function creerBancEcranMobile(): BancEcranMobile {
     ecritures: [],
     reponseEcriture: vi.fn(),
     notifier: () => undefined,
+    reservations: [],
+    lireDocuments: vi.fn(async () => []),
     toastError: vi.fn(),
     locale: 'fr',
   }
@@ -81,7 +86,8 @@ export function simulationsEcranMobile(banc: BancEcranMobile, section: Component
     'next/navigation': () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }),
     'next/image': () => ({ default: () => null }),
     '@/lib/i18n/context': () => ({ useTranslation: () => ({ t: (cle: string) => cle, locale: banc.locale }) }),
-    '@/lib/bookings-fetch': () => ({ fetchAllBookings: async () => ({ data: [] }) }),
+    '@/lib/bookings-fetch': () => ({ fetchAllBookings: async () => ({ data: banc.reservations }) }),
+    '@/lib/document-sync': () => ({ fetchDocumentsFromSupabase: banc.lireDocuments }),
     '@/lib/realtime-reconnect': () => ({ subscribeWithReconnect: () => undefined }),
     'next/dynamic': () => ({ default: () => section }),
   }
