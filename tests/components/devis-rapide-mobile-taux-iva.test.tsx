@@ -14,7 +14,7 @@ function ouvrirDevisRapide(locale: 'fr' | 'pt', forme: string | null, language: 
   const setShowDevisModal = vi.fn()
   render(
     <MobileDocumentsSection
-      artisan={{ id: 'art-mobile-iva', legal_form: forme, language }} bookings={[]} services={[]} serviceRanges={{}} completedBookings={[]}
+      artisan={{ id: 'art-mobile-iva', legal_form: forme, language }} bookings={[]} services={[]} serviceRanges={{}}
       complianceDocs={[]} locale={locale} dateFmtLocale={locale === 'pt' ? 'pt-PT' : 'fr-FR'} t={(cle) => cle}
       isModuleEnabled={(module) => module === 'devis_rapide'}
       setMotifModal={vi.fn()} setShowDevisModal={setShowDevisModal} setShowComplianceModal={vi.fn()}

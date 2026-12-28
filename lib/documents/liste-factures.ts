@@ -78,17 +78,20 @@ export function messageRefusPaiement(
  * filter(Boolean) protège contre les lignes null/undefined (localStorage
  * corrompu après flow Facturer interrompu, cf. plan Phase 3).
  */
-export function totalTtcListe(doc: PersistedDocument, orgRole: OrgRole | undefined): number {
+export const totalTtcListe = (doc: PersistedDocument, orgRole: OrgRole | undefined): number => totauxDeLaListe(doc, orgRole).totalTTC
+
+/** Hors taxes, TVA par taux et TTC d'un document : ceux que montrent la liste et le PDF. */
+export function totauxDeLaListe(doc: PersistedDocument, orgRole: OrgRole | undefined): TvaComputation {
   // Document artisan au rendu complet (lib/version-rendu.ts) : toutes ses lignes, matériaux et frais
   // annexes compris (TVA des frais à leur taux), comme le formulaire et le PDF. Document d'avant la
   // correction : calcul d'origine ci-dessous, inchangé.
   if (orgRole !== 'pro_societe' && renduComplet(doc)) {
-    return totauxDocumentComplet(doc as unknown as Record<string, unknown>).totalTTC
+    return totauxDocumentComplet(doc as unknown as Record<string, unknown>)
   }
-  return tvaDuDocument(doc, orgRole).totalTTC
+  return tvaDuDocument(doc, orgRole)
 }
 
-/** Hors taxes, TVA par taux et TTC d'un document, selon son régime : le détail de `totalTtcListe`. */
+/** Les mêmes montants par le calcul d'origine, selon le régime du document : société BTP, et document artisan d'avant la correction. */
 export function tvaDuDocument(doc: PersistedDocument, orgRole: OrgRole | undefined): TvaComputation {
   const docRec = doc as {
     regimeTva?: TvaRegime
