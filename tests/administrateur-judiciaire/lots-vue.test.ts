@@ -128,6 +128,18 @@ describe('lignesLots', () => {
     expect(l1.etats).toContainEqual({ kind: 'amber', texte: 'Quote-part à saisir' })
   })
 
+  it('numéro en double (après normalisation) : pastille sur chaque ligne concernée, après « Sans copropriétaire »', () => {
+    const lots = [lot('L1', '1', 450), lot('L2', 'A2', 350), lot('L3', '3', 100), lot('L4', ' a2 ', 100)]
+    const lignes = lignesLots(donnees({ lots }), JOUR)
+    const etatsDe = (id: string) => lignes.find((l) => l.lotId === id)?.etats
+    expect(etatsDe('L1')).toEqual([{ kind: 'sage', texte: 'Droits complets' }])
+    expect(etatsDe('L2')).toEqual([{ kind: 'amber', texte: 'Numéro en double' }])
+    expect(etatsDe('L4')).toEqual([
+      { kind: 'rust', texte: 'Sans copropriétaire' },
+      { kind: 'amber', texte: 'Numéro en double' },
+    ])
+  })
+
   it('syndicat sans lot : aucune ligne', () => {
     expect(lignesLots(donnees({ lots: [], positions: [] }), JOUR)).toEqual([])
   })
@@ -136,13 +148,26 @@ describe('lignesLots', () => {
 describe('indicateursLots', () => {
   it('lots enregistrés et saisis, total des quotes-parts, lots sans copropriétaire, clés', () => {
     const d = donnees({ positions: [position('1', 'L1')], cles: [CLE, { ...CLE, id: 'K2', code: '002' }], echeances: [ecrite('K1')] })
-    expect(indicateursLots(d, 12, JOUR)).toEqual({ lots: 3, lotsSaisisSurLaFiche: 12, quotesParts: '1 000/1 000', sansCoproprietaire: 2, cles: 2, clesVerrouillees: 1 })
+    expect(indicateursLots(d, 12, JOUR)).toEqual({ lots: 3, lotsSaisisSurLaFiche: 12, quotesParts: '1 000/1 000', quotesPartsEnEcart: false, sansCoproprietaire: 2, cles: 2, clesVerrouillees: 1 })
   })
 
   it('bases différentes : pas de total ; aucun lot : tiret', () => {
     const lots = [lot('L1', '1', 450), lot('L2', '2', 3500, { tantiemes: { numerateur: 3500, denominateur: 10_000 } })]
     expect(indicateursLots(donnees({ lots }), 2, JOUR).quotesParts).toBe('Bases différentes')
-    expect(indicateursLots(donnees({ lots: [], positions: [] }), 0, JOUR)).toMatchObject({ lots: 0, quotesParts: '—', sansCoproprietaire: 0 })
+    expect(indicateursLots(donnees({ lots: [], positions: [] }), 0, JOUR)).toMatchObject({ lots: 0, quotesParts: '—', quotesPartsEnEcart: false, sansCoproprietaire: 0 })
+  })
+
+  it('quotes-parts en écart : total différent de la base ou bases différentes ; pas pour le seul lot sans quote-part', () => {
+    const enEcart = (lots: LotLu[]) => {
+      const { quotesParts, quotesPartsEnEcart } = indicateursLots(donnees({ lots }), lots.length, JOUR)
+      return [quotesParts, quotesPartsEnEcart]
+    }
+    const surDixMille = lot('L3', '3', 0, { tantiemes: { numerateur: 2000, denominateur: 10_000 } })
+    expect(enEcart([lot('L1', '1', 450), lot('L2', '2', 350)])).toEqual(['800/1\u00A0000', true])
+    expect(enEcart([lot('L1', '1', 650), lot('L2', '2', 400)])).toEqual(['1\u00A0050/1\u00A0000', true])
+    expect(enEcart([lot('L1', '1', 450), lot('L2', '2', 350), surDixMille])).toEqual(['Bases différentes', true])
+    // Un lot sans quote-part : le total des autres fait la base, l'indicateur ne change pas (décision du 22/12/2026).
+    expect(enEcart([lot('L1', '1', 600), lot('L2', '2', 400), lot('L3', '3', 0)])).toEqual(['1\u00A0000/1\u00A0000', false])
   })
 })
 
@@ -158,23 +183,49 @@ describe('alertesLots', () => {
   })
 
   it('lot sans quote-part', () => {
-    expect(titres(donnees({ lots: [lot('L1', '1', 0), lot('L2', '2', 1000)] }), 2)).toContain('Lot sans quote-part des parties communes : lot 1.')
+    expect(titres(donnees({ lots: [lot('L1', '1', 0), lot('L2', '2', 1000)] }), 2)).toContain('Lot sans quote-part des parties communes\u00A0: lot 1.')
   })
 
-  it('bases différentes', () => {
-    const lots = [lot('L1', '1', 450), lot('L2', '2', 3500, { tantiemes: { numerateur: 3500, denominateur: 10_000 } })]
-    expect(titres(donnees({ lots }), 2)).toContain('Quotes-parts des parties communes sur des bases différentes (1 000, 10 000).')
+  const sur = (base: number, id: string, numero: string): LotLu => lot(id, numero, 0, { tantiemes: { numerateur: 100, denominateur: base } })
+
+  it('bases différentes : les lots de la base la moins représentée sont nommés', () => {
+    const lots = [sur(1000, 'L1', '1'), sur(1000, 'L2', '2'), sur(10_000, 'L5', '5'), sur(1000, 'L4', '4')]
+    expect(titres(donnees({ lots }), 4)).toContain('Quotes-parts des parties communes sur des bases différentes (1\u00A0000, 10\u00A0000)\u00A0: lot 5 sur 10\u00A0000.')
+    const deuxLots = [...lots, sur(1000, 'L6', '6'), sur(10_000, 'L10', '10')]
+    expect(titres(donnees({ lots: deuxLots }), 6)).toContain(
+      'Quotes-parts des parties communes sur des bases différentes (1\u00A0000, 10\u00A0000)\u00A0: lot 5, lot 10 sur 10\u00A0000.',
+    )
+  })
+
+  it('bases à égalité : les lots de chacune sont nommés, le logiciel ne dit pas laquelle est fausse', () => {
+    expect(titres(donnees({ lots: [sur(1000, 'L1', '1'), sur(10_000, 'L2', '2')] }), 2)).toContain(
+      'Quotes-parts des parties communes sur des bases différentes (1\u00A0000, 10\u00A0000)\u00A0: lot 1 sur 1\u00A0000\u00A0; lot 2 sur 10\u00A0000.',
+    )
+    const lots = [sur(1000, 'L1', '1'), sur(1000, 'L2', '2'), sur(10_000, 'L3', '3'), sur(500, 'L4', '4')]
+    expect(titres(donnees({ lots }), 4)).toContain(
+      'Quotes-parts des parties communes sur des bases différentes (1\u00A0000, 10\u00A0000, 500)\u00A0: lot 3 sur 10\u00A0000\u00A0; lot 4 sur 500.',
+    )
+  })
+
+  it('bases différentes : un lot sans quote-part n’est pas compté dans une base', () => {
+    const lots = [sur(1000, 'L1', '1'), sur(1000, 'L2', '2'), sur(10_000, 'L3', '3'), sur(10_000, 'L4', '4'), sur(10_000, 'L5', '5'), lot('L6', '6', 0)]
+    expect(titres(donnees({ lots }), 6)).toContain(
+      'Quotes-parts des parties communes sur des bases différentes (1\u00A0000, 10\u00A0000)\u00A0: lot 1, lot 2 sur 1\u00A0000.',
+    )
   })
 
   it('somme différente de la base', () => {
     expect(titres(donnees({ lots: [lot('L1', '1', 450), lot('L2', '2', 350)] }), 2)).toContain(
-      'Les quotes-parts des parties communes totalisent 800/1 000 : lot manquant ou quote-part à corriger.',
+      'Les quotes-parts des parties communes totalisent 800/1 000\u00A0: lot manquant ou quote-part à corriger.',
     )
   })
 
-  it('numéros en double', () => {
-    const lots = [lot('L1', 'A1', 500), lot('L2', 'a1', 300), lot('L3', '3', 200)]
-    expect(titres(donnees({ lots }))).toContain('Numéros de lot en double : lot a1, lot A1.')
+  it('numéros en double : chaque numéro une fois, avec son nombre de lignes', () => {
+    const lots = [lot('L1', '1', 300), lot('L2', '2', 300), lot('L3', '2', 200)]
+    expect(titres(donnees({ lots }))).toContain('Numéros de lot en double\u00A0: lot 2 (2 lignes).')
+    // Écritures différentes d'un même numéro : celle de la première ligne.
+    const ecrits = [lot('L1', 'A1', 500), lot('L2', 'a1', 300), lot('L3', '3', 100), lot('L4', '3', 50), lot('L5', ' 3 ', 50)]
+    expect(titres(donnees({ lots: ecrits }), 5)).toContain('Numéros de lot en double\u00A0: lot 3 (3 lignes), lot a1 (2 lignes).')
   })
 
   it('nombre de lots : la phrase de l’alerte du mandataire ad hoc, suivie de la réserve', () => {
@@ -191,7 +242,7 @@ describe('alertesLots', () => {
     const alerte = alertesLots(d, 3, JOUR).find((a) => a.cle === 'ecart_cle_generale')
     expect(alerte?.titre).toBe('3 écarts entre la quote-part des parties communes et la clé 001')
     expect(alerte?.detail).toBe(
-      'Lot 1 : 440 sur le lot, 450 dans la clé. Lot 4 : absent de la clé. Un lot de la clé (200 tantièmes) n’est plus dans la liste. La clé 001 n’est pas modifiée : les deux valeurs ont chacune leur source.',
+      'Lot 1\u00A0: 440 sur le lot, 450 dans la clé. Lot 4\u00A0: absent de la clé. Un lot de la clé (200 tantièmes) n’est plus dans la liste. La clé 001 n’est pas modifiée\u00A0: les deux valeurs ont chacune leur source.',
     )
   })
 
@@ -202,20 +253,20 @@ describe('alertesLots', () => {
     expect(alertes[0]).toEqual({
       cle: 'base_declaree_002',
       kind: 'warn',
-      titre: 'Clé 002 : ses lots totalisent 800 tantièmes, pour une base déclarée de 1\u00A0000.',
-      detail: 'Un appel sur cette clé est refusé tant que l’écart n’est pas levé : corriger la clé ou sa base déclarée.',
+      titre: 'Clé 002\u00A0: ses lots totalisent 800 tantièmes, pour une base déclarée de 1\u00A0000.',
+      detail: 'Un appel sur cette clé est refusé tant que l’écart n’est pas levé\u00A0: corriger la clé ou sa base déclarée.',
     })
   })
 
   it('lot sans copropriétaire : il bloquera l’appel ; fiches à reprendre signalées', () => {
     const d = donnees({ positions: [position('1', 'L1')] })
     const alerte = alertesLots(d, 3, JOUR).find((a) => a.cle === 'sans_coproprietaire')
-    expect(alerte?.titre).toBe('2 lots sans copropriétaire en place : lot 2, lot 3.')
+    expect(alerte?.titre).toBe('2 lots sans copropriétaire en place\u00A0: lot 2, lot 3.')
     expect(alerte?.detail).toBe('Ils bloqueront l’appel des clés qui les contiennent.')
     const avecFiches = alertesLots({ ...d, fichesAReprendre: 2 }, 3, JOUR).find((a) => a.cle === 'sans_coproprietaire')
-    expect(avecFiches?.detail).toBe('Ils bloqueront l’appel des clés qui les contiennent. Des fiches restent à reprendre : la reprise peut leur donner un copropriétaire.')
+    expect(avecFiches?.detail).toBe('Ils bloqueront l’appel des clés qui les contiennent. Des fiches restent à reprendre\u00A0: la reprise peut leur donner un copropriétaire.')
     const unSeul = alertesLots(donnees({ positions: [position('1', 'L1'), position('2', 'L2')] }), 3, JOUR).find((a) => a.cle === 'sans_coproprietaire')
-    expect(unSeul).toMatchObject({ titre: '1 lot sans copropriétaire en place : lot 3.', detail: 'Il bloquera l’appel des clés qui le contiennent.' })
+    expect(unSeul).toMatchObject({ titre: '1 lot sans copropriétaire en place\u00A0: lot 3.', detail: 'Il bloquera l’appel des clés qui le contiennent.' })
   })
 })
 

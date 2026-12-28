@@ -86,7 +86,7 @@ describe('Reprise judiciaire — écarts avec la clé 001 après l’import de l
     expect(toasts(push)[2]).toEqual({
       kind: 'warn',
       title: 'Écart avec la clé 001',
-      desc: 'Clé 001, non modifiée par l’import : 1 lot dont la quote-part diffère de la clé. À voir dans « Lots & copropriétaires ».',
+      desc: 'Clé 001, non modifiée par l’import\u00A0: 1 lot dont la quote-part diffère de la clé. À voir dans «\u00A0Lots & copropriétaires\u00A0».',
     })
     expect(await ajDb.clesRepartition.get('K-001')).toEqual(avant)
   })
@@ -101,7 +101,7 @@ describe('Reprise judiciaire — écarts avec la clé 001 après l’import de l
     expect(toasts(push)[2]).toEqual({
       kind: 'warn',
       title: 'Écart avec la clé 001',
-      desc: 'Clé 001, non modifiée par l’import : 1 lot absent de la clé (il n’est pas appelé sur cette clé). À voir dans « Lots & copropriétaires ».',
+      desc: 'Clé 001, non modifiée par l’import\u00A0: 1 lot absent de la clé (il n’est pas appelé sur cette clé). À voir dans «\u00A0Lots & copropriétaires\u00A0».',
     })
   })
 
