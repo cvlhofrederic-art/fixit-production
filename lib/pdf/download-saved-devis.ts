@@ -14,7 +14,8 @@
 import type { Locale } from '@/lib/i18n/config'
 import type { ProductLine, DevisAcompte, CustomTable, FraisAnnexeItem } from '@/lib/devis-types'
 import { supabase } from '@/lib/supabase'
-import { chargerRibProfil, type RibProfil } from '@/lib/rib-profil'
+import { chargerRibProfil, type GenreDocument, type RibProfil } from '@/lib/rib-profil'
+import { dateDuDocument } from '@/lib/documents/date-facture'
 import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import { buildV2Input, type BuildV2InputParams } from '@/lib/pdf/build-v2-input'
@@ -433,17 +434,21 @@ async function downloadWithV2(doc: SavedDevis, ctx: DownloadContext): Promise<vo
 }
 
 // ─── V3 path — design BTP (inchangé, utilisé uniquement par pro_societe) ───
-// `action` : 'download' (bouton de la liste) ou 'fichier' (téléchargement groupé : rien n'est téléchargé ici,
-// le fichier final — Factur-X compris — est rendu à l'appelant).
+// `action` : 'download' (bouton de la liste), 'preview' (clic sur une facture émise, design final) ou 'fichier'
+// (téléchargement groupé : rien n'est téléchargé ici, le fichier final — Factur-X compris — est rendu à l'appelant).
 // RIB du profil lu une fois par téléchargement : chaque écran crée son contexte au clic, et les PDF d'un même lot
 // (téléchargement groupé) partagent le leur. Un lot d'anciens documents ne relit donc pas le RIB à chaque PDF.
-const ribParTelechargement = new WeakMap<DownloadContext, Promise<RibProfil | null>>()
+// Devis et factures à part : Mon profil peut masquer le RIB sur les uns et pas sur les autres.
+const ribParTelechargement: Record<GenreDocument, WeakMap<DownloadContext, Promise<RibProfil | null>>> = {
+  devis: new WeakMap(), facture: new WeakMap(),
+}
 
-function ribDuProfil(ctx: DownloadContext): Promise<RibProfil | null> {
-  let rib = ribParTelechargement.get(ctx)
+function ribDuProfil(ctx: DownloadContext, genre: GenreDocument): Promise<RibProfil | null> {
+  const lus = ribParTelechargement[genre]
+  let rib = lus.get(ctx)
   if (!rib) {
-    rib = chargerRibProfil()
-    ribParTelechargement.set(ctx, rib)
+    rib = chargerRibProfil(genre)
+    lus.set(ctx, rib)
   }
   return rib
 }
@@ -451,7 +456,7 @@ function ribDuProfil(ctx: DownloadContext): Promise<RibProfil | null> {
 async function genererAvecV3(
   doc: SavedDevis,
   ctx: DownloadContext,
-  action: 'download' | 'fichier',
+  action: 'download' | 'preview' | 'fichier',
 ): Promise<Awaited<ReturnType<typeof generateDevisPdfV3>>> {
   const { artisan } = ctx
   // Fallback IBAN/BIC pour les devis legacy enregistrés avant la persistance
@@ -485,7 +490,7 @@ async function genererAvecV3(
       // RIB : jamais lu dans la fiche, dont les moyens de paiement sont refusés aux comptes connectés. Même source que
       // le formulaire BTP (/api/artisan-payment-info), qui contrôle le droit d'un salarié sur ceux de sa société.
       if (!resolvedIban) {
-        const rib = await ribDuProfil(ctx)
+        const rib = await ribDuProfil(ctx, !doc.docType || doc.docType === 'devis' ? 'devis' : 'facture')
         if (rib) {
           resolvedIban = rib.iban
           resolvedBic = rib.bic
@@ -579,14 +584,9 @@ async function genererAvecV3(
     // Antidatage interdit (art. 1737-II CGI, pénalité jusqu'à 50 %) : pour une
     // facture brouillon, la date d'émission au PDF est la date de génération
     // (today). Aligné art. 289 CGI + pratique Henrri/EBP/Pennylane/Sage.
-    // Une facture déjà émise (sentAt) garde sa date historique (arrêté
+    // Une facture déjà émise garde sa date historique (arrêté
     // 22 mars 2017 — archivage probant).
-    docDate: (() => {
-      const today = dateDuJourLocale()
-      const sentAt = (doc as { sentAt?: string }).sentAt
-      if (doc.docType === 'facture' && !sentAt) return today
-      return doc.docDate || today
-    })(),
+    docDate: dateDuDocument(doc, dateDuJourLocale()),
     docValidity: doc.docValidity || 30,
     // prestationDate : si vide → reste vide → V3 affiche « À convenir ».
     // Avant : fallback sur doc.docDate (date du jour) → PDF affichait à tort
@@ -712,6 +712,11 @@ export async function downloadSavedDevis(doc: SavedDevis, ctx: DownloadContext):
     return
   }
   return downloadWithV2(doc, ctx)
+}
+
+/** Même PDF que `downloadSavedDevis`, ouvert dans un nouvel onglet ; téléchargé si le navigateur le refuse. Société BTP seulement. */
+export async function apercuSavedDevis(doc: SavedDevis, ctx: DownloadContext): Promise<void> {
+  await genererAvecV3(doc, ctx, 'preview')
 }
 
 /** Même PDF que `downloadSavedDevis`, rendu à l'appelant au lieu d'être téléchargé. */

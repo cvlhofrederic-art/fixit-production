@@ -8,7 +8,7 @@ import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { SelecteurCopropriete } from '@/components/administrateur-judiciaire/ui/SelecteurCopropriete'
 import { useCoproParCode } from '@/lib/administrateur-judiciaire/db/hooks'
-import { ficheRegimeCopro } from '@/lib/administrateur-judiciaire/domain/fondements'
+import { ficheRegimeCopro, regimeDepuisFondement } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { useCodeCoproCourant, useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 
 /**
@@ -21,7 +21,20 @@ export function EtenduePouvoirsModule() {
   const choisirCopro = useSelectionDossier((etat) => etat.choisirCopro)
   const [question, setQuestion] = useState(MATRICE_POUVOIRS[0].q)
   const copro = useCoproParCode(code)
-  const regime = ficheRegimeCopro(copro)
+  // Régime non reconnu par regimeDepuisFondement (fondement vide, mandat ad hoc, dont celui des art. 29-1 A à 29-1 C,
+  // administrateur ad hoc de l'art. 49) : la fiche de régime (« 29-1 » n'importe où → art. 29-1, sinon art. 46) ne
+  // s'applique pas ; panneau sur le fondement saisi, sans liste de pouvoirs cochés (réponses du référent métier du
+  // 18/12/2026, #1021 · c3 A)
+  const regime =
+    regimeDepuisFondement(copro.fondement) === null
+      ? {
+          label: (copro.fondement || '').trim() || 'Fondement à compléter',
+          basis: 'à compléter selon le fondement du mandat',
+          mission: "Mission et pouvoirs : ceux que fixe l'ordonnance de désignation.",
+          pouvoirs: [] as string[],
+          duree: "fixée par l'ordonnance",
+        }
+      : ficheRegimeCopro(copro)
   const decision = MATRICE_POUVOIRS.find((candidate) => candidate.q === question) || MATRICE_POUVOIRS[0]
   return (
     <>
@@ -48,18 +61,20 @@ export function EtenduePouvoirsModule() {
           >
             {regime.mission}
           </p>
-          <div
-            style={{
-              fontSize: 10,
-              letterSpacing: '0.12em',
-              textTransform: 'uppercase',
-              color: 'var(--navy-300)',
-              fontWeight: 600,
-              margin: '8px 0 8px',
-            }}
-          >
-            Pouvoirs conférés
-          </div>
+          {regime.pouvoirs.length > 0 && (
+            <div
+              style={{
+                fontSize: 10,
+                letterSpacing: '0.12em',
+                textTransform: 'uppercase',
+                color: 'var(--navy-300)',
+                fontWeight: 600,
+                margin: '8px 0 8px',
+              }}
+            >
+              Pouvoirs conférés
+            </div>
+          )}
           {regime.pouvoirs.map((pouvoir, index) => (
             <div
               style={{

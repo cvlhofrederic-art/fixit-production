@@ -26,13 +26,17 @@
  * document prérempli). Les sections chargées par next/dynamic sont des repères vides dont on lit les dernières
  * propriétés : DevisSection affiche le formulaire quand showDevisForm est vrai, avec convertingDevis pour données
  * initiales (FacturesSection : showFactureForm). Leur formulaire simulé fige ce document à son montage, comme les vrais.
+ * Design final de la société BTP (par défaut depuis le 27/12/2026) : l'éditeur (EditeurFinal) prend la place de la liste
+ * et reçoit le document par `ouvert` ; les mêmes gestes partent des écrans refaits. La société est jouée dans ses deux designs.
  */
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { simulerLocation, type LocationSimulee } from '../helpers/simulations-dashboard'
 import { creerBancPage, proprietesRecues, reinitialiserBancPage, simulationsDeLaPage } from '../helpers/tableau-de-bord-pro-simule'
+import { cleDesignPro, espaceDuDesign, type DesignPro } from '@/lib/design-pro/preference'
 import { lignePreremplie } from '@/lib/devis-prerempli'
+import { materiauxDuTicket } from '@/lib/btp/ticket-scanne'
 
 // Simulations de la page entière, avec le VRAI useBookings ; la page est importée ensuite (ouvrir), après vi.doMock.
 const banc = creerBancPage()
@@ -42,7 +46,11 @@ for (const [chemin, fabrique] of Object.entries(simulations)) vi.doMock(chemin, 
 type Role = 'artisan' | 'pro_societe'
 type Ecran = 'devis' | 'factures'
 
-const ROLES: Array<[string, Role]> = [['artisan', 'artisan'], ['société BTP', 'pro_societe']]
+const CAS: Array<[string, Role, DesignPro]> = [
+  ['artisan', 'artisan', 'nouveau'],
+  ['société BTP', 'pro_societe', 'final'],
+  ['société BTP en Rétro', 'pro_societe', 'retro'],
+]
 
 const FICHE = { id: 'fiche-1', user_id: 'compte-1', company_name: 'Société Exemple', legal_form: 'SAS' }
 const utilisateur = (role: Role) => ({
@@ -54,8 +62,8 @@ const utilisateur = (role: Role) => ({
   created_at: '2026-01-01T00:00:00Z',
 })
 
-/** Chargeur next/dynamic de chaque composant lu par ce banc (fragment de son chemin d'import). */
-const COMPOSANT = {
+/** Chargeur next/dynamic de chaque composant lu par ce banc (fragment de son chemin d'import), et geste de la messagerie. */
+const COMPOSANTS_AVANT = {
   devis: 'dashboard/DevisSection',
   factures: 'dashboard/FacturesSection',
   fixy: 'chat/AiChatBot',
@@ -64,12 +72,24 @@ const COMPOSANT = {
   messagerie: 'dashboard/MessagerieArtisan',
   agendaArtisan: 'dashboard/CalendarSection',
   agendaSociete: 'agenda/AgendaBtpSection',
+  proposerDevis: 'onProposerDevis',
 } as const
+const COMPOSANTS_FINAUX = {
+  ...COMPOSANTS_AVANT,
+  devis: 'devis/DevisFinal',
+  factures: 'factures/FacturesFinal',
+  clients: 'clients/ClientsFinal',
+  messagerie: 'mensagens/MensagensFinal',
+  agendaSociete: 'agenda/AgendaFinal',
+  proposerDevis: 'proposerDevis',
+} as const
+const EDITEUR_FINAL = 'editeur/EditeurFinal'
 
-// Formulaires de DevisSection et FacturesSection : document figé au montage (FormulaireSimule du banc).
+// Formulaires de DevisSection et FacturesSection, éditeur final : document figé au montage (FormulaireSimule du banc).
 banc.etat.formulaires = [
-  { fragment: COMPOSANT.devis, ouvert: 'showDevisForm', document: 'convertingDevis' },
-  { fragment: COMPOSANT.factures, ouvert: 'showFactureForm', document: 'convertingDevis' },
+  { fragment: COMPOSANTS_AVANT.devis, ouvert: 'showDevisForm', document: 'convertingDevis' },
+  { fragment: COMPOSANTS_AVANT.factures, ouvert: 'showFactureForm', document: 'convertingDevis' },
+  { fragment: EDITEUR_FINAL, ouvert: 'genre', document: 'ouvert' },
 ]
 
 const LIGNE = { id: 1, description: 'Remplacement du mitigeur', qty: 1, unit: 'u', priceHT: 180, tvaRate: 10, totalHT: 180 }
@@ -144,24 +164,36 @@ async function jouer(fragment: string, nom: string, ...args: unknown[]): Promise
   await act(async () => { (rappel as (...valeurs: unknown[]) => void)(...args) })
 }
 
+/** Composant de la zone centrale dont le chargeur contient ce fragment. */
+const affiche = (container: HTMLElement, fragment: string) => [...container.querySelectorAll('main [data-dynamique]')]
+  .find((e) => (e.getAttribute('data-dynamique') ?? '').includes(fragment))
+
 /**
- * Écran affiché dans la zone centrale : ce que DevisSection ou FacturesSection reçoit pour décider liste ou formulaire
- * (`ouvert`), et le document que montre son formulaire, figé à son montage (`document` ; null : aucun formulaire).
+ * Écran affiché dans la zone centrale : liste ou formulaire (`ouvert`), et le document que montre le formulaire, figé à
+ * son montage (`document` ; null : aucun formulaire). Écrans d'avant : ce que DevisSection ou FacturesSection reçoit pour
+ * décider ; design final : l'éditeur affiché à la place de la liste, du bon genre.
  */
 function formulaireDe(container: HTMLElement, ecran: Ecran): { ouvert: unknown; document: unknown } {
-  const zone = container.querySelector('main')
-  const section = zone ? [...zone.querySelectorAll('[data-dynamique]')]
-    .find((e) => (e.getAttribute('data-dynamique') ?? '').includes(COMPOSANT[ecran])) : undefined
-  expect(section, `écran ${ecran} affiché`).toBeDefined()
-  const recues = proprietesRecues(banc.etat, COMPOSANT[ecran])
-  const formulaire = section?.querySelector('form[data-document]')
-  return {
-    ouvert: ecran === 'devis' ? recues?.showDevisForm : recues?.showFactureForm,
-    document: formulaire ? JSON.parse(formulaire.getAttribute('data-document') ?? 'null') : null,
+  const documentDe = (section: Element | undefined) =>
+    JSON.parse(section?.querySelector('form[data-document]')?.getAttribute('data-document') ?? 'null') as unknown
+  const editeur = affiche(container, EDITEUR_FINAL)
+  if (editeur) {
+    expect(proprietesRecues(banc.etat, EDITEUR_FINAL)?.genre).toBe(ecran === 'devis' ? 'devis' : 'facture')
+    expect(affiche(container, COMPOSANTS_FINAUX[ecran]), 'liste derrière l’éditeur').toBeUndefined()
+    return { ouvert: true, document: documentDe(editeur) }
   }
+  if (affiche(container, COMPOSANTS_FINAUX[ecran])) return { ouvert: false, document: null }
+  const section = affiche(container, COMPOSANTS_AVANT[ecran])
+  expect(section, `écran ${ecran} affiché`).toBeDefined()
+  const recues = proprietesRecues(banc.etat, COMPOSANTS_AVANT[ecran])
+  return { ouvert: ecran === 'devis' ? recues?.showDevisForm : recues?.showFactureForm, document: documentDe(section) }
 }
 
-describe.each(ROLES)('tableau de bord pro (%s) — devis et facture préremplis', (_libelle, role) => {
+describe.each(CAS)('tableau de bord pro (%s) — devis et facture préremplis', (_libelle, role, design) => {
+  const COMPOSANT = design === 'final' ? COMPOSANTS_FINAUX : COMPOSANTS_AVANT
+
+  beforeEach(() => { localStorage.setItem(cleDesignPro('compte-1', espaceDuDesign(role)), design) })
+
   it('Fixy, « crée un devis » : le formulaire de devis s’ouvre sur les informations préremplies', async () => {
     const container = await ouvrir(role, 'home', COMPOSANT.fixy)
     const devis = { docType: 'devis', clientName: 'Marie Martin', lines: [LIGNE] }
@@ -216,7 +248,7 @@ describe.each(ROLES)('tableau de bord pro (%s) — devis et facture préremplis'
   it('Messagerie, ordre de mission → devis : le formulaire s’ouvre sur la mission, ligne au format du formulaire', async () => {
     const container = await ouvrir(role, 'messages', COMPOSANT.messagerie)
 
-    await jouer(COMPOSANT.messagerie, 'onProposerDevis', MISSION)
+    await jouer(COMPOSANT.messagerie, COMPOSANT.proposerDevis, MISSION)
 
     const { ouvert, document } = formulaireDe(container, 'devis')
     expect(ouvert).toBe(true)
@@ -247,7 +279,7 @@ describe.each(ROLES)('tableau de bord pro (%s) — devis et facture préremplis'
     ;(await catalogue()).push(...PRESTATIONS)
     const container = await ouvrir(role, 'messages', COMPOSANT.messagerie)
 
-    await jouer(COMPOSANT.messagerie, 'onProposerDevis', MISSION)
+    await jouer(COMPOSANT.messagerie, COMPOSANT.proposerDevis, MISSION)
 
     // « Fuite en toiture au 3e étage » : « Fuite », nom entier, passe avant « toiture », mot seul.
     const ligne = { id: 1, description: 'Fuite', qty: 1, unit: 'f', priceHT: 90, tvaRate: 20, totalHT: 90 }
@@ -259,7 +291,7 @@ describe.each(ROLES)('tableau de bord pro (%s) — devis et facture préremplis'
     ;(await catalogue()).push(...PRESTATIONS)
     const container = await ouvrir(role, 'messages', COMPOSANT.messagerie)
 
-    await jouer(COMPOSANT.messagerie, 'onProposerDevis', { ...MISSION, titre: 'Toiture', description: 'Réparation de toiture côté rue' })
+    await jouer(COMPOSANT.messagerie, COMPOSANT.proposerDevis, { ...MISSION, titre: 'Toiture', description: 'Réparation de toiture côté rue' })
 
     const ligne = { id: 1, description: 'Réparation de toiture', qty: 1, unit: 'f', priceHT: 0, tvaRate: 20, totalHT: 0 }
     expect((formulaireDe(container, 'devis').document as { lines: unknown }).lines)
@@ -274,7 +306,7 @@ describe.each(ROLES)('tableau de bord pro (%s) — devis et facture préremplis'
     ;(await catalogue()).push({ id: 'prestation-1', name: 'Fuite', price_ht: 90, price_ttc: 90, description: `[unit:${unite}|min:90|max:90]` })
     const container = await ouvrir(role, 'messages', COMPOSANT.messagerie)
 
-    await jouer(COMPOSANT.messagerie, 'onProposerDevis', MISSION)
+    await jouer(COMPOSANT.messagerie, COMPOSANT.proposerDevis, MISSION)
 
     expect((formulaireDe(container, 'devis').document as { lines: unknown[] }).lines[0]).toMatchObject({ unit: attendue, priceHT: 90 })
   })
@@ -407,5 +439,18 @@ describe.each(ROLES)('tableau de bord pro (%s) — devis et facture préremplis'
       ? [{ id: 1, description: 'Élagage', qty: 1, unit: 'u', priceHT: 691.06, tvaRate: 23, totalHT: 691.06 }]
       // Le formulaire de l'artisan décide : HT avec TVA, TTC à 0 % en franchise
       : [{ id: 1, description: 'Élagage', qty: 1, unit: 'u', priceHT: 708.33, tvaRate: 20, totalHT: 708.33, prixTtc: 850 }])
+  })
+
+  it.runIf(role === 'pro_societe')('Fixy, ticket de caisse scanné : un devis s’ouvre sur ses articles, aux matériaux, au taux des documents', async () => {
+    banc.etat.fiche = { data: { ...FICHE, language: 'pt' }, error: null }
+    const container = await ouvrir(role, 'home', COMPOSANT.fixy)
+    const materialLines = materiauxDuTicket([{ description: 'Ciment', qty: 3, unit: 'sac', priceHT: 11.5 }], 20)
+
+    await jouer(COMPOSANT.fixy, 'onCreateDevis', { docType: 'devis', materialLines })
+
+    expect(formulaireDe(container, 'devis')).toEqual({
+      ouvert: true,
+      document: { docType: 'devis', materialLines: [{ id: 1, description: 'Ciment', qty: 3, unit: 'sac', priceHT: 11.5, tvaRate: 23, totalHT: 34.5 }] },
+    })
   })
 })

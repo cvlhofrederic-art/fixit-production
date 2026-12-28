@@ -152,7 +152,7 @@ export function calculeChargesSociales(input: CalcChargesSocialesInput): Charges
 // ── Fiscal Charges ──
 
 // Forms not subject to corporate tax (IS/IRC)
-const FORMES_SANS_IS = new Set<FormeJuridique>([
+export const FORMES_SANS_IS: ReadonlySet<FormeJuridique> = new Set<FormeJuridique>([
   'auto_entrepreneur', 'micro_bic', 'micro_bnc', 'ei', 'eurl_ir',
   'eni', 'trabalhador_independente',
 ])

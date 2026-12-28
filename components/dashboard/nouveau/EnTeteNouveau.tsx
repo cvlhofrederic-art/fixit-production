@@ -15,6 +15,7 @@ import {
 import {
   estAppareilApple, estRaccourciRecherche, useLibelleRaccourciRecherche,
 } from '@/components/dashboard/menu-pro/raccourci-recherche'
+import { ID_DECONNEXION, textesDeLaCoquille } from '@/components/dashboard/final/noms-menu'
 import PaletteNouveau from './PaletteNouveau'
 import type { ActionRapide, IdActionRapide } from './menu-nouveau'
 
@@ -51,6 +52,8 @@ interface EnTeteNouveauProps {
   setShowBookingDetail: (v: boolean) => void
   // ── Navigation ──
   navigateTo: (page: string) => void
+  /** Module choisi dans la recherche rapide, quand son ouverture diffère de navigateTo (design final). */
+  ouvrirParLaRecherche?: (page: string) => void
   ouvrirMenu: () => void
   /** Tiroir du menu ouvert (petit écran) : état annoncé par le bouton du menu. */
   menuOuvert: boolean
@@ -61,9 +64,17 @@ interface EnTeteNouveauProps {
   sectionDuModule: (id: string) => string
   lancerAction: (id: IdActionRapide) => void
   demanderDeconnexion: () => void
+  /** Design final de la société BTP : textes de sa maquette. */
+  designFinal?: boolean
 }
 
 type Fenetre = 'notifications' | 'compte' | null
+
+/** « 3 non lues ». Le design actuel écrit aussi « 1 non lues » ; le design final accorde. */
+function compteDesNonLues(nombre: number, isPt: boolean, designFinal: boolean): string {
+  if (designFinal && nombre === 1) return isPt ? '1 não lida' : '1 non lue'
+  return isPt ? `${nombre} não lidas` : `${nombre} non lues`
+}
 
 /**
  * Barre du haut du nouveau design (maquette « Vitfix Pro Painel », 06/12/2026) : bouton du menu sur petit écran,
@@ -74,6 +85,7 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
   const {
     isPt, artisan, libelleRole, salarieDeTerrain, notifications, showNotifDropdown, setShowNotifDropdown, unreadNotifCount,
     notifLoading, navigateTo, ouvrirMenu, menuOuvert, cherchables, actions, sectionDuModule, lancerAction, demanderDeconnexion,
+    ouvrirParLaRecherche = navigateTo, designFinal = false,
   } = props
   const [compteOuvert, setCompteOuvert] = useState(false)
   const [paletteOuverte, setPaletteOuverte] = useState(false)
@@ -168,13 +180,16 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
     return () => contenu.removeEventListener('scroll', surDefilement)
   }, [])
 
-  const ouvrirModule = useCallback((id: string) => navigateTo(sectionDuModule(id)), [navigateTo, sectionDuModule])
+  const ouvrirModule = useCallback((id: string) => {
+    if (id === ID_DECONNEXION) demanderDeconnexion()
+    else ouvrirParLaRecherche(sectionDuModule(id))
+  }, [ouvrirParLaRecherche, sectionDuModule, demanderDeconnexion])
   const allerA = (section: string) => { fermerFenetres(); navigateTo(section) }
   const nomCompte = artisan?.company_name || 'Pro'
   const tr = (pt: string, fr: string) => (isPt ? pt : fr)
-  const libelleCloche = unreadNotifCount > 0
-    ? tr(`Notificações (${unreadNotifCount} não lidas)`, `Notifications (${unreadNotifCount} non lues)`)
-    : tr('Notificações', 'Notifications')
+  const nonLues = compteDesNonLues(unreadNotifCount, isPt, designFinal)
+  const nomCloche = tr('Notificações', 'Notifications')
+  const libelleCloche = unreadNotifCount > 0 ? `${nomCloche} (${nonLues})` : nomCloche
 
   return (
     <header className={`dn-top${defile ? ' scrolled' : ''}`}>
@@ -193,7 +208,7 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
         type="button"
         className="dn-search"
         onClick={ouvrirPalette}
-        aria-label={isPt ? `Pesquisar módulos e ações (${raccourci})` : `Rechercher un module ou une action (${raccourci})`}
+        aria-label={`${textesDeLaCoquille(isPt, designFinal).rechercher} (${raccourci})`}
       >
         <Search className="dn-i" aria-hidden="true" />
         <span>{isPt ? 'Pesquisar' : 'Rechercher'}</span>
@@ -222,9 +237,7 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
                 <span>
                   <b>{isPt ? 'Notificações' : 'Notifications'}</b>
                   <small>
-                    {unreadNotifCount > 0
-                      ? tr(`${unreadNotifCount} não lidas`, `${unreadNotifCount} non lues`)
-                      : tr('Nenhuma por ler', 'Tout est lu')}
+                    {unreadNotifCount > 0 ? nonLues : tr('Nenhuma por ler', 'Tout est lu')}
                   </small>
                 </span>
                 {unreadNotifCount > 0 && (
@@ -237,7 +250,8 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
                 <p className="dn-pop-vide">{isPt ? 'Sem notificações' : 'Aucune notification'}</p>
               ) : (
                 notifications.slice(0, 20).map(n => {
-                  const Icone = ICONES_NOTIFICATION[genreDeLaNotification(n.type)]
+                  const genre = genreDeLaNotification(n.type)
+                  const Icone = ICONES_NOTIFICATION[genre]
                   return (
                     <button
                       key={n.id}
@@ -246,7 +260,7 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
                       aria-busy={notifLoading || undefined}
                       onClick={() => void ouvrirNotification(n)}
                     >
-                      <span className="dn-al-ic sm"><Icone className="dn-i" aria-hidden="true" /></span>
+                      <span className="dn-al-ic sm" data-genre={genre}><Icone className="dn-i" aria-hidden="true" /></span>
                       <span>
                         <b>{n.title}</b>
                         {n.body && <small>{n.body}</small>}
@@ -314,6 +328,7 @@ export default function EnTeteNouveau(props: Readonly<EnTeteNouveauProps>) {
           lancerAction={lancerAction}
           voirTousLesModules={salarieDeTerrain ? undefined : () => navigateTo('modules')}
           retourDuFocus={retourDuFocus}
+          designFinal={designFinal}
         />,
         document.body,
       )}

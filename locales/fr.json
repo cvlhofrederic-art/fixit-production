@@ -98,7 +98,7 @@
     "step2Detail": "Choisissez votre artisan, sélectionnez un créneau disponible et confirmez votre réservation en quelques clics.",
     "step3Name": "Recevez",
     "step3Detail": "Votre artisan intervient au créneau prévu. Vous recevez une confirmation et pouvez laisser un avis après l'intervention.",
-    "ctaSubtitle": "Rejoignez des milliers de clients satisfaits et trouvez le professionnel qu'il vous faut.",
+    "ctaSubtitle": "Trouvez le professionnel qu'il vous faut : devis gratuit et sans engagement.",
     "findArtisanNow": "Trouver un artisan maintenant",
     "searchBoxTitle": "Trouver un artisan maintenant",
     "heroBadge": "artisans certifiés en France",
@@ -127,9 +127,6 @@
     "reviewsTitle": "Ce que disent",
     "reviewsTitle2": "nos clients",
     "reviewsLink": "Voir tous les avis",
-    "review1Text": "Intervention rapide pour une fuite sous évier. Le plombier était ponctuel, professionnel et le prix annoncé a bien été respecté. Je recommande vivement !",
-    "review2Text": "Porte claquée à 23h, j'ai trouvé un serrurier en moins de 10 minutes. Arrivée en 30 minutes, tarif affiché respecté. Excellent service d'urgence.",
-    "review3Text": "Depuis que j'utilise Vitfix, je rédige mes devis en quelques minutes au lieu d'une heure. J'ai gagné 15 nouveaux clients ce trimestre sans prospecter.",
     "proEyebrow": "Espace Artisan",
     "proTitle": "Votre business, simplifié.",
     "proTitle2": "Zéro paperasse.",
@@ -2507,6 +2504,7 @@
       "marquerTermine": "Marquer comme terminé",
       "proposerDevis": "Proposer un devis",
       "erreurEnvoiMessage": "Le message n'a pas pu être envoyé",
+      "clientSansRendezVous": "Message non envoyé : ce client n'a aucun rendez-vous avec vous, ou ils sont tous annulés. Il ne pourrait pas le lire",
       "erreurActionOrdre": "L'ordre de mission n'a pas pu être mis à jour",
       "envoyerDocument": "Envoyer un document",
       "docPreRemplir": "Pré-remplir depuis un document enregistré",
@@ -4147,6 +4145,7 @@
     "confirmedPlural": "Confirmés",
     "averageRating": "Note moyenne",
     "reviews": "avis",
+    "noReviews": "Pas encore d'avis",
     "punctualityScore": "Score de ponctualité",
     "interventionsDone": "interventions réalisées",
     "excellent": "Excellent — Badge visible par vos clients",
@@ -4850,7 +4849,6 @@
       "noDiscount": "Pas d'escompte pour paiement anticipé, sauf accord préalable",
       "retentionOfTitle": "Le matériel fourni reste la propriété de l'entreprise jusqu'au paiement intégral de la facture.",
       "invoiceFromDevis": "Facture établie conformément au devis signé n° {ref}",
-      "invoiceFromDevisDate": " en date du {date}",
       "contestation": "En cas de contestation, celle-ci devra être formulée par écrit dans un délai de 8 jours suivant réception de la facture.",
       "consumerGuarantee": "Garantie légale de conformité : 2 ans minimum (art. L. 217-3 C. conso.)",
       "freeQuote": "Devis gratuit.",
@@ -4896,7 +4894,8 @@
     },
     "artisan": {
       "defaultCategory": "Artisan professionnel",
-      "reviews": "avis"
+      "reviews": "avis",
+      "noReviews": "Pas encore d'avis"
     },
     "details": {
       "date": "Date",
@@ -5300,7 +5299,7 @@
       "title": "Nos valeurs",
       "transparency": {
         "title": "Transparence",
-        "desc": "Tarifs clairs, avis vérifiés, profils complets. Pas de mauvaises surprises."
+        "desc": "Tarifs clairs, profils complets. Pas de mauvaises surprises."
       },
       "speed": {
         "title": "Rapidité",
@@ -5310,13 +5309,6 @@
         "title": "Confiance",
         "desc": "Artisans vérifiés et assurés. Votre satisfaction est notre priorité."
       }
-    },
-    "stats": {
-      "title": "Vitfix en chiffres",
-      "artisans": "Artisans partenaires",
-      "interventions": "Interventions réalisées",
-      "trades": "Corps de métier",
-      "rating": "Note moyenne"
     },
     "cta": {
       "findArtisan": "Trouver un artisan",

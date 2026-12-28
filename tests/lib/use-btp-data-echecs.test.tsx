@@ -152,6 +152,11 @@ describe('useBTPSettings — réglages', () => {
     const { result } = renderHook(() => useBTPSettings())
     await waitFor(() => expect(result.current.loading).toBe(false))
     expect(messagesErreur()).toEqual(['Vos réglages n\'ont pas pu être chargés : les valeurs affichées sont celles par défaut. Réessayez dans un instant.'])
+    // Un écran peut ainsi taire un calcul fait avec ces valeurs, jusqu'à une lecture réussie.
+    expect(result.current.error).not.toBeNull()
+    lecture = async () => json({ settings: null })
+    await act(async () => { await result.current.refresh() })
+    expect(result.current.error).toBeNull()
   })
 
   it('réglage refusé par le serveur : sa raison s’affiche et la valeur d’avant revient', async () => {

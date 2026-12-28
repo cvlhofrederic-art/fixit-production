@@ -107,6 +107,22 @@ describe('useBTPData — écriture refusée par le serveur', () => {
     expect(messagesErreur()).toEqual(['Trop d\'enregistrements en peu de temps : patientez une minute, puis réessayez.'])
   })
 
+  it('raison rendue à l’écran qui la demande : refus du serveur, ou réponse jamais arrivée', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const hook = await monter()
+    const surEchec = vi.fn()
+    const creer = async (reponse: () => Response) => {
+      reponseEcriture = reponse
+      await act(async () => { await hook.current.add({ titre: 'Toiture' }, { surEchec }) })
+    }
+    await creer(() => json({ error: 'Budget refusé.' }, 400))
+    await creer(() => json({}, 502))
+    await creer(() => { throw new TypeError('Failed to fetch') })
+    const general = 'L\'enregistrement n\'a pas abouti. Réessayez dans un instant.'
+    expect(surEchec.mock.calls).toEqual([['Budget refusé.', true], [general, false], [general, false]])
+    expect(messagesErreur()).toEqual(['Budget refusé.', general, general])
+  })
+
   it('témoin : écritures réussies, aucun message d’erreur', async () => {
     const hook = await monter()
 

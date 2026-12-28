@@ -1,13 +1,19 @@
 'use client'
 
 import { useEffect, useRef, useState, type FocusEvent, type MouseEvent } from 'react'
-import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, ShieldHalf } from 'lucide-react'
+import { ChevronDown, Contrast, LogOut, PanelLeftClose, PanelLeftOpen, ShieldHalf } from 'lucide-react'
 import LienPanneauAdmin from '@/components/common/LienPanneauAdmin'
+import { PRECHARGEMENT_FINAL } from '@/components/dashboard/final/ecrans'
+import { useRepereQuiGlisse } from '@/components/dashboard/final/repere-menu'
+import { useRubriquesDuMenu } from '@/components/dashboard/final/rubriques-menu'
 import { PRECHARGEMENT_ARTISAN, PRECHARGEMENT_SOCIETE, prechargerSection } from '@/components/dashboard/menu-pro/prechargement'
-import { garderLeFocusDans } from './garder-le-focus'
+import { estAffichee, garderLeFocusDans } from './garder-le-focus'
 import { IconeModule } from './IconeModule'
 import { entreeActive, groupeDeLaSection, type GroupeMenuNouveau, type RoleMenu } from './menu-nouveau'
-import { useGrandEcran, useMenuReduit, usePetitEcran, useRubriquesRepliees } from './reglages-affichage'
+import { useGrandEcran, useMenuBlanc, useMenuReduit, usePetitEcran } from './reglages-affichage'
+
+/** Durée du passage du menu blanc au menu noir (en ms), un peu plus longue que son fondu. */
+const FONDU_DU_MENU = 340
 
 interface MenuNouveauProps {
   orgRole: RoleMenu
@@ -20,6 +26,12 @@ interface MenuNouveauProps {
   /** Menu ouvert sur un petit écran (tiroir). */
   ouvert: boolean
   fermer: () => void
+  /** Design final de la société BTP : le repère jaune glisse vers l'écran qui s'ouvre. */
+  designFinal?: boolean
+  /** Les groupes suivent l'organisation enregistrée par le compte (lue juste après le premier affichage). */
+  rubriquesLues?: boolean
+  /** Design final : fois où la recherche rapide a rouvert l'écran déjà affiché. */
+  reouvertures?: number
 }
 
 interface Bulle {
@@ -39,14 +51,50 @@ function lectureDeLaPastille(nombre: number, documents: boolean, isPt: boolean):
   return `, ${nombre} en attente`
 }
 
+/** Couleur du menu, design final seulement : blanc par défaut, noir au choix. Elle change en fondu, le temps du passage. */
+function useCouleurDuMenu(designFinal: boolean) {
+  const [blanc, basculer] = useMenuBlanc()
+  const [enFondu, setEnFondu] = useState(false)
+  useEffect(() => {
+    if (!enFondu) return
+    const minuteur = setTimeout(() => setEnFondu(false), FONDU_DU_MENU)
+    return () => clearTimeout(minuteur)
+  }, [enFondu, blanc])
+  const changer = () => {
+    setEnFondu(true)
+    basculer()
+  }
+  return { blanc, changer, classe: `${designFinal && blanc ? ' dn-blanc' : ''}${enFondu ? ' dn-fondu' : ''}` }
+}
+
+interface BoutonCouleurProps {
+  blanc: boolean
+  changer: () => void
+  isPt: boolean
+}
+
+/** Bouton à côté du logo ; il s'appelle comme la couleur qu'il donne. */
+function BoutonCouleur({ blanc, changer, isPt }: Readonly<BoutonCouleurProps>) {
+  const [versLeNoir, versLeBlanc] = isPt ? ['Menu preto', 'Menu branco'] : ['Menu noir', 'Menu blanc']
+  const libelle = blanc ? versLeNoir : versLeBlanc
+  return (
+    <button type="button" className="dn-couleur" title={libelle} aria-label={libelle} onClick={changer}>
+      <Contrast className="dn-i" aria-hidden="true" />
+    </button>
+  )
+}
+
 /**
  * Menu latéral du nouveau design (maquette « Vitfix Pro Painel », 06/12/2026) : noir, logo VIT FIX, rubriques
  * repliables, menu réduit aux icônes avec bulles, tiroir sur petit écran. Les entrées viennent de menu-nouveau.ts,
  * mêmes droits et mêmes écrans que le menu Rétro.
  */
-export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, demanderDeconnexion, isPt, ouvert, fermer }: Readonly<MenuNouveauProps>) {
+export default function MenuNouveau({
+  orgRole, groupes, activePage, navigateTo, demanderDeconnexion, isPt, ouvert, fermer, designFinal = false, rubriquesLues = true,
+  reouvertures = 0,
+}: Readonly<MenuNouveauProps>) {
   const [reduit, basculerReduit] = useMenuReduit()
-  const [repliees, basculerRubrique] = useRubriquesRepliees()
+  const couleur = useCouleurDuMenu(designFinal)
   const grandEcran = useGrandEcran()
   const petitEcran = usePetitEcran()
   // Le menu réduit n'existe que sur grand écran : dans le tiroir, le réglage de l'ordinateur ne change rien.
@@ -56,15 +104,21 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
   const [bulle, setBulle] = useState<Bulle | null>(null)
   const asideRef = useRef<HTMLElement>(null)
   const navRef = useRef<HTMLElement>(null)
-  const carte = orgRole === 'pro_societe' ? PRECHARGEMENT_SOCIETE : PRECHARGEMENT_ARTISAN
-  // La rubrique de l'écran ouvert reste dépliée, même repliée auparavant.
-  const rubriqueOuverte = groupeDeLaSection(groupes, orgRole, activePage)
+  const carteSociete = designFinal ? PRECHARGEMENT_FINAL : PRECHARGEMENT_SOCIETE
+  const carte = orgRole === 'pro_societe' ? carteSociete : PRECHARGEMENT_ARTISAN
+  const ouverture = `${activePage} ${reouvertures}`
+  const { estRepliee, basculerRubrique } = useRubriquesDuMenu({
+    ouverture, rubriqueOuverte: groupeDeLaSection(groupes, orgRole, activePage), designFinal, reduit: mini, rubriquesLues,
+  })
 
-  // Entrée de l'écran ouvert toujours visible dans le menu.
+  useRepereQuiGlisse(navRef, designFinal)
+
+  // Entrée de l'écran ouvert toujours visible dans le menu ; design final : aussi une fois rangée par le compte.
+  const rangeeParLeCompte = designFinal && rubriquesLues
   useEffect(() => {
     const actif = navRef.current?.querySelector<HTMLElement>('.dn-item.on')
     actif?.scrollIntoView?.({ block: 'nearest' })
-  }, [activePage])
+  }, [ouverture, rangeeParLeCompte])
 
   // Échap referme le tiroir (petit écran).
   useEffect(() => {
@@ -81,7 +135,11 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
     const precedent = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const aside = asideRef.current
     const nav = navRef.current
-    const cible = nav?.querySelector<HTMLElement>('.dn-item.on') ?? nav?.querySelector<HTMLElement>('.dn-item')
+    const ouverte = nav?.querySelector<HTMLElement>('.dn-item.on')
+    // Design final : sa rubrique peut être repliée ; le focus va alors sur le titre de la rubrique.
+    const cible = ouverte && !estAffichee(ouverte)
+      ? ouverte.closest('.dn-grp')?.querySelector<HTMLElement>('.dn-grp-h')
+      : ouverte ?? nav?.querySelector<HTMLElement>('.dn-item')
     cible?.focus()
     return () => {
       const actif = document.activeElement
@@ -91,6 +149,9 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
   }, [ouvert])
 
   const tr = (pt: string, fr: string) => (isPt ? pt : fr)
+  /** Dans le menu blanc, une icône a la couleur de sa rubrique, ou la sienne pour un agent. */
+  const famille = (id: string) => (designFinal ? id : undefined)
+  const libellePanneauAdmin = tr('Painel de administração', 'Panneau admin')
   const libelleReduire = reduit ? tr('Expandir menu', 'Agrandir le menu') : tr('Recolher menu', 'Réduire le menu')
 
   /** Bulle du libellé : menu réduit, ou libellé coupé faute de place. */
@@ -105,6 +166,7 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
     setBulle({ texte: element.dataset.libelle ?? '', gauche: Math.round(r.right + 12), haut: Math.round(r.top + r.height / 2) })
   }
   const cacherBulle = () => setBulle(null)
+  const gestesDeLaBulle = { onMouseEnter: montrerBulle, onMouseLeave: cacherBulle, onFocus: montrerBulle, onBlur: cacherBulle }
 
   const ouvrir = (section: string) => {
     cacherBulle()
@@ -115,7 +177,7 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
     <aside
       id="dn-menu-principal"
       ref={asideRef}
-      className={`dn-side${mini ? ' mini' : ''}${ouvert ? ' ouvert' : ''}`}
+      className={`dn-side${mini ? ' mini' : ''}${ouvert ? ' ouvert' : ''}${couleur.classe}`}
       aria-label="Menu principal"
       onKeyDown={tiroir ? garderLeFocusDans : undefined}
       // Tiroir fermé (petit écran) : hors d'atteinte dès la fermeture, pendant qu'il glisse hors de l'écran ; le focus
@@ -126,12 +188,16 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
         <span className="dn-logo" aria-hidden="true">VIT<b>FIX</b></span>
         <span className="dn-logo-mini" aria-hidden="true">V<b>F</b></span>
       </button>
+      {designFinal && <BoutonCouleur blanc={couleur.blanc} changer={couleur.changer} isPt={isPt} />}
 
       <nav className="dn-nav" ref={navRef} aria-label={isPt ? 'Módulos' : 'Modules'} onScroll={cacherBulle}>
         {groupes.map(groupe => {
-          const replie = repliees.has(groupe.id) && groupe.id !== rubriqueOuverte
+          const replie = estRepliee(groupe.id)
           return (
-            <div key={groupe.id} className={`dn-grp${replie ? ' closed' : ''}${groupe.compte ? ' dn-grp-compte' : ''}`}>
+            <div
+              key={groupe.id} className={`dn-grp${replie ? ' closed' : ''}${groupe.compte ? ' dn-grp-compte' : ''}`}
+              data-famille={famille(groupe.id)}
+            >
               <button
                 type="button"
                 className="dn-grp-h"
@@ -152,6 +218,7 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
                       className={`dn-item${actif ? ' on' : ''}`}
                       aria-current={actif ? 'page' : undefined}
                       data-libelle={entree.libelle}
+                      data-famille={famille(entree.id)}
                       onClick={() => ouvrir(entree.section)}
                       onMouseEnter={e => { prechargerSection(carte, entree.id); montrerBulle(e) }}
                       onMouseLeave={cacherBulle}
@@ -173,19 +240,16 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
                 {groupe.compte && (
                   <>
                     {/* Super_admin (ou « vue en tant que ») seulement, comme dans le menu Rétro. */}
-                    <LienPanneauAdmin className="dn-item">
+                    <LienPanneauAdmin className="dn-item" {...(designFinal && { 'data-libelle': libellePanneauAdmin, ...gestesDeLaBulle })}>
                       <ShieldHalf className="dn-i" aria-hidden="true" />
-                      <span className="dn-l">{isPt ? 'Painel de administração' : 'Panneau admin'}</span>
+                      <span className="dn-l">{libellePanneauAdmin}</span>
                     </LienPanneauAdmin>
                     <button
                       type="button"
                       className="dn-item danger"
                       data-libelle={isPt ? 'Sair' : 'Déconnexion'}
                       onClick={() => { cacherBulle(); demanderDeconnexion() }}
-                      onMouseEnter={montrerBulle}
-                      onMouseLeave={cacherBulle}
-                      onFocus={montrerBulle}
-                      onBlur={cacherBulle}
+                      {...gestesDeLaBulle}
                     >
                       <LogOut className="dn-i" aria-hidden="true" />
                       <span className="dn-l">{isPt ? 'Sair' : 'Déconnexion'}</span>
@@ -209,6 +273,7 @@ export default function MenuNouveau({ orgRole, groupes, activePage, navigateTo, 
             onClick={() => { cacherBulle(); basculerReduit() }}
             onMouseEnter={montrerBulle}
             onMouseLeave={cacherBulle}
+            {...(designFinal && gestesDeLaBulle)}
           >
             {reduit ? <PanelLeftOpen className="dn-i" aria-hidden="true" /> : <PanelLeftClose className="dn-i" aria-hidden="true" />}
             <span className="dn-l">{libelleReduire}</span>

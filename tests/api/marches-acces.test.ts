@@ -34,6 +34,7 @@ const h = vi.hoisted(() => {
     for (const m of ['eq', 'gte', 'lte', 'in', 'ilike', 'or', 'is', 'contains', 'not']) {
       b[m] = (col: string, val: unknown) => { appel.filtres.push([m, col, val]); return b }
     }
+    b.update = () => b
     b.order = () => b
     b.range = () => b
     b.limit = () => b
@@ -57,7 +58,7 @@ vi.mock('@/lib/logger', async importOriginal => {
 })
 
 const { GET } = await import('@/app/api/marches/route')
-const { GET: GET_FICHE } = await import('@/app/api/marches/[id]/route')
+const { GET: GET_FICHE, PATCH: PATCH_FICHE } = await import('@/app/api/marches/[id]/route')
 const { GET: GET_SOUS_TRAITANCE } = await import('@/app/api/marches/sous-traitance/route')
 const { GET: GET_EVALUATIONS } = await import('@/app/api/marches/[id]/evaluation/route')
 const { GET: GET_CANDIDATURES } = await import('@/app/api/marches/[id]/candidature/route')
@@ -248,7 +249,22 @@ describe('GET /api/marches/[id] — fiche d’un marché', () => {
     const res = await fiche('?token=cle-de-gestion')
     expect(res.status).toBe(200)
     expect(cache(res)).toBe(PERSONNEL)
-    expect(await res.json()).toEqual({ marche: ligne, candidatures: [{ id: 'c1', price: 12000 }], is_publisher: true })
+    // La clé s'obtient sans compte : elle ne dit pas quelles entreprises de la zone ont été prévenues.
+    const { matched_artisans: comptesPrevenus, ...sansLesComptes } = ligne
+    expect(comptesPrevenus).toEqual([AUTRE])
+    expect(await res.json()).toEqual({ marche: sansLesComptes, candidatures: [{ id: 'c1', price: 12000 }], is_publisher: true })
+  })
+
+  it('fermée avec sa clé de gestion : la fiche rendue ne dit pas non plus qui a été prévenu', async () => {
+    h.etat.repondre = () => ({ data: { ...ligne, status: 'closed' }, error: null })
+    const res = await PATCH_FICHE(
+      new NextRequest(`https://vitfix.io/api/marches/${MARCHE}`, { method: 'PATCH', body: JSON.stringify({ access_token: 'cle-de-gestion', status: 'closed' }) }),
+      { params: Promise.resolve({ id: MARCHE }) },
+    )
+    expect(res.status).toBe(200)
+    const { marche } = await res.json()
+    expect(marche).toMatchObject({ id: MARCHE, status: 'closed' })
+    expect(marche).not.toHaveProperty('matched_artisans')
   })
 })
 

@@ -67,7 +67,7 @@ export const DILIGENCES_TAXATION_DEMO: DiligenceTaxation[] = [
  * Honoraires & rémunération (rémunération fixée par le président du TJ : D. 1967 art. 61-1-5 et 61-1-4 et arrêté du 8 octobre 2015 pour l'art. 29-1 et le mandat ad hoc, C. com. R. 814-27 sinon ; recours : CPC art. 714 à 718) : cycle de la rémunération de la copropriété choisie (« LM » à défaut),
  * relevé des diligences (HT = Σ heures × taux, TVA 20 % arrondie, TTC) et documents simulés.
  * Titre, cycle, boutons et tuile du recours sans « taxation » ni « taxe » : réponses du référent métier du 14/12/2026
- * (#1001 · c1 B et c3 B).
+ * (#1001 · c1 B et c3 B). Document du dépôt et message du recouvrement : décision du 18/12/2026 (#1016 · c1 A).
  */
 export function HonorairesTaxationModule() {
   const { push } = useToast(),
@@ -342,9 +342,9 @@ export function HonorairesTaxationModule() {
             push({
               kind: 'doc',
               icon: 'coin',
-              title: 'Requête en taxation des honoraires',
+              title: 'Demande de fixation des honoraires',
               eyebrow: 'Syndic judiciaire · Cabinet Delaunay',
-              docTitle: 'Requête en taxation',
+              docTitle: 'Demande au président',
               meta: 'Président du tribunal judiciaire',
               lines: [
                 {
@@ -375,7 +375,7 @@ export function HonorairesTaxationModule() {
             push({
               kind: 'info',
               title: 'Recouvrement engagé',
-              desc: "Sur le fondement de l'ordonnance de taxation",
+              desc: "Sur le fondement de l'ordonnance du président",
             })
           }
         >
