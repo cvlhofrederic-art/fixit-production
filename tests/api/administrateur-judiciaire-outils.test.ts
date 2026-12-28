@@ -19,7 +19,7 @@ type ReponseIA = { choices: Array<{ message: { content: string }; finish_reason?
 
 const h = vi.hoisted(() => ({
   base: null as unknown as BaseMemoire,
-  utilisateur: { id: 'u-aj', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } } as Record<string, unknown> | null,
+  utilisateur: null as Record<string, unknown> | null,
   getSecret: vi.fn(async (cle: string): Promise<string> => (cle === 'ANTHROPIC_API_KEY' ? 'cle-factice' : '')),
   claude: vi.fn(
     async (_opts: { messages: Message[]; max_tokens?: number; response_format?: { type: string } }, _config?: unknown): Promise<ReponseIA> => ({
@@ -62,11 +62,12 @@ vi.stubEnv('ADMIN_EMAIL_2', '')
 
 const { POST } = await import('@/app/api/administrateur-judiciaire/outils/route')
 
-const requete = (corps: unknown) =>
+/** Chaque corps porte le marqueur que le navigateur pose après les pseudonymes (décision du 18/12/2026). */
+const requete = (corps: Record<string, unknown>) =>
   new NextRequest('http://localhost/api/administrateur-judiciaire/outils', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(corps),
+    body: JSON.stringify({ pseudonymes: 1, ...corps }),
   })
 
 const texteDe = (contenu: Message['content']) => (typeof contenu === 'string' ? contenu : contenu.map((p) => p.text ?? '').join('\n'))
@@ -185,6 +186,12 @@ describe('/api/administrateur-judiciaire/outils', () => {
       expect(h.claude).toHaveBeenCalledTimes(2)
     })
 
+    it('super administrateur vérifié (liste ADMIN_EMAIL) : servi sans figurer dans la liste des cabinets', async () => {
+      h.utilisateur = superAdmin
+      expect((await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))).status).toBe(200)
+      expect(h.claude).toHaveBeenCalledTimes(1)
+    })
+
     it.each(casRefusAccesAJ(h))('403 sans appel à l’IA : %s', async (_cas, poser) => {
       poser()
       const res = await POST(requete({ tache: 'analyse-devis', texte: DEVIS }))
@@ -203,7 +210,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
     it('refuse un corps invalide (tâche inconnue, texte vide ou trop long, aucune résolution, fichier absent)', async () => {
       expect((await POST(requete({ tache: 'inconnue', texte: DEVIS }))).status).toBe(400)
       expect((await POST(requete({ tache: 'analyse-devis', texte: '   ' }))).status).toBe(400)
-      expect((await POST(requete({ tache: 'analyse-devis', texte: 'x'.repeat(30_001) }))).status).toBe(400)
+      expect((await POST(requete({ tache: 'analyse-devis', texte: 'x'.repeat(32_001) }))).status).toBe(400)
       expect((await POST(requete({ tache: 'redaction-pv', copropriete: 'Le Clos des Vignes', resolutions: [] }))).status).toBe(400)
       expect((await POST(requete({ tache: 'saisie-facture' }))).status).toBe(400)
       expect(h.claude).not.toHaveBeenCalled()
@@ -433,6 +440,17 @@ describe('/api/administrateur-judiciaire/outils', () => {
       h.claude.mockResolvedValueOnce({ choices: [{ message: { content: JSON.stringify({ fournisseur: null, montant_ttc: null }) } }], model: 'claude-sonnet-5-5' })
       expect((await POST(requete({ tache: 'saisie-facture', fichier: PNG }))).status).toBe(502)
     })
+
+    it('réponse illisible du modèle : le journal ne cite aucun caractère de la réponse', async () => {
+      const journal = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      for (const content of ['{"fournisseur": Kervaliec Plomberie, "montant_ttc": 1100}', 'M. Kervaliec : pièce illisible.']) {
+        h.claude.mockResolvedValueOnce({ choices: [{ message: { content } }], model: 'claude-sonnet-5-5' })
+        expect((await POST(requete({ tache: 'saisie-facture', fichier: PNG }))).status).toBe(502)
+        expect(journal).toHaveBeenCalledWith('[administrateur-judiciaire/outils] JSON de saisie invalide', { type: 'SyntaxError', longueur: content.length })
+      }
+      expect(JSON.stringify(journal.mock.calls)).not.toMatch(/Kerv|fournisseur|Plomb/)
+      journal.mockRestore()
+    })
   })
 
   describe('IA par cabinet — deux niveaux (décision du 18/12/2026)', () => {
@@ -449,7 +467,7 @@ describe('/api/administrateur-judiciaire/outils', () => {
       h.claude.mockResolvedValueOnce({ choices: [{ message: { content: JSON.stringify({ fournisseur: 'Plomberie Centrale', montant_ttc: 1100 }) } }], model: 'claude-sonnet-5-5' })
 
     /** Refus attendu : 403 ia_non_activee, sans masquage, sans test de clé, sans trace, sans appel au modèle. */
-    const attendreRefusIA = async (corps: unknown, { corpsLu }: { corpsLu: boolean }) => {
+    const attendreRefusIA = async (corps: Record<string, unknown>, { corpsLu }: { corpsLu: boolean }) => {
       const req = requete(corps)
       const lectureTexte = vi.spyOn(req, 'text')
       const lectureJson = vi.spyOn(req, 'json')
@@ -527,6 +545,18 @@ describe('/api/administrateur-judiciaire/outils', () => {
       // Niveau ouvert : le corps invalide de la tâche est refusé en 400, comme avant.
       expect((await POST(requete({ tache: 'redaction-pv', copropriete: 'X', resolutions: [] }))).status).toBe(400)
       expect(h.claude).not.toHaveBeenCalled()
+    })
+
+    it('niveau fermé et marqueur des pseudonymes absent (page ancienne) : 403, pas 400 ; niveau ouvert : 400', async () => {
+      h.utilisateur = titulaire
+      h.getSecret.mockImplementation(secretsAvecIA({ texte: CAB }))
+      await attendreRefusIA({ ...ANALYSE, pseudonymes: undefined }, { corpsLu: true })
+      await attendreRefusIA({ ...FACTURE, pseudonymes: undefined }, { corpsLu: true })
+      const res = await POST(requete({ ...PV, pseudonymes: undefined }))
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'pseudonymes_absents' })
+      h.getSecret.mockImplementation(secretsAvecIA({ pieces: CAB }))
+      await attendreRefusIA({ ...PV, pseudonymes: undefined }, { corpsLu: true })
     })
 
     it('un seul niveau ouvert, corps illisible : le journal ne cite aucun caractère du corps', async () => {
