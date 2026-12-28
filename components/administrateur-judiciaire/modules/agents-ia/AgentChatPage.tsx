@@ -12,7 +12,7 @@ import { optionsAvecNom, useNomCoproSuivi } from '@/components/administrateur-ju
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useAgentIA } from '@/components/administrateur-judiciaire/modules/agents-ia/useAgentIA'
-import { EnvoiAnnule, envoiRefuse, precisionEnvoiRefuse, type ChoixNom, type Confirmer } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
+import { EnvoiAnnule, messageEnvoiRefuse, type ChoixNom, type Confirmer } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { AGENT_PAR_DOMAINE } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
 import { MODE_ACTIF } from '@/lib/administrateur-judiciaire/mode'
 
@@ -176,7 +176,8 @@ export function AgentChatPage({
   /**
    * Question envoyée à l'agent IA. En cas d'échec : réponse simulée de la maquette en démonstration (toast
    * d'information), simple message d'indisponibilité en mode réel (pas de chiffres fictifs). Annulation : null.
-   * `refuse` : la question n'est pas partie (contrôle final des noms), le tour ne sera pas renvoyé.
+   * `refuse` : la question n'est pas partie (contrôle final des noms) ; la discussion dit pourquoi, sans réponse type ni
+   * mention d'une panne, la question revient dans le champ et le tour ne sera pas renvoyé (#795 · 9 A, 28/12/2026).
    * « Revenir au message » dans la fenêtre des mots douteux : null, rien n'est parti ; la question quitte la
    * conversation et revient dans le champ.
    * IA non activée pour le cabinet (décision du 18/12/2026, rien n'est envoyé) : même comportement, avec un texte qui
@@ -189,7 +190,7 @@ export function AgentChatPage({
       confirmerCoquille &&
       (async (doutes, signalFenetre) => {
         setQuestion(texte)
-        const choix = await confirmerCoquille(doutes, signalFenetre)
+        const choix = await confirmerCoquille(doutes, signalFenetre, true)
         if (choix !== null) setQuestion('')
         return choix
       })
@@ -211,23 +212,26 @@ export function AgentChatPage({
         champRef.current?.focus()
         return null
       }
-      const nonActivee = erreur instanceof ErreurIANonActivee ? MESSAGE_IA_NON_ACTIVEE[erreur.niveau] : null
-      // Envoi refusé par le contrôle final : le message existant, suivi des mots en cause (texte à valider).
-      const precision = precisionEnvoiRefuse(erreur)
-      const refuse = envoiRefuse(erreur)
-      if (MODE_ACTIF === 'reel') {
+      const messageRefus = messageEnvoiRefuse(erreur)
+      if (messageRefus) {
+        setQuestion(texte)
+        champRef.current?.focus()
         // Italique en astérisques : seule forme rendue par MarkdownIA.
-        const text = nonActivee ? `*${nonActivee}*` : `*${prenom} (IA) est momentanément indisponible.${precision || ' Réessayez dans un instant.'}*`
-        return { text, refuse }
+        return { text: `*${messageRefus}*`, refuse: true }
+      }
+      const nonActivee = erreur instanceof ErreurIANonActivee ? MESSAGE_IA_NON_ACTIVEE[erreur.niveau] : null
+      if (MODE_ACTIF === 'reel') {
+        const text = nonActivee ? `*${nonActivee}*` : `*${prenom} (IA) est momentanément indisponible. Réessayez dans un instant.*`
+        return { text, refuse: false }
       }
       push({
         kind: 'info',
         title: 'Réponse de démonstration',
         desc: nonActivee
           ? `${nonActivee.slice(0, -1)} : réponse type affichée.`
-          : `${prenom} (IA) est momentanément indisponible : réponse type affichée.${precision}`,
+          : `${prenom} (IA) est momentanément indisponible : réponse type affichée.`,
       })
-      return { text: repondreAgentSimule(domain, texte, prenom), refuse }
+      return { text: repondreAgentSimule(domain, texte, prenom), refuse: false }
     }
   }
 

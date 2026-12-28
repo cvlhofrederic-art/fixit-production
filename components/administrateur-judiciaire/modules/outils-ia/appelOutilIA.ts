@@ -12,8 +12,8 @@ import {
 import {
   EnvoiAnnule,
   ErreurPreparationLocale,
+  messageEnvoiRefuse,
   posterIA,
-  precisionEnvoiRefuse,
   type Confirmer,
 } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 
@@ -23,7 +23,7 @@ import {
  * par des pseudonymes dans le navigateur avant l'envoi (décision du 18/12/2026) et rétablis dans le résultat rendu ; la
  * pièce entière d'une facture part telle quelle. Les fonctions rejettent en cas d'échec (ErreurOutilIA) : l'écran
  * affiche un toast et aucun résultat fictif. Mots douteux (décision du 23/12/2026) : `confirmer` (fenêtre de la
- * coquille) demande à chaque envoi, sans mémoire ; « Revenir au message » rejette EnvoiAnnule, sans toast d'échec.
+ * coquille) demande à chaque envoi, sans mémoire ; « Annuler » rejette EnvoiAnnule, sans toast d'échec.
  *
  * IA par cabinet, en deux niveaux (décision du 18/12/2026) : le projet de PV demande le niveau « texte », la lecture
  * de factures et l'analyse de devis le niveau « pièces ». Niveau fermé : RIEN ne part (rejet avant l'envoi, premier
@@ -59,26 +59,26 @@ export interface DemandeSaisieFacture {
 /**
  * Échec d'un outil IA : statut HTTP (0 : rien n'est revenu du serveur) et code d'erreur renvoyé par la route, ou
  * « reseau » (injoignable), « preparation_locale » (pseudonymes impossibles à poser, ou envoi refusé par le contrôle
- * final : rien n'a été envoyé). La précision d'un envoi refusé cite les mots en cause : champ privé, hors du message.
+ * final : rien n'a été envoyé). Le texte d'un envoi refusé cite les mots en cause : champ privé, hors du message.
  * Pour le code ia_non_activee, le niveau d'IA fermé (il choisit la phrase affichée).
  */
 export class ErreurOutilIA extends Error {
-  readonly #precision: string
+  readonly #refus: string
 
   constructor(
     readonly statut: number,
     readonly code: string | null,
     readonly niveau?: NiveauIA,
-    precision = '',
+    refus = '',
   ) {
     super(`Outil IA indisponible (HTTP ${statut}${code ? `, ${code}` : ''})`)
     this.name = 'ErreurOutilIA'
-    this.#precision = precision
+    this.#refus = refus
   }
 
-  /** Suite du message d'échec quand le contrôle final a refusé l'envoi (« Rien n'a été envoyé… ») ; vide sinon. */
-  get precision(): string {
-    return this.#precision
+  /** Texte affiché quand le contrôle final a refusé l'envoi (« Rien n'a été envoyé… ») ; vide sinon. */
+  get refus(): string {
+    return this.#refus
   }
 }
 
@@ -95,7 +95,7 @@ async function appeler(
   } catch (erreur) {
     if (signal?.aborted || erreur instanceof EnvoiAnnule) throw erreur
     // L'erreur locale ne porte aucun nom (message fixe) ; elle n'est pas une panne de réseau.
-    throw new ErreurOutilIA(0, erreur instanceof ErreurPreparationLocale ? 'preparation_locale' : 'reseau', undefined, precisionEnvoiRefuse(erreur))
+    throw new ErreurOutilIA(0, erreur instanceof ErreurPreparationLocale ? 'preparation_locale' : 'reseau', undefined, messageEnvoiRefuse(erreur))
   }
   const { statut, donnees, retablir } = reponse
   if (statut < 200 || statut > 299 || !donnees) {
@@ -144,7 +144,7 @@ export function messageErreurOutilIA(erreur: unknown): string {
     if (erreur.code === 'reponse_invalide') return 'La facture n’a pas pu être lue : vérifiez la qualité du fichier, puis réessayez.'
     if (erreur.code === 'fichier_illisible') return 'Fichier illisible ou corrompu : exportez-le à nouveau (PDF, PNG, JPEG ou WebP).'
     if (erreur.statut === 413) return 'Document trop volumineux pour l’assistant IA.'
-    if (erreur.precision) return `L’assistant IA est momentanément indisponible.${erreur.precision}`
+    if (erreur.refus) return erreur.refus
   }
   return 'L’assistant IA est momentanément indisponible. Réessayez dans un instant.'
 }

@@ -407,9 +407,9 @@ Ils changent un comportement visible ; ils ne seront corrigés qu'avec l'accord 
 Décision du 18/12/2026 : le serveur VitFix ne doit plus voir les noms des personnes. Avant tout envoi aux routes d'IA
 du module (`/api/administrateur-judiciaire/agent` et `/outils`), le navigateur remplace les noms par des pseudonymes
 (« Copropriétaire 1 », « Prestataire 2 », « Personne 3 ») et les remet dans la réponse affichée. Deux changements à
-l'écran, textes à valider par le référent métier : la fenêtre « Avant d'envoyer à l'IA », qui demande à la personne si
-des mots douteux sont des noms (décision du 23/12/2026), et la phrase ajoutée au message d'indisponibilité quand un
-envoi est refusé. Dans la page d'un agent, un tour refusé reste affiché mais n'est pas renvoyé avec les questions
+l'écran, textes validés par le référent métier le 28/12/2026 : la fenêtre « Avant d'envoyer à l'IA », qui demande à la
+personne si des mots douteux sont des noms (décision du 23/12/2026), et le message d'un envoi refusé. Dans la page d'un
+agent, la question refusée revient dans le champ ; le tour reste affiché mais n'est pas renvoyé avec les questions
 suivantes.
 
 | Étape | Fichier |
@@ -638,7 +638,8 @@ fait dans la discussion (mémoire) : tout « C'est un nom », puis « Mot ordina
 restés lisibles, puis sur tous les mots seuls (avant, « Petit » tranché au premier tour, relu dans l'historique, puis
 « Le pe&shy;tit mur » au second ouvraient une fenêtre dont les deux réponses faisaient refuser l'envoi). Sans suite ni
 choix en mémoire, la fenêtre s'ouvre sans essai. « Envoyer » ne
-s'active qu'une fois chaque ligne tranchée. « Revenir au message », Échap, la croix et le fond ferment la fenêtre : rien
+s'active qu'une fois chaque ligne tranchée. « Revenir au message » (« Annuler » hors d'une discussion : courrier, PV,
+devis, facture ; décision du 28/12/2026), Échap, la croix et le fond ferment la fenêtre : rien
 ne part (`EnvoiAnnule`) et le focus revient à l'élément d'avant. Après les choix, `posterIA` refait le remplacement
 (graphies « C'est un nom » remplacées, ci-dessus) et rejoue une fois le contrôle final sur le corps qui partirait,
 graphies « Mot ordinaire » admises (`admis` ; jamais pour une suite dont tous les mots le sont, sauf « Le Dû » cité seul). Puis, dans chaque
@@ -678,8 +679,8 @@ ordinaire » ne change pas le texte ; un choix ne vaut que pour sa graphie, et p
 n'élargit aucune autre règle ; choix et passages ne sortent pas du navigateur (ni stockage, ni journal, ni console,
 ni corps de l'envoi) ; sans fenêtre, l'ancien refus. Une seule demande à la fois : une seconde demande pendant que la
 fenêtre est ouverte est annulée. Fenêtre modale du module (`ui/Modal.tsx`) : focus gardé dans la fenêtre, boutons de
-choix à `aria-pressed`, groupe nommé par la graphie, phrase d'en-tête liée à la fenêtre comme sa description
-(`aria-describedby`). Si l'écran ou la coquille est retiré pendant que la fenêtre est ouverte (page quittée, autre
+choix à `aria-pressed`, groupe nommé par la graphie, question et effet de chaque réponse (« Un nom est remplacé avant
+l'envoi. Un mot ordinaire part tel quel. ») liés à la fenêtre comme sa description (`aria-describedby`). Si l'écran ou la coquille est retiré pendant que la fenêtre est ouverte (page quittée, autre
 module), la demande en cours est close comme « Revenir au message » et la requête de la page d'un agent est annulée :
 rien ne part, aucune promesse ne reste en attente.
 
@@ -692,12 +693,14 @@ une nouvelle conversation. La
 mémoire n'est complétée que si l'envoi part. Tant que la fenêtre est ouverte, la question reste dans le champ ;
 « Revenir au message » la retire de la conversation et la rend au champ, qui reprend le focus. Sur les écrans sans
 discussion (courriers d'Alfredo, analyse de devis, procès-verbal, saisie de facture), la fenêtre s'ouvre à chaque
-envoi, sans mémoire, et « Revenir au message » n'affiche aucun message d'échec.
+envoi, sans mémoire, et « Annuler » n'affiche aucun message d'échec.
 
-Quand l'envoi est refusé par le contrôle final (écran sans fenêtre, choix qui ne peut pas être tenu), l'écran affiche
-le message d'indisponibilité qui existait déjà, complété d'une phrase qui cite jusqu'à trois mots en cause et dit où ils
+Quand l'envoi est refusé par le contrôle final (écran sans fenêtre, choix qui ne peut pas être tenu), l'écran dit
+« Rien n'a été envoyé », sans parler de panne (réponse du référent métier du 28/12/2026) : il cite jusqu'à trois mots en
+cause, chaque nom une seule fois (« GARNIER lot 7 », sans « GARNIER » ni « GARNIER lot » ; `sansMorceaux`), et dit où ils
 ont été lus : dans ce qui vient d'être écrit, plus haut dans la conversation, ou dans un
-texte de la base joint à la question (texte à valider par le référent métier). Un nom lu en recollant des morceaux est
+texte de la base joint à la question. Dans la page d'un agent, ce message s'affiche dans la discussion, sans réponse
+type en démonstration, et la question revient dans le champ. Un nom lu en recollant des morceaux est
 cité par le passage écrit, suivi du nom lu : « "Le Goff" (lu comme "Legoff") », avec les guillemets français à
 l'écran. Ces mots ne figurent ni dans le message
 de l'erreur, ni dans sa sérialisation, ni dans la console. Dans la page d'un agent, la question refusée et la réponse

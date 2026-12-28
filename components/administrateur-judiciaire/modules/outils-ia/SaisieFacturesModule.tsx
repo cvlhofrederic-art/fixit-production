@@ -220,7 +220,7 @@ export function SaisieFacturesModule() {
       )
       verifierFacture(facture, fichier.name)
     } catch (erreur) {
-      // « Revenir au message » dans la fenêtre des mots douteux : rien n'est parti, aucun message d'échec.
+      // « Annuler » dans la fenêtre des mots douteux : rien n'est parti, aucun message d'échec.
       if (erreur instanceof EnvoiAnnule) return
       push({ kind: 'error', title: 'Lecture impossible', desc: messageErreurOutilIA(erreur) })
     } finally {

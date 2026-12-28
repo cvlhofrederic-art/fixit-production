@@ -26,7 +26,7 @@ import {
 } from './corpus-pseudonymes'
 import { lireNomsConnus, oublierNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import { ajDb } from '@/lib/administrateur-judiciaire/db/schema'
-import { ErreurPreparationLocale, posterIA, precisionEnvoiRefuse, type ChoixNom, type Confirmer, type ReponseIA, type RouteIA } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
+import { ErreurPreparationLocale, messageEnvoiRefuse, posterIA, type ChoixNom, type Confirmer, type ReponseIA, type RouteIA } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { CLE_LIAISON_COPRO_AJ } from '@/lib/liaison-copro-aj/stockage'
 
 /**
@@ -383,9 +383,9 @@ describe('corpus des pseudonymes — envoi réel, fetch espionné', () => {
     expect(erreur).toBeInstanceOf(ErreurPreparationLocale)
     // Reprise n° 3 du contrôle adverse (R5) : « Marie », aussi nom de famille répandu, bloque seul (fiche « Marie Trémeur »).
     expect(erreur.motsEnCause).toEqual(['Kervaliec', 'Yves Marie', 'Marie'])
-    expect(precisionEnvoiRefuse(erreur)).toBe(' Rien n’a été envoyé : « Kervaliec », « Yves Marie », « Marie » sont aussi des noms de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.')
-    expect(precisionEnvoiRefuse(new ErreurPreparationLocale('noms'))).toBe('')
-    expect(precisionEnvoiRefuse(new Error('réseau'))).toBe('')
+    expect(messageEnvoiRefuse(erreur)).toBe('Rien n’a été envoyé : « Kervaliec », « Yves Marie » sont aussi des noms de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.')
+    expect(messageEnvoiRefuse(new ErreurPreparationLocale('noms'))).toBe('')
+    expect(messageEnvoiRefuse(new Error('réseau'))).toBe('')
     for (const trace of [erreur.message, String(erreur), JSON.stringify(erreur), JSON.stringify(Object.entries(erreur)), erreur.stack ?? '']) {
       expect(serrer(trace)).not.toMatch(/kervaliec|yves|marie/)
     }

@@ -295,7 +295,7 @@ describe('Écrans IA — Claude', () => {
 
 /**
  * Décision du 23/12/2026 : sur les écrans sans discussion (analyse de devis, procès-verbal, saisie de facture), un mot
- * douteux ouvre la fenêtre de la coquille à chaque envoi : le choix ne vaut que pour cet envoi. « Revenir au message » :
+ * douteux ouvre la fenêtre de la coquille à chaque envoi : le choix ne vaut que pour cet envoi. « Annuler » :
  * rien n'est posté, aucun message d'échec, le texte saisi reste en place. Hors de la coquille : le refus d'avant.
  */
 describe('Écrans IA — mots douteux : la fenêtre demande à chaque envoi (décision du 23/12/2026)', () => {
@@ -330,9 +330,9 @@ describe('Écrans IA — mots douteux : la fenêtre demande à chaque envoi (dé
     for (const groupe of within(dialogue).getAllByRole('group')) await cliquer(within(groupe).getByRole('button', { name: choix }))
     await cliquer(within(dialogue).getByRole('button', { name: 'Envoyer' }))
   }
-  const revenir = async () => cliquer(within(await fenetre()).getByRole('button', { name: 'Revenir au message' }))
+  const annuler = async () => cliquer(within(await fenetre()).getByRole('button', { name: 'Annuler' }))
 
-  it('analyse de devis : doute → fenêtre à chaque « Analyser » ; « C’est un nom » : le nom ne part pas ; « Revenir au message » : aucun message d’échec, texte en place', async () => {
+  it('analyse de devis : doute → fenêtre à chaque « Analyser » ; « C’est un nom » : le nom ne part pas ; « Annuler » : aucun message d’échec, texte en place', async () => {
     const { appels } = espionnerFetch(() => ({ text: '## Verdict\nConforme.' }))
     await monterAvecFenetre(<AnalyseDevisFacturesModule />)
     fireEvent.change(screen.getByLabelText('Contenu du devis ou de la facture'), { target: { value: DEVIS } })
@@ -345,7 +345,7 @@ describe('Écrans IA — mots douteux : la fenêtre demande à chaque envoi (dé
     }
     expect(JSON.stringify(appels.map(({ corps }) => corps))).not.toContain('Mercier')
     await cliquer(analyser())
-    await revenir()
+    await annuler()
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(analyser()).toBeEnabled())
     expect(screen.queryByText('Analyse impossible')).toBeNull()
@@ -353,7 +353,7 @@ describe('Écrans IA — mots douteux : la fenêtre demande à chaque envoi (dé
     expect(appels).toHaveLength(2)
   })
 
-  it('procès-verbal : doute dans le mandat → fenêtre à chaque « Générer le PV » ; « Revenir au message » : aucun message d’échec', async () => {
+  it('procès-verbal : doute dans le mandat → fenêtre à chaque « Générer le PV » ; « Annuler » : aucun message d’échec', async () => {
     const copro = (await ajDb.coproprietes.toArray()).find(({ nom }) => nom === 'Le Clos des Vignes')
     const mandat = (await ajDb.mandats.toArray()).find(({ coproprieteId }) => coproprieteId === copro?.id)
     expect(mandat).toBeDefined()
@@ -371,14 +371,14 @@ describe('Écrans IA — mots douteux : la fenêtre demande à chaque envoi (dé
     }
     expect(JSON.stringify(appels.map(({ corps }) => corps))).not.toContain('Mercier')
     await cliquer(generer())
-    await revenir()
+    await annuler()
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(generer()).toBeEnabled())
     expect(screen.queryByText('Rédaction impossible')).toBeNull()
     expect(appels).toHaveLength(2)
   })
 
-  it('saisie de facture : la fenêtre de la coquille est passée à chaque lecture, sans mémoire ; « Revenir au message » : aucun message d’échec, aucune facture', async () => {
+  it('saisie de facture : la fenêtre de la coquille est passée à chaque lecture, sans mémoire ; « Annuler » : aucun message d’échec, aucune facture', async () => {
     // Les textes lus d'une facture (nom neutre de la pièce, noms des copropriétés, protégés) ne font pas de doute avec la
     // base : la fenêtre est demandée ici par un envoi simulé, pour voir le branchement de l'écran.
     espionnerFetch(() => ({ facture: { fournisseur: 'Plomberie Centrale', numero: 'FAC-2026-078', date: '2026-05-28', montant_ht: 100, tva: 10, montant_ttc: 110 } }))
@@ -406,13 +406,13 @@ describe('Écrans IA — mots douteux : la fenêtre demande à chaque envoi (dé
       throw new Error('choix inattendu')
     })
     await choisir('facture-3.png')
-    await revenir()
+    await annuler()
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(lire()).toBeEnabled())
     expect(screen.queryByText('Lecture impossible')).toBeNull()
   })
 
-  it('écran sans fenêtre (hors de la coquille) : le refus d’avant et son message (S7)', async () => {
+  it('écran sans fenêtre (hors de la coquille) : envoi refusé, le message dit le nom en cause (S7 ; #795 · 9 A)', async () => {
     const { espion } = espionnerFetch()
     await act(async () => {
       render(
@@ -425,7 +425,7 @@ describe('Écrans IA — mots douteux : la fenêtre demande à chaque envoi (dé
     await cliquer(screen.getByRole('button', { name: /Analyser/ }))
     expect(await screen.findByText('Analyse impossible')).toBeInTheDocument()
     expect(
-      screen.getByText('L’assistant IA est momentanément indisponible. Rien n’a été envoyé : « Mercier » est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.'),
+      screen.getByText('Rien n’a été envoyé : « Mercier » est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.'),
     ).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(espion).not.toHaveBeenCalled()

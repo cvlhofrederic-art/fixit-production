@@ -58,7 +58,7 @@ export function AnalyseDevisFacturesModule() {
       // Date réelle (pas la date figée de la démonstration) : un devis collé est daté d'aujourd'hui.
       setAnalyse(await demanderTexteOutilIA({ tache: 'analyse-devis', texte, dateDuJour: dateLocaleIso(new Date()) }, undefined, confirmer))
     } catch (erreur) {
-      // « Revenir au message » dans la fenêtre des mots douteux : rien n'est parti, aucun message d'échec.
+      // « Annuler » dans la fenêtre des mots douteux : rien n'est parti, aucun message d'échec.
       if (erreur instanceof EnvoiAnnule) return
       push({ kind: 'error', title: 'Analyse impossible', desc: messageErreurOutilIA(erreur) })
     } finally {

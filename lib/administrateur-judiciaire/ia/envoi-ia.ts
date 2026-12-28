@@ -48,6 +48,7 @@
  */
 import { bloque, extraitAutour, fichesDuNeutre, motEnMorceaux, motsDe, motsDesSuites, motsEnCause, motsLisibles, neutresDesFiches, neutresLisibles, textesLus as lecturesDe, type MotEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
+import { sansAccentsMinuscules } from '@/lib/administrateur-judiciaire/domain/texte'
 import {
   completerRepertoire,
   contientNomComplet,
@@ -218,9 +219,9 @@ export class ErreurPreparationLocale extends Error {
 const MOTS_CITES_MAX = 3
 
 /** Vrai si l'envoi a été refusé par le contrôle final (un mot qui est aussi un nom de la base) : rien n'est parti. */
-export const envoiRefuse = (erreur: unknown): erreur is ErreurPreparationLocale => erreur instanceof ErreurPreparationLocale && erreur.motsEnCause.length > 0
+const envoiRefuse = (erreur: unknown): erreur is ErreurPreparationLocale => erreur instanceof ErreurPreparationLocale && erreur.motsEnCause.length > 0
 
-/** Conseil selon l'endroit où le mot a été lu. TEXTES À VALIDER par le référent métier. */
+/** Conseil selon l'endroit où le mot a été lu (textes validés par le référent métier le 28/12/2026). */
 const CONSEILS: Readonly<Record<OrigineRefus, (pluriel: boolean) => string>> = {
   saisie: () => ' Reformulez, ou écrivez le nom complet ou la civilité devant le nom.',
   conversation: (pluriel) => ` ${pluriel ? 'Ils figurent' : 'Il figure'} plus haut dans la conversation : commencez une nouvelle conversation.`,
@@ -228,21 +229,38 @@ const CONSEILS: Readonly<Record<OrigineRefus, (pluriel: boolean) => string>> = {
 }
 
 /**
- * Précision à ajouter au message existant d'un envoi qui n'est pas parti, quand le contrôle final l'a refusé ; chaîne
- * vide pour tout autre échec. Le mot cité peut être un simple homonyme (« petit », « blanc ») : le texte le dit. Un nom
- * lu en recollant des morceaux est cité par le passage écrit, suivi du nom lu : « Le Goff » (lu comme « Legoff »).
- * TEXTE À VALIDER par le référent métier (décision du 19/12/2026, reprises du 22/12/2026 et du 23/12/2026).
+ * Mots à citer, chaque nom une seule fois : sans ceux dont chaque mot figure déjà dans les autres (« GARNIER »,
+ * « GARNIER lot » et « lot » à côté de « GARNIER lot 7 »). Les plus courts partent d'abord ; l'ordre est gardé.
  */
-export function precisionEnvoiRefuse(erreur: unknown): string {
+function sansMorceaux(mots: readonly string[]): string[] {
+  // Lettres et chiffres, sans casse ni accents (`motsDe` ne lit pas les chiffres : « lot 7 »).
+  const lus = new Map(mots.map((mot) => [mot, new Set(sansAccentsMinuscules(mot).match(/[\p{L}\p{N}]+/gu))]))
+  const fois = new Map<string, number>()
+  for (const lu of [...lus.values()].flatMap((ensemble) => [...ensemble])) fois.set(lu, (fois.get(lu) ?? 0) + 1)
+  for (const [mot, ensemble] of [...lus].sort(([, a], [, b]) => a.size - b.size)) {
+    if ([...ensemble].some((lu) => fois.get(lu) === 1)) continue
+    lus.delete(mot)
+    for (const lu of ensemble) fois.set(lu, (fois.get(lu) ?? 0) - 1)
+  }
+  return [...lus.keys()]
+}
+
+/**
+ * Message d'un envoi que le contrôle final a refusé ; chaîne vide pour tout autre échec. Il ne parle pas de panne : rien
+ * n'est parti à cause d'un nom, cité une seule fois (réponse du référent métier du 28/12/2026, #795 · 9 A). Le mot cité
+ * peut être un simple homonyme (« petit », « blanc ») : le texte le dit. Un nom lu en recollant des morceaux est cité
+ * par le passage écrit, suivi du nom lu : « Le Goff » (lu comme « Legoff »).
+ */
+export function messageEnvoiRefuse(erreur: unknown): string {
   if (!envoiRefuse(erreur)) return ''
-  const mots = erreur.motsEnCause.slice(0, MOTS_CITES_MAX)
+  const mots = sansMorceaux(erreur.motsEnCause).slice(0, MOTS_CITES_MAX)
   const pluriel = mots.length > 1
   const citer = (mot: string) => {
     const passage = erreur.passagesLus.get(mot)
     return passage === undefined ? `« ${mot} »` : `« ${passage} » (lu comme « ${mot} »)`
   }
   const cites = mots.map(citer).join(', ')
-  return ` Rien n’a été envoyé : ${cites} ${pluriel ? 'sont aussi des noms' : 'est aussi un nom'} de la base.${CONSEILS[erreur.origine](pluriel)}`
+  return `Rien n’a été envoyé : ${cites} ${pluriel ? 'sont aussi des noms' : 'est aussi un nom'} de la base.${CONSEILS[erreur.origine](pluriel)}`
 }
 
 /** Répertoire de l'état courant de la base : reconstruit seulement quand la lecture rend une nouvelle liste. */

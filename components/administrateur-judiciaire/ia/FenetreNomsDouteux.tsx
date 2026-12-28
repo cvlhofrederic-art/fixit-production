@@ -7,7 +7,6 @@ import type { ChoixNom, ChoixNoms, Doute, OrigineRefus } from '@/lib/administrat
 /**
  * Endroit d'où vient une graphie que la personne n'a pas écrite à l'instant. Le contrôle ne sait que « saisie »,
  * « conversation » ou « base » : un texte de la base n'est pas précisé (tâche, notification, échéance…).
- * TEXTES À VALIDER par le référent métier.
  */
 const ORIGINES: Readonly<Record<OrigineRefus, string>> = {
   saisie: '',
@@ -15,7 +14,7 @@ const ORIGINES: Readonly<Record<OrigineRefus, string>> = {
   base: 'dans un texte de la base joint à la question',
 }
 
-/** Endroits en plus des extraits montrés. TEXTE À VALIDER par le référent métier. */
+/** Endroits en plus des extraits montrés. */
 const autresEndroits = (nombre: number): string => `et ${nombre} ${nombre > 1 ? 'autres endroits' : 'autre endroit'}`
 
 /** Graphie tranchée comme il faut : « C'est un nom » seulement pour deux mots d'un même nom (C3). */
@@ -23,7 +22,9 @@ const tranchee = ({ nomSeulement }: Doute, choisi: ChoixNom | undefined): boolea
 
 export interface FenetreNomsDouteuxProps {
   doutes: readonly Doute[]
-  /** Choix de chaque graphie (« Envoyer »), ou null (« Revenir au message », Échap, « Fermer », clic sur le fond). */
+  /** Vrai si l'écran est une discussion : « Revenir au message ». Ailleurs (courrier, PV, devis, facture) : « Annuler ». */
+  discussion: boolean
+  /** Choix de chaque graphie (« Envoyer »), ou null (« Revenir au message » ou « Annuler », Échap, « Fermer », clic sur le fond). */
   onTerminer: (choix: ChoixNoms | null) => void
 }
 
@@ -32,9 +33,10 @@ export interface FenetreNomsDouteuxProps {
  * plus, puis le nombre d'autres endroits), le nom lu pour un mot en morceaux et l'endroit d'où elle vient. Aucun choix
  * n'est fait d'avance ; « Envoyer » ne s'active qu'une fois chaque ligne tranchée. Deux mots d'un même nom n'offrent que
  * « C'est un nom » (C3). Les choix ne vivent que dans cette fenêtre, jusqu'à sa fermeture.
- * Fenêtre du module (ui/Modal.tsx) : focus piégé, Échap = « Revenir au message », focus rendu à l'élément d'avant.
+ * Fenêtre du module (ui/Modal.tsx) : focus piégé, Échap = « Revenir au message » ou « Annuler », focus rendu à l'élément
+ * d'avant. Textes validés par le référent métier le 28/12/2026.
  */
-export function FenetreNomsDouteux({ doutes, onTerminer }: FenetreNomsDouteuxProps) {
+export function FenetreNomsDouteux({ doutes, discussion, onTerminer }: FenetreNomsDouteuxProps) {
   const id = useId()
   const [choix, setChoix] = useState<ReadonlyMap<string, ChoixNom>>(() => new Map())
   const toutTranche = doutes.every((doute) => tranchee(doute, choix.get(doute.ecrit)))
@@ -51,12 +53,11 @@ export function FenetreNomsDouteux({ doutes, onTerminer }: FenetreNomsDouteuxPro
   }
 
   return (
-    <Modal open onClose={revenir} labelledBy={`${id}-titre`} describedBy={`${id}-consigne`}>
-      {/* TEXTE À VALIDER par le référent métier (titre). */}
+    <Modal open onClose={revenir} labelledBy={`${id}-titre`} describedBy={`${id}-consigne ${id}-effet`}>
       <ModalHeader id={`${id}-titre`} title="Avant d'envoyer à l'IA" onClose={revenir} />
       <ModalBody>
-        {/* TEXTE À VALIDER par le référent métier. */}
         <p id={`${id}-consigne`} className="form-lede">Ces mots ressemblent à des noms de la base. Lesquels sont des noms ?</p>
+        <p id={`${id}-effet`} className="form-lede">Un nom est remplacé avant l’envoi. Un mot ordinaire part tel quel.</p>
         <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {doutes.map((doute, rang) => {
             const { ecrit, affiche, extraits, autres, origine, lu, nomSeulement } = doute
@@ -64,7 +65,6 @@ export function FenetreNomsDouteux({ doutes, onTerminer }: FenetreNomsDouteuxPro
             const choisi = choix.get(ecrit)
             return (
               <li key={ecrit} style={{ padding: '12px 0', borderTop: rang > 0 ? '1px solid var(--line)' : undefined }}>
-                {/* TEXTES À VALIDER par le référent métier : « (lu comme « … ») » et l'endroit d'où vient la graphie. */}
                 <p style={{ margin: 0 }}>
                   <b id={idGraphie}>« {affiche ?? ecrit} »</b>
                   {lu !== undefined && ` (lu comme « ${lu} »)`}
@@ -81,10 +81,8 @@ export function FenetreNomsDouteux({ doutes, onTerminer }: FenetreNomsDouteuxPro
                   </p>
                 )}
                 {nomSeulement && (
-                  // TEXTE À VALIDER par le référent métier.
                   <p style={{ margin: '4px 0 0' }}>Deux mots d&apos;un même nom de la base : ils partiront sous pseudonyme.</p>
                 )}
-                {/* TEXTES À VALIDER par le référent métier : « C'est un nom », « Mot ordinaire ». */}
                 <div role="group" aria-labelledby={idGraphie} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
                   <button
                     type="button"
@@ -111,9 +109,8 @@ export function FenetreNomsDouteux({ doutes, onTerminer }: FenetreNomsDouteuxPro
         </ul>
       </ModalBody>
       <ModalFooter>
-        {/* TEXTES À VALIDER par le référent métier : « Revenir au message », « Envoyer ». */}
         <button type="button" className="btn" onClick={revenir}>
-          Revenir au message
+          {discussion ? 'Revenir au message' : 'Annuler'}
         </button>
         <button type="button" className="btn gold" disabled={!toutTranche} onClick={envoyer}>
           Envoyer

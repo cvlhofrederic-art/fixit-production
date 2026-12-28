@@ -267,7 +267,7 @@ describe('Agents IA — mots douteux : la fenêtre demande au lieu de refuser (d
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('courriers d’Alfredo : doute → fenêtre à chaque « Régénérer » (aucune mémoire) ; « Revenir au message » : aucun message d’échec, rien n’est posté', async () => {
+  it('courriers d’Alfredo : doute → fenêtre à chaque « Régénérer » (aucune mémoire) ; « Annuler » : aucun message d’échec, rien n’est posté', async () => {
     await ajDb.table('notifications').put({
       ...SUIVI, id: 'n-essai', kind: 'info', titre: 'Rappel', description: 'Mercier rappelle demain', date: new Date(2031, 0, 2), lu: false,
       coproprieteId: (await ajDb.coproprietes.toArray())[0].id,
@@ -284,14 +284,14 @@ describe('Agents IA — mots douteux : la fenêtre demande au lieu de refuser (d
     }
     expect(JSON.stringify(appels.map(({ corps }) => corps))).not.toContain('Mercier')
     await cliquer(regenerer())
-    await cliquer(within(await fenetre()).getByRole('button', { name: 'Revenir au message' }))
+    await cliquer(within(await fenetre()).getByRole('button', { name: 'Annuler' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(regenerer()).toBeEnabled())
     expect(screen.queryByText('Brouillon inchangé')).toBeNull()
     expect(appels).toHaveLength(2)
   })
 
-  it('écran sans fenêtre (hors de la coquille) : le refus d’avant et son message (S7)', async () => {
+  it('écran sans fenêtre (hors de la coquille) : envoi refusé, dit dans la discussion ; la question revient dans le champ (S7 ; #795 · 9 A)', async () => {
     const { espion } = routeQuiRepond()
     await act(async () => {
       render(
@@ -302,8 +302,12 @@ describe('Agents IA — mots douteux : la fenêtre demande au lieu de refuser (d
     })
     await poser('Où en est Mercier ?')
     expect(
-      await screen.findByText('Max (IA) est momentanément indisponible : réponse type affichée. Rien n’a été envoyé : « Mercier » est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.'),
+      await screen.findByText('Rien n’a été envoyé : « Mercier » est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.'),
     ).toBeInTheDocument()
+    // Pas une panne : ni « indisponible », ni réponse type. La question est rendue au champ, prête à être récrite.
+    expect(document.body.textContent).not.toMatch(/indisponible|Réponse de démonstration/)
+    expect(champ()).toHaveValue('Où en est Mercier ?')
+    expect(document.activeElement).toBe(champ())
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(espion).not.toHaveBeenCalled()
   })

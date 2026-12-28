@@ -3,15 +3,15 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { useEffect } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
-import { ConfirmationNomsProvider, useConfirmerNoms } from '@/components/administrateur-judiciaire/ia/ConfirmationNoms'
+import { ConfirmationNomsProvider, useConfirmerNoms, type ConfirmerNoms } from '@/components/administrateur-judiciaire/ia/ConfirmationNoms'
 import { SELECTEUR_FOCUSABLES } from '@/components/administrateur-judiciaire/ui/clavier'
-import type { ChoixNoms, Confirmer, Doute } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
+import type { ChoixNoms, Doute } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 
 /**
  * Fenêtre unique de confirmation des noms douteux (décision du 23/12/2026) : quand le contrôle final ne trouve que des
  * mots douteux, la personne tranche chaque graphie (« C'est un nom » / « Mot ordinaire ») au lieu d'un refus. Une ligne
- * par graphie, aucun choix fait d'avance, « Envoyer » seulement quand tout est tranché ; « Revenir au message », Échap ou
- * un signal annulé ferment la fenêtre sans rien rendre. Rien n'est écrit nulle part. Mots et passages inventés.
+ * par graphie, aucun choix fait d'avance, « Envoyer » seulement quand tout est tranché ; « Annuler » (« Revenir au
+ * message » dans une discussion), Échap ou un signal annulé ferment la fenêtre sans rien rendre. Rien n'est écrit nulle part. Mots et passages inventés.
  */
 
 const doute = (ecrit: string, autres: Partial<Doute> = {}): Doute => ({
@@ -24,7 +24,7 @@ const doute = (ecrit: string, autres: Partial<Doute> = {}): Doute => ({
 })
 
 /** Fonction de la fenêtre lue par l'écran ci-dessous. */
-const sonde: { confirmer?: Confirmer } = {}
+const sonde: { confirmer?: ConfirmerNoms } = {}
 
 /** Écran qui consomme la fenêtre : un champ de saisie, comme une discussion. */
 function Ecran() {
@@ -49,10 +49,10 @@ function monter() {
 }
 
 /** Ouvre la fenêtre ; rend la réponse attendue. */
-async function demander(doutes: readonly Doute[], signal?: AbortSignal): Promise<ChoixNoms | null> {
+async function demander(doutes: readonly Doute[], signal?: AbortSignal, discussion?: boolean): Promise<ChoixNoms | null> {
   let reponse: Promise<ChoixNoms | null> = Promise.resolve(null)
   await act(async () => {
-    reponse = (sonde.confirmer as Confirmer)(doutes, signal)
+    reponse = (sonde.confirmer as ConfirmerNoms)(doutes, signal, discussion)
   })
   return reponse
 }
@@ -84,7 +84,12 @@ describe('Fenêtre des noms douteux (décision du 23/12/2026)', () => {
     const dialogue = await screen.findByRole('dialog', { name: "Avant d'envoyer à l'IA" })
     expect(within(dialogue).getByText('Ces mots ressemblent à des noms de la base. Lesquels sont des noms ?')).toBeInTheDocument()
     // Contrôle adverse du 23/12/2026 : la consigne décrit la fenêtre (aria-describedby), lue avec son titre.
-    expect(dialogue).toHaveAccessibleDescription('Ces mots ressemblent à des noms de la base. Lesquels sont des noms ?')
+    // Réponse du référent métier du 28/12/2026 (#795 · 3 A) : sous la question, ce que fait chaque réponse.
+    const effet = within(dialogue).getByText('Un nom est remplacé avant l’envoi. Un mot ordinaire part tel quel.')
+    expect(within(dialogue).getByText(/^Ces mots ressemblent/).nextElementSibling).toBe(effet)
+    expect(dialogue).toHaveAccessibleDescription(
+      'Ces mots ressemblent à des noms de la base. Lesquels sont des noms ? Un nom est remplacé avant l’envoi. Un mot ordinaire part tel quel.',
+    )
     const lignes = within(dialogue).getAllByRole('listitem')
     expect(lignes).toHaveLength(3)
     expect(within(dialogue).getAllByRole('group')).toHaveLength(3)
@@ -159,11 +164,23 @@ describe('Fenêtre des noms douteux (décision du 23/12/2026)', () => {
     await expect(reponse).resolves.toEqual(new Map([['KERVALIEC, Ondine', 'nom']]))
   })
 
-  it('« Revenir au message », Échap et « Fermer » rendent null et rendent le focus à l’élément actif d’avant', async () => {
+  it('réponse du référent métier du 28/12/2026 (#795 · 6 A) : « Revenir au message » dans une discussion, « Annuler » ailleurs', async () => {
+    monter()
+    for (const [discussion, libelle] of [[true, 'Revenir au message'], [false, 'Annuler'], [undefined, 'Annuler']] as const) {
+      const reponse = demander([doute('petit')], undefined, discussion)
+      await screen.findByRole('dialog')
+      const boutons = within(fenetre()).getAllByRole('button').map((bouton) => bouton.textContent)
+      expect(boutons.filter((texte) => texte === 'Revenir au message' || texte === 'Annuler')).toEqual([libelle])
+      await cliquer(within(fenetre()).getByRole('button', { name: libelle }))
+      await expect(reponse).resolves.toBeNull()
+    }
+  })
+
+  it('« Annuler », Échap et « Fermer » rendent null et rendent le focus à l’élément actif d’avant', async () => {
     monter()
     const champ = screen.getByRole('textbox', { name: 'Question' })
     const fermetures = [
-      () => fireEvent.click(within(fenetre()).getByRole('button', { name: 'Revenir au message' })),
+      () => fireEvent.click(within(fenetre()).getByRole('button', { name: 'Annuler' })),
       () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }),
       () => fireEvent.click(within(fenetre()).getByRole('button', { name: 'Fermer' })),
     ]
@@ -237,7 +254,7 @@ describe('Fenêtre des noms douteux (décision du 23/12/2026)', () => {
       const bouton = envoyer()
       const focusables = Array.from(dialogue.querySelectorAll<HTMLElement>(SELECTEUR_FOCUSABLES))
       expect(focusables.at(-1)).toBe(bouton)
-      expect(focusables.at(-2)).toBe(within(dialogue).getByRole('button', { name: 'Revenir au message' }))
+      expect(focusables.at(-2)).toBe(within(dialogue).getByRole('button', { name: 'Annuler' }))
       bouton.focus()
       expect(document.activeElement).toBe(bouton)
       fireEvent.keyDown(bouton, { key: 'Tab' })
@@ -300,7 +317,7 @@ describe('Fenêtre des noms douteux (décision du 23/12/2026)', () => {
     await envoi
     const retour = demander([doute('petit')])
     await screen.findByRole('dialog')
-    await cliquer(within(fenetre()).getByRole('button', { name: 'Revenir au message' }))
+    await cliquer(within(fenetre()).getByRole('button', { name: 'Annuler' }))
     await retour
     expect(stockage).not.toHaveBeenCalled()
     expect(ouverture).not.toHaveBeenCalled()

@@ -26,8 +26,8 @@ import {
   CLES_DU_CODE,
   EnvoiAnnule,
   ErreurPreparationLocale,
+  messageEnvoiRefuse,
   posterIA,
-  precisionEnvoiRefuse,
   type ChoixNom,
   type ChoixNoms,
   type Confirmer,
@@ -281,28 +281,42 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
     expect([saisie.origine, saisie.motsEnCause]).toEqual(['saisie', ['Vaudrimey']])
     const conversation = await refus({ agent: 'lea', message: 'Et ensuite ?', historique: [{ role: 'user', content: 'Vaudrimey a signé' }], contexte: { note: 'Trévignon' } })
     expect([conversation.origine, conversation.motsEnCause]).toEqual(['conversation', ['Vaudrimey']])
-    expect(precisionEnvoiRefuse(conversation)).toBe(' Rien n’a été envoyé : « Vaudrimey » est aussi un nom de la base. Il figure plus haut dans la conversation : commencez une nouvelle conversation.')
+    expect(messageEnvoiRefuse(conversation)).toBe('Rien n’a été envoyé : « Vaudrimey » est aussi un nom de la base. Il figure plus haut dans la conversation : commencez une nouvelle conversation.')
     const base = await refus({ agent: 'lea', message: 'Bonjour', contexte: { notificationsRecentes: [{ description: 'Vaudrimey et Trévignon rappellent' }] } })
     expect(base.origine).toBe('base')
-    expect(precisionEnvoiRefuse(base)).toBe(
-      ' Rien n’a été envoyé : « Vaudrimey », « Trévignon » sont aussi des noms de la base. Ils figurent dans un texte de la base joint à la question (tâche, notification, échéance) : modifiez ce texte.',
+    expect(messageEnvoiRefuse(base)).toBe(
+      'Rien n’a été envoyé : « Vaudrimey », « Trévignon » sont aussi des noms de la base. Ils figurent dans un texte de la base joint à la question (tâche, notification, échéance) : modifiez ce texte.',
     )
     expect(JSON.stringify(base)).not.toMatch(/vaudrimey|base/i)
   })
 
-  it('refus pour un nom écrit en morceaux : le message cite le passage lu, puis le nom auquel il ressemble (texte à valider)', async () => {
+  it('refus pour un nom écrit en morceaux : le message cite le passage lu, puis le nom auquel il ressemble', async () => {
     espionnerFetch()
     const erreur = (await posterIA('agent', { agent: 'lea', message: 'Voir Ker-valiec demain' }).then(() => null, (err: unknown) => err)) as ErreurPreparationLocale
     expect([erreur.origine, erreur.motsEnCause]).toEqual(['saisie', ['Kervaliec']])
-    expect(precisionEnvoiRefuse(erreur)).toBe(
-      ' Rien n’a été envoyé : « Ker-valiec » (lu comme « Kervaliec ») est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.',
+    expect(messageEnvoiRefuse(erreur)).toBe(
+      'Rien n’a été envoyé : « Ker-valiec » (lu comme « Kervaliec ») est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.',
     )
     // Un mot en cause sans passage et un autre avec : chacun est cité à sa façon.
     const deux = (await posterIA('agent', { agent: 'lea', message: 'Trévignon, puis Kerva/liec' }).then(() => null, (err: unknown) => err)) as ErreurPreparationLocale
-    expect(precisionEnvoiRefuse(deux)).toBe(
-      ' Rien n’a été envoyé : « Trévignon », « Kerva/liec » (lu comme « Kervaliec ») sont aussi des noms de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.',
+    expect(messageEnvoiRefuse(deux)).toBe(
+      'Rien n’a été envoyé : « Trévignon », « Kerva/liec » (lu comme « Kervaliec ») sont aussi des noms de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.',
     )
     for (const trace of [erreur.message, String(erreur), JSON.stringify(erreur), JSON.stringify(Object.entries(erreur))]) expect(replier(trace)).not.toMatch(/ker|valiec/)
+  })
+
+  it('refus : chaque nom est cité une seule fois, sans ses morceaux (réponse du référent métier du 28/12/2026, #795 · 9 A)', () => {
+    const cites = (...mots: string[]) => /^Rien n’a été envoyé : (.*) (?:est|sont) aussi/.exec(messageEnvoiRefuse(new ErreurPreparationLocale('controle', mots)))?.[1]
+    // Listes rendues par le contrôle final pour « Garnier (lot 7) », « Le Galloudec (Anne Sophie) », « Martin (Paul) et Martin (Anne) ».
+    expect(messageEnvoiRefuse(new ErreurPreparationLocale('controle', ['GARNIER lot 7', 'GARNIER', 'GARNIER lot', 'lot']))).toBe(
+      'Rien n’a été envoyé : « GARNIER lot 7 » est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.',
+    )
+    expect(cites('Le Galloudec', 'Galloudec Anne', 'Anne Sophie')).toBe('« Le Galloudec », « Anne Sophie »')
+    // Deux personnes du même nom : les deux restent citées.
+    expect(cites('Martin', 'Martin Paul', 'Martin Anne')).toBe('« Martin Paul », « Martin Anne »')
+    // Les morceaux ne prennent pas la place d'un autre nom parmi les trois cités.
+    expect(cites('GARNIER', 'GARNIER lot', 'lot', 'GARNIER lot 7', 'Mercier')).toBe('« GARNIER lot 7 », « Mercier »')
+    expect(cites('Mercier')).toBe('« Mercier »')
   })
 
   it('nom de fichier qui n’est pas un texte, valeur plus profonde que le contrôle ne lit : rien ne part', async () => {
@@ -556,7 +570,7 @@ describe('Alfredo — expéditeur et fil du courriel', () => {
     expect(JSON.stringify(appels[0].corps)).not.toMatch(/Personne \d+ syndical|du Personne \d+|le Personne \d+/)
   })
 
-  it('envoi refusé par le contrôle final : toast existant « Brouillon inchangé », complété du mot en cause (texte à valider) ; rien ne part', async () => {
+  it('envoi refusé par le contrôle final : toast « Brouillon inchangé », qui dit le mot en cause ; rien ne part', async () => {
     await ajDb.table('notifications').put({
       ...SUIVI, id: 'n-nom-seul', kind: 'info', titre: 'Rappel', description: 'Trévignon rappelle demain', date: new Date(2031, 0, 2), lu: false,
       coproprieteId: (await ajDb.coproprietes.toArray())[0].id,
@@ -571,12 +585,12 @@ describe('Alfredo — expéditeur et fil du courriel', () => {
     })
     expect(await screen.findByText('Brouillon inchangé')).toBeInTheDocument()
     expect(
-      screen.getByText('Alfredo (IA) est momentanément indisponible. Rien n’a été envoyé : « Trévignon » est aussi un nom de la base. Il figure dans un texte de la base joint à la question (tâche, notification, échéance) : modifiez ce texte.'),
+      screen.getByText('Rien n’a été envoyé : « Trévignon » est aussi un nom de la base. Il figure dans un texte de la base joint à la question (tâche, notification, échéance) : modifiez ce texte.'),
     ).toBeInTheDocument()
     expect(espion).not.toHaveBeenCalled()
   })
 
-  it('page d’un agent (Fixy), question qui cite un nom de famille seul : toast existant de la démonstration, complété du mot en cause (texte à valider) ; rien ne part', async () => {
+  it('page d’un agent (Fixy), question qui cite un nom de famille seul : la discussion dit le mot en cause, sans réponse type ; rien ne part', async () => {
     const { espion } = espionnerFetch()
     await act(async () => {
       render(<ToastProvider><FixyModule /></ToastProvider>)
@@ -587,7 +601,7 @@ describe('Alfredo — expéditeur et fil du courriel', () => {
       fireEvent.submit(question.closest('form') as HTMLFormElement)
     })
     expect(
-      await screen.findByText('Fixy (IA) est momentanément indisponible : réponse type affichée. Rien n’a été envoyé : « Mercier » est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.'),
+      await screen.findByText('Rien n’a été envoyé : « Mercier » est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.'),
     ).toBeInTheDocument()
     expect(espion).not.toHaveBeenCalled()
   })
@@ -723,14 +737,14 @@ describe('outils IA — devis, procès-verbal et facture passent par la couche d
     expect(messageErreurOutilIA(erreur)).toBe('L’assistant IA est momentanément indisponible. Réessayez dans un instant.')
   })
 
-  it('envoi refusé par le contrôle final : même code, message existant complété du mot en cause (texte à valider) ; le message de l’erreur n’en porte aucun', async () => {
+  it('envoi refusé par le contrôle final : même code, message qui dit le mot en cause ; le message de l’erreur n’en porte aucun', async () => {
     const { espion } = espionnerFetch()
     const erreur = await demanderTexteOutilIA({ tache: 'analyse-devis', texte: 'Devis Brumaire, client Kervaliec', dateDuJour: '2026-06-04' }).catch((e: unknown) => e)
     expect(espion).not.toHaveBeenCalled()
     expect(erreur).toMatchObject({ statut: 0, code: 'preparation_locale' })
     expect(`${(erreur as Error).message} ${JSON.stringify(erreur)}`).not.toMatch(/kervaliec|brumaire/i)
     expect(messageErreurOutilIA(erreur)).toBe(
-      'L’assistant IA est momentanément indisponible. Rien n’a été envoyé : « Brumaire », « Kervaliec » sont aussi des noms de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.',
+      'Rien n’a été envoyé : « Brumaire », « Kervaliec » sont aussi des noms de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.',
     )
   })
 
@@ -1001,7 +1015,7 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
       const erreur = (await echec(posterIA('agent', { agent: 'lea', message: MUR }, options))) as ErreurPreparationLocale
       expect(erreur).toBeInstanceOf(ErreurPreparationLocale)
       expect([erreur.etape, erreur.origine, erreur.motsEnCause]).toEqual(['controle', 'saisie', ['Petit']])
-      expect(precisionEnvoiRefuse(erreur)).toBe(' Rien n’a été envoyé : « Petit » est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.')
+      expect(messageEnvoiRefuse(erreur)).toBe('Rien n’a été envoyé : « Petit » est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.')
     }
     expect(espion).not.toHaveBeenCalled()
   })
