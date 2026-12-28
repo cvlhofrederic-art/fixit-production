@@ -66,6 +66,12 @@ export const AIDE_MEMBRES_SYNDICAT =
   "Membres du syndicat, présents ou non\u00A0: un par propriétaire distinct. Une personne qui a plusieurs lots, une indivision, un lot en usufruit et nue-propriété, une société\u00A0= un seul. À vérifier\u00A0: un couple pour un lot commun, une société d'attribution, une décision sur des parties communes spéciales."
 
 /**
+ * Une seule ligne sous les champs de l'art. 26 : les deux autres nombres se comptent comme le total (réponse du référent
+ * métier du 28/12/2026, #1024 · 03 B).
+ */
+export const MENTION_POUR_ET_PRESENTS = 'Copropriétaires pour et présents\u00A0: en membres du syndicat, comme le total.'
+
+/**
  * Ligne orange sous les champs de l'art. 26 quand le total saisi (pris en compte) est plus petit que les fiches
  * enregistrées ; le résultat ne change pas (réponse du référent métier du 09/12/2026, #987 · c3 B ; « fiches
  * enregistrées » au lieu de « copropriétaires enregistrés » : réponses du 14/12/2026, #987 · d2 A).
@@ -141,6 +147,7 @@ export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, so
         ? texteTotalSousLesFiches(membresSyndicat, membresTotaux)
         : null,
     idAideTotal = useId(),
+    idMention = useId(),
     resultat = calculerMajoriteAG(
       {
         voixTotales,
@@ -159,7 +166,7 @@ export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, so
     ),
     pastille = pastilleResultat(resultat),
     voteSaisi = saisie.pour !== '' || saisie.contre !== '',
-    champVoix = (champ: ChampVoteCalculateur, libelle: string, aide?: { id: string; texte: string }) => (
+    champVoix = (champ: ChampVoteCalculateur, libelle: string, aide?: { id: string; texte?: string }) => (
       <label
         style={{
           display: 'grid',
@@ -185,7 +192,7 @@ export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, so
             maxWidth: 140,
           }}
         />
-        {aide && (
+        {aide?.texte && (
           <span
             id={aide.id}
             style={{
@@ -250,10 +257,22 @@ export function CalculateurMajorite({ voixTotales = 10000, membresTotaux = 0, so
         {champVoix('pour', 'Voix pour')}
         {champVoix('contre', 'Voix contre')}
         {champVoix('abstention', 'Abstentions')}
-        {majorite === 'art26' && champVoix('membresPour', 'Copropriétaires pour (nombre)')}
+        {majorite === 'art26' && champVoix('membresPour', 'Copropriétaires pour (nombre)', { id: idMention })}
         {majorite === 'art26' && champVoix('membresSyndicat', 'Membres du syndicat (copropriétaires)', { id: idAideTotal, texte: AIDE_MEMBRES_SYNDICAT })}
-        {majorite === 'art26' && champVoix('membresVotants', 'Présents, représentés ou votants par correspondance (nombre)')}
+        {majorite === 'art26' && champVoix('membresVotants', 'Présents, représentés ou votants par correspondance (nombre)', { id: idMention })}
       </div>
+      {majorite === 'art26' && (
+        <p
+          id={idMention}
+          style={{
+            fontSize: 12,
+            color: 'var(--navy-500)',
+            margin: '8px 0 0',
+          }}
+        >
+          {MENTION_POUR_ET_PRESENTS}
+        </p>
+      )}
       {majorite === 'art25' && (
         <label
           style={{

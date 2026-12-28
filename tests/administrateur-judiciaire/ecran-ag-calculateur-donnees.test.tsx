@@ -279,6 +279,35 @@ describe('#987 · c5 B et d1 A — libellé et aide du champ du total', () => {
   })
 })
 
+describe('#1024 · 03 B — une seule ligne sous les champs : copropriétaires pour et présents se comptent comme le total', () => {
+  const MENTION = 'Copropriétaires pour et présents\u00A0: en membres du syndicat, comme le total.'
+  const mention = () => screen.queryByText(/^Copropriétaires pour et présents/)
+
+  it('art. 26 : une ligne sous la rangée, texte exact, en gris 12 px, reliée aux deux champs ; la rangée ne change pas', async () => {
+    await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={10} />)
+    expect(mention()).toBeNull()
+    choisir('art26')
+    const ligne = mention() as HTMLElement
+    expect(ligne.textContent).toBe(MENTION)
+    expect(ligne.style.fontSize).toBe('12px')
+    expect(ligne.style.color).toBe('var(--navy-500)')
+    const rangee = labelDe(TOTAL).parentElement as HTMLElement
+    expect(rangee.nextElementSibling).toBe(ligne)
+    expect(rangee.children).toHaveLength(7)
+    expect(ligne.id).not.toBe('')
+    for (const libelle of [POUR, VOTANTS]) expect(screen.getByLabelText(libelle).getAttribute('aria-describedby'), libelle).toBe(ligne.id)
+    // Le total garde sa propre aide.
+    expect(screen.getByLabelText(TOTAL).getAttribute('aria-describedby')).toBe((aideTotal() as HTMLElement).id)
+  })
+
+  it.each(['art24', 'art25'])('%s : pas de ligne, ces champs ne sont pas affichés', async (majorite) => {
+    await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={10} />)
+    choisir('art26')
+    choisir(majorite)
+    expect(mention()).toBeNull()
+  })
+})
+
 describe('#987 · d2 A — une seule mention du nombre de fiches, après le nom de la copropriété', () => {
   it('sous-titre : voix, source, articles ; plus de « N copropriétaires » ; « 25-1 » et « 26-1 » tenus sur une ligne', async () => {
     await rendre(<CalculateurMajorite voixTotales={10000} membresTotaux={10} source="Copropriété fictive · 10 fiches enregistrées" />)
