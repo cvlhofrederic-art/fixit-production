@@ -20,7 +20,7 @@ import {
   uniteDuCatalogue,
 } from '@/lib/devis-prerempli'
 import { UNITE_VALUES } from '@/lib/devis-types'
-import { materiauxDuTicket } from '@/lib/btp/ticket-scanne'
+import { materiauxDuTicket } from '@/lib/ticket-scanne'
 
 // Prestations telles que les écrans du catalogue les enregistrent (hooks/dashboard/useServices.ts) : prix minimum dans
 // price_ht, maximum dans price_ttc, et l'étiquette [unit|min|max] de la description.

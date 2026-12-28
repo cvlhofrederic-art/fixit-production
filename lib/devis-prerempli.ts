@@ -200,7 +200,7 @@ function sansRepere(ligne: LignePreremplie): ProductLine {
  * préremplie perd son repère ; préparée à un autre taux (Fixy calcule au taux de l'écran : société portugaise ouverte
  * sur /fr), elle passe à ce taux, recalculée depuis son prix TTC s'il en a un, à prix HT inchangé sinon (prix du
  * catalogue, ou aucun). Les autres lignes ne changent pas. Même règle pour les matériaux (ticket de caisse scanné avec
- * Fixy, lib/btp/ticket-scanne.ts).
+ * Fixy, lib/ticket-scanne.ts).
  */
 export function preremplissageSociete<T extends Record<string, unknown>>(donnees: T, tauxTva: number): T {
   const auTauxDeLaSociete = (ligne: unknown) => {
