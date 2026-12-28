@@ -43,6 +43,25 @@ describe.each(['Europe/Lisbon', 'Europe/Paris'])('sept jours d’attente, à %s'
   })
 })
 
+describe('ordre de la liste', () => {
+  const ordre = (liste: object[]) => suivreDevis(liste.map(devis), new Date('2026-12-28T12:00:00')).map(({ doc }) => doc.docNumber)
+
+  it('les numéros se suivent, le plus récent en haut, même quand un devis porte une date antérieure', () => {
+    const dates = ['2026-11-04', '2026-10-29', '2026-11-18', '2026-11-25', '2026-11-15', '2026-11-21', '2026-12-11']
+    const liste = dates.map((docDate, i) => ({ docNumber: `ORC-2026-00${i + 1}`, docDate }))
+    const attendu = [7, 6, 5, 4, 3, 2, 1].map((n) => `ORC-2026-00${n}`)
+    expect(ordre(liste)).toEqual(attendu)
+    expect(ordre([...liste].reverse())).toEqual(attendu)
+  })
+
+  it('un brouillon passe devant, un devis sans date suit le numéro qui le précède', () => {
+    expect(ordre([
+      { docNumber: 'ORC-2026-001', docDate: '2026-11-04' }, { docNumber: 'ORC-2026-002', docDate: '' }, { docNumber: 'ORC-2026-003', docDate: '2026-11-20' },
+      { docNumber: 'BR-1', status: 'brouillon', docDate: '2026-01-01' },
+    ])).toEqual(['BR-1', 'ORC-2026-003', 'ORC-2026-002', 'ORC-2026-001'])
+  })
+})
+
 describe('les mêmes devis que le Pipeline et Statistiques', () => {
   const STATUTS = ['brouillon', 'draft', 'envoye', 'sent', 'accepte', 'accepted', 'signe', 'signed', 'refuse', 'rejected', 'expire', 'expired']
   const maintenant = new Date('2026-06-20T12:00:00')

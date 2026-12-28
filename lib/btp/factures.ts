@@ -7,6 +7,7 @@ import { buildAcompteLinesParTaux } from '@/lib/acompte-par-taux'
 import { cleDate, dateDeCle, dateValide } from '@/lib/agenda/dates'
 import { genreFacture, sansAccents, type GenreFacture } from '@/lib/btp/genre-facture'
 import { clientDe, jourDe, somme, travauxDe, type FactureOuverte, type FacturePainel } from '@/lib/btp/painel'
+import { getDocSeq, getDocSeries } from '@/lib/devis-utils'
 import { aNumeroDefinitif, acomptesSurFacture, estAnnule, estDocumentEmis, numeroDe, parentDe, type DocumentLisible } from '@/lib/documents/liste-effective'
 import type { PersistedDocument } from '@/lib/documents/liste-factures'
 import { acomptesDeLaFacture, datePaiementDe, estPayee, STATUTS_REMBOURSES } from '@/lib/documents/paiement-facture'
@@ -137,8 +138,11 @@ function etatDe(doc: Facture, reste: number, echeance: Date | null, aujourdhui: 
   return reste > 0 && echue ? 'enRetard' : 'emise'
 }
 
-/** Fin d'un numéro : « 13 » de « FACT-2030-013 », quelle que soit sa série. */
-const rangDuNumero = (doc: DocumentLisible): number => Number.parseInt(numeroDe(doc).split(/\D/).pop() || '0', 10)
+/** Rang d'un numéro, année comprise : « FACT-2030-013 » après « FACT-2029-150 » ; fin du numéro s'il n'a pas cette forme. */
+function rangDuNumero(doc: DocumentLisible): number {
+  const docNumber = numeroDe(doc)
+  return getDocSeries({ docNumber }) ? getDocSeq({ docNumber }) : Number.parseInt(docNumber.split(/\D/).pop() || '0', 10)
+}
 
 /** Ce que l'ordre d'une liste de devis ou de factures regarde. */
 interface LigneDeListe {
@@ -146,17 +150,31 @@ interface LigneDeListe {
   doc: DocumentLisible & { docDate?: string | null }
 }
 
-/** Brouillons d'abord, puis du plus récent au plus ancien ; un même jour, le plus grand numéro d'abord. */
-export const ordreDeLaListe = (a: LigneDeListe, b: LigneDeListe): number =>
-  Number(b.etat === 'brouillon') - Number(a.etat === 'brouillon')
-  || (jourDe(b.doc.docDate) ?? '').localeCompare(jourDe(a.doc.docDate) ?? '')
-  || rangDuNumero(b.doc) - rangDuNumero(a.doc)
+/**
+ * Brouillons d'abord, puis du plus récent au plus ancien ; un même jour, le plus grand numéro d'abord.
+ * Les numéros d'une série se suivent toujours (demande de Frédéric du 28/12/2026) : un document antidaté est rangé au
+ * jour du numéro qui le précède. Avant, un numéro 11 daté du 21/11 passait sous un numéro 4 daté du 25/11.
+ */
+export function rangerLaListe<L extends LigneDeListe>(lignes: readonly L[]): L[] {
+  const rangees = lignes.map((ligne) => ({ ligne, brouillon: ligne.etat === 'brouillon', rang: rangDuNumero(ligne.doc), jour: jourDe(ligne.doc.docDate) ?? '' }))
+  const dernierJour = new Map<string, string>()
+  for (const rangee of [...rangees].sort((a, b) => a.rang - b.rang)) {
+    const serie = rangee.brouillon ? '' : getDocSeries({ docNumber: numeroDe(rangee.ligne.doc) })
+    if (!serie) continue
+    const precedent = dernierJour.get(serie) ?? ''
+    if (precedent > rangee.jour) rangee.jour = precedent
+    dernierJour.set(serie, rangee.jour)
+  }
+  return rangees
+    .sort((a, b) => Number(b.brouillon) - Number(a.brouillon) || b.jour.localeCompare(a.jour) || b.rang - a.rang)
+    .map(({ ligne }) => ligne)
+}
 
 /** Les factures d'une société, dans l'ordre de la liste. `ouvertes` : celles du tableau de bord, calculées sur les mêmes documents. */
 export function suivreFactures(factures: readonly Facture[], ouvertes: readonly FactureOuverte[], aujourdhui: Date): FactureSuivie[] {
   const restes = restesDe(factures, ouvertes)
   const numeros = new Set(factures.filter((doc) => genreFacture(doc) !== 'acompte').map(numeroDe).filter((numero) => numero !== ''))
-  return factures.map((doc): FactureSuivie => {
+  return rangerLaListe(factures.map((doc): FactureSuivie => {
     const genre = genreFacture(doc)
     const reste = genre === 'avoir' || estBrouillon(doc) ? 0 : restes.get(doc) ?? 0
     const echeance = echeanceImprimee(doc)
@@ -167,7 +185,7 @@ export function suivreFactures(factures: readonly Facture[], ouvertes: readonly 
       acomptes: { total: acomptes.length, payes: acomptes.filter(estReglee).length },
       factureDeLAcompte: genre === 'acompte' && numeros.has(parentDe(doc)) ? parentDe(doc) : null,
     }
-  }).sort(ordreDeLaListe)
+  }))
 }
 
 /**
