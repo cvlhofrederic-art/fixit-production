@@ -4,6 +4,7 @@ import { useState, useRef, useCallback } from 'react'
 import { Camera, Upload, X, Check, Loader2, ReceiptText, Percent } from 'lucide-react'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import { useOrgRoleFacultatif } from '@/lib/hooks/useOrgRoleContext'
+import { useLocale } from '@/lib/i18n/context'
 
 // ── Types ──
 
@@ -41,6 +42,47 @@ export interface DevisReceiptLine {
   totalHT: number
 }
 
+// Société BTP : la fenêtre suit la langue de l'écran. Le serveur refuse en français, ou en anglais (session, trop de
+// demandes) : `refus` le redit, selon le code de sa réponse ; `echec` pour tout le reste (réseau coupé).
+const TEXTES = {
+  fr: {
+    titre: 'Scanner ticket de caisse', fermer: 'Fermer', ticket: 'Ticket',
+    consigne: 'Prenez en photo votre ticket de caisse ou importez une image/PDF',
+    photo: 'Photo', importer: 'Importer', analyse: 'Analyse du ticket en cours...',
+    magasinInconnu: 'Magasin inconnu', unites: {} as Record<string, string>,
+    aucunArticle: 'Aucun article trouvé sur le ticket. Essayez avec une photo plus nette.',
+    confiance: { haute: 'Confiance haute', moyenne: 'Confiance moyenne', basse: 'Confiance basse' } as Record<string, string>,
+    marge: 'Marge de revente', toutCocher: 'Tout sélectionner', toutDecocher: 'Tout désélectionner', articles: 'articles',
+    prixAchat: 'Prix achat', prixRevente: 'Prix revente', margeBrute: 'Marge brute', totalTicket: 'Total ticket :',
+    injecter: (nombre: number) => `Injecter ${nombre} article${nombre > 1 ? 's' : ''} dans le devis`,
+    refus: {
+      400: 'Image trop grande (5 Mo maximum)',
+      401: 'Votre session a expiré. Reconnectez-vous.',
+      429: 'Trop de demandes. Patientez une minute, puis réessayez.',
+      503: 'Analyse indisponible pour le moment. Réessayez plus tard.',
+    } as Record<number, string>,
+    echec: 'Lecture du ticket impossible. Vérifiez votre connexion, puis réessayez.',
+  },
+  pt: {
+    titre: 'Digitalizar talão de compra', fermer: 'Fechar', ticket: 'Talão',
+    consigne: 'Tire uma fotografia ao talão de compra ou importe uma imagem ou um PDF',
+    photo: 'Fotografia', importer: 'Importar', analyse: 'A analisar o talão...',
+    magasinInconnu: 'Loja desconhecida', unites: { u: 'un', lot: 'lote', sac: 'saco' } as Record<string, string>,
+    aucunArticle: 'Nenhum artigo encontrado no talão. Tente com uma fotografia mais nítida.',
+    confiance: { haute: 'Fiabilidade alta', moyenne: 'Fiabilidade média', basse: 'Fiabilidade baixa' } as Record<string, string>,
+    marge: 'Margem de revenda', toutCocher: 'Selecionar tudo', toutDecocher: 'Desmarcar tudo', articles: 'artigos',
+    prixAchat: 'Preço de compra', prixRevente: 'Preço de revenda', margeBrute: 'Margem bruta', totalTicket: 'Total do talão:',
+    injecter: (nombre: number) => `Adicionar ${nombre} ${nombre > 1 ? 'artigos' : 'artigo'} ao orçamento`,
+    refus: {
+      400: 'Imagem demasiado grande (5 MB no máximo)',
+      401: 'A sua sessão expirou. Inicie sessão novamente.',
+      429: 'Demasiados pedidos. Aguarde um minuto e tente novamente.',
+      503: 'Análise indisponível de momento. Tente novamente mais tarde.',
+    } as Record<number, string>,
+    echec: 'Não foi possível ler o talão. Verifique a ligação e tente novamente.',
+  },
+}
+
 interface ReceiptScannerProps {
   onInject: (lines: DevisReceiptLine[], storeName?: string) => void
   onClose: () => void
@@ -61,7 +103,9 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
   const cameraInputRef = useRef<HTMLInputElement>(null)
   // /api/receipt-scan exige le jeton de la session : une société BTP (tableau de bord pro) l'envoie. Ailleurs, et côté
   // artisan, l'appel d'origine est conservé (règle artisan / BTP) ; le même défaut y reste, signalé.
-  const envoyerSession = useOrgRoleFacultatif()?.orgRole === 'pro_societe'
+  const societeBtp = useOrgRoleFacultatif()?.orgRole === 'pro_societe'
+  const locale = useLocale()
+  const textes = TEXTES[societeBtp && locale === 'pt' ? 'pt' : 'fr']
 
   const handleFile = useCallback(async (file: File) => {
     if (!file) return
@@ -73,6 +117,7 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
     reader.onload = async (e) => {
       const base64 = e.target?.result as string
       setPreviewUrl(base64)
+      let refus = textes.echec
 
       try {
         const options: RequestInit = {
@@ -83,9 +128,10 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
             mime_type: file.type || 'image/jpeg',
           }),
         }
-        const res = await (envoyerSession ? fetchAuthentifie('/api/receipt-scan', options) : fetch('/api/receipt-scan', options))
+        const res = await (societeBtp ? fetchAuthentifie('/api/receipt-scan', options) : fetch('/api/receipt-scan', options))
 
         if (!res.ok) {
+          refus = textes.refus[res.status] ?? textes.echec
           const errData = await res.json().catch(() => ({}))
           throw new Error(errData.error || `Erreur ${res.status}`)
         }
@@ -94,12 +140,13 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
         const result: ReceiptScanResult = data.result
 
         if (!result || result.lines.length === 0) {
-          setError('Aucun article trouvé sur le ticket. Essayez avec une photo plus nette.')
+          // Lecture en panne : le serveur rend un ticket vide avec une erreur ; une autre photo n'y changerait rien.
+          setError(societeBtp && data.error ? textes.refus[503] : textes.aucunArticle)
           setStep('upload')
           return
         }
 
-        setStoreName(result.store || 'Magasin inconnu')
+        setStoreName(result.store || textes.magasinInconnu)
         setStoreDate(result.date || '')
         setTotalTTC(result.totalTTC || 0)
         setConfidence(result.confidence)
@@ -110,12 +157,12 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
         setStep('review')
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Erreur inconnue'
-        setError(msg)
+        setError(societeBtp ? refus : msg)
         setStep('upload')
       }
     }
     reader.readAsDataURL(file)
-  }, [envoyerSession])
+  }, [societeBtp, textes])
 
   const toggleLine = (idx: number) => {
     setScannedLines(prev => prev.map((l, i) => i === idx ? { ...l, selected: !l.selected } : l))
@@ -161,9 +208,9 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
         <div className="flex items-center justify-between px-5 py-4 bg-gradient-to-r from-amber-500 to-yellow-400">
           <div className="flex items-center gap-2 text-white">
             <ReceiptText className="w-5 h-5" />
-            <span className="font-semibold text-sm">Scanner ticket de caisse</span>
+            <span className="font-semibold text-sm">{textes.titre}</span>
           </div>
-          <button onClick={onClose} className="text-white/80 hover:text-white" aria-label="Fermer">
+          <button onClick={onClose} className="text-white/80 hover:text-white" aria-label={textes.fermer}>
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -178,7 +225,7 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
                 </div>
               )}
               <p className="text-sm text-gray-600 text-center">
-                Prenez en photo votre ticket de caisse ou importez une image/PDF
+                {textes.consigne}
               </p>
               <div className="grid grid-cols-2 gap-3">
                 <button
@@ -186,14 +233,14 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
                   className="flex flex-col items-center gap-2 p-6 border-2 border-dashed border-amber-300 rounded-xl hover:bg-amber-50 transition"
                 >
                   <Camera className="w-8 h-8 text-amber-600" />
-                  <span className="text-sm font-medium text-gray-700">Photo</span>
+                  <span className="text-sm font-medium text-gray-700">{textes.photo}</span>
                 </button>
                 <button
                   onClick={() => fileInputRef.current?.click()}
                   className="flex flex-col items-center gap-2 p-6 border-2 border-dashed border-gray-300 rounded-xl hover:bg-gray-50 transition"
                 >
                   <Upload className="w-8 h-8 text-gray-500" />
-                  <span className="text-sm font-medium text-gray-700">Importer</span>
+                  <span className="text-sm font-medium text-gray-700">{textes.importer}</span>
                 </button>
               </div>
               <input
@@ -218,9 +265,9 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
           {step === 'scanning' && (
             <div className="flex flex-col items-center gap-4 py-8">
               <Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
-              <p className="text-sm text-gray-600 font-medium">Analyse du ticket en cours...</p>
+              <p className="text-sm text-gray-600 font-medium">{textes.analyse}</p>
               {previewUrl && (
-                <img src={previewUrl} alt="Ticket" className="w-32 h-auto rounded-lg border shadow-sm" />
+                <img src={previewUrl} alt={textes.ticket} className="w-32 h-auto rounded-lg border shadow-sm" />
               )}
             </div>
           )}
@@ -239,7 +286,7 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
                   confidence === 'moyenne' ? 'bg-amber-100 text-amber-700' :
                   'bg-red-100 text-red-700'
                 }`}>
-                  {confidence === 'haute' ? 'Confiance haute' : confidence === 'moyenne' ? 'Confiance moyenne' : 'Confiance basse'}
+                  {textes.confiance[confidence] ?? textes.confiance.basse}
                 </span>
               </div>
 
@@ -247,7 +294,7 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
                 <div className="flex items-center gap-2 mb-2">
                   <Percent className="w-4 h-4 text-amber-600" />
-                  <span className="text-sm font-semibold text-amber-800">Marge de revente</span>
+                  <span className="text-sm font-semibold text-amber-800">{textes.marge}</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <input
@@ -279,9 +326,9 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
                     onClick={toggleAll}
                     className="text-xs text-amber-600 hover:text-amber-700 font-medium"
                   >
-                    {scannedLines.every(l => l.selected) ? 'Tout désélectionner' : 'Tout sélectionner'}
+                    {scannedLines.every(l => l.selected) ? textes.toutDecocher : textes.toutCocher}
                   </button>
-                  <span className="text-xs text-gray-500">{selectedLines.length}/{scannedLines.length} articles</span>
+                  <span className="text-xs text-gray-500">{selectedLines.length}/{scannedLines.length} {textes.articles}</span>
                 </div>
                 <div className="max-h-64 overflow-y-auto">
                   {scannedLines.map((line, idx) => (
@@ -300,7 +347,7 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-gray-800 truncate">{line.name}</p>
                         <p className="text-xs text-gray-500">
-                          {line.qty} {line.unit} x {line.unitPrice.toFixed(2)} EUR
+                          {line.qty} {textes.unites[line.unit] ?? line.unit} x {line.unitPrice.toFixed(2)} EUR
                         </p>
                       </div>
                       <div className="text-right flex-shrink-0">
@@ -317,19 +364,19 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
               {/* Totals */}
               <div className="bg-gray-50 rounded-xl p-3 space-y-1.5">
                 <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">Prix achat</span>
+                  <span className="text-gray-500">{textes.prixAchat}</span>
                   <span className="font-medium">{totalAchat.toFixed(2)} EUR</span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">Prix revente (+{margin}%)</span>
+                  <span className="text-gray-500">{textes.prixRevente} (+{margin}%)</span>
                   <span className="font-medium text-amber-700">{totalRevente.toFixed(2)} EUR</span>
                 </div>
                 <div className="flex justify-between text-sm border-t pt-1.5">
-                  <span className="text-green-700 font-medium">Marge brute</span>
+                  <span className="text-green-700 font-medium">{textes.margeBrute}</span>
                   <span className="font-bold text-green-700">+{totalMarge.toFixed(2)} EUR</span>
                 </div>
                 {totalTTC > 0 && totalTTC !== totalAchat && (
-                  <p className="text-[10px] text-gray-400 text-right">Total ticket : {totalTTC.toFixed(2)} EUR</p>
+                  <p className="text-[10px] text-gray-400 text-right">{textes.totalTicket} {totalTTC.toFixed(2)} EUR</p>
                 )}
               </div>
             </div>
@@ -344,7 +391,7 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
               className="w-full py-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl font-semibold text-sm transition flex items-center justify-center gap-2"
             >
               <ReceiptText className="w-4 h-4" />
-              Injecter {selectedLines.length} article{selectedLines.length > 1 ? 's' : ''} dans le devis
+              {textes.injecter(selectedLines.length)}
             </button>
           </div>
         )}

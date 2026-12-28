@@ -6,6 +6,8 @@ import { MessageSquare, Send, X, Calendar, FileText, Loader2, Mic, Camera } from
 import { FixyAvatar } from '@/components/common/RobotAvatars'
 import ReceiptScanner, { type DevisReceiptLine } from '@/components/common/ReceiptScanner'
 import { useLocale } from '@/lib/i18n/context'
+import { useOrgRoleFacultatif } from '@/lib/hooks/useOrgRoleContext'
+import { annonceDuTicket, materiauxDuTicket } from '@/lib/btp/ticket-scanne'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import {
   parseDate, parseTime, parseClientName, parseServiceMatch, parseAmount, parseAddress,
@@ -221,6 +223,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
   // ─── Voice Recording (Push-to-Talk) ───
   const [showReceiptScanner, setShowReceiptScanner] = useState(false)
+  const societeBtp = useOrgRoleFacultatif()?.orgRole === 'pro_societe'
   const [isRecording, setIsRecording] = useState(false)
   const [voiceSupported, setVoiceSupported] = useState(false)
   const [voiceTranscript, setVoiceTranscript] = useState('')
@@ -819,6 +822,13 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
     }
   }
 
+  /** Société BTP : les articles d'un ticket scanné ouvrent un nouveau devis. Artisan : comportement d'origine gardé. */
+  const ouvrirDevisDuTicket = (articles: DevisReceiptLine[], magasin?: string) => {
+    onCreateDevis({ docType: 'devis', materialLines: materiauxDuTicket(articles, tauxTvaParDefaut(localeTva(locale))) })
+    addMessage('assistant', annonceDuTicket(articles, magasin, locale === 'pt'))
+    setTimeout(() => setIsOpen(false), 1500)
+  }
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!input.trim() || processing) return
@@ -1174,6 +1184,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           onClose={() => setShowReceiptScanner(false)}
           onInject={(lines: DevisReceiptLine[], storeName?: string) => {
             setShowReceiptScanner(false)
+            if (societeBtp) { ouvrirDevisDuTicket(lines, storeName); return }
             // Add a message showing what was scanned
             const summary = lines.map(l => locale === 'pt'
               ? `• ${l.description} (x${l.qty}): ${l.priceHT.toFixed(2)} EUR s/ IVA`
