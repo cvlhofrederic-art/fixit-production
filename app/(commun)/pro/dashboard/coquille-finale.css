@@ -37,7 +37,7 @@
 /* Au téléphone, ou dans une fenêtre peu haute : tout en bas, bien au milieu et jamais plus haute que l'écran. Posée au-dessus
    de la bulle, son titre et sa croix sortaient par le haut. */
 @media (max-width: 760px), (max-height: 712px) {
-  .dn-app.dn-final .fixy-fenetre {
+  .dn-app.dn-final .fixy-cadre {
     inset: auto 16px max(16px, env(safe-area-inset-bottom)) auto !important; width: min(400px, calc(100vw - 32px)) !important;
     height: min(600px, calc(100vh - 32px)) !important; height: min(600px, calc(100dvh - 32px)) !important;
   }
