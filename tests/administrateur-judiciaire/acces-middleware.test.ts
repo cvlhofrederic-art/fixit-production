@@ -24,6 +24,7 @@ async function visiter(chemin: string) {
     statut: reponse.status,
     vers: location ? new URL(location).pathname.replace(/(.)\/$/, '$1') : null,
     robots: reponse.headers.get('x-robots-tag'),
+    cache: reponse.headers.get('cache-control'),
   }
 }
 
@@ -100,5 +101,14 @@ describe('X-Robots-Tag sur les redirections de la succursale', () => {
     expect(await visiter('/fr/pro/dashboard/')).toMatchObject({ statut: 307, vers: '/fr/auth/login', robots: null })
     expect(await visiter('/fr/syndic/dashboard/')).toMatchObject({ statut: 307, vers: '/fr/syndic/login', robots: null })
     expect(await visiter('/pro/dashboard/')).toMatchObject({ statut: 302, robots: null })
+  })
+})
+
+describe('bouton retour après « Déconnexion »', () => {
+  it('la page du module n’est gardée par aucun cache : « retour » la redemande, et sans session elle renvoie à la connexion', async () => {
+    connecte('syndic')
+    expect((await visiter('/fr/administrateur-judiciaire/')).cache).toContain('no-store')
+    utilisateurCourant = null
+    expect(await visiter('/fr/administrateur-judiciaire/')).toMatchObject({ statut: 307, vers: '/fr/syndic/login' })
   })
 })
