@@ -137,7 +137,8 @@ export function useModuleCategories(ALL_MODULES: ModuleDef[], compteId?: string)
   const cle = cleOrganisationMenu(compteId)
   const defaults = useMemo(() => buildDefaultCategories(ALL_MODULES), [ALL_MODULES])
   const [categories, setCategoriesState] = useState<ModCategory[]>(defaults)
-  const [ready, setReady] = useState(false)
+  /** Clé sous laquelle l'organisation rendue a été lue. */
+  const [cleLue, setCleLue] = useState<string | null>(null)
   /** Modules enregistrés qui n'existent pas dans cette langue : cachés, puis remis à leur place à l'enregistrement. */
   const masques = useRef<ModuleMasque[]>([])
 
@@ -238,20 +239,24 @@ export function useModuleCategories(ALL_MODULES: ModuleDef[], compteId?: string)
         }),
     }))
     setCategoriesState(synced)
-    setReady(true)
+    setCleLue(cle)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cle])
 
-  const setCategories = useCallback((next: ModCategory[]) => {
+  /** Rend `false` si le navigateur n'a pas pu enregistrer (stockage plein ou bloqué). */
+  const setCategories = useCallback((next: ModCategory[]): boolean => {
     setCategoriesState(next)
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem(cle, JSON.stringify(remettreLesMasques(next, masques.current)))
       } catch (e) {
         console.warn('[storage] modules categories', e)
+        return false
       }
     }
+    return true
   }, [cle])
 
-  return { categories, setCategories, ready }
+  // Au rendu où l'identifiant du compte arrive, l'organisation est encore celle d'avant : pas prête.
+  return { categories, setCategories, ready: cleLue === cle }
 }

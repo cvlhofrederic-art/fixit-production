@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { useThemeVars } from '../useThemeVars'
 import { Clock } from 'lucide-react'
+import { cleDate } from '@/lib/agenda/dates'
 
 interface Pointage {
   id: string; employe: string; poste: string; chantier: string; date: string
@@ -22,9 +23,9 @@ export function PointageEquipesSection({ userId, orgRole }: { userId: string; or
     try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]') } catch { return [] }
   })
   const [showForm, setShowForm] = useState(false)
-  const [filterDate, setFilterDate] = useState(new Date().toISOString().split('T')[0])
+  const [filterDate, setFilterDate] = useState(cleDate(new Date()))
   const [filterEmploye, setFilterEmploye] = useState('')
-  const [form, setForm] = useState({ employe: '', poste: '', chantier: '', date: new Date().toISOString().split('T')[0], heureArrivee: '08:00', heureDepart: '17:00', pauseMinutes: 60, notes: '' })
+  const [form, setForm] = useState({ employe: '', poste: '', chantier: '', date: cleDate(new Date()), heureArrivee: '08:00', heureDepart: '17:00', pauseMinutes: 60, notes: '' })
 
   const save = (data: Pointage[]) => { setPointages(data); localStorage.setItem(STORAGE_KEY, JSON.stringify(data)) }
   const calcH = (a: string, d: string, p: number) => {

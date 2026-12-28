@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LogOut } from 'lucide-react'
 import { toast } from 'sonner'
+import { textesDeLaCoquille } from '@/components/dashboard/final/noms-menu'
 import { garderLeFocusDans } from './garder-le-focus'
 
 interface FenetreDeconnexionProps {
@@ -12,10 +13,12 @@ interface FenetreDeconnexionProps {
   annuler: () => void
   /** Déconnexion réelle (handleLogout du tableau de bord : alertes du téléphone annulées, session fermée). */
   confirmer: () => Promise<void> | void
+  /** Design final de la société BTP : textes de sa maquette. */
+  designFinal?: boolean
 }
 
 /** Confirmation de la déconnexion (nouveau design, comme la maquette) : rien ne se ferme sans ce second clic. */
-export default function FenetreDeconnexion({ isPt, nomCompte, annuler, confirmer }: Readonly<FenetreDeconnexionProps>) {
+export default function FenetreDeconnexion({ isPt, nomCompte, annuler, confirmer, designFinal = false }: Readonly<FenetreDeconnexionProps>) {
   const [enCours, setEnCours] = useState(false)
   // Déconnexions échouées : à chacune, « Annuler » reprend le focus (les boutons désactivés pendant l'essai l'ont perdu).
   const [echecs, setEchecs] = useState(0)
@@ -63,7 +66,7 @@ export default function FenetreDeconnexion({ isPt, nomCompte, annuler, confirmer
             {isPt ? 'Cancelar' : 'Annuler'}
           </button>
           <button type="button" className="dn-btn dn-btn-red" onClick={() => void sortir()} disabled={enCours}>
-            {isPt ? 'Sair' : 'Se déconnecter'}
+            {textesDeLaCoquille(isPt, designFinal).sortir}
           </button>
         </div>
       </div>

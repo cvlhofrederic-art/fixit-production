@@ -90,6 +90,53 @@ describe('Aide — société BTP', () => {
     expect(container.textContent).not.toContain('support@vitfix.io')
     verifierEmailAuSupport('Abrir pedido de suporte', 'Pedido de assistência: empresa de construção')
   })
+
+  it('questions de la société, dans chaque langue', () => {
+    const francais = render(<AideSection navigateTo={vi.fn()} orgRole="pro_societe" />)
+    expect(questions(francais.container)).toEqual([
+      'Comment créer une situation de travaux ?',
+      'Comment fonctionne le pointage GPS ?',
+      'Comment remplir un formulaire DC4 ?',
+      "Comment suivre la rentabilité d'un chantier ?",
+      'Comment contacter le support ?',
+    ])
+    francais.unmount()
+    mocks.locale = 'pt'
+    const portugais = render(<AideSection navigateTo={vi.fn()} orgRole="pro_societe" />)
+    expect(questions(portugais.container)).toEqual([
+      'Como criar um auto de medição?',
+      'Como funciona o registo de presenças por GPS?',
+      'Como preencher um formulário de subempreitada?',
+      'Como acompanhar a rentabilidade de uma obra?',
+      'Como contactar o suporte?',
+    ])
+  })
+
+  it('société portugaise lue en français : NIF/NIPC, et un sous-traitant au lieu du DC4 français', () => {
+    const { container } = render(<AideSection navigateTo={vi.fn()} orgRole="pro_societe" pays="PT" />)
+    expect(container.textContent).toContain('Complétez votre profil entreprise (NIF/NIPC, certifications, effectif)')
+    expect(questions(container)[2]).toBe('Comment enregistrer un sous-traitant ?')
+    ouvrirToutesLesQuestions()
+    expect(container.textContent).not.toContain('DC4')
+  })
+
+  it('société française lue en portugais : son SIRET', () => {
+    mocks.locale = 'pt'
+    const { container } = render(<AideSection navigateTo={vi.fn()} orgRole="pro_societe" pays="FR" />)
+    expect(container.textContent).toContain('Complete o seu perfil de empresa (SIRET, certificações, colaboradores)')
+  })
+
+  it('une seule réponse ouverte à la fois ; un second clic la referme', () => {
+    const { container } = render(<AideSection navigateTo={vi.fn()} orgRole="pro_societe" />)
+    const reponses = () => [...container.querySelectorAll('.v5-faq-a')].map((reponse) => reponse.textContent)
+    expect(reponses()).toEqual([])
+    fireEvent.click(screen.getByText('Comment remplir un formulaire DC4 ?'))
+    expect(reponses()).toEqual([expect.stringContaining('format réglementaire des marchés publics')])
+    fireEvent.click(screen.getByText('Comment fonctionne le pointage GPS ?'))
+    expect(reponses()).toEqual([expect.stringContaining('Chaque employé pointe')])
+    fireEvent.click(screen.getByText('Comment fonctionne le pointage GPS ?'))
+    expect(reponses()).toEqual([])
+  })
 })
 
 describe('Aide — artisan', () => {

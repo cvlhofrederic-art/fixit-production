@@ -31,14 +31,6 @@ interface ModaleEvenementProps {
   onFermer: () => void
 }
 
-export function evenementVide(date: string, heure: string | null, agendaId: string | null): EvenementAEnvoyer {
-  return {
-    agendaId, type: 'rdv_physique', titre: '', date, journeeEntiere: false,
-    heureDebut: heure ?? '09:00', heureFin: null, interlocuteur: null, telephone: null, adresse: null,
-    chantierId: null, notes: null, rappelMinutes: RAPPEL_PAR_DEFAUT.rdv_physique, statut: 'prevu',
-  }
-}
-
 const vide = (v: string) => (v.trim() === '' ? null : v)
 
 export default function ModaleEvenement({ isPt, initial, modification, agendas, chantiers, enCours, onEnregistrer, onFermer }: ModaleEvenementProps) {

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// tests/auth/destination-par-role.test.ts — table des destinations après connexion (inchangée depuis la page de connexion).
+// tests/auth/destination-par-role.test.ts — table des destinations après connexion.
 
 import { describe, it, expect } from 'vitest'
 import { destinationApresConnexion, pageAppliSocieteBtp } from '@/lib/auth/destination-par-role'
@@ -23,6 +23,13 @@ describe('destinationApresConnexion', () => {
   it('tout rôle commençant par « syndic » → tableau de bord syndic', () => {
     expect(destinationApresConnexion('syndic', 'fr')).toBe('/fr/syndic/dashboard')
     expect(destinationApresConnexion('syndic_gestionnaire', 'fr')).toBe('/fr/syndic/dashboard')
+  })
+
+  // Portail copropriétaire : la table envoyait le résident sur l'espace client, sans aucun lien vers le sien (23/12/2026).
+  it.each(['coproprio', 'locataire'])('%s → espace copropriétaire, dans sa langue, dans l’appli comme dans un navigateur', (role) => {
+    expect(destinationApresConnexion(role, 'fr')).toBe('/fr/coproprietaire/dashboard')
+    expect(destinationApresConnexion(role, 'pt')).toBe('/pt/coproprietaire/dashboard')
+    expect(destinationApresConnexion(role, 'fr', { appMobile: true })).toBe('/fr/coproprietaire/dashboard')
   })
 
   it('rôle absent, inconnu ou non textuel → tableau de bord client', () => {
@@ -56,6 +63,8 @@ describe('destinationApresConnexion', () => {
     expect(destinationApresConnexion('gestionnaire', 'fr')).toBe('/fr/client/dashboard')
     expect(destinationApresConnexion('gestionnaire_signalement_x', 'fr')).toBe('/fr/client/dashboard')
     expect(destinationApresConnexion('Gestionnaire_Signalement', 'fr')).toBe('/fr/client/dashboard')
+    expect(destinationApresConnexion('coproprio_x', 'fr')).toBe('/fr/client/dashboard')
+    expect(destinationApresConnexion('Locataire', 'fr')).toBe('/fr/client/dashboard')
   })
 
   describe('dans l’appli Vitfix Pro', () => {

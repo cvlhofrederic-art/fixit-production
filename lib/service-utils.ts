@@ -10,6 +10,18 @@ const ETIQUETTE_FOURCHETTE = /\[unit:([^[\]|]+)\|min:([\d.]+)\|max:([\d.]+)\]/
 /** Étiquettes que le catalogue écrit dans une description, celles que getCleanDescription retire à l'affichage. */
 const ETIQUETTES_CATALOGUE = /\[(?:unit:[^[\]]+|m²|heure|unité|forfait|ml|scope:(?:mo|mat|frais)|cost:[\d.]+\|margin:[\d.]+)\]/g
 
+/** Unité que dit la description d'une prestation ; null quand aucune étiquette ne la dit. */
+export function uniteEtiquetee(description: string | null | undefined): string | null {
+  const desc = description || ''
+  const etiquette = ETIQUETTE_FOURCHETTE.exec(desc)
+  if (etiquette) return etiquette[1]
+  // Ancien format, une étiquette par unité.
+  if (desc.includes('[m²]')) return 'm2'
+  if (desc.includes('[heure]')) return 'heure'
+  if (desc.includes('[unité]')) return 'unite'
+  return desc.includes('[forfait]') ? 'forfait' : null
+}
+
 /**
  * Parse the range tag embedded in service.description: [unit:forfait|min:50|max:100]. Seuls la description et les deux
  * prix sont lus : une prestation réduite à ces champs suffit (lib/devis-prerempli.ts).
@@ -23,8 +35,7 @@ export function parseServiceRange(
     return { unit: match[1], min: parseFloat(match[2]), max: parseFloat(match[3]) }
   }
   // Fallback: legacy format
-  const unit = desc.includes('[m²]') ? 'm2' : desc.includes('[heure]') ? 'heure' : desc.includes('[unité]') ? 'unite' : 'forfait'
-  return { unit, min: service.price_ht || 0, max: service.price_ttc || 0 }
+  return { unit: uniteEtiquetee(desc) ?? 'forfait', min: service.price_ht || 0, max: service.price_ttc || 0 }
 }
 
 /**

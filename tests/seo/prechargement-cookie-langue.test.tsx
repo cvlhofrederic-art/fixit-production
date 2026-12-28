@@ -1,6 +1,7 @@
 // tests/seo/prechargement-cookie-langue.test.tsx
 //
-// Préchargement des liens vers une autre langue. Les pages EN, NL et ES lient des pages /pt/ (lib/i18n/liens-entete-pied.ts).
+// Préchargement des liens vers une autre langue. Les pages EN, NL et ES lient des pages /pt/, et les pages NL les pages
+// légales /en/ (lib/i18n/liens-entete-pied.ts).
 // En production, Next précharge un <Link> dès qu'il entre à l'écran, et le middleware répondait à ces fetch() par
 // « Set-Cookie: locale=pt » (un an) : sur une page NL, voir le pied de page suffisait pour que https://vitfix.io/ (et la
 // PWA, start_url « / ») renvoie ensuite vers /pt/ au lieu de /nl/.
@@ -56,9 +57,10 @@ async function reponse(chemin: string, entetes: Record<string, string> = {}) {
   }
 }
 
-// Cibles /pt/ des liens d'en-tête et de pied d'une page NL (les mêmes en EN et ES), tableaux de bord compris.
-const CIBLES_PT = [...new Set(Object.values(LIENS_ENTETE_PIED).map((chemins) => chemins.nl))]
-  .filter((chemin) => chemin.startsWith('/pt/'))
+// Cibles des liens d'en-tête et de pied qui changent de langue depuis une page NL ou ES, tableaux de bord compris : pages
+// /pt/, dont celles des pages EN, et, en NL, pages légales /en/.
+const CIBLES_AUTRE_LANGUE = [...new Set(Object.values(LIENS_ENTETE_PIED).flatMap(({ nl, es }) => [nl, es]))]
+  .filter((chemin) => /^\/(pt|en)\//.test(chemin))
   .map((chemin) => `${chemin}/`)
 
 beforeEach(() => {
@@ -71,11 +73,11 @@ describe('middleware : un fetch() du routeur ne pose jamais le cookie de langue'
     expect(FLIGHT_HEADERS).toEqual(expect.arrayContaining(['rsc', 'next-router-prefetch', 'next-router-segment-prefetch']))
   })
 
-  it('couvre les cibles /pt/ de la table', () => {
-    expect(CIBLES_PT).toEqual(expect.arrayContaining(['/pt/auth/login/', '/pt/precos/', '/pt/termos/', '/pt/artisan/dashboard/']))
+  it('couvre les cibles /pt/ et /en/ de la table', () => {
+    expect(CIBLES_AUTRE_LANGUE).toEqual(expect.arrayContaining(['/pt/auth/login/', '/pt/precos/', '/pt/termos/', '/pt/artisan/dashboard/', '/en/terms/']))
   })
 
-  it.each(CIBLES_PT)('%s préchargée depuis une page NL', async (chemin) => {
+  it.each(CIBLES_AUTRE_LANGUE)('%s préchargée : le cookie nl reste', async (chemin) => {
     expect(await reponse(chemin, FETCH)).toMatchObject({ cookieLangue: null })
   })
 
@@ -162,6 +164,7 @@ describe('LocaleLink : simple <a> vers une autre langue', () => {
     ['nl', '/pt/auth/login', '/pt/auth/login/'],
     ['en', '/pt/precos', '/pt/precos/'],
     ['es', '/pt/termos', '/pt/termos/'],
+    ['nl', '/en/terms', '/en/terms/'],
     ['fr', '/pt/', '/pt/'],
     ['pt', '/fr/recherche', '/fr/recherche/'],
     ['nl', '/fr/recherche?cat=plombier#liste', '/fr/recherche/?cat=plombier#liste'],

@@ -6,6 +6,9 @@ import { MessageSquare, Send, X, Calendar, FileText, Loader2, Mic, Camera } from
 import { FixyAvatar } from '@/components/common/RobotAvatars'
 import ReceiptScanner, { type DevisReceiptLine } from '@/components/common/ReceiptScanner'
 import { useLocale } from '@/lib/i18n/context'
+import { useOrgRoleFacultatif } from '@/lib/hooks/useOrgRoleContext'
+import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
+import { annonceDuTicket, materiauxDuTicket } from '@/lib/btp/ticket-scanne'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import {
   parseDate, parseTime, parseClientName, parseServiceMatch, parseAmount, parseAddress,
@@ -17,6 +20,7 @@ import DocumentPreviewCard from './DocumentPreviewCard'
 import type { Artisan } from '@/lib/types'
 import { reservationsPourFixy } from '@/lib/agenda/reservations-fixy'
 import { cleDate } from '@/lib/agenda/dates'
+import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { lignesDemandeesAFixy, prestationDeMemeNom, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
 
@@ -93,13 +97,16 @@ type AiChatBotProps = {
   availability?: AvailabilitySlot[]
   dayServices?: Record<string, string[]>
   absences?: AbsenceItem[]
-  onCreateRdv: (data: { client_name: string; date: string; time: string; service_id?: string; address?: string; notes?: string }) => void
+  /** false : le rendez-vous n'a pas été enregistré. */
+  onCreateRdv: (data: { client_name: string; date: string; time: string; service_id?: string; address?: string; notes?: string }) => Promise<boolean>
   onCreateDevis: (data: Record<string, unknown>) => void
   onNavigate: (page: string) => void
   onDataRefresh?: () => void
   /** Image de Fixy (bouton, en-tête, messages) ; sans valeur, l'avatar habituel. Le tableau de bord donne celui du BTP
    *  Pro à une société (lib/btp/agents/avatars.ts) ; l'artisan garde le sien. */
   avatarFixy?: string
+  /** Hauteur à laisser libre en bas de l'écran, en pixels : le champ d'une conversation, que le bouton cacherait. */
+  basOccupe?: number
 }
 
 // Parser utilities imported from lib/chat-parsers.ts
@@ -107,7 +114,7 @@ type AiChatBotProps = {
 const ARTISAN_BTN_SIZE = 64
 const ARTISAN_BTN_KEY = 'fixy_artisan_btn_pos'
 
-export default function AiChatBot({ artisan, bookings, services, availability, dayServices, absences, onCreateRdv, onCreateDevis, onNavigate, onDataRefresh, avatarFixy }: AiChatBotProps) {
+export default function AiChatBot({ artisan, bookings, services, availability, dayServices, absences, onCreateRdv, onCreateDevis, onNavigate, onDataRefresh, avatarFixy, basOccupe = 0 }: AiChatBotProps) {
   const locale = useLocale()
   const dateFmtLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
   // Ligne du devis ou de la facture que prépare Fixy (lib/devis-prerempli.ts), réponse de l'IA comme lecture locale du
@@ -217,6 +224,9 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
   // ─── Voice Recording (Push-to-Talk) ───
   const [showReceiptScanner, setShowReceiptScanner] = useState(false)
+  // Société BTP : taux de ses documents (pays de sa fiche), enlevé des prix TTC d'un ticket scanné et porté par son devis.
+  const societeBtp = useOrgRoleFacultatif()?.orgRole === 'pro_societe'
+  const tauxTvaSociete = societeBtp ? tauxTvaParDefaut(localeTva(langueDocumentsBtp(artisan, locale))) : undefined
   const [isRecording, setIsRecording] = useState(false)
   const [voiceSupported, setVoiceSupported] = useState(false)
   const [voiceTranscript, setVoiceTranscript] = useState('')
@@ -423,15 +433,16 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           id: s.id, name: s.name, active: s.active !== false,
           price_ht: s.price_ht, price_ttc: s.price_ttc, duration_minutes: s.duration_minutes, description: s.description,
         })),
-        availability: (availability || []).map((a: AvailabilitySlot) => ({
+        // Plage RDV directe seulement : c'est celle que Fixy lit et modifie (app/api/fixy-ai/tools.ts).
+        availability: (availability || []).filter((a) => (a.slot_type || 'rdv') === 'rdv').map((a: AvailabilitySlot) => ({
           id: a.id, day_of_week: a.day_of_week, is_available: a.is_available,
           start_time: a.start_time, end_time: a.end_time,
         })),
         dayServices: dayServices || {},
         bookings: reservationsPourFixy(bookings, aujourdhui).map((b: BookingItem) => ({
           id: b.id, booking_date: b.booking_date, booking_time: b.booking_time,
-          status: b.status, service_name: b.services?.name || 'Intervention',
-          client_name: (b.notes || '').match(/Client:\s*([^|.]+)/)?.[1]?.trim() || 'Client',
+          status: b.status, service_name: b.services?.name || (locale === 'pt' ? 'Intervenção' : 'Intervention'),
+          client_name: coordonneesDeLaNote(b.notes).nom || (locale === 'pt' ? 'Cliente' : 'Client'),
         })),
         clients: clients.map(c => ({ name: c.name, email: c.email, phone: c.phone, address: c.address })),
         absences: (absences || []).map((a: AbsenceItem) => ({
@@ -469,7 +480,12 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
       // Save assistant response in conversation history
       if (response) {
-        conversationHistoryRef.current.push({ role: 'assistant', content: response })
+        // Une phrase d'échec ou une question ne dit pas ce qui a abouti : sans ce bilan, « réessaie » referait tout.
+        const faites: Array<{ tool: string; result: string }> = actions_executed ?? []
+        const bilan = faites.length > 0 && (pending_confirmation || faites.some(a => a.result === 'error'))
+          ? ` (${faites.map(a => `${a.result === 'success' ? '✓' : '✗'} ${a.tool}`).join(', ')})`
+          : ''
+        conversationHistoryRef.current.push({ role: 'assistant', content: `${response}${bilan}` })
         saveConversationHistory()
       }
 
@@ -484,6 +500,8 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         }
         setMessages(prev => [...prev, msg])
         setPendingAction(msg)
+        // Les actions faites avec la question sont déjà en base, quelle que soit la réponse.
+        if (Array.isArray(client_actions) && client_actions.some(ca => ca.type === 'refresh_data')) onDataRefresh?.()
         return true
       }
 
@@ -666,7 +684,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
       case 'list_rdv': {
         const upcoming = bookings
-          .filter(b => b.booking_date >= new Date().toISOString().split('T')[0] && b.status !== 'cancelled')
+          .filter(b => b.booking_date >= cleDate(new Date()) && b.status !== 'cancelled')
           .sort((a, b) => a.booking_date.localeCompare(b.booking_date) || (a.booking_time || '').localeCompare(b.booking_time || ''))
           .slice(0, 5)
 
@@ -752,6 +770,8 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           onDataRefresh?.()
         } else {
           addMessage('assistant', `❌ ${result.detail || (locale === 'pt' ? 'Erro na execução.' : 'Erreur lors de l\'exécution.')}`)
+          // Supprimé ailleurs entre-temps : la page le montre encore.
+          if (result.detail?.endsWith('introuvable.')) onDataRefresh?.()
         }
       } catch (error) {
         console.error('[AiChatBot] Confirmation request failed:', error instanceof Error ? error.message : error)
@@ -773,12 +793,15 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
     const { type, data } = pendingAction.action
     const rdvData = data as { client_name: string; date: string; time: string; service_id?: string; address?: string; notes?: string; docType?: string } | undefined
+    // Avant l'enregistrement, qui prend un instant : un second clic créerait un second rendez-vous.
+    setPendingAction(null)
 
     switch (type) {
       case 'create_rdv': {
+        setProcessing(true)
         try {
           if (!rdvData) throw new Error('Missing data')
-          onCreateRdv(rdvData)
+          if (!(await onCreateRdv(rdvData))) throw new Error('rendez-vous non enregistré')
           addMessage('assistant', locale === 'pt'
             ? `✅ **Marcação criada com sucesso!**\n\n${formatDateFr(rdvData.date, dateFmtLocale)} às ${rdvData.time} com ${rdvData.client_name}.\n\nA marcação foi adicionada à sua agenda.`
             : `✅ **RDV créé avec succès !**\n\n${formatDateFr(rdvData.date, dateFmtLocale)} à ${rdvData.time} avec ${rdvData.client_name}.\n\nLe rendez-vous a été ajouté à votre agenda.`)
@@ -786,6 +809,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           console.error('[AiChatBot] RDV creation failed:', error instanceof Error ? error.message : error)
           addMessage('assistant', locale === 'pt' ? "❌ Ocorreu um erro ao criar a marcação. Por favor tente novamente." : "❌ Une erreur est survenue lors de la création du RDV. Veuillez réessayer.")
         }
+        setProcessing(false)
         break
       }
 
@@ -799,8 +823,13 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         break
       }
     }
+  }
 
-    setPendingAction(null)
+  /** Société BTP : les articles d'un ticket scanné ouvrent un nouveau devis. Artisan : comportement d'origine gardé. */
+  const ouvrirDevisDuTicket = (articles: DevisReceiptLine[], tauxTva: number, magasin?: string) => {
+    onCreateDevis({ docType: 'devis', materialLines: materiauxDuTicket(articles, tauxTva) })
+    addMessage('assistant', annonceDuTicket(articles, magasin, locale === 'pt'))
+    setTimeout(() => setIsOpen(false), 1500)
   }
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -898,7 +927,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           // Repère du nouveau design du tableau de bord pro (design-nouveau.css) : ombre portée, sans anneau jaune.
           data-fixy-bulle=""
           className="fixed z-50 bg-white hover:bg-amber-50 rounded-full shadow-lg hover:shadow-xl transition-shadow flex items-center justify-center cursor-grab active:cursor-grabbing select-none border-2 border-[#FFC107]"
-          style={{ left: btnPos.x, top: btnPos.y, width: ARTISAN_BTN_SIZE, height: ARTISAN_BTN_SIZE, touchAction: 'none' }}
+          style={{ left: btnPos.x, top: basOccupe > 0 ? Math.min(btnPos.y, window.innerHeight - ARTISAN_BTN_SIZE - basOccupe) : btnPos.y, width: ARTISAN_BTN_SIZE, height: ARTISAN_BTN_SIZE, touchAction: 'none' }}
           title={locale === 'pt' ? 'Fixy, o seu assistente' : 'Fixy — votre assistant'}
           role="button"
           tabIndex={0}
@@ -918,7 +947,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           aria-label={locale === 'pt' ? 'Fixy, assistente IA' : 'Fixy — Assistant IA'}
           // Échap ferme Fixy seul : preventDefault, que respecte l'écouteur des fenêtres de l'écran (useFermetureParEchap).
           onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setIsOpen(false) } }}
-          className="bg-white rounded-2xl shadow-2xl flex flex-col border border-gray-200 overflow-hidden max-w-[calc(100vw-2rem)] fixy-fenetre" style={getArtisanChatStyle()}>
+          className="bg-white rounded-2xl shadow-2xl flex flex-col border border-gray-200 overflow-hidden max-w-[calc(100vw-2rem)] fixy-fenetre fixy-cadre" style={getArtisanChatStyle()}>
           {/* Header */}
           <div className="bg-gradient-to-r from-[color:var(--tv-primary-fill,#FFC107)] to-[color:var(--tv-primary-fill,#FFD54F)] px-4 py-3 flex items-center justify-between flex-shrink-0 fixy-entete">
             <div className="flex items-center gap-3">
@@ -1042,7 +1071,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
           {/* Quick actions (only show at beginning) */}
           {messages.length <= 1 && (
-            <div className="px-4 py-2 flex gap-2 border-t border-gray-100 bg-white flex-shrink-0">
+            <div className="px-4 py-2 flex gap-2 border-t border-gray-100 bg-white flex-shrink-0 fixy-raccourcis">
               {quickActions.map((qa) => (
                 <button
                   key={qa.label}
@@ -1073,7 +1102,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
           {/* Input */}
           <form onSubmit={handleSubmit} className="px-4 py-3 border-t border-gray-200 bg-white flex-shrink-0">
-            <div className="flex gap-2">
+            <div className="flex gap-2 fixy-saisie">
               <input
                 ref={inputRef}
                 type="text"
@@ -1155,9 +1184,11 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
       {showReceiptScanner && (
         <ReceiptScanner
           mode="modal"
+          tauxTva={tauxTvaSociete}
           onClose={() => setShowReceiptScanner(false)}
           onInject={(lines: DevisReceiptLine[], storeName?: string) => {
             setShowReceiptScanner(false)
+            if (tauxTvaSociete !== undefined) { ouvrirDevisDuTicket(lines, tauxTvaSociete, storeName); return }
             // Add a message showing what was scanned
             const summary = lines.map(l => locale === 'pt'
               ? `• ${l.description} (x${l.qty}): ${l.priceHT.toFixed(2)} EUR s/ IVA`

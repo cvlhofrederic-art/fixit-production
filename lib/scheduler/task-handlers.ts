@@ -1,3 +1,4 @@
+// décision du 18/12/2026 : ordres du module judiciaire écartés
 // lib/scheduler/task-handlers.ts
 // 7 handlers déterministes pour les task_types de Tempo.
 // Chaque handler reçoit { automation, supabase, runId } et retourne HandlerResult.
@@ -6,6 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { sendEmail } from '@/lib/email'
 import { logger } from '@/lib/logger'
 import { StoragePathError, buildStoragePath } from '@/lib/security/storage-path'
+import { FILTRE_MISSIONS_HORS_MODULE } from '@/lib/syndic/ordres-module-judiciaire'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyClient = SupabaseClient<any, any, any>
@@ -411,7 +413,7 @@ async function backup_docs(ctx: HandlerCtx): Promise<HandlerResult> {
   // 1. Récupérer les données du cabinet
   const [immeubles, missions, copros, alertes, automations] = await Promise.all([
     (supabase as any).from('syndic_immeubles').select('*').eq('cabinet_id', cabinetId).limit(500),
-    (supabase as any).from('syndic_missions').select('*').eq('cabinet_id', cabinetId).limit(1000),
+    (supabase as any).from('syndic_missions').select('*').eq('cabinet_id', cabinetId).or(FILTRE_MISSIONS_HORS_MODULE).limit(1000),
     (supabase as any).from('syndic_coproprios').select('*').eq('cabinet_id', cabinetId).limit(1000),
     (supabase as any).from('syndic_alertes').select('*').eq('cabinet_id', cabinetId).limit(500),
     (supabase as any).from('syndic_automations').select('*').eq('cabinet_id', cabinetId).limit(100),

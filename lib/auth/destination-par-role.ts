@@ -1,17 +1,18 @@
 // ── Destination d'un compte connecté selon son rôle ─────────────────────────
 // Module pur, sans aucune dépendance : importable par le navigateur, les routes serveur et le middleware (edge).
 //
-// Reproduit à l'identique la table historique de la page de connexion (session existante et connexion réussie) :
-// aucune destination ne change. Le rôle passé doit venir de app_metadata (posé côté serveur, non modifiable par
-// l'utilisateur), jamais de user_metadata.
+// Table historique de la page de connexion (session existante et connexion réussie). Seule destination corrigée depuis,
+// le 23/12/2026 : coproprio et locataire, qui partaient sur l'espace client, sans aucun lien vers le leur. Le rôle passé
+// doit venir de app_metadata (posé côté serveur, non modifiable par l'utilisateur), jamais de user_metadata.
 //
 //   artisan                                           → /{locale}/artisan/dashboard
 //   pro_societe | pro_conciergerie | pro_gestionnaire → /{locale}/pro/dashboard
 //   tout rôle commençant par « syndic »               → /{locale}/syndic/dashboard
+//   coproprio | locataire                             → /{locale}/coproprietaire/dashboard (portail copropriétaire)
 //   gestionnaire_signalement                          → /fr/vitfixsignal/ (toute langue)
 //   secretariat                                       → /admin/crm/ (CRM du secrétariat, route interne sans langue)
 //   tout autre rôle, absent ou inconnu                → /{locale}/client/dashboard
-//     (y compris super_admin, coproprio, locataire, client, particulier)
+//     (y compris super_admin, client, particulier)
 //
 // gestionnaire_signalement (Vitfix Signal, PR 2) : gestionnaire d'un cabinet client, sans tableau de bord VitFix.
 // L'espace Vitfix Signal est en français pour tout cabinet ; le middleware y aiguille le compte vers l'espace de SON
@@ -82,6 +83,7 @@ export function destinationApresConnexion(role: unknown, locale: string, options
   if (roleTexte === 'pro_societe' && options.appMobile) return `/${locale}${pageAppliSocieteBtp(options.proTeamRole)}`
   if (roleTexte !== undefined && ROLES_PRO.includes(roleTexte)) return `/${locale}/pro/dashboard`
   if (roleTexte !== undefined && roleTexte.startsWith('syndic')) return `/${locale}/syndic/dashboard`
+  if (roleTexte === 'coproprio' || roleTexte === 'locataire') return `/${locale}/coproprietaire/dashboard`
   if (roleTexte === ROLE_GESTIONNAIRE_SIGNALEMENT) return ESPACE_VITFIXSIGNAL
   if (roleTexte === ROLE_SECRETARIAT) return ECRAN_CRM
   return `/${locale}/client/dashboard`

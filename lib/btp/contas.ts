@@ -18,6 +18,8 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { z } from 'zod'
+import type { Country } from '@/lib/config/companyTypes'
+import { paysOuLangue } from './pays-societe'
 import { celluleCsv } from './pointage-regles'
 
 export const TABLE_CONTAS = 'contas_btp'
@@ -473,6 +475,12 @@ const PAYEUR_CSV: Readonly<Record<PayeurConta, { pt: string; fr: string }>> = {
   employe: { pt: 'Colaborador', fr: 'Employé' },
 }
 
+/** Ce qui rend la TVA récupérable : le NIF de la société au Portugal, son nom en France. */
+const ENTETE_FACTURE_CSV: Readonly<Record<Country, Readonly<Record<'pt' | 'fr', string>>>> = {
+  PT: { pt: 'Fatura com NIF da empresa', fr: 'Facture avec le NIF de la société' },
+  FR: { pt: 'Fatura em nome da empresa', fr: 'Facture au nom de la société' },
+}
+
 const OUI_NON_CSV = { pt: ['Sim', 'Não'], fr: ['Oui', 'Non'] } as const
 
 /** Montant au format du tableur du pays (virgule décimale en France comme au Portugal). */
@@ -482,12 +490,14 @@ const montantCsv = (n: number) => n.toFixed(2).replace('.', ',')
  * Tableau des contas pour le comptable (CSV au point-virgule, virgule décimale, ouvert tel quel par Excel en France et
  * au Portugal ; BOM UTF-8 pour les accents). Une ligne par conta, du plus ancien au plus récent. Cellules de
  * celluleCsv (pointage) : un fournisseur saisi « =HYPERLINK(…) » par un employé ne devient pas une formule.
+ * `pays` : celui de la société (la dernière colonne dit NIF ou nom de la société) ; absent, celui de la langue.
  */
-export function csvDesContas(contas: readonly ContaEcran[], isPt: boolean): string {
+export function csvDesContas(contas: readonly ContaEcran[], isPt: boolean, pays?: Country): string {
   const langue = isPt ? 'pt' : 'fr'
+  const facture = ENTETE_FACTURE_CSV[paysOuLangue(pays, isPt)][langue]
   const entetes = isPt
-    ? ['Data', 'Categoria', 'Valor (EUR)', 'Fornecedor', 'Obra', 'Colaborador', 'Pago por', 'Reembolsado em', 'Descrição', 'Comprovativos', 'Fatura com NIF da empresa']
-    : ['Date', 'Catégorie', 'Montant (EUR)', 'Fournisseur', 'Chantier', 'Employé', 'Payé par', 'Remboursé le', 'Description', 'Justificatifs', 'Facture au nom de la société']
+    ? ['Data', 'Categoria', 'Valor (EUR)', 'Fornecedor', 'Obra', 'Colaborador', 'Pago por', 'Reembolsado em', 'Descrição', 'Comprovativos', facture]
+    : ['Date', 'Catégorie', 'Montant (EUR)', 'Fournisseur', 'Chantier', 'Employé', 'Payé par', 'Remboursé le', 'Description', 'Justificatifs', facture]
   const lignes = [...contas].sort((a, b) => -comparerContas(a, b)).map(c => [
     c.date,
     LIBELLES_CATEGORIE_CONTA[c.categorie][langue],

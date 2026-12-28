@@ -21,12 +21,15 @@ import { sitemapsPt } from '@/lib/sitemap-pt-pages'
 
 const BASE = 'https://vitfix.io'
 
-/** Les onze articles dont une affirmation est sourcée ou retirée. */
+/**
+ * Articles dont une affirmation est sourcée ou retirée : huit des onze. Les trois autres (empreiteiro-certificado…,
+ * quanto-custa-remodelar-casa-portugal, trocar-caixilharia…) portent la date de leurs règles de droit corrigées depuis
+ * (DATA_REGRAS_DIREITO, pt-regras-direito.test.ts).
+ */
 const ARTIGOS_ALTERADOS = [
-  'capoto-isolamento-termico-quanto-custa', 'empreiteiro-certificado-portugal-alvara-verificar', 'fuga-agua-como-agir',
-  'humidade-parede-causas-reparacao', 'microcimento-casa-de-banho-preco', 'programa-gestao-obras-empreiteiro-portugal',
-  'quanto-custa-remodelar-casa-de-banho', 'quanto-custa-remodelar-casa-portugal', 'substituir-banheira-base-duche-preco',
-  'torneira-a-pingar-como-reparar', 'trocar-caixilharia-preco-portugal',
+  'capoto-isolamento-termico-quanto-custa', 'fuga-agua-como-agir', 'humidade-parede-causas-reparacao',
+  'microcimento-casa-de-banho-preco', 'programa-gestao-obras-empreiteiro-portugal', 'quanto-custa-remodelar-casa-de-banho',
+  'substituir-banheira-base-duche-preco', 'torneira-a-pingar-como-reparar',
 ]
 
 /** Quantité, en chiffres ou en toutes lettres. */
@@ -99,7 +102,7 @@ describe('introductions du blog PT : une source ou rien', () => {
 })
 
 describe('lastmod', () => {
-  it('DATA_FONTES_BLOG sur les onze articles et sur l’index /pt/blog/, qui affiche les introductions', () => {
+  it('DATA_FONTES_BLOG sur les huit articles et sur l’index /pt/blog/, qui affiche les introductions', () => {
     expect(BLOG_ARTICLES.filter((a) => a.dateModified === DATA_FONTES_BLOG).map((a) => a.slug).sort((a, b) => a.localeCompare(b))).toEqual(ARTIGOS_ALTERADOS)
     const datadas = sitemapsPt(BASE).blog.filter((u) => u.lastModified === DATA_FONTES_BLOG).map((u) => u.url.replace(BASE, '')).sort((a, b) => a.localeCompare(b))
     expect(datadas).toEqual(['/pt/blog/', ...ARTIGOS_ALTERADOS.map((s) => `/pt/blog/${s}/`)])

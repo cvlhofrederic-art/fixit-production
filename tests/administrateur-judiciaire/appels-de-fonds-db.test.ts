@@ -92,6 +92,13 @@ async function d2({ sansLot3 = false } = {}) {
   }
 }
 
+/**
+ * Marque la position comme venue d'une ancienne fiche (trace de reprise). Depuis la relecture du 19/12/2026, la fiche d'un
+ * lot dont la position ne vient d'aucune fiche (rattachement à l'écran « Lots & copropriétaires ») est écartée par la
+ * reprise ; une autre fiche d'un lot déjà repris, elle, reste « à reprendre » (règle d'origine, lots-db.test.ts).
+ */
+const positionVenueDUneFiche = (positionId: string) => ajDb.positions.update(positionId, { reprise: { coproprietaireId: 'f0', origineDateEntree: 'ordonnance' } })
+
 beforeEach(async () => {
   await viderBaseLocale()
   await ajDb.coproprietes.bulkAdd([copro('C1', 'ACAC'), copro('C2', 'BOUL')])
@@ -266,6 +273,7 @@ describe('« Écrire l’appel » : pièce et statut « Appelé » ensemble', ()
 describe('lecture des données de l’écran', () => {
   it('tables du syndicat seulement ; fiches à reprendre comptées ; contentieux lu sur le dossier de recouvrement de la fiche reprise', async () => {
     await d2()
+    await positionVenueDUneFiche('p1')
     await enregistrerNouvelAppel('C1', SAISIE)
     await enregistrerNouvelAppel('C2', SAISIE)
     await ajDb.coproprietaires.bulkAdd([
@@ -290,6 +298,8 @@ describe('lecture des données de l’écran', () => {
 
   it('fiches à reprendre : celles que la reprise créerait ; écartées nommées avec leur motif ; déjà reprises non comptées ; rien n’est écrit (décision du 22/11/2026)', async () => {
     await d2()
+    await positionVenueDUneFiche('p1')
+    await positionVenueDUneFiche('p2')
     await ajDb.coproprietaires.bulkAdd([
       { id: 'f1', lotId: 'L1', nom: 'Ancienne fiche (fictive)', tel: '', mail: '', solde: 0, statut: 'À jour', ...SUIVI },
       { id: 'f2', lotId: 'L2', nom: '   ', tel: '', mail: '', solde: 0, statut: 'À jour', ...SUIVI },

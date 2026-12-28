@@ -1,7 +1,7 @@
 import {
   Banknote, BookOpen, Bot, Boxes, Calculator, CalendarDays, Camera, ChartColumn, ChartGantt, CircleHelp, ClipboardList,
   Clock, CloudSun, Contact, FilePenLine, FileSpreadsheet, FileText, FolderOpen, Gauge, Gift, Globe, Handshake, HardHat,
-  Images, Landmark, LayoutGrid, Library, Lock, Megaphone, MessagesSquare, Package, Puzzle, ReceiptEuro, ReceiptText,
+  Images, Landmark, LayoutGrid, Library, Lock, LogOut, Megaphone, MessagesSquare, Package, Puzzle, ReceiptEuro, ReceiptText,
   Ruler, Scale, Settings, Shield, ShieldCheck, ShoppingCart, SquareKanban, Sparkles, Store, Timer, TrendingUp, Truck,
   UserCog, UserSearch, Users, Wrench, type LucideIcon,
 } from 'lucide-react'
@@ -75,6 +75,7 @@ export const ICONES_MODULES: Readonly<Record<string, LucideIcon>> = {
   espace_salarie: FolderOpen,
   modules: Puzzle,
   help: CircleHelp,
+  deconnexion: LogOut,
 }
 
 export function IconeModule({ id, className }: Readonly<{ id: string; className?: string }>) {
