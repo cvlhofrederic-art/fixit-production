@@ -7,7 +7,7 @@ import {
   MODELES_ACTES_EXPRESS,
   type MandatActeExpress,
 } from '@/lib/administrateur-judiciaire/domain/actes/actes-express'
-import { composerRapportJuge } from '@/lib/administrateur-judiciaire/domain/actes/dossier-juge'
+import { composerAideMemoireAudience, composerRapportJuge } from '@/lib/administrateur-judiciaire/domain/actes/dossier-juge'
 import { FICHES_REGIMES } from '@/lib/administrateur-judiciaire/domain/fondements'
 import { planifierMandat } from '@/lib/administrateur-judiciaire/domain/planification-mandat'
 import { controlerPaiementRemuneration, creerReglementFournisseur } from '@/lib/administrateur-judiciaire/domain/reglements-fournisseurs'
@@ -70,6 +70,23 @@ describe('Rapport au juge', () => {
       'Non couvert par ce rapport, faute de données enregistrées : comptes bancaires et rapprochements, procédures en cours, sinistres, honoraires et frais (rémunération à établir séparément).',
     )
     expect(JSON.stringify(lignes)).not.toMatch(/taxation/i)
+  })
+})
+
+describe('Aide-mémoire d’audience', () => {
+  const cas = (JSON.parse(readFileSync(join(__dirname, 'fixtures', 'actes.json'), 'utf8')) as CasOracle[]).filter(
+    (c) => c.fn === 'composerAideMemoireAudience',
+  )
+
+  it('les cas de la fixture sont trouvés', () => {
+    expect(cas.length).toBeGreaterThan(0)
+  })
+
+  // Réponse du référent métier du 28/12/2026 (#1111 · 9 A) : plus de « au barème applicable », même raison que le rapport.
+  it.each(cas.map((c) => [c.id, c] as const))('%s : dernière demande au juge, mot pour mot', (_id, c) => {
+    const lignes = executerCas({ composerAideMemoireAudience }, c) as unknown[]
+    expect(lignes.at(-1)).toEqual({ li: 'Honoraires et frais : état à soumettre séparément.' })
+    expect(JSON.stringify(lignes)).not.toMatch(/barème/i)
   })
 })
 

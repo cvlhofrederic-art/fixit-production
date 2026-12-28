@@ -371,7 +371,7 @@ export function composerAideMemoireAudience(fiche: Fiche360Copropriete, referenc
         ]
       : []),
     {
-      li: 'Honoraires et frais : état à soumettre séparément, au barème applicable.',
+      li: 'Honoraires et frais : état à soumettre séparément.',
     },
   ]
 }
