@@ -27,6 +27,7 @@ interface Modules {
   ajDb: typeof import('@/lib/administrateur-judiciaire/db/schema').ajDb
   viderBaseLocale: () => Promise<void>
   appelsDb: typeof import('@/lib/administrateur-judiciaire/db/appels-de-fonds')
+  lotsDb: typeof import('@/lib/administrateur-judiciaire/db/lots')
   repos: typeof import('@/lib/administrateur-judiciaire/db/repositories')
   d2: typeof import('@/lib/administrateur-judiciaire/domain/identites-positions')
   mode: typeof import('@/lib/administrateur-judiciaire/mode')
@@ -46,7 +47,7 @@ export async function chargerModules(modeVoulu: 'reel' | 'demo' = 'reel'): Promi
   if (modeVoulu === 'reel') localStorage.setItem(CLE_STOCKAGE_MODE, 'reel')
   else localStorage.removeItem(CLE_STOCKAGE_MODE)
   vi.resetModules()
-  const [ecran, toast, store, selection, schema, reset, appelsDb, repos, d2, mode] = await Promise.all([
+  const [ecran, toast, store, selection, schema, reset, appelsDb, lotsDb, repos, d2, mode] = await Promise.all([
     import('@/components/administrateur-judiciaire/modules/patrimoine/LotsCoproprietairesModule'),
     import('@/components/administrateur-judiciaire/ui/toast'),
     import('@/lib/administrateur-judiciaire/db/donnees-store'),
@@ -54,6 +55,7 @@ export async function chargerModules(modeVoulu: 'reel' | 'demo' = 'reel'): Promi
     import('@/lib/administrateur-judiciaire/db/schema'),
     import('@/lib/administrateur-judiciaire/db/reset'),
     import('@/lib/administrateur-judiciaire/db/appels-de-fonds'),
+    import('@/lib/administrateur-judiciaire/db/lots'),
     import('@/lib/administrateur-judiciaire/db/repositories'),
     import('@/lib/administrateur-judiciaire/domain/identites-positions'),
     import('@/lib/administrateur-judiciaire/mode'),
@@ -68,6 +70,7 @@ export async function chargerModules(modeVoulu: 'reel' | 'demo' = 'reel'): Promi
     ajDb: schema.ajDb,
     viderBaseLocale: reset.viderBaseLocale,
     appelsDb,
+    lotsDb,
     repos,
     d2,
     mode,
