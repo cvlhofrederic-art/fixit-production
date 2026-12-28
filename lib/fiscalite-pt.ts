@@ -85,16 +85,24 @@ export function calendrierFiscalPt(societe: boolean): EcheanceFiscale[] {
   ]
 }
 
+/** Les quatre échéances d'une société portugaise qui lit ses écrans en français (calendrierFiscalPt(true)). */
+export const CALENDRIER_SOCIETE_PT_EN_FRANCAIS: readonly EcheanceFiscale[] = [
+  { titre: 'Déclaration périodique de TVA (1er trimestre)', detail: 'Dépôt au plus tard le 20, paiement au plus tard le 25', date: '20 mai' },
+  { titre: 'Modelo 22 (IRC)', detail: 'Déclaration annuelle de résultat', date: '31 mai' },
+  { titre: 'IRC : 1er acompte (pagamento por conta)', detail: 'Sur la base de l\'IRC de l\'année précédente', date: '31 juil.' },
+  { titre: 'IRC : 2e acompte (pagamento por conta)', detail: '3e acompte au plus tard le 15 décembre', date: '30 sept.' },
+]
+
 /**
  * Prochaine déclaration périodique d'IVA trimestrielle à partir d'une date : le 20 février (4e trimestre de l'année
- * précédente), le 20 mai, le 20 août ou le 20 novembre, le jour même compris.
+ * précédente), le 20 mai, le 20 août ou le 20 novembre, le jour même compris. Dite en portugais, ou en français.
  */
-export function prochaineDeclarationIvaPt(aujourdhui: Date): string {
+export function prochaineDeclarationIvaPt(aujourdhui: Date, enFrancais = false): string {
   const echeances: Array<{ mois: number; libelle: string }> = [
-    { mois: 1, libelle: '20 fev (IVA T4)' },
-    { mois: 4, libelle: '20 mai (IVA T1)' },
-    { mois: 7, libelle: '20 ago (IVA T2)' },
-    { mois: 10, libelle: '20 nov (IVA T3)' },
+    { mois: 1, libelle: enFrancais ? '20 févr. (TVA T4)' : '20 fev (IVA T4)' },
+    { mois: 4, libelle: enFrancais ? '20 mai (TVA T1)' : '20 mai (IVA T1)' },
+    { mois: 7, libelle: enFrancais ? '20 août (TVA T2)' : '20 ago (IVA T2)' },
+    { mois: 10, libelle: enFrancais ? '20 nov. (TVA T3)' : '20 nov (IVA T3)' },
   ]
   const mois = aujourdhui.getMonth()
   const jour = aujourdhui.getDate()

@@ -106,11 +106,12 @@ export function buildSupplierEmailHTML(rfq: RFQ, items: RFQItem[], offerToken: s
 </html>`
 }
 
+/** Écrit à chaque fournisseur ; rend le nombre d'e-mails réellement partis. */
 export async function sendRFQToSuppliers(
   rfq: RFQ,
   items: RFQItem[],
   suppliers: Array<{ id: string; name: string; email: string; token: string }>
-): Promise<void> {
+): Promise<number> {
   // L'objet est du texte brut : pas d'échappement HTML (des entités s'y afficheraient), mais une seule ligne.
   const titre = texteSurUneLigne(rfq.title)
   const emails = suppliers.map(s => ({
@@ -121,5 +122,6 @@ export async function sendRFQToSuppliers(
     html: buildSupplierEmailHTML(rfq, items, s.token, s.name),
   }))
 
-  await Promise.allSettled(emails.map(message => sendEmail(message)))
+  const resultats = await Promise.allSettled(emails.map(message => sendEmail(message)))
+  return resultats.filter(resultat => resultat.status === 'fulfilled' && resultat.value.success).length
 }

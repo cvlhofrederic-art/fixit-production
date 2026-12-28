@@ -1,7 +1,7 @@
 // Fuseau figé avant tout import de date ; base locale simulée (fake-indexeddb).
 import './fuseau-paris'
 import 'fake-indexeddb/auto'
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   chargerModules,
@@ -143,8 +143,9 @@ describe('saisir et corriger un lot', () => {
     await cliquerEtAttendre('Enregistrer')
     expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Lot enregistré', desc: 'Lot 4 : 100/1\u00A0000.' })
     expect(screen.queryByRole('dialog')).toBeNull()
+    // L'écran relit la base après son message : la ligne est attendue, pas lue après un délai fixe (30 ms ne suffisent pas à un poste chargé).
+    await waitFor(() => expect(lignesDuTableau('Lots')).toHaveLength(4))
     const lignes = lignesDuTableau('Lots')
-    expect(lignes).toHaveLength(4)
     expect(texteDe(lignes[3])).toContain('Cave')
     expect(texteDe(lignes[3])).toContain('Habitation')
     expect(texteDe(lignes[3])).toContain('Sans copropriétaire')
@@ -186,9 +187,8 @@ describe('saisir et corriger un lot', () => {
     saisir(/^Quote-part des parties communes/, '440')
     await cliquerEtAttendre('Enregistrer')
     expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Lot enregistré', desc: 'Lot 1 : 440/1\u00A0000.' })
-    const ligne = lignesDuTableau('Lots')[0]
-    expect(texteDe(ligne)).toContain('440/1\u00A0000')
-    expect(texteDe(ligne)).toContain('Écart avec la clé 001')
+    await waitFor(() => expect(texteDe(lignesDuTableau('Lots')[0])).toContain('440/1\u00A0000'))
+    expect(texteDe(lignesDuTableau('Lots')[0])).toContain('Écart avec la clé 001')
     expect(screen.getByText('1 écart entre la quote-part des parties communes et la clé 001')).toBeTruthy()
     const [cle] = await m().ajDb.clesRepartition.toArray()
     expect(cle.lots.map((l) => l.tantiemes)).toEqual([450, 350, 200])
@@ -218,6 +218,7 @@ describe('clés de répartition', () => {
     expect(await compter()).toEqual(avant)
     await cliquerEtAttendre('Enregistrer')
     expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Clé enregistrée', desc: 'Clé 001 « Charges communes générales » : 3 lots, 1\u00A0000 tantièmes.' })
+    await waitFor(() => expect(lignesDuTableau('Clés de répartition')).toHaveLength(1))
     const [ligne] = lignesDuTableau('Clés de répartition')
     expect(texteDe(ligne)).toContain('001')
     expect(texteDe(ligne)).toContain('Charges communes générales')
@@ -238,8 +239,8 @@ describe('clés de répartition', () => {
     saisir('Tantièmes du lot 2', '300')
     await cliquerEtAttendre('Enregistrer')
     expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Clé enregistrée', desc: 'Clé 002 « Ascenseur » : 2 lots, 800 tantièmes.' })
-    const ligne = lignesDuTableau('Clés de répartition')[1]
-    expect(texteDe(ligne)).toContain('Écart avec la base déclarée')
+    await waitFor(() => expect(lignesDuTableau('Clés de répartition')).toHaveLength(2))
+    expect(texteDe(lignesDuTableau('Clés de répartition')[1])).toContain('Écart avec la base déclarée')
   })
 
   it('clé 001 : un lot laissé vide est signalé avant l’enregistrement ; rien pour une autre clé ; total différent de la base signalé', async () => {
@@ -359,9 +360,8 @@ describe('rattacher un copropriétaire', () => {
     saisir(/^Date d’entrée/, '2026-12-01')
     await cliquerEtAttendre('Rattacher')
     expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Copropriétaire rattaché', desc: 'Personne 3, lot 3, à compter du 01/12/2026 ; compte 00003 créé.' })
-    const ligne = lignesDuTableau('Lots')[2]
-    expect(texteDe(ligne)).toContain('Personne 3 — Copropriétaire 1/1 · compte 00003')
-    expect(texteDe(ligne)).not.toContain('Sans copropriétaire')
+    await waitFor(() => expect(texteDe(lignesDuTableau('Lots')[2])).toContain('Personne 3 — Copropriétaire 1/1 · compte 00003'))
+    expect(texteDe(lignesDuTableau('Lots')[2])).not.toContain('Sans copropriétaire')
     expect(kpi('Lots sans copropriétaire')).toBe('0')
   })
 
@@ -482,7 +482,7 @@ describe('bandeau de reprise des fiches', () => {
     await cliquerEtAttendre('Reprendre les fiches de toutes les copropriétés')
     await patienter()
     expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Fiches reprises' })
-    expect(screen.queryByText(/fiche copropriétaire non reprise/)).toBeNull()
+    await waitFor(() => expect(screen.queryByText(/fiche copropriétaire non reprise/)).toBeNull())
     expect(texteDe(lignesDuTableau('Lots')[2])).toContain('Personne 3 — Copropriétaire 1/1')
     expect(kpi('Lots sans copropriétaire')).toBe('0')
   })

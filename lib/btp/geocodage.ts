@@ -17,6 +17,8 @@
 // requête par seconde et des résultats mis en cache : les appels viennent d'un geste du gérant (bouton GPS, Localiser),
 // et la page Météo garde ses résultats (MeteoChantierSection). Tests : tests/lib/btp-geocodage.test.ts.
 
+import { paysDuCodePostal } from '@/lib/btp/jours-feries'
+
 const DELAI_MS = 3000
 /** BAN : score minimal d'un numéro (il existe, dans une rue au nom proche, dans la commune saisie). */
 const SCORE_MIN_NUMERO = 0.6
@@ -1648,6 +1650,11 @@ export async function geocoderAdresse(entree: AdresseChantier, pays: Pays): Prom
     console.warn('[btp] géocodage de l’adresse impossible :', erreur instanceof Error ? erreur.message : erreur)
     return null
   }
+}
+
+/** Pays où chercher une adresse : celui que dit son code postal (chantier de l'autre côté de la frontière), sinon celui de la société. */
+export function paysDeLAdresse(adresse: AdresseChantier, paysSociete: Pays): Pays {
+  return paysDuCodePostal(adresse.codePostal) ?? paysSociete
 }
 
 /** Adresse complète d'un chantier (rue, code postal, ville), pour l'afficher. */

@@ -98,6 +98,9 @@ export default function ChargeurApplication() {
         return
       }
       fixerBaseActive({ nom, empreinte })
+      // Jamais vrai dans le navigateur. Au build du serveur, Next remplace « typeof window » et écarte les deux import() :
+      // sans cette ligne, toute l'application est copiée dans le Worker (+3,3 Mio le 22/12/2026, pour 64 Mio au plus).
+      if (typeof window === 'undefined') return
       const [{ default: Application }, { ajDb }] = await Promise.all([
         import('./AdministrateurJudiciaireApp'),
         import('@/lib/administrateur-judiciaire/db/schema'),

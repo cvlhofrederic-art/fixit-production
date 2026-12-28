@@ -4,10 +4,10 @@ import { titreAvecMarque } from '@/lib/seo/titre-avec-marque'
 
 export const metadata: Metadata = {
   title: titreAvecMarque('Artisans Vérifiés à Marseille : Garantie Vitfix'),
-  description: 'Tous les artisans Vitfix sont vérifiés : SIRET, assurance RC Pro, qualifications. Travaux garantis à Marseille, Aix-en-Provence, Aubagne et en PACA. Avis clients authentiques.',
+  description: 'Tous les artisans Vitfix sont vérifiés : SIRET, assurance RC Pro, qualifications. Travaux garantis à Marseille, Aix-en-Provence, Aubagne et dans toute la PACA.',
   openGraph: {
     title: 'Artisans Vérifiés à Marseille : Garantie Vitfix',
-    description: 'RC Pro, SIRET et qualifications vérifiés. Avis clients authentiques. Faites confiance aux artisans Vitfix pour vos travaux en PACA.',
+    description: 'RC Pro, SIRET et qualifications vérifiés. Faites confiance aux artisans Vitfix pour vos travaux en PACA.',
     siteName: 'Vitfix',
     locale: 'fr_FR',
     type: 'website',
@@ -47,63 +47,9 @@ const verificationSteps = [
   {
     icon: '⭐',
     title: 'Avis vérifiés',
-    description: "Chaque avis ne peut être laissé que par un client ayant effectué une réservation payée et confirmée. Zéro faux avis, zéro avis invités.",
+    description: "Chaque avis ne peut être laissé que par le client qui a fait la réservation, une fois l'intervention terminée. Zéro faux avis.",
   },
 ]
-
-const reviews = [
-  {
-    author: 'Marie-Claire D.',
-    city: 'Marseille 8e',
-    service: 'Plomberie',
-    rating: 5,
-    text: "Artisan excellent ! Ponctuel, propre et efficace. La fuite sous l'évier réparée en 45 minutes. Le badge \"Vérifié Vitfix\" m'a vraiment rassurée avant de le contacter.",
-    date: 'Février 2026',
-  },
-  {
-    author: 'Jean-Pierre M.',
-    city: 'Aix-en-Provence',
-    service: 'Électricité',
-    rating: 5,
-    text: 'Mise aux normes du tableau électrique réalisée dans les règles. Certificat de conformité remis à la fin. Professionnel sérieux, je recommande sans hésiter.',
-    date: 'Janvier 2026',
-  },
-  {
-    author: 'Sandrine L.',
-    city: 'Aubagne',
-    service: 'Peinture',
-    rating: 5,
-    text: 'Appartement entier repeint en 3 jours. Finitions impeccables, protection des meubles soignée. Le chantier était propre à la fin de chaque journée.',
-    date: 'Mars 2026',
-  },
-  {
-    author: 'Ahmed B.',
-    city: 'Marseille 13e',
-    service: 'Serrurerie',
-    rating: 5,
-    text: "Ouverture de porte en urgence à 22h. L'artisan était là en 35 minutes, tarif annoncé respecté. Aucune mauvaise surprise, très professionnel.",
-    date: 'Février 2026',
-  },
-  {
-    author: 'Christine V.',
-    city: 'La Ciotat',
-    service: 'Jardinage',
-    rating: 5,
-    text: 'Élagage des palmiers et entretien du jardin. Équipe sérieuse, tarif correct, très beau résultat. Je vais reprendre le contrat annuel avec le même artisan.',
-    date: 'Janvier 2026',
-  },
-  {
-    author: 'Patrick R.',
-    city: 'Martigues',
-    service: 'Plomberie',
-    rating: 4,
-    text: 'Remplacement chauffe-eau bien réalisé. Légèrement plus long que prévu mais le résultat est parfait. Artisan consciencieux et de bon conseil.',
-    date: 'Décembre 2025',
-  },
-]
-
-const totalReviews = reviews.length
-const avgRating = (reviews.reduce((sum, r) => sum + r.rating, 0) / totalReviews).toFixed(1)
 
 const faqs = [
   {
@@ -116,7 +62,7 @@ const faqs = [
   },
   {
     question: 'Les avis clients sont-ils authentiques ?',
-    answer: "Absolument. Seul un client ayant effectué une réservation payée et confirmée peut laisser un avis. Nous n'acceptons pas d'avis anonymes, invités ou rémunérés.",
+    answer: "Absolument. Seul le client qui a réservé sur la plateforme peut laisser un avis, une fois l'intervention terminée. Nous n'acceptons pas d'avis anonymes ou rémunérés.",
   },
   {
     question: "Que faire si je ne suis pas satisfait du travail ?",
@@ -150,30 +96,6 @@ const jsonLd = {
       name: 'Vitfix',
       url: 'https://vitfix.io/',
       areaServed: { '@type': 'State', name: 'Provence-Alpes-Côte d\'Azur' },
-      aggregateRating: {
-        '@type': 'AggregateRating',
-        ratingValue: avgRating,
-        reviewCount: totalReviews,
-        bestRating: '5',
-        worstRating: '1',
-      },
-      review: reviews.map(r => ({
-        '@type': 'Review',
-        author: { '@type': 'Person', name: r.author },
-        reviewRating: {
-          '@type': 'Rating',
-          ratingValue: r.rating,
-          bestRating: '5',
-          worstRating: '1',
-        },
-        reviewBody: r.text,
-        datePublished: '2026-01-15',
-        itemReviewed: {
-          '@type': 'Service',
-          name: r.service,
-          areaServed: { '@type': 'City', name: r.city },
-        },
-      })),
     },
     {
       '@type': 'FAQPage',
@@ -212,22 +134,6 @@ export default function ArtisansVerifiesPage() {
             Chaque artisan sur la plateforme est vérifié manuellement : identité, RC Pro et SIRET confirmés. Travaillez en toute confiance en PACA.
           </p>
 
-          {/* Rating summary */}
-          <div className="inline-flex items-center gap-4 bg-white rounded-2xl px-6 py-4 border border-border/50 mb-8">
-            <div className="text-center">
-              <div className="font-display text-4xl font-extrabold text-yellow">{avgRating}</div>
-              <div className="flex gap-0.5 justify-center mt-1">
-                {[1, 2, 3, 4, 5].map(i => (
-                  <span key={i} className="text-yellow">★</span>
-                ))}
-              </div>
-            </div>
-            <div className="border-l border-border/50 pl-4">
-              <div className="font-bold text-dark">{totalReviews} avis vérifiés</div>
-              <div className="text-sm text-text-muted">Laissés par de vrais clients</div>
-            </div>
-          </div>
-
           <div>
             <Link
               href="/fr/recherche/"
@@ -264,42 +170,6 @@ export default function ArtisansVerifiesPage() {
                 </div>
               </div>
             ))}
-          </div>
-        </div>
-      </section>
-
-      {/* REVIEWS */}
-      <section className="py-16 md:py-20 bg-white">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-3">
-            Ce que disent les clients en PACA
-          </h2>
-          <p className="text-text-muted mb-10">Avis authentiques de clients à Marseille et dans la région.</p>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {reviews.map((r) => (
-              <div key={r.author} className="rounded-2xl border border-border/50 p-5">
-                <div className="flex items-start justify-between mb-3">
-                  <div>
-                    <p className="font-bold text-dark text-sm">{r.author}</p>
-                    <p className="text-text-muted text-xs">{r.city}</p>
-                  </div>
-                  <span className="bg-yellow/10 text-dark text-xs font-semibold px-2 py-1 rounded-full">{r.service}</span>
-                </div>
-                <div className="flex gap-0.5 mb-3">
-                  {[1, 2, 3, 4, 5].map(i => (
-                    <span key={i} className={i <= r.rating ? 'text-yellow' : 'text-gray-300'}>★</span>
-                  ))}
-                </div>
-                <p className="text-[0.93rem] text-dark/80 leading-relaxed mb-3">&quot;{r.text}&quot;</p>
-                <p className="text-xs text-text-muted">{r.date}</p>
-              </div>
-            ))}
-          </div>
-          <div className="mt-8 text-center">
-            <Link href="/fr/avis/" className="inline-flex items-center gap-2 text-sm font-semibold text-dark hover:text-yellow transition">
-              Voir tous les avis clients
-              <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
-            </Link>
           </div>
         </div>
       </section>

@@ -32,6 +32,7 @@ import {
 import { estFicheEnTeteSeulement, estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { getDefaultPermissionsForRole, type ProTeamRole } from '@/lib/permissions'
 import type { Artisan } from '@/lib/types'
+import { FICHIERS_EDITEUR_BTP } from '../helpers/sources-editeur-btp'
 
 const SOCIETE = 'c09f69e3-c8ad-4ef4-bdd9-f24c1210c0fa'
 const FICHE = '7cfb1e10-0000-4000-8000-000000000001'
@@ -471,8 +472,9 @@ describe('les routes des documents visent la société, plus le compte qui appel
   it('le formulaire BTP enregistre sous la fiche de la société, pas sous le compte du salarié', () => {
     // Sans cela, chaque enregistrement répondait 403 APRÈS avoir consommé un numéro légal : un trou définitif
     // dans la série du gérant, et un écran qui disait « enregistré ».
-    const form = lireCode('components/DevisFactureFormBTP.tsx')
-    expect(form).not.toContain('syncDocumentSafe(payload as Record<string, unknown>, artisan.id)')
+    const form = FICHIERS_EDITEUR_BTP.map(lireCode).join('\n')
+    expect(form).not.toContain('syncDocumentSafe(payload as Record<string, unknown>, artisan.id')
+    expect(form).not.toContain('syncDocumentSafe(payload, artisan.id')
     expect(form).toContain('idFicheDocuments(artisan) || artisan.id')
     // Le repli RPC ne doit jamais servir un sous-compte : la fonction SQL n'inspecte aucun rôle.
     expect(form).toContain("artisan?.user_id && !estSousCompteSociete(artisan)")

@@ -2,14 +2,15 @@
 
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { useActionsOutillage, type EnvoyerOutillage } from '@/hooks/dashboard/useOutillage'
 import {
-  CATEGORIES_OUTIL, LIMITES_OUTIL, type CategorieOutil, type ContexteOutillage, type EtatOutil, type OutilEcran, type OutilSaisi,
-  type TypeOutil,
+  CATEGORIES_OUTIL, LIMITES_OUTIL, type ContexteOutillage, type EtatOutil, type OutilEcran, type TypeOutil,
 } from '@/lib/btp/outillage-regles'
-import { DEPOT, champsDe, emplacementDe, emplacementDuChoix, valeurChoix } from '@/lib/btp/outillage-emplacements'
-import type { EnvoyerOutillage } from './useOutillage'
+import {
+  brouillonDe, brouillonNeuf, categorieChoisie, responsablesProposes, saisieDeLOutil, type BrouillonOutil,
+} from '@/lib/btp/outillage-ecran'
+import { libelleGroupe, messageErreurOutillage } from '@/lib/btp/outillage-textes'
 import { ChoixEmplacement } from './emplacements'
-import { libelleGroupe, libellesMembres, messageErreurOutillage } from './textes'
 
 // Formulaire d'une ferramenta ou d'une viatura (28/11/2026 : les viaturas ont leur onglet, séparé des ferramentas).
 // Ferramenta : catégorie obligatoire, quantité, emplacement parmi l'armazém, les obras, les pontos de obra et les
@@ -17,79 +18,45 @@ import { libelleGroupe, libellesMembres, messageErreurOutillage } from './textes
 // viatura), quantité gardée telle quelle (1 pour une nouvelle), et depuis le 29/11/2026 son responsable : une fiche
 // employé active de la société (Equipas), ou personne.
 
-export interface Brouillon {
-  categorie: CategorieOutil | null; nom: string; reference: string; quantite: string; emplacement: string; etat: EtatOutil; notes: string
-  /** Viatura : fiche employé responsable (vide = personne). */
-  responsableId: string
-}
-
-const versBrouillon = (o: OutilEcran): Brouillon => ({
-  categorie: o.categorie, nom: o.nom, reference: o.reference ?? '', quantite: String(o.quantite),
-  emplacement: valeurChoix(emplacementDe(o)), etat: o.etat, notes: o.notes ?? '', responsableId: o.responsableId ?? '',
-})
-
-/** Brouillon d'un nouvel élément, à l'emplacement et dans la catégorie proposés. */
-export function brouillonNeuf(emplacement = valeurChoix(DEPOT), categorie: CategorieOutil | null = null): Brouillon {
-  return { categorie, nom: '', reference: '', quantite: '1', emplacement, etat: 'ok', notes: '', responsableId: '' }
-}
-
-/** Brouillon prêt à envoyer, ou null si le nom, la quantité ou l'emplacement ne vont pas. */
-function versSaisie(type: TypeOutil, b: Brouillon): OutilSaisi | null {
-  const quantite = Number(b.quantite)
-  const emplacement = emplacementDuChoix(b.emplacement)
-  if (!b.nom.trim() || !Number.isInteger(quantite) || quantite < 1 || quantite > LIMITES_OUTIL.quantiteMax || !emplacement) return null
-  return {
-    type, categorie: type === 'vehicule' ? null : b.categorie, nom: b.nom.trim(), reference: b.reference.trim() || null,
-    quantite, ...champsDe(emplacement), etat: b.etat, notes: b.notes.trim() || null,
-    ...(type === 'vehicule' ? { responsableId: b.responsableId || null } : {}),
-  }
-}
-
 interface Props {
   type: TypeOutil
   /** Élément modifié, ou null pour un nouveau (alors `initial`). */
   element: OutilEcran | null
-  initial?: Brouillon
+  initial?: BrouillonOutil
   contexte: ContexteOutillage
   isPt: boolean
   envoyer: EnvoyerOutillage
-  /** enregistre = vrai après un enregistrement réussi (l'onglet recharge), faux sur Annuler. */
-  onFini: (enregistre: boolean) => void
+  recharger: () => Promise<void>
+  /** Après un enregistrement réussi, ou sur Annuler. */
+  onFini: () => void
 }
 
-export function FormulaireElement({ type, element, initial, contexte, isPt, envoyer, onFini }: Readonly<Props>) {
-  const [b, setB] = useState<Brouillon>(() => (element ? versBrouillon(element) : initial ?? brouillonNeuf()))
-  const [envoi, setEnvoi] = useState(false)
-  const modifier = (valeur: Partial<Brouillon>) => setB(x => ({ ...x, ...valeur }))
+export function FormulaireElement({ type, element, initial, contexte, isPt, envoyer, recharger, onFini }: Readonly<Props>) {
+  const [b, setB] = useState<BrouillonOutil>(() => (element ? brouillonDe(element) : initial ?? brouillonNeuf()))
+  const actions = useActionsOutillage({ envoyer, recharger })
+  const { envoi } = actions
+  const modifier = (valeur: Partial<BrouillonOutil>) => setB(x => ({ ...x, ...valeur }))
   const vehicule = type === 'vehicule'
   // Un responsable qui n'est plus dans la liste (fiche désactivée ou supprimée) reste choisi tant qu'on ne le change pas.
-  const membres = contexte.membres ?? []
-  // Deux employés au même nom se distinguent par leur fonction.
-  const libelles = libellesMembres(membres, isPt)
-  const responsableHorsListe = b.responsableId !== '' && !membres.some(m => m.id === b.responsableId)
+  const { choix: membres, horsListe: responsableHorsListe } = responsablesProposes(contexte, b.responsableId, isPt)
 
   async function enregistrer() {
     if (envoi) return
-    // Obligatoire pour une ferramenta nouvelle ; un outil saisi avant les catégories se modifie (déplacement, panne)
-    // sans être forcé de la choisir.
-    if (!vehicule && !element && !b.categorie) {
-      toast.error(isPt ? 'Escolha a categoria da ferramenta.' : 'Choisissez la catégorie de l’outil.')
+    const saisie = saisieDeLOutil(type, element === null, b)
+    if ('defaut' in saisie) {
+      if (saisie.defaut === 'categorie') toast.error(isPt ? 'Escolha a categoria da ferramenta.' : 'Choisissez la catégorie de l’outil.')
+      else toast.error(isPt ? 'Indique um nome e uma quantidade entre 1 e 999.' : 'Indiquez un nom et une quantité entre 1 et 999.')
       return
     }
-    const outil = versSaisie(type, b)
-    if (!outil) {
-      toast.error(isPt ? 'Indique um nome e uma quantidade entre 1 e 999.' : 'Indiquez un nom et une quantité entre 1 et 999.')
-      return
-    }
-    setEnvoi(true)
-    const resultat = await envoyer(element ? { action: 'modifier', id: element.id, outil } : { action: 'creer', outil })
-    setEnvoi(false)
+    const { outil } = saisie
+    const resultat = await actions.enregistrer(element?.id ?? null, outil)
+    if (!resultat) return
     if (!resultat.ok) {
       toast.error(messageErreurOutillage(resultat.code, isPt))
       return
     }
     toast.success(isPt ? `« ${outil.nom} » guardado.` : `« ${outil.nom} » enregistré.`)
-    onFini(true)
+    onFini()
   }
 
   let titre: string
@@ -103,7 +70,7 @@ export function FormulaireElement({ type, element, initial, contexte, isPt, envo
       <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
         {!vehicule && (
           <label className="v5-fl">{isPt ? 'Categoria' : 'Catégorie'} *
-            <select className="v5-fi" value={b.categorie ?? ''} onChange={e => modifier({ categorie: (CATEGORIES_OUTIL as readonly string[]).includes(e.target.value) ? e.target.value as CategorieOutil : null })}>
+            <select className="v5-fi" value={b.categorie ?? ''} onChange={e => modifier({ categorie: categorieChoisie(e.target.value) })}>
               {!b.categorie && <option value="" disabled>{isPt ? 'Escolher a categoria' : 'Choisir la catégorie'}</option>}
               {CATEGORIES_OUTIL.map(c => <option key={c} value={c}>{libelleGroupe(c, isPt)}</option>)}
             </select>
@@ -129,7 +96,7 @@ export function FormulaireElement({ type, element, initial, contexte, isPt, envo
             <select className="v5-fi" value={b.responsableId} onChange={e => modifier({ responsableId: e.target.value })}>
               <option value="">{isPt ? 'Sem responsável' : 'Sans responsable'}</option>
               {responsableHorsListe && <option value={b.responsableId}>{isPt ? 'Colaborador já não ativo' : 'Employé qui n’est plus actif'}</option>}
-              {membres.map(m => <option key={m.id} value={m.id}>{libelles.get(m.id) ?? m.nom}</option>)}
+              {membres.map(m => <option key={m.id} value={m.id}>{m.nom}</option>)}
             </select>
           </label>
         )}
@@ -145,7 +112,7 @@ export function FormulaireElement({ type, element, initial, contexte, isPt, envo
       </label>
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
         <button type="button" className="v5-btn v5-btn-p" disabled={envoi} onClick={() => { void enregistrer() }}>{isPt ? 'Guardar' : 'Enregistrer'}</button>
-        <button type="button" className="v5-btn" disabled={envoi} onClick={() => onFini(false)}>{isPt ? 'Cancelar' : 'Annuler'}</button>
+        <button type="button" className="v5-btn" disabled={envoi} onClick={onFini}>{isPt ? 'Cancelar' : 'Annuler'}</button>
       </div>
     </div>
   )

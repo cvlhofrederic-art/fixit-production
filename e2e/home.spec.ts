@@ -55,4 +55,21 @@ test.describe('Homepage', () => {
     await expect(page.getByRole('heading', { name: 'Plomberie' }).first()).toBeVisible({ timeout: 10_000 })
     await expect(page.getByRole('heading', { name: 'Serrurerie' }).first()).toBeVisible({ timeout: 10_000 })
   })
+
+  test('pricing cards fit a phone screen', async ({ page }) => {
+    for (const path of ['/fr/', '/pt/']) {
+      await page.goto(path)
+      await page.evaluate(() => document.fonts.ready)
+      // On a phone, the scrollbar takes no room
+      await page.addStyleTag({ content: 'html { scrollbar-width: none }' })
+      for (const width of [320, 360, 390, 430]) {
+        await page.setViewportSize({ width, height: 800 })
+        // A card wider than its grid, or a price wider than its card: the page clips both, without any scroll
+        const overflow = await page.locator('[class*="pricingGrid"]').evaluate((grid) => [...grid.children].map((card) =>
+          Math.max(card.getBoundingClientRect().width - grid.getBoundingClientRect().width, card.scrollWidth - card.clientWidth)))
+        expect(overflow, `${path} at ${width}px`).toHaveLength(3)
+        expect(Math.max(...overflow), `${path} at ${width}px`).toBeLessThanOrEqual(0)
+      }
+    }
+  })
 })

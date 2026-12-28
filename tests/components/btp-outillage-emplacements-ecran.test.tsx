@@ -15,8 +15,8 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: v
 
 import { toast } from 'sonner'
 import { OutillageSection } from '@/components/dashboard/btp/OutillageSection'
-import { nomObra, triObras } from '@/components/dashboard/btp/outillage/emplacements'
-import { libellesMembres } from '@/components/dashboard/btp/outillage/textes'
+import { nomObra, triObras } from '@/lib/btp/outillage-ecran'
+import { libellesMembres } from '@/lib/btp/outillage-textes'
 
 const VILLA = '3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a01'
 const CARRINHA = '7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e01'

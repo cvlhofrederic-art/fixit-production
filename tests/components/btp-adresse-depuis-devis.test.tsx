@@ -917,7 +917,7 @@ describe('fiche chantier — alerte météo par notification', () => {
     expect(zone.getAttribute('aria-live')).toBe('polite')
     fireEvent.click(caseAlerte())
     expect(zone.textContent).toContain('L’alerte a besoin de la position GPS du chantier')
-    expect(zone.textContent).toContain('sur place (chantier « En cours »), « Placer à ma position actuelle » (écran Pointage équipes, onglet Affectations)')
+    expect(zone.textContent).toContain('sur place (chantier « En cours »), « Placer à ma position actuelle » (écran Pointage, onglet Affectations)')
   })
 
   it('l’aide dit qui est prévenu et comment, et la règle d’un chantier « En attente »', async () => {
