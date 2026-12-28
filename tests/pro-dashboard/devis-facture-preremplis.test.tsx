@@ -36,7 +36,7 @@ import { simulerLocation, type LocationSimulee } from '../helpers/simulations-da
 import { creerBancPage, proprietesRecues, reinitialiserBancPage, simulationsDeLaPage } from '../helpers/tableau-de-bord-pro-simule'
 import { cleDesignPro, espaceDuDesign, type DesignPro } from '@/lib/design-pro/preference'
 import { lignePreremplie } from '@/lib/devis-prerempli'
-import { materiauxDuTicket } from '@/lib/btp/ticket-scanne'
+import { materiauxDuTicket } from '@/lib/ticket-scanne'
 
 // Simulations de la page entière, avec le VRAI useBookings ; la page est importée ensuite (ouvrir), après vi.doMock.
 const banc = creerBancPage()

@@ -4,11 +4,10 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
 import { MessageSquare, Send, X, Calendar, FileText, Loader2, Mic, Camera } from 'lucide-react'
 import { FixyAvatar } from '@/components/common/RobotAvatars'
-import ReceiptScanner, { type DevisReceiptLine } from '@/components/common/ReceiptScanner'
+import ReceiptScanner from '@/components/common/ReceiptScanner'
 import { useLocale } from '@/lib/i18n/context'
 import { useOrgRoleFacultatif } from '@/lib/hooks/useOrgRoleContext'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
-import { annonceDuTicket, materiauxDuTicket } from '@/lib/btp/ticket-scanne'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import {
   parseDate, parseTime, parseClientName, parseServiceMatch, parseAmount, parseAddress,
@@ -21,6 +20,8 @@ import type { Artisan } from '@/lib/types'
 import { reservationsPourFixy } from '@/lib/agenda/reservations-fixy'
 import { cleDate } from '@/lib/agenda/dates'
 import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
+import { nouveauDocumentAvecTva } from '@/lib/prix-client'
+import { annonceDuTicket, materiauxDuTicket, prestationsDuTicket, type ArticleDuTicket } from '@/lib/ticket-scanne'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { lignesDemandeesAFixy, prestationDeMemeNom, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
 
@@ -224,9 +225,11 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
   // ─── Voice Recording (Push-to-Talk) ───
   const [showReceiptScanner, setShowReceiptScanner] = useState(false)
-  // Société BTP : taux de ses documents (pays de sa fiche), enlevé des prix TTC d'un ticket scanné et porté par son devis.
+  // Devis d'un ticket scanné. Société BTP : toujours avec TVA, au taux de ses documents (pays de sa fiche). Artisan : au
+  // taux de l'écran, avec ou sans TVA selon ses réglages, comme son formulaire.
   const societeBtp = useOrgRoleFacultatif()?.orgRole === 'pro_societe'
-  const tauxTvaSociete = societeBtp ? tauxTvaParDefaut(localeTva(langueDocumentsBtp(artisan, locale))) : undefined
+  const tauxTvaTicket = tauxTvaParDefaut(localeTva(societeBtp ? langueDocumentsBtp(artisan, locale) : locale))
+  const ticketAvecTva = societeBtp || (showReceiptScanner && nouveauDocumentAvecTva(artisan))
   const [isRecording, setIsRecording] = useState(false)
   const [voiceSupported, setVoiceSupported] = useState(false)
   const [voiceTranscript, setVoiceTranscript] = useState('')
@@ -825,10 +828,12 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
     }
   }
 
-  /** Société BTP : les articles d'un ticket scanné ouvrent un nouveau devis. Artisan : comportement d'origine gardé. */
-  const ouvrirDevisDuTicket = (articles: DevisReceiptLine[], tauxTva: number, magasin?: string) => {
-    onCreateDevis({ docType: 'devis', materialLines: materiauxDuTicket(articles, tauxTva) })
-    addMessage('assistant', annonceDuTicket(articles, magasin, locale === 'pt'))
+  /** Les articles d'un ticket scanné ouvrent un nouveau devis : matériaux d'une société BTP, prestations d'un artisan. */
+  const ouvrirDevisDuTicket = (articles: ArticleDuTicket[], magasin?: string) => {
+    onCreateDevis(societeBtp
+      ? { docType: 'devis', materialLines: materiauxDuTicket(articles, tauxTvaTicket) }
+      : { docType: 'devis', lines: prestationsDuTicket(articles, tauxTvaTicket, ticketAvecTva) })
+    addMessage('assistant', annonceDuTicket(articles, magasin, { isPt: locale === 'pt', societeBtp, avecTva: ticketAvecTva }))
     setTimeout(() => setIsOpen(false), 1500)
   }
 
@@ -1184,37 +1189,12 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
       {showReceiptScanner && (
         <ReceiptScanner
           mode="modal"
-          tauxTva={tauxTvaSociete}
+          tauxTva={tauxTvaTicket}
+          avecTva={ticketAvecTva}
           onClose={() => setShowReceiptScanner(false)}
-          onInject={(lines: DevisReceiptLine[], storeName?: string) => {
+          onInject={(articles, magasin) => {
             setShowReceiptScanner(false)
-            if (tauxTvaSociete !== undefined) { ouvrirDevisDuTicket(lines, tauxTvaSociete, storeName); return }
-            // Add a message showing what was scanned
-            const summary = lines.map(l => locale === 'pt'
-              ? `• ${l.description} (x${l.qty}): ${l.priceHT.toFixed(2)} EUR s/ IVA`
-              : `• ${l.description} (x${l.qty}) — ${l.priceHT.toFixed(2)} EUR HT`).join('\n')
-            const totalHT = lines.reduce((s, l) => s + l.totalHT, 0)
-            setMessages(prev => [
-              ...prev,
-              {
-                id: `scan-${Date.now()}`,
-                role: 'assistant',
-                content: locale === 'pt'
-                  ? `📋 **Talão digitalizado${storeName ? `: ${storeName}` : ''}**\n\n${summary}\n\n**Total s/ IVA (com margem): ${totalHT.toFixed(2)} EUR**\n\n${lines.length === 1 ? 'O artigo foi preparado' : `Os ${lines.length} artigos foram preparados`}. Encontra-os no separador Orçamentos.`
-                  : `📋 **Ticket scanné${storeName ? ` — ${storeName}` : ''}**\n\n${summary}\n\n**Total HT (avec marge) : ${totalHT.toFixed(2)} EUR**\n\nLes ${lines.length} article(s) ont été préparés. Rendez-vous dans l'onglet Devis pour les retrouver.`,
-                action: {
-                  type: 'create_devis',
-                  data: { receiptLines: lines, storeName },
-                },
-              },
-            ])
-            // Store in localStorage for DevisFactureForm to pick up
-            try {
-              const key = `fixit_receipt_pending_${artisan?.id || 'unknown'}`
-              const pending = JSON.parse(localStorage.getItem(key) || '[]')
-              pending.push({ lines, storeName, scannedAt: new Date().toISOString() })
-              localStorage.setItem(key, JSON.stringify(pending))
-            } catch { /* ignore */ }
+            ouvrirDevisDuTicket(articles, magasin)
           }}
         />
       )}
