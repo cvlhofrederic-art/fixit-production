@@ -36,6 +36,7 @@ import { simulerLocation, type LocationSimulee } from '../helpers/simulations-da
 import { creerBancPage, proprietesRecues, reinitialiserBancPage, simulationsDeLaPage } from '../helpers/tableau-de-bord-pro-simule'
 import { cleDesignPro, espaceDuDesign, type DesignPro } from '@/lib/design-pro/preference'
 import { lignePreremplie } from '@/lib/devis-prerempli'
+import { materiauxDuTicket } from '@/lib/btp/ticket-scanne'
 
 // Simulations de la page entière, avec le VRAI useBookings ; la page est importée ensuite (ouvrir), après vi.doMock.
 const banc = creerBancPage()
@@ -438,5 +439,18 @@ describe.each(CAS)('tableau de bord pro (%s) — devis et facture préremplis', 
       ? [{ id: 1, description: 'Élagage', qty: 1, unit: 'u', priceHT: 691.06, tvaRate: 23, totalHT: 691.06 }]
       // Le formulaire de l'artisan décide : HT avec TVA, TTC à 0 % en franchise
       : [{ id: 1, description: 'Élagage', qty: 1, unit: 'u', priceHT: 708.33, tvaRate: 20, totalHT: 708.33, prixTtc: 850 }])
+  })
+
+  it.runIf(role === 'pro_societe')('Fixy, ticket de caisse scanné : un devis s’ouvre sur ses articles, aux matériaux, au taux des documents', async () => {
+    banc.etat.fiche = { data: { ...FICHE, language: 'pt' }, error: null }
+    const container = await ouvrir(role, 'home', COMPOSANT.fixy)
+    const materialLines = materiauxDuTicket([{ description: 'Ciment', qty: 3, unit: 'sac', priceHT: 11.5 }], 20)
+
+    await jouer(COMPOSANT.fixy, 'onCreateDevis', { docType: 'devis', materialLines })
+
+    expect(formulaireDe(container, 'devis')).toEqual({
+      ouvert: true,
+      document: { docType: 'devis', materialLines: [{ id: 1, description: 'Ciment', qty: 3, unit: 'sac', priceHT: 11.5, tvaRate: 23, totalHT: 34.5 }] },
+    })
   })
 })
