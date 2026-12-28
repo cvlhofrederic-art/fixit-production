@@ -1,7 +1,7 @@
 // Ce que Fixy répond à une société BTP après le scan d'un ticket de caisse (lib/btp/ticket-scanne.ts). Les lignes du devis
 // (materiauxDuTicket) sont éprouvées avec la fenêtre du scan : tests/components/fixy-ticket-devis.test.tsx.
 import { describe, expect, it } from 'vitest'
-import { annonceDuTicket } from '@/lib/btp/ticket-scanne'
+import { annonceDuTicket, prixDuTicketHorsTaxes } from '@/lib/btp/ticket-scanne'
 
 const ARTICLES = [
   { description: 'Ciment', qty: 3, unit: 'sac', priceHT: 11.5 },
@@ -27,5 +27,20 @@ describe('annonceDuTicket', () => {
       '**Total s/ IVA (com margem): 92,00 €**', '',
       'Vai abrir-se um novo orçamento com estes artigos, na tabela de materiais. Verifique-o e guarde-o.',
     ])
+  })
+})
+
+describe('prixDuTicketHorsTaxes', () => {
+  const lines = [{ totalPrice: 30 }, { totalPrice: 70 }]
+  it.each([
+    ['ticket sans total HT', { totalHT: null, totalTTC: 100 }, false],
+    ['somme égale au total TTC', { totalHT: 83.33, totalTTC: 100 }, false],
+    ['somme égale au total HT', { totalHT: 100, totalTTC: 120 }, true],
+    ['somme égale au total HT, aux arrondis près', { totalHT: 100.04, totalTTC: 123.05 }, true],
+    ['deux totaux identiques', { totalHT: 100, totalTTC: 100 }, false],
+    ['article manquant, aucun total retrouvé', { totalHT: 125, totalTTC: 150 }, false],
+    ['aucun total lu', {}, false],
+  ])('%s', (_cas, totaux, attendu) => {
+    expect(prixDuTicketHorsTaxes({ lines, ...totaux })).toBe(attendu)
   })
 })

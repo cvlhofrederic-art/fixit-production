@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback } from 'react'
 import { Camera, Upload, X, Check, Loader2, ReceiptText, Percent } from 'lucide-react'
+import { prixDuTicketHorsTaxes } from '@/lib/btp/ticket-scanne'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import { useOrgRoleFacultatif } from '@/lib/hooks/useOrgRoleContext'
 import { useLocale } from '@/lib/i18n/context'
@@ -52,6 +53,9 @@ const TEXTES = {
     magasinInconnu: 'Magasin inconnu', unites: {} as Record<string, string>,
     aucunArticle: 'Aucun article trouvé sur le ticket. Essayez avec une photo plus nette.',
     confiance: { haute: 'Confiance haute', moyenne: 'Confiance moyenne', basse: 'Confiance basse' } as Record<string, string>,
+    prixTicket: 'Prix du ticket', boutonTtc: 'TTC', boutonHorsTaxes: 'Hors taxes', ttc: 'TTC', horsTaxe: 'HT',
+    tvaEnlevee: (taux: number) => `La TVA de ${taux}\u00a0% est enlevée avant la marge.`,
+    tvaAbsente: 'Les prix du ticket sont gardés tels quels.',
     marge: 'Marge de revente', toutCocher: 'Tout sélectionner', toutDecocher: 'Tout désélectionner', articles: 'articles',
     prixAchat: 'Prix achat', prixRevente: 'Prix revente', margeBrute: 'Marge brute', totalTicket: 'Total ticket :',
     injecter: (nombre: number) => `Injecter ${nombre} article${nombre > 1 ? 's' : ''} dans le devis`,
@@ -70,6 +74,9 @@ const TEXTES = {
     magasinInconnu: 'Loja desconhecida', unites: { u: 'un', lot: 'lote', sac: 'saco' } as Record<string, string>,
     aucunArticle: 'Nenhum artigo encontrado no talão. Tente com uma fotografia mais nítida.',
     confiance: { haute: 'Fiabilidade alta', moyenne: 'Fiabilidade média', basse: 'Fiabilidade baixa' } as Record<string, string>,
+    prixTicket: 'Preços do talão', boutonTtc: 'Com IVA', boutonHorsTaxes: 'Sem IVA', ttc: 'c/\u00a0IVA', horsTaxe: 's/\u00a0IVA',
+    tvaEnlevee: (taux: number) => `O IVA de ${taux}\u00a0% é retirado antes da margem.`,
+    tvaAbsente: 'Os preços do talão são mantidos tal como estão.',
     marge: 'Margem de revenda', toutCocher: 'Selecionar tudo', toutDecocher: 'Desmarcar tudo', articles: 'artigos',
     prixAchat: 'Preço de compra', prixRevente: 'Preço de revenda', margeBrute: 'Margem bruta', totalTicket: 'Total do talão:',
     injecter: (nombre: number) => `Adicionar ${nombre} ${nombre > 1 ? 'artigos' : 'artigo'} ao orçamento`,
@@ -87,9 +94,11 @@ interface ReceiptScannerProps {
   onInject: (lines: DevisReceiptLine[], storeName?: string) => void
   onClose: () => void
   mode?: 'modal' | 'inline'
+  /** Société BTP : taux de TVA (%) enlevé des prix d'un ticket TTC avant la marge. Absent (artisan) : prix repris tels quels. */
+  tauxTva?: number
 }
 
-export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: ReceiptScannerProps) {
+export default function ReceiptScanner({ onInject, onClose, mode = 'modal', tauxTva }: ReceiptScannerProps) {
   const [step, setStep] = useState<'upload' | 'scanning' | 'review'>('upload')
   const [scannedLines, setScannedLines] = useState<ScannedLine[]>([])
   const [storeName, setStoreName] = useState('')
@@ -97,6 +106,7 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
   const [totalTTC, setTotalTTC] = useState(0)
   const [confidence, setConfidence] = useState<string>('')
   const [margin, setMargin] = useState(15)
+  const [prixTtc, setPrixTtc] = useState(true)
   const [error, setError] = useState('')
   const [previewUrl, setPreviewUrl] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -150,6 +160,7 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
         setStoreDate(result.date || '')
         setTotalTTC(result.totalTTC || 0)
         setConfidence(result.confidence)
+        setPrixTtc(!prixDuTicketHorsTaxes(result))
         setScannedLines(result.lines.map(l => ({
           ...l,
           selected: true,
@@ -175,8 +186,18 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
 
   const selectedLines = scannedLines.filter(l => l.selected)
 
+  // Prix du ticket divisé par `partTva` : son montant hors taxes. 1 : prix déjà hors taxes, ou espace artisan.
+  const partTva = tauxTva !== undefined && prixTtc ? 1 + tauxTva / 100 : 1
+  // Société BTP : quantités et montants dans la langue de l'écran, « HT » ou « TTC » précisé. Artisan : écriture d'origine.
+  const langue = locale === 'pt' ? 'pt-PT' : 'fr-FR'
+  const horsTaxe = tauxTva === undefined ? '' : ` ${textes.horsTaxe}`
+  const quantite = (valeur: number) => (tauxTva === undefined ? valeur : valeur.toLocaleString(langue))
+  const montant = (valeur: number) => tauxTva === undefined
+    ? `${valeur.toFixed(2)} EUR`
+    : (Math.round(valeur * 100) / 100 + 0).toLocaleString(langue, { style: 'currency', currency: 'EUR' }) // + 0 : jamais « -0,00 € »
+
   const getResellingPrice = (unitPrice: number) => {
-    return Math.round(unitPrice * (1 + margin / 100) * 100) / 100
+    return Math.round(unitPrice / partTva * (1 + margin / 100) * 100) / 100
   }
 
   const handleInject = () => {
@@ -193,9 +214,11 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
     onInject(devisLines, storeName)
   }
 
-  const totalAchat = selectedLines.reduce((s, l) => s + l.totalPrice, 0)
+  const totalAchat = selectedLines.reduce((s, l) => s + l.totalPrice, 0) / partTva
   const totalRevente = selectedLines.reduce((s, l) => s + getResellingPrice(l.unitPrice) * l.qty, 0)
   const totalMarge = totalRevente - totalAchat
+  // Marge à 0 % : l'arrondi du prix hors taxes de chaque article peut la rendre négative de quelques centimes.
+  const signeMarge = tauxTva !== undefined && totalMarge < 0 ? '' : '+'
 
   const containerClass = mode === 'modal'
     ? 'fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4'
@@ -290,6 +313,28 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
                 </span>
               </div>
 
+              {tauxTva !== undefined && (
+                <fieldset aria-label={textes.prixTicket} className="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-sm font-semibold text-amber-800">{textes.prixTicket}</span>
+                    <div className="flex gap-1 bg-white border border-amber-300 rounded-lg p-0.5">
+                      {[true, false].map(ttc => (
+                        <button
+                          key={String(ttc)}
+                          type="button"
+                          aria-pressed={prixTtc === ttc}
+                          onClick={() => setPrixTtc(ttc)}
+                          className={`px-3 py-1 rounded-md text-xs font-semibold transition ${prixTtc === ttc ? 'bg-amber-200 text-amber-900' : 'text-gray-600'}`}
+                        >
+                          {ttc ? textes.boutonTtc : textes.boutonHorsTaxes}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="mt-2 text-xs text-amber-800">{prixTtc ? textes.tvaEnlevee(tauxTva) : textes.tvaAbsente}</p>
+                </fieldset>
+              )}
+
               {/* Margin control */}
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
                 <div className="flex items-center gap-2 mb-2">
@@ -347,13 +392,13 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-gray-800 truncate">{line.name}</p>
                         <p className="text-xs text-gray-500">
-                          {line.qty} {textes.unites[line.unit] ?? line.unit} x {line.unitPrice.toFixed(2)} EUR
+                          {quantite(line.qty)} {textes.unites[line.unit] ?? line.unit} x {montant(line.unitPrice)}{prixTtc && tauxTva !== undefined ? ` ${textes.ttc}` : horsTaxe}
                         </p>
                       </div>
                       <div className="text-right flex-shrink-0">
-                        <p className="text-xs text-gray-400 line-through">{line.totalPrice.toFixed(2)} EUR</p>
+                        <p className="text-xs text-gray-400 line-through">{montant(line.totalPrice / partTva)}</p>
                         <p className="text-sm font-bold text-amber-700">
-                          {(getResellingPrice(line.unitPrice) * line.qty).toFixed(2)} EUR
+                          {montant(getResellingPrice(line.unitPrice) * line.qty)}{horsTaxe}
                         </p>
                       </div>
                     </div>
@@ -364,19 +409,19 @@ export default function ReceiptScanner({ onInject, onClose, mode = 'modal' }: Re
               {/* Totals */}
               <div className="bg-gray-50 rounded-xl p-3 space-y-1.5">
                 <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">{textes.prixAchat}</span>
-                  <span className="font-medium">{totalAchat.toFixed(2)} EUR</span>
+                  <span className="text-gray-500">{textes.prixAchat}{horsTaxe}</span>
+                  <span className="font-medium">{montant(totalAchat)}</span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">{textes.prixRevente} (+{margin}%)</span>
-                  <span className="font-medium text-amber-700">{totalRevente.toFixed(2)} EUR</span>
+                  <span className="text-gray-500">{textes.prixRevente}{horsTaxe} (+{margin}%)</span>
+                  <span className="font-medium text-amber-700">{montant(totalRevente)}</span>
                 </div>
                 <div className="flex justify-between text-sm border-t pt-1.5">
                   <span className="text-green-700 font-medium">{textes.margeBrute}</span>
-                  <span className="font-bold text-green-700">+{totalMarge.toFixed(2)} EUR</span>
+                  <span className="font-bold text-green-700">{signeMarge}{montant(totalMarge)}</span>
                 </div>
                 {totalTTC > 0 && totalTTC !== totalAchat && (
-                  <p className="text-[10px] text-gray-400 text-right">{textes.totalTicket} {totalTTC.toFixed(2)} EUR</p>
+                  <p className="text-[10px] text-gray-400 text-right">{textes.totalTicket} {montant(totalTTC)}{tauxTva !== undefined && ` ${textes.ttc}`}</p>
                 )}
               </div>
             </div>

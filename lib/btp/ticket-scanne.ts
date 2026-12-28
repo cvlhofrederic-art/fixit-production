@@ -7,7 +7,17 @@ import { mapCatalogueUnit } from '@/lib/btp/editeur-devis'
 import type { LignePreremplie } from '@/lib/devis-prerempli'
 import { montantNetLigne } from '@/lib/remise-commerciale'
 
-/** Article retenu dans la fenêtre du scan ; `priceHT` est le prix de revente qu'elle affiche, marge comprise. */
+/**
+ * Un ticket de caisse porte des prix TTC ; la lecture (/api/receipt-scan) rend pourtant les prix hors taxes quand ils y
+ * figurent (facture de magasin). Vrai si la somme des articles retombe, à 1 % près, sur le total HT lu et pas sur le total TTC.
+ */
+export function prixDuTicketHorsTaxes(ticket: { lines: readonly { totalPrice: number }[]; totalHT?: unknown; totalTTC?: unknown }): boolean {
+  const somme = ticket.lines.reduce((total, { totalPrice }) => total + totalPrice, 0)
+  const retombeSur = (total: unknown) => Number(total) > 0 && Math.abs(somme - Number(total)) <= somme * 0.01
+  return retombeSur(ticket.totalHT) && !retombeSur(ticket.totalTTC)
+}
+
+/** Article retenu dans la fenêtre du scan ; `priceHT` est le prix de revente hors taxes qu'elle affiche, marge comprise. */
 export interface ArticleDuTicket {
   description: string
   qty: number
@@ -16,9 +26,8 @@ export interface ArticleDuTicket {
 }
 
 /**
- * Lignes de matériaux du devis, au taux `tauxTva` de l'écran. Le prix montré dans la fenêtre du scan reste celui de la
- * ligne si les documents de la société sont à un autre taux (repère `memePrixSansTva`, lib/devis-prerempli.ts). Une unité
- * que le formulaire ne connaît pas devient « u ».
+ * Lignes de matériaux du devis, au taux `tauxTva` des documents de la société, au prix montré dans la fenêtre du scan
+ * (repère `memePrixSansTva`, lib/devis-prerempli.ts). Une unité que le formulaire ne connaît pas devient « u ».
  */
 export function materiauxDuTicket(articles: readonly ArticleDuTicket[], tauxTva: number): LignePreremplie[] {
   return articles.map(({ description, qty, unit, priceHT }, rang) => ({

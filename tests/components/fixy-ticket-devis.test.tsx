@@ -1,7 +1,8 @@
 /**
  * Ticket de caisse scanné avec Fixy (défaut trouvé le 28/12/2026) : Fixy annonçait les articles prêts dans les devis et
  * les rangeait dans le navigateur, sous une clé qu'aucun écran ne lisait. Société BTP : ils ouvrent un nouveau devis,
- * dans le tableau des matériaux, et la fenêtre du scan suit la langue de l'écran, refus du serveur compris.
+ * dans le tableau des matériaux, et la fenêtre du scan suit la langue de l'écran, refus du serveur compris. La TVA d'un
+ * ticket TTC est enlevée avant la marge : le devis l'ajoute ensuite, elle ne compte qu'une fois.
  * Artisan : comportement d'origine gardé (règle artisan / BTP), le même défaut y reste, signalé.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -34,16 +35,17 @@ const MOTS = {
   pt: { bulle: 'Fixy, o seu assistente', scanner: 'Digitalizar um talão de compra', ajouter: 'Adicionar 4 artigos ao orçamento', suite: /Vai abrir-se um novo orçamento com estes artigos/ },
 }
 const CLE_D_ORIGINE = 'fixit_receipt_pending_fiche'
+const FICHE = { id: 'fiche', company_name: 'Exemple' }
 const json = (corps: unknown, status = 200) => () => new Response(JSON.stringify(corps), { status })
 
 /** Ouvre Fixy, puis la fenêtre du scan, et y dépose une photo ; rend le rappel qui ouvre un devis. */
-async function scanner(orgRole: 'pro_societe' | 'artisan', locale: 'fr' | 'pt') {
+async function scanner(orgRole: 'pro_societe' | 'artisan', locale: 'fr' | 'pt', fiche: Record<string, unknown> = FICHE) {
   etat.locale = locale
   const onCreateDevis = vi.fn()
   const { container } = render(
     <OrgRoleProvider orgRole={orgRole}>
       <AiChatBot
-        artisan={{ id: 'fiche', company_name: 'Exemple' } as never} bookings={[]} services={[]} availability={[]} dayServices={{}} absences={[]}
+        artisan={fiche as never} bookings={[]} services={[]} availability={[]} dayServices={{}} absences={[]}
         onCreateRdv={vi.fn()} onCreateDevis={onCreateDevis} onNavigate={vi.fn()}
       />
     </OrgRoleProvider>,
@@ -55,6 +57,14 @@ async function scanner(orgRole: 'pro_societe' | 'artisan', locale: 'fr' | 'pt') 
   return onCreateDevis
 }
 
+/** Matériaux du devis ouvert par Fixy, une fois les articles ajoutés : prix hors taxes et taux de chaque ligne. */
+async function prixDuDevis(onCreateDevis: ReturnType<typeof vi.fn>, locale: 'fr' | 'pt') {
+  fireEvent.click(await screen.findByRole('button', { name: MOTS[locale].ajouter }))
+  const { materialLines } = onCreateDevis.mock.calls[0][0] as { materialLines: { priceHT: number; tvaRate: number }[] }
+  return materialLines.map(({ priceHT, tvaRate }) => [priceHT, tvaRate])
+}
+const enfonce = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed')
+
 beforeEach(() => {
   localStorage.clear()
   etat.reponse = json({ result: TICKET })
@@ -65,18 +75,20 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('Société BTP', () => {
-  it.each([['fr', 20], ['pt', 23]] as const)('%s : les articles ouvrent un nouveau devis, aux matériaux, au prix montré dans la fenêtre', async (locale, tvaRate) => {
+  it.each([
+    ['fr', 20, [[9.58, 28.74], [3.83, 47.88], [7.67, 15.34], [5.13, 10.26]]],
+    ['pt', 23, [[9.35, 28.05], [3.74, 46.75], [7.48, 14.96], [5, 10]]],
+  ] as const)('%s : les articles ouvrent un nouveau devis, aux matériaux, TVA du ticket enlevée et marge ajoutée', async (locale, tvaRate, prix) => {
     const onCreateDevis = await scanner('pro_societe', locale)
     fireEvent.click(await screen.findByRole('button', { name: MOTS[locale].ajouter }))
 
     // Unités du formulaire : m² et l y sont m2 et L ; une unité qu'il ne connaît pas (boîte) devient « u ».
-    const ligne = (id: number, description: string, qty: number, unit: string, priceHT: number, totalHT: number) =>
-      ({ id, description, qty, unit, priceHT, tvaRate, totalHT, memePrixSansTva: true })
+    const ligne = (id: number, description: string, qty: number, unit: string) =>
+      ({ id, description, qty, unit, priceHT: prix[id - 1][0], tvaRate, totalHT: prix[id - 1][1], memePrixSansTva: true })
     expect(onCreateDevis.mock.calls).toEqual([[{
       docType: 'devis',
       materialLines: [
-        ligne(1, 'Ciment', 3, 'sac', 11.5, 34.5), ligne(2, 'Membrane', 12.5, 'm2', 4.6, 57.5),
-        ligne(3, 'Primaire', 2, 'L', 9.2, 18.4), ligne(4, 'Vis', 2, 'u', 6.15, 12.3),
+        ligne(1, 'Ciment', 3, 'sac'), ligne(2, 'Membrane', 12.5, 'm2'), ligne(3, 'Primaire', 2, 'L'), ligne(4, 'Vis', 2, 'u'),
       ],
     }]])
     expect(screen.getByText(MOTS[locale].suite)).toBeInTheDocument()
@@ -85,14 +97,44 @@ describe('Société BTP', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 3000 })
   })
 
+  it('prix du ticket déjà hors taxes : le bouton les garde tels quels', async () => {
+    const onCreateDevis = await scanner('pro_societe', 'fr')
+    expect(await screen.findByText(/La TVA de 20\s% est enlevée avant la marge\./)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Hors taxes' }))
+    expect([enfonce('TTC'), enfonce('Hors taxes')]).toEqual(['false', 'true'])
+    expect(screen.getByText('Les prix du ticket sont gardés tels quels.')).toBeInTheDocument()
+    expect(await prixDuDevis(onCreateDevis, 'fr')).toEqual([[11.5, 20], [4.6, 20], [9.2, 20], [6.15, 20]])
+  })
+
+  it('facture de magasin dont les prix lus sont hors taxes : « Sem IVA » est déjà choisi', async () => {
+    etat.reponse = json({ result: { ...TICKET, totalHT: 106.7, totalTTC: 131.24 } })
+    const onCreateDevis = await scanner('pro_societe', 'pt')
+    await screen.findByRole('button', { name: MOTS.pt.ajouter })
+    expect([enfonce('Com IVA'), enfonce('Sem IVA')]).toEqual(['false', 'true'])
+    expect(await prixDuDevis(onCreateDevis, 'pt')).toEqual([[11.5, 23], [4.6, 23], [9.2, 23], [6.15, 23]])
+  })
+
+  it.each([['TTC', '-0,04 €'], ['Hors taxes', '+0,00 €']])('marge à 0 %%, prix %s : l’arrondi ne double jamais le signe', async (bouton, marge) => {
+    await scanner('pro_societe', 'fr')
+    fireEvent.click(await screen.findByRole('button', { name: bouton }))
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '0' } })
+    expect(screen.getByText('Marge brute').nextElementSibling?.textContent?.replaceAll(/\s/g, ' ')).toBe(marge)
+  })
+
+  it('société portugaise ouverte en français : c’est la TVA de ses documents qui est enlevée', async () => {
+    const onCreateDevis = await scanner('pro_societe', 'fr', { ...FICHE, language: 'pt', country: 'PT' })
+    expect(await screen.findByText(/La TVA de 23\s% est enlevée avant la marge\./)).toBeInTheDocument()
+    expect(await prixDuDevis(onCreateDevis, 'fr')).toEqual([[9.35, 23], [3.74, 23], [7.48, 23], [5, 23]])
+  })
+
   it('en portugais, plus un mot de français dans la fenêtre', async () => {
     await scanner('pro_societe', 'pt')
     const fenetre = (await screen.findByText('Digitalizar talão de compra')).closest<HTMLElement>('.fixed') as HTMLElement
     await within(fenetre).findByRole('button', { name: MOTS.pt.ajouter })
-    for (const texte of ['Fiabilidade alta', 'Margem de revenda', 'Desmarcar tudo', '4/4 artigos', 'Preço de compra', 'Preço de revenda (+15%)', 'Margem bruta', '3 saco x 10.00 EUR']) {
+    for (const texte of ['Fiabilidade alta', 'Margem de revenda', 'Desmarcar tudo', '4/4 artigos', 'Preços do talão', 'Com IVA', 'Sem IVA', 'Preço de compra s/ IVA', 'Preço de revenda s/ IVA (+15%)', 'Margem bruta', '3 saco x 10,00 € c/ IVA', '12,5 m² x 4,00 € c/ IVA', '28,05 € s/ IVA', 'Total do talão: 106,70 € c/ IVA']) {
       expect(within(fenetre).getByText(texte)).toBeInTheDocument()
     }
-    expect(fenetre.textContent).not.toMatch(/ticket|article|prix|marge\b|confiance|sélectionner|\bsac\b/i)
+    expect(fenetre.textContent).not.toMatch(/ticket|article|prix|marge\b|confiance|sélectionner|\bsac\b|TVA|TTC|\bHT\b/i)
   })
 
   it.each([
@@ -115,9 +157,12 @@ describe('Artisan : comportement d’origine', () => {
   it('fenêtre en français, articles rangés dans le navigateur, aucun devis ouvert', async () => {
     const onCreateDevis = await scanner('artisan', 'pt')
     expect(screen.getByText('Scanner ticket de caisse')).toBeInTheDocument()
+    expect(await screen.findByText('3 sac x 10.00 EUR')).toBeInTheDocument()
+    expect(screen.queryByText('Prix du ticket')).toBeNull()
     fireEvent.click(await screen.findByRole('button', { name: MOTS.fr.ajouter }))
     expect(screen.getByText(/Os 4 artigos foram preparados\. Encontra-os no separador Orçamentos\./)).toBeInTheDocument()
-    expect(JSON.parse(localStorage.getItem(CLE_D_ORIGINE) ?? '[]')).toHaveLength(1)
+    const [range] = JSON.parse(localStorage.getItem(CLE_D_ORIGINE) ?? '[]') as { lines: { priceHT: number }[] }[]
+    expect(range.lines.map(({ priceHT }) => priceHT)).toEqual([11.5, 4.6, 9.2, 6.15])
     expect(onCreateDevis).not.toHaveBeenCalled()
   })
 
