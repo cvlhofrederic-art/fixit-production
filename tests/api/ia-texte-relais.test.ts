@@ -352,16 +352,8 @@ describe('/api/email-agent/classify', () => {
 })
 
 describe('lib/rapport-ia', () => {
-  const rapport = JSON.stringify({
-    introduction: 'Intervention réalisée chez le client pour une fuite.',
-    travaux_realises: 'Remplacement du joint et contrôle de l’étanchéité.',
-    observations: 'Aucune autre anomalie constatée sur place.',
-    conclusion: 'Installation remise en service, fonctionnement normal.',
-  })
-  const donnees = {
-    motif_nom: 'Fuite sous évier', artisan_prenom: 'Jean', artisan_nom: 'Test', client_prenom: 'Marie',
-    adresse_chantier: '1 rue de l’Exemple, Marseille', date_intervention: new Date('2026-11-10T12:00:00'),
-  }
+  const rapport = JSON.stringify({ travaux_realises: 'Joint de l’évier remplacé.', observations: '' })
+  const donnees = { langue: 'fr', jour: '2026-11-10', note: 'joint de l’évier remplacé' } as const
   const actifInitial = process.env.RAPPORT_IA_ACTIF
 
   beforeEach(() => {
@@ -373,11 +365,11 @@ describe('lib/rapport-ia', () => {
     else process.env.RAPPORT_IA_ACTIF = actifInitial
   })
 
-  it('modèle retiré chez Groq : le texte vient de Workers AI, pas du gabarit de secours', async () => {
+  it('modèle retiré chez Groq : la note est mise au propre par Workers AI, pas reprise telle quelle', async () => {
     const { genererTexteRapport } = await import('@/lib/rapport-ia')
     const { appels, workersAI } = groqRetireWorkersAIRepond(rapport)
     const contenu = await genererTexteRapport(donnees)
-    expect(contenu.introduction).toBe('Intervention réalisée chez le client pour une fuite.')
+    expect(contenu.travaux_realises).toBe('Joint de l’évier remplacé.')
     expect(contenu.source).toBe('groq') // code enregistré en base et lu par l'appli mobile : inchangé
     expect(versGroq(appels)[0].corps.model).toBe(GROQ_MODEL_PRIMARY)
     expect(workersAI).toHaveLength(1)
