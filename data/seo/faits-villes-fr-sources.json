@@ -1,0 +1,1005 @@
+{
+  "_": "Faits des fiches de ville françaises (FR_CITIES, lib/data/fr-seo-pages-data.ts) vérifiés puis corrigés le 25/12/2026, avec leurs sources. Non lu à l'exécution : référence pour toute retouche de ces fiches, et garde de tests/seo/fr-faits-villes.test.tsx (aucun « avant » ne doit revenir). « quartiers » : tous les noms affichés, chacun trouvé à la mairie, à l'IGN ou à l'INSEE (sauf les noms génériques : centre-ville, port) ; un nom nouveau s'y ajoute, avec sa source dans « faits ». « gardes » : noms conservés malgré un doute, et leur preuve. « avant » vide : nom ajouté.",
+  "date_verification": "2026-12-25",
+  "quartiers": {
+    "marseille": ["Le Panier", "Joliette", "Belsunce", "Noailles", "Castellane", "Saint-Giniez", "La Pointe-Rouge", "Les Goudes", "La Valentine", "La Rose", "Saint-Barnabé", "La Blancarde", "Périer", "Bonneveine", "Saint-Loup"],
+    "aix-en-provence": ["Centre-ville", "Mazarin", "Jas-de-Bouffan", "Pont de l'Arc", "Luynes", "La Pioline", "Les Milles", "Puyricard"],
+    "aubagne": ["Centre-ville", "La Tourtelle", "Les Passons", "Le Charrel", "Pin Vert", "Camp Major"],
+    "la-ciotat": ["Centre-ville", "Fontsainte", "Fardeloup", "Virebelle", "Les Calanques", "Le Liouquet"],
+    "cassis": ["Centre", "Le Revestel", "Port-Miou", "Les Janots", "Le Bestouan"],
+    "martigues": ["Ferrières", "Jonquières", "L'Île", "Lavéra", "Saint-Julien", "Canto-Perdrix"],
+    "allauch": ["Centre", "Le Logis Neuf", "La Pounche", "Pié d'Autry", "Les Bellons", "Pichauris"],
+    "salon-de-provence": ["Centre-ville", "Les Canourgues", "Les Bressons", "Les Blazots", "La Monaque", "Le Talagard"],
+    "saint-cyr-sur-mer": ["Les Lecques", "La Madrague", "Le Village", "Les Baumelles", "Port d'Alon", "La Banette"],
+    "bandol": ["Port de Bandol", "Renécros", "Pierreplane", "Île de Bendor", "Vallongue", "Le Bois Maurin"],
+    "gemenos": ["Centre-ville", "Saint-Jean de Garguier", "La Culasse", "Parc d'Activités", "Les Craux"],
+    "sanary-sur-mer": ["Port de Sanary", "Portissol", "La Gorguette", "Beaucours", "La Cride", "Les Picotières"],
+    "six-fours-les-plages": ["Le Brusc", "Les Playes", "Les Lônes", "Reynier", "Le Rayolet", "Bonnegrâce"],
+    "ceyreste": ["Centre-village", "Maougavi", "Mauregard", "Sainte-Brigitte", "Magarane"],
+    "la-seyne-sur-mer": ["Tamaris", "Berthe", "Les Playes", "Saint-Georges", "Fabrégas", "La Seyne-centre", "Brégaillon", "Les Mouissèques"],
+    "hyeres": ["Centre historique", "La Bayorre", "La Capte", "Presqu'île de Giens", "Costebelle", "L'Almanarre", "L'Ayguade", "Les Borrels"],
+    "la-valette-du-var": ["Centre-ville", "La Coupiane", "Baudouvin", "Les Espaluns", "Sainte-Claire", "Les Favières"],
+    "plan-de-cuques": ["Centre", "La Montade", "Les Madets", "Les Mourgues", "Les Naudins"],
+    "gardanne": ["Vieille ville", "Biver", "Notre-Dame", "Le Pesquier", "Fontvenelle"]
+  },
+  "gardes": [
+    {
+      "ville": "la-ciotat",
+      "nom": "Les Calanques",
+      "preuve": "Quartier de l'INSEE (IRIS 130280103).",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13028'"
+      ]
+    },
+    {
+      "ville": "la-seyne-sur-mer",
+      "nom": "Les Playes",
+      "preuve": "Zone d'aménagement concerté des Playes, au plan local d'urbanisme de La Seyne ; l'IGN ne place ce nom qu'à Six-Fours.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=wfs_du:info_surf&CQL_FILTER=partition='DU_83126'"
+      ]
+    },
+    {
+      "ville": "la-seyne-sur-mer",
+      "nom": "Saint-Georges",
+      "preuve": "« Quartier Saint-Georges » pour la mairie, et zone d'aménagement concerté Saint-Georges au plan local d'urbanisme ; l'IGN n'a que le lotissement et le parc de ce nom.",
+      "sources": [
+        "https://www.la-seyne.fr/quartier-saint-georges-bientot-une-aire-de-jeux/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=wfs_du:info_surf&CQL_FILTER=partition='DU_83126'"
+      ]
+    }
+  ],
+  "faits": [
+    {
+      "ville": "marseille",
+      "champ": "population",
+      "avant": "870321",
+      "maintenant": "891244",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-13055"
+      ]
+    },
+    {
+      "ville": "marseille",
+      "champ": "nearbyCities",
+      "avant": "",
+      "maintenant": "Plan-de-Cuques",
+      "pourquoi": "Commune limitrophe absente de la liste des communes proches.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/13055?fields=nom,mairie,contour",
+        "https://geo.api.gouv.fr/communes/13075?fields=nom,mairie,contour"
+      ]
+    },
+    {
+      "ville": "marseille",
+      "champ": "quartiers",
+      "avant": "Prado",
+      "maintenant": "Saint-Giniez",
+      "pourquoi": "Une avenue, un rond-point et des plages : le Prado n'est pas un des 111 quartiers de Marseille (décret n° 46-2285 du 18/10/1946). Son rond-point est dans celui de Saint-Giniez.",
+      "sources": [
+        "https://www.data.gouv.fr/datasets/quartiers-de-marseille-1",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327570'"
+      ]
+    },
+    {
+      "ville": "aix-en-provence",
+      "champ": "population",
+      "avant": "143097",
+      "maintenant": "150374",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-13001"
+      ]
+    },
+    {
+      "ville": "aix-en-provence",
+      "champ": "nearbyCities",
+      "avant": "",
+      "maintenant": "Gardanne",
+      "pourquoi": "Commune limitrophe absente de la liste des communes proches.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/13001?fields=nom,mairie,contour",
+        "https://geo.api.gouv.fr/communes/13041?fields=nom,mairie,contour"
+      ]
+    },
+    {
+      "ville": "aubagne",
+      "champ": "population",
+      "avant": "46036",
+      "maintenant": "47135",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-13005"
+      ]
+    },
+    {
+      "ville": "aubagne",
+      "champ": "quartiers",
+      "avant": "La Destrousse",
+      "maintenant": "Le Charrel",
+      "pourquoi": "La Destrousse est une commune, pas un quartier d'Aubagne.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/13031?fields=nom,code,departement",
+        "https://www.aubagne.fr/elus/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327324'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13005'"
+      ]
+    },
+    {
+      "ville": "aubagne",
+      "champ": "quartiers",
+      "avant": "Carnoux",
+      "maintenant": "Pin Vert",
+      "pourquoi": "Carnoux-en-Provence est une commune, pas un quartier d'Aubagne.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/13119?fields=nom,code,departement",
+        "https://www.aubagne.fr/elus/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040326925'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13005'"
+      ]
+    },
+    {
+      "ville": "aubagne",
+      "champ": "quartiers",
+      "avant": "Les Quatre Saisons",
+      "maintenant": "Camp Major",
+      "pourquoi": "Nom introuvable à Aubagne : ni toponyme de l'IGN, ni quartier de l'INSEE (IRIS), ni voie ou lieu-dit de la Base adresse nationale.",
+      "sources": [
+        "https://data.geopf.fr/geocodage/search?q=Les%20Quatre%20Saisons&citycode=13005",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13005'",
+        "https://www.aubagne.fr/elus/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000232425643'"
+      ]
+    },
+    {
+      "ville": "aubagne",
+      "champ": "nearbyCities",
+      "avant": "",
+      "maintenant": "Gémenos",
+      "pourquoi": "Commune limitrophe absente de la liste des communes proches.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/13005?fields=nom,mairie,contour",
+        "https://geo.api.gouv.fr/communes/13042?fields=nom,mairie,contour"
+      ]
+    },
+    {
+      "ville": "aubagne",
+      "champ": "nearbyCities",
+      "avant": "",
+      "maintenant": "Allauch",
+      "pourquoi": "Commune limitrophe absente de la liste des communes proches.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/13005?fields=nom,mairie,contour",
+        "https://geo.api.gouv.fr/communes/13002?fields=nom,mairie,contour"
+      ]
+    },
+    {
+      "ville": "la-ciotat",
+      "champ": "population",
+      "avant": "36048",
+      "maintenant": "39563",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-13028"
+      ]
+    },
+    {
+      "ville": "la-ciotat",
+      "champ": "quartiers",
+      "avant": "La Madrague",
+      "maintenant": "Fontsainte",
+      "pourquoi": "Quartier de Saint-Cyr-sur-Mer, la commune voisine.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074769891'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327802'",
+        "https://data.geopf.fr/annexes/gpu/documents/DU_200054807_A/3d0841039550457a0a87bb57879cdab4/200054807_padd_20260803_A.pdf#page=194"
+      ]
+    },
+    {
+      "ville": "la-ciotat",
+      "champ": "quartiers",
+      "avant": "Ceyreste",
+      "maintenant": "Fardeloup",
+      "pourquoi": "Ceyreste est une commune, avec sa propre page sur le site.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/13023?fields=nom,code,departement",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327854'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13028'",
+        "https://data.geopf.fr/annexes/gpu/documents/DU_200054807_A/3d0841039550457a0a87bb57879cdab4/200054807_padd_20260803_A.pdf#page=194"
+      ]
+    },
+    {
+      "ville": "la-ciotat",
+      "champ": "quartiers",
+      "avant": "Les Lecques",
+      "maintenant": "Virebelle",
+      "pourquoi": "Quartier de Saint-Cyr-sur-Mer, la commune voisine.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074769729'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327861'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13028'"
+      ]
+    },
+    {
+      "ville": "la-ciotat",
+      "champ": "nearbyCities",
+      "avant": "",
+      "maintenant": "Ceyreste",
+      "pourquoi": "Commune limitrophe absente de la liste des communes proches.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/13028?fields=nom,mairie,contour",
+        "https://geo.api.gouv.fr/communes/13023?fields=nom,mairie,contour"
+      ]
+    },
+    {
+      "ville": "cassis",
+      "champ": "population",
+      "avant": "7276",
+      "maintenant": "6583",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-13022"
+      ]
+    },
+    {
+      "ville": "cassis",
+      "champ": "quartiers",
+      "avant": "Les Calanques",
+      "maintenant": "Le Revestel",
+      "pourquoi": "Pas un quartier de Cassis : un massif, et le nom d'une avenue. La mairie liste ses quartiers est et ouest.",
+      "sources": [
+        "https://data.geopf.fr/geocodage/search?q=Les%20Calanques&citycode=13022",
+        "https://www.cassis.fr/gerer-mon-quotidien/transports-et-stationnements/se-deplacer-sans-voiture",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327725'"
+      ]
+    },
+    {
+      "ville": "cassis",
+      "champ": "quartiers",
+      "avant": "En-Vau",
+      "maintenant": "Les Janots",
+      "pourquoi": "La calanque d'En-Vau est sur le territoire de Marseille.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:detail_orographique&CQL_FILTER=cleabs='PAIOROGR0000002500005279'",
+        "https://www.cassis.fr/gerer-mon-quotidien/transports-et-stationnements/se-deplacer-sans-voiture",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327726'"
+      ]
+    },
+    {
+      "ville": "cassis",
+      "champ": "nearbyCities",
+      "avant": "",
+      "maintenant": "Ceyreste",
+      "pourquoi": "Commune limitrophe absente de la liste des communes proches.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/13022?fields=nom,mairie,contour",
+        "https://geo.api.gouv.fr/communes/13023?fields=nom,mairie,contour"
+      ]
+    },
+    {
+      "ville": "martigues",
+      "champ": "population",
+      "avant": "49077",
+      "maintenant": "48779",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-13056"
+      ]
+    },
+    {
+      "ville": "allauch",
+      "champ": "population",
+      "avant": "20000",
+      "maintenant": "21690",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-13002"
+      ]
+    },
+    {
+      "ville": "allauch",
+      "champ": "quartiers",
+      "avant": "La Millière",
+      "maintenant": "La Pounche",
+      "pourquoi": "Quartier de Marseille.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327366'",
+        "https://www.allauch.com/la-ville/conseils-de-quartier/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040326715'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13002'"
+      ]
+    },
+    {
+      "ville": "allauch",
+      "champ": "quartiers",
+      "avant": "La Cayolle",
+      "maintenant": "Pié d'Autry",
+      "pourquoi": "Quartier de Marseille.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327767'",
+        "https://www.allauch.com/la-ville/conseils-de-quartier/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040326665'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13002'"
+      ]
+    },
+    {
+      "ville": "allauch",
+      "champ": "quartiers",
+      "avant": "Saint-Loup",
+      "maintenant": "Les Bellons",
+      "pourquoi": "Quartier de Marseille, déjà cité dans la fiche de Marseille.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327375'",
+        "https://www.allauch.com/la-ville/conseils-de-quartier/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040326971'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13002'"
+      ]
+    },
+    {
+      "ville": "allauch",
+      "champ": "nearbyCities",
+      "avant": "",
+      "maintenant": "Plan-de-Cuques",
+      "pourquoi": "Commune limitrophe absente de la liste des communes proches.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/13002?fields=nom,mairie,contour",
+        "https://geo.api.gouv.fr/communes/13075?fields=nom,mairie,contour"
+      ]
+    },
+    {
+      "ville": "salon-de-provence",
+      "champ": "population",
+      "avant": "43024",
+      "maintenant": "44053",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-13103"
+      ]
+    },
+    {
+      "ville": "salon-de-provence",
+      "champ": "quartiers",
+      "avant": "Les Alpilles",
+      "maintenant": "Les Canourgues",
+      "pourquoi": "Aucun quartier de ce nom à Salon-de-Provence : seulement un boulevard.",
+      "sources": [
+        "https://data.geopf.fr/geocodage/search?q=Les%20Alpilles&citycode=13103",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13103'",
+        "https://www.salondeprovence.fr/vivre-ensemble/conseil-dinteret-de-quartiers/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040322407'"
+      ]
+    },
+    {
+      "ville": "salon-de-provence",
+      "champ": "quartiers",
+      "avant": "Bois de l'Aune",
+      "maintenant": "Les Bressons",
+      "pourquoi": "Lieu-dit d'Aix-en-Provence.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000220120398'",
+        "https://www.salondeprovence.fr/vivre-ensemble/conseil-dinteret-de-quartiers/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000334410584'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13103'"
+      ]
+    },
+    {
+      "ville": "salon-de-provence",
+      "champ": "quartiers",
+      "avant": "La Crémade",
+      "maintenant": "Les Blazots",
+      "pourquoi": "Aucun quartier de ce nom à Salon-de-Provence : seulement une impasse.",
+      "sources": [
+        "https://data.geopf.fr/geocodage/search?q=La%20Cr%C3%A9made&citycode=13103",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13103'",
+        "https://www.salondeprovence.fr/vivre-ensemble/conseil-dinteret-de-quartiers/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040322424'"
+      ]
+    },
+    {
+      "ville": "salon-de-provence",
+      "champ": "quartiers",
+      "avant": "Montauban",
+      "maintenant": "La Monaque",
+      "pourquoi": "Quartier de Grans, une commune voisine.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040323458'",
+        "https://www.salondeprovence.fr/vivre-ensemble/conseil-dinteret-de-quartiers/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000328061521'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13103'"
+      ]
+    },
+    {
+      "ville": "salon-de-provence",
+      "champ": "quartiers",
+      "avant": "Le Toulon",
+      "maintenant": "Le Talagard",
+      "pourquoi": "Nom introuvable à Salon-de-Provence : ni toponyme de l'IGN, ni quartier de l'INSEE (IRIS), ni voie ou lieu-dit de la Base adresse nationale.",
+      "sources": [
+        "https://data.geopf.fr/geocodage/search?q=Le%20Toulon&citycode=13103",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13103'",
+        "https://www.salondeprovence.fr/vivre-ensemble/conseil-dinteret-de-quartiers/"
+      ]
+    },
+    {
+      "ville": "saint-cyr-sur-mer",
+      "champ": "population",
+      "avant": "12000",
+      "maintenant": "11548",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-83112"
+      ]
+    },
+    {
+      "ville": "saint-cyr-sur-mer",
+      "champ": "quartiers",
+      "avant": "Portissol",
+      "maintenant": "Le Village",
+      "pourquoi": "Quartier de Sanary-sur-Mer.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770411'",
+        "https://www.saintcyrsurmer.fr/wp-content/uploads/2026/10/2-Projet-dAmenagement-et-de-Developpement-Durables-Revision-n%C2%B0-1-du-PLU-29092026.pdf",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='83112'"
+      ]
+    },
+    {
+      "ville": "saint-cyr-sur-mer",
+      "champ": "quartiers",
+      "avant": "La Baume",
+      "maintenant": "Les Baumelles",
+      "pourquoi": "Nom introuvable à Saint-Cyr-sur-Mer : ni toponyme de l'IGN, ni quartier de l'INSEE (IRIS), ni voie ou lieu-dit de la Base adresse nationale.",
+      "sources": [
+        "https://data.geopf.fr/geocodage/search?q=La%20Baume&citycode=83112",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='83112'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074769893'"
+      ]
+    },
+    {
+      "ville": "saint-cyr-sur-mer",
+      "champ": "quartiers",
+      "avant": "Le Baumaderie",
+      "maintenant": "La Banette",
+      "pourquoi": "Nom introuvable à Saint-Cyr-sur-Mer : ni toponyme de l'IGN, ni quartier de l'INSEE (IRIS), ni voie ou lieu-dit de la Base adresse nationale.",
+      "sources": [
+        "https://data.geopf.fr/geocodage/search?q=Le%20Baumaderie&citycode=83112",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='83112'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074769718'"
+      ]
+    },
+    {
+      "ville": "bandol",
+      "champ": "population",
+      "avant": "9000",
+      "maintenant": "8339",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-83009"
+      ]
+    },
+    {
+      "ville": "bandol",
+      "champ": "quartiers",
+      "avant": "La Gorguette",
+      "maintenant": "Pierreplane",
+      "pourquoi": "Quartier de Sanary-sur-Mer, la commune voisine.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000229554950'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='83123'",
+        "https://www.bandol.fr/wp-content/uploads/2025/06/3.-PLU-Bandol_OAP.pdf",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770256'"
+      ]
+    },
+    {
+      "ville": "bandol",
+      "champ": "quartiers",
+      "avant": "Beaucours",
+      "maintenant": "Vallongue",
+      "pourquoi": "Quartier de Sanary-sur-Mer, la commune voisine.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770410'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='83123'",
+        "https://www.bandol.fr/wp-content/uploads/2025/06/3.-PLU-Bandol_OAP.pdf",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770055'"
+      ]
+    },
+    {
+      "ville": "bandol",
+      "champ": "quartiers",
+      "avant": "Les Salettes",
+      "maintenant": "Le Bois Maurin",
+      "pourquoi": "Quartier de Carqueiranne.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770433'",
+        "https://www.bandol.fr/wp-content/uploads/2025/06/3.-PLU-Bandol_OAP.pdf",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770049'"
+      ]
+    },
+    {
+      "ville": "gemenos",
+      "champ": "population",
+      "avant": "7000",
+      "maintenant": "6462",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-13042"
+      ]
+    },
+    {
+      "ville": "gemenos",
+      "champ": "quartiers",
+      "avant": "Les Montagnes",
+      "maintenant": "Saint-Jean de Garguier",
+      "pourquoi": "Nom introuvable à Gémenos : ni toponyme de l'IGN, ni quartier de l'INSEE (IRIS), ni voie ou lieu-dit de la Base adresse nationale.",
+      "sources": [
+        "https://data.geopf.fr/geocodage/search?q=Les%20Montagnes&citycode=13042",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13042'",
+        "https://www.mairie-gemenos.fr/images/gemenos_infos_pdf/20230301-GI-mars-BD.pdf",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040326887'"
+      ]
+    },
+    {
+      "ville": "gemenos",
+      "champ": "quartiers",
+      "avant": "La Foux",
+      "maintenant": "La Culasse",
+      "pourquoi": "Nom introuvable à Gémenos : ni toponyme de l'IGN, ni quartier de l'INSEE (IRIS), ni voie ou lieu-dit de la Base adresse nationale.",
+      "sources": [
+        "https://data.geopf.fr/geocodage/search?q=La%20Foux&citycode=13042",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13042'",
+        "https://www.mairie-gemenos.fr/images/gemenos_infos_pdf/20230301-GI-mars-BD.pdf",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040326893'"
+      ]
+    },
+    {
+      "ville": "gemenos",
+      "champ": "quartiers",
+      "avant": "Font de Mai",
+      "maintenant": "Les Craux",
+      "pourquoi": "Lieu-dit d'Aubagne, la commune voisine.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040326952'",
+        "https://www.mairie-gemenos.fr/images/gemenos_infos_pdf/20230301-GI-mars-BD.pdf",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040326896'"
+      ]
+    },
+    {
+      "ville": "sanary-sur-mer",
+      "champ": "population",
+      "avant": "18000",
+      "maintenant": "18779",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-83123"
+      ]
+    },
+    {
+      "ville": "sanary-sur-mer",
+      "champ": "quartiers",
+      "avant": "La Gare",
+      "maintenant": "La Gorguette",
+      "pourquoi": "Aucun quartier de ce nom : ni toponyme de l'IGN, ni quartier de l'INSEE (IRIS), ni comité de quartier de la mairie, seulement une route.",
+      "sources": [
+        "https://data.geopf.fr/geocodage/search?q=La%20Gare&citycode=83123",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='83123'",
+        "https://www.sanarysurmer.com/vie-de-la-commune/devenez-acteur-de-votre-quartier/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000229554950'"
+      ]
+    },
+    {
+      "ville": "sanary-sur-mer",
+      "champ": "quartiers",
+      "avant": "Les Playes",
+      "maintenant": "La Cride",
+      "pourquoi": "Quartier de Six-Fours-les-Plages.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770374'",
+        "https://www.sanarysurmer.com/vie-de-la-commune/devenez-acteur-de-votre-quartier/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770409'"
+      ]
+    },
+    {
+      "ville": "sanary-sur-mer",
+      "champ": "quartiers",
+      "avant": "Saint-Nazaire",
+      "maintenant": "Les Picotières",
+      "pourquoi": "Nom de l'église de Sanary-sur-Mer, pas d'un quartier.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_activite_ou_d_interet&CQL_FILTER=cleabs='SURFACTI0000000074664509'",
+        "https://www.sanarysurmer.com/vie-de-la-commune/devenez-acteur-de-votre-quartier/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770401'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='83123'"
+      ]
+    },
+    {
+      "ville": "six-fours-les-plages",
+      "champ": "population",
+      "avant": "35000",
+      "maintenant": "37666",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-83129"
+      ]
+    },
+    {
+      "ville": "six-fours-les-plages",
+      "champ": "coordonnées",
+      "avant": "43.1017, 5.8363",
+      "maintenant": "43.0933, 5.8393",
+      "pourquoi": "Le point était à 1,0 km de la mairie.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/83129?fields=nom,mairie"
+      ]
+    },
+    {
+      "ville": "six-fours-les-plages",
+      "champ": "quartiers",
+      "avant": "Les Laurons",
+      "maintenant": "Les Lônes",
+      "pourquoi": "Quartier de Martigues.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040326863'",
+        "https://www.ville-six-fours.fr/ma-mairie/vie-municipale/les-mairies-annexes/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770383'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='83129'"
+      ]
+    },
+    {
+      "ville": "six-fours-les-plages",
+      "champ": "quartiers",
+      "avant": "La Tour Fondue",
+      "maintenant": "Le Rayolet",
+      "pourquoi": "Quartier d'Hyères, sur la presqu'île de Giens.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770745'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770661'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='83129'"
+      ]
+    },
+    {
+      "ville": "six-fours-les-plages",
+      "champ": "quartiers",
+      "avant": "Bonnegrace",
+      "maintenant": "Bonnegrâce",
+      "pourquoi": "Accent manquant.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770392'"
+      ]
+    },
+    {
+      "ville": "six-fours-les-plages",
+      "champ": "nearbyCities",
+      "avant": "",
+      "maintenant": "La Seyne-sur-Mer",
+      "pourquoi": "Commune limitrophe absente de la liste des communes proches.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/83129?fields=nom,mairie,contour",
+        "https://geo.api.gouv.fr/communes/83126?fields=nom,mairie,contour"
+      ]
+    },
+    {
+      "ville": "ceyreste",
+      "champ": "population",
+      "avant": "3600",
+      "maintenant": "4888",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-13023"
+      ]
+    },
+    {
+      "ville": "ceyreste",
+      "champ": "coordonnées",
+      "avant": "43.21, 5.64",
+      "maintenant": "43.2143, 5.6318",
+      "pourquoi": "Le point était à 0,8 km de la mairie.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/13023?fields=nom,mairie"
+      ]
+    },
+    {
+      "ville": "ceyreste",
+      "champ": "quartiers",
+      "avant": "Les Baumelles",
+      "maintenant": "Maougavi",
+      "pourquoi": "Quartier de Saint-Cyr-sur-Mer.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074769893'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327711'",
+        "https://data.geopf.fr/annexes/gpu/documents/DU_200054807_A/3d0841039550457a0a87bb57879cdab4/200054807_padd_20260803_A.pdf#page=181"
+      ]
+    },
+    {
+      "ville": "ceyreste",
+      "champ": "quartiers",
+      "avant": "Le Défends",
+      "maintenant": "Mauregard",
+      "pourquoi": "Lieu-dit de La Cadière-d'Azur.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000223384219'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327704'",
+        "https://data.geopf.fr/annexes/gpu/documents/DU_200054807_A/3d0841039550457a0a87bb57879cdab4/200054807_padd_20260803_A.pdf#page=182"
+      ]
+    },
+    {
+      "ville": "ceyreste",
+      "champ": "quartiers",
+      "avant": "La Pauline",
+      "maintenant": "Sainte-Brigitte",
+      "pourquoi": "Quartier de La Garde.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074769963'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327818'"
+      ]
+    },
+    {
+      "ville": "ceyreste",
+      "champ": "quartiers",
+      "avant": "Les Barles",
+      "maintenant": "Magarane",
+      "pourquoi": "Quartier de Carnoux-en-Provence.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327531'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327703'",
+        "https://data.geopf.fr/annexes/gpu/documents/DU_200054807_A/3d0841039550457a0a87bb57879cdab4/200054807_padd_20260803_A.pdf#page=181"
+      ]
+    },
+    {
+      "ville": "la-seyne-sur-mer",
+      "champ": "population",
+      "avant": "64000",
+      "maintenant": "64675",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-83126"
+      ]
+    },
+    {
+      "ville": "la-seyne-sur-mer",
+      "champ": "quartiers",
+      "avant": "Fabregas",
+      "maintenant": "Fabrégas",
+      "pourquoi": "Accent manquant.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770695'"
+      ]
+    },
+    {
+      "ville": "la-seyne-sur-mer",
+      "champ": "quartiers",
+      "avant": "Bregaillon",
+      "maintenant": "Brégaillon",
+      "pourquoi": "Accent manquant.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770362'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='83126'"
+      ]
+    },
+    {
+      "ville": "hyeres",
+      "champ": "population",
+      "avant": "57000",
+      "maintenant": "56056",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-83069"
+      ]
+    },
+    {
+      "ville": "hyeres",
+      "champ": "quartiers",
+      "avant": "Le Pradet",
+      "maintenant": "L'Ayguade",
+      "pourquoi": "Le Pradet est une commune, pas un quartier d'Hyères.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/83098?fields=nom,code,departement",
+        "https://hyeres.fr/fractions-et-quartiers/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770269'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='83069'"
+      ]
+    },
+    {
+      "ville": "hyeres",
+      "champ": "quartiers",
+      "avant": "La Sauvette",
+      "maintenant": "Les Borrels",
+      "pourquoi": "Aucun quartier de ce nom : la mairie appelle ainsi un cours d'eau.",
+      "sources": [
+        "https://hyeres.fr/amelioration-du-reseau-pluvial-de-la-sauvette/",
+        "https://hyeres.fr/fractions-et-quartiers/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='83069'"
+      ]
+    },
+    {
+      "ville": "hyeres",
+      "champ": "nearbyCities",
+      "avant": "",
+      "maintenant": "La Valette-du-Var",
+      "pourquoi": "La plus proche des 19 villes manquait à la liste des communes proches.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/83069?fields=nom,mairie,contour",
+        "https://geo.api.gouv.fr/communes/83144?fields=nom,mairie,contour"
+      ]
+    },
+    {
+      "ville": "la-valette-du-var",
+      "champ": "population",
+      "avant": "23500",
+      "maintenant": "24031",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-83144"
+      ]
+    },
+    {
+      "ville": "la-valette-du-var",
+      "champ": "quartiers",
+      "avant": "Saint-Roch",
+      "maintenant": "Baudouvin",
+      "pourquoi": "Quartier de Toulon.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770185'",
+        "https://www.lavalette83.fr/wp-content/uploads/2025/10/CYPRES_DICRIM2025_A5_Valette-V2.pdf",
+        "https://www.lavalette83.fr/wp-content/uploads/2021/01/1.REGLEMENT-PLU-20.11.2020.pdf",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074769826'"
+      ]
+    },
+    {
+      "ville": "la-valette-du-var",
+      "champ": "quartiers",
+      "avant": "Les Ours",
+      "maintenant": "Les Espaluns",
+      "pourquoi": "Nom introuvable à La Valette-du-Var : ni toponyme de l'IGN, ni quartier de l'INSEE (IRIS), ni voie ou lieu-dit de la Base adresse nationale.",
+      "sources": [
+        "https://data.geopf.fr/geocodage/search?q=Les%20Ours&citycode=83144",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='83144'",
+        "https://www.lavalette83.fr/wp-content/uploads/2021/01/1.REGLEMENT-PLU-20.11.2020.pdf",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074769969'"
+      ]
+    },
+    {
+      "ville": "la-valette-du-var",
+      "champ": "quartiers",
+      "avant": "Pont-Major",
+      "maintenant": "Sainte-Claire",
+      "pourquoi": "Nom introuvable à La Valette-du-Var : ni toponyme de l'IGN, ni quartier de l'INSEE (IRIS), ni voie ou lieu-dit de la Base adresse nationale.",
+      "sources": [
+        "https://data.geopf.fr/geocodage/search?q=Pont-Major&citycode=83144",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='83144'",
+        "https://www.lavalette83.fr/wp-content/uploads/2023/04/VALETTE23-VmagMAI-266-MeLIGNE.pdf",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000074770142'"
+      ]
+    },
+    {
+      "ville": "la-valette-du-var",
+      "champ": "quartiers",
+      "avant": "La Pomme",
+      "maintenant": "Les Favières",
+      "pourquoi": "Quartier de Marseille.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040327387'",
+        "https://www.lavalette83.fr/wp-content/uploads/2025/10/CYPRES_DICRIM2025_A5_Valette-V2.pdf",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000231192071'"
+      ]
+    },
+    {
+      "ville": "plan-de-cuques",
+      "champ": "population",
+      "avant": "11000",
+      "maintenant": "11883",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-13075"
+      ]
+    },
+    {
+      "ville": "plan-de-cuques",
+      "champ": "coordonnées",
+      "avant": "43.3356, 5.4961",
+      "maintenant": "43.3456, 5.4619",
+      "pourquoi": "Le point était à 3,0 km de la mairie, dans la commune d’Allauch.",
+      "sources": [
+        "https://geo.api.gouv.fr/communes/13075?fields=nom,mairie"
+      ]
+    },
+    {
+      "ville": "plan-de-cuques",
+      "champ": "quartiers",
+      "avant": "La Pounche",
+      "maintenant": "La Montade",
+      "pourquoi": "Quartier d'Allauch, la commune voisine.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040326715'",
+        "https://www.allauch.com/la-ville/conseils-de-quartier/",
+        "https://www.plandecuques.fr/sites/default/files/media/downloads/reflets_n09.pdf",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040326336'"
+      ]
+    },
+    {
+      "ville": "plan-de-cuques",
+      "champ": "quartiers",
+      "avant": "Font Obscure",
+      "maintenant": "Les Madets",
+      "pourquoi": "Nom d'un parc de Marseille ; aucun lieu de ce nom à Plan-de-Cuques.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_activite_ou_d_interet&CQL_FILTER=cleabs='SURFACTI0000000040212104'",
+        "https://data.geopf.fr/geocodage/search?q=Font%20Obscure&citycode=13075",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040326745'",
+        "https://data.geopf.fr/annexes/gpu/documents/DU_200054807_A/3d0841039550457a0a87bb57879cdab4/200054807_padd_20260803_A.pdf#page=157"
+      ]
+    },
+    {
+      "ville": "plan-de-cuques",
+      "champ": "quartiers",
+      "avant": "Les Quatre Saisons",
+      "maintenant": "Les Mourgues",
+      "pourquoi": "Nom introuvable à Plan-de-Cuques : ni toponyme de l'IGN, ni quartier de l'INSEE (IRIS), ni voie ou lieu-dit de la Base adresse nationale.",
+      "sources": [
+        "https://data.geopf.fr/geocodage/search?q=Les%20Quatre%20Saisons&citycode=13075",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13075'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040326719'",
+        "https://data.geopf.fr/annexes/gpu/documents/DU_200054807_A/3d0841039550457a0a87bb57879cdab4/200054807_padd_20260803_A.pdf#page=159"
+      ]
+    },
+    {
+      "ville": "plan-de-cuques",
+      "champ": "quartiers",
+      "avant": "Saint-Jean",
+      "maintenant": "Les Naudins",
+      "pourquoi": "Nom introuvable à Plan-de-Cuques : ni toponyme de l'IGN, ni quartier de l'INSEE (IRIS), ni voie ou lieu-dit de la Base adresse nationale.",
+      "sources": [
+        "https://data.geopf.fr/geocodage/search?q=Saint-Jean&citycode=13075",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13075'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040326337'",
+        "https://data.geopf.fr/annexes/gpu/documents/DU_200054807_A/3d0841039550457a0a87bb57879cdab4/200054807_padd_20260803_A.pdf#page=157"
+      ]
+    },
+    {
+      "ville": "gardanne",
+      "champ": "population",
+      "avant": "20000",
+      "maintenant": "21300",
+      "pourquoi": "Population municipale : populations de référence 2025 de l’INSEE, publiées le 17/12/2026.",
+      "sources": [
+        "https://api.insee.fr/melodi/data/DS_POPULATIONS_REFERENCE?GEO=COM-13041"
+      ]
+    },
+    {
+      "ville": "gardanne",
+      "champ": "quartiers",
+      "avant": "Vieux Gardanne",
+      "maintenant": "Vieille ville",
+      "pourquoi": "La mairie et l'INSEE (IRIS « Vieille Ville-Cativel ») disent « vieille ville ».",
+      "sources": [
+        "https://www.ville-gardanne.fr/culture-et-tourisme/tourisme/patrimoine-et-balades/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13041'"
+      ]
+    },
+    {
+      "ville": "gardanne",
+      "champ": "quartiers",
+      "avant": "Biver-les-Pins",
+      "maintenant": "Notre-Dame",
+      "pourquoi": "Nom introuvable à Gardanne ; le quartier de Biver, déjà cité, existe bien.",
+      "sources": [
+        "https://data.geopf.fr/geocodage/search?q=Biver-les-Pins&citycode=13041",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13041'",
+        "https://www.ville-gardanne.fr/vivre-a-gardanne/equipements-sportifs/les-installations-en-acces-libre/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040324841'"
+      ]
+    },
+    {
+      "ville": "gardanne",
+      "champ": "quartiers",
+      "avant": "La Barque",
+      "maintenant": "Le Pesquier",
+      "pourquoi": "Lieu-dit de Fuveau, une commune voisine.",
+      "sources": [
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040324456'",
+        "https://www.ville-gardanne.fr/vivre-a-gardanne/equipements-sportifs/les-installations-en-acces-libre/",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=BDTOPO_V3:zone_d_habitation&CQL_FILTER=cleabs='PAIHABIT0000000040325221'",
+        "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&TYPENAMES=STATISTICALUNITS.IRIS:contours_iris&CQL_FILTER=code_insee='13041'"
+      ]
+    }
+  ]
+}

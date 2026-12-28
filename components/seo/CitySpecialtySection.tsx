@@ -24,7 +24,7 @@ export function CitySpecialtySection({ city }: Props) {
             <p className="text-text-muted text-base leading-relaxed">{city.specialty}</p>
             {city.localEconomy ? (
               <p className="mt-4 text-sm text-text-muted/80 leading-relaxed">
-                <span className="font-semibold text-dark">Economia local : </span>
+                <span className="font-semibold text-dark">Economia local: </span>
                 {city.localEconomy}
               </p>
             ) : null}

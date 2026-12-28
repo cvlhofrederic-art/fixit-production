@@ -55,7 +55,7 @@ function hasEndOfMonth(raw: string): boolean {
 /**
  * Détecte « comptant à réception » / « pronto pagamento » / « immédiat ».
  */
-function isImmediate(raw: string): boolean {
+export function isImmediate(raw: string): boolean {
   return /comptant|r[ée]ception|pronto|imm[ée]diat|immediate|on\s+receipt/i.test(raw)
 }
 

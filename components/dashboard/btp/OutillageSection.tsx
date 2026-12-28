@@ -3,13 +3,13 @@
 import { useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
-import { useOutillage } from './outillage/useOutillage'
+import { useOutillage } from '@/hooks/dashboard/useOutillage'
+import { messageErreurOutillage } from '@/lib/btp/outillage-textes'
 import { OngletVerification } from './outillage/OngletVerification'
 import { OngletRepertoire } from './outillage/OngletRepertoire'
 import { OngletHistorique } from './outillage/OngletHistorique'
 import { OngletViaturas } from './outillage/OngletViaturas'
 import { OngletLocais } from './outillage/OngletLocais'
-import { messageErreurOutillage } from './outillage/textes'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // OUTILLAGE ET VÉHICULES (société BTP), 26/11/2026 — demande de Frédéric : un répertoire des outils et véhicules de

@@ -37,7 +37,7 @@ export const SERVICE_KEYWORDS: ServiceKeywords[] = [
   {
     slug: 'maconnerie',
     fr: ['Maçonnerie', 'maçon', 'mur', 'muret', 'dalle béton', 'chape béton', 'chape', 'fondation', 'enduit extérieur', 'parpaings', 'brique', 'démolition', 'ouverture mur porteur', 'IPN', 'linteau', 'escalier béton', 'cheminée béton'],
-    pt: ['Alvenaria', 'pedreiro', 'parede', 'muro', 'laje betão', 'chapa betão', 'chapa de betão', 'fundação', 'reboco exterior', 'blocos', 'tijolo', 'demolição', 'abertura parede', 'lintel', 'escada betão'],
+    pt: ['Alvenaria', 'pedreiro', 'parede', 'muro', 'laje betão', 'betonilha', 'fundação', 'reboco exterior', 'blocos', 'tijolo', 'demolição', 'abertura parede', 'lintel', 'escada betão'],
   },
   {
     slug: 'menuiserie',
@@ -47,7 +47,7 @@ export const SERVICE_KEYWORDS: ServiceKeywords[] = [
   {
     slug: 'toiture',
     fr: ['Toiture', 'couvreur', 'toit', 'tuile', 'ardoise', 'fuite toiture', 'infiltration', 'gouttière', 'zinguerie', 'velux', 'fenêtre de toit', 'charpente', 'démoussage toiture', 'étanchéité toit'],
-    pt: ['Telhado', 'telhadista', 'telha', 'ardósia', 'infiltração', 'caleira', 'velux', 'janela telhado', 'estrutura', 'impermeabilização telhado', 'limpeza telhado'],
+    pt: ['Telhado', 'telhador', 'telha', 'ardósia', 'infiltração', 'caleira', 'velux', 'janela telhado', 'estrutura', 'impermeabilização telhado', 'limpeza telhado'],
   },
   {
     slug: 'climatisation',
@@ -97,12 +97,12 @@ export const SERVICE_KEYWORDS: ServiceKeywords[] = [
   {
     slug: 'carrelage',
     fr: ['Carrelage', 'carreleur', 'pose carrelage', 'faïence', 'joint carrelage', 'mosaïque', 'grès cérame', 'remplacement carrelage', 'carrelage salle de bain', 'carrelage cuisine'],
-    pt: ['Azulejos', 'ladrilhador', 'colocação azulejos', 'revestimento cerâmico', 'juntas azulejos', 'mosaico', 'grês', 'azulejo casa de banho', 'azulejo cozinha'],
+    pt: ['Azulejos', 'ladrilhador', 'colocação azulejos', 'revestimento cerâmico', 'juntas azulejos', 'mosaico', 'grés', 'azulejo casa de banho', 'azulejo cozinha'],
   },
   {
     slug: 'diagnostic',
     fr: ['Diagnostic', 'diagnostic immobilier', 'DPE', 'amiante', 'plomb', 'termites', 'électrique', 'gaz', 'audit énergétique'],
-    pt: ['Diagnóstico', 'certificação energética', 'DPE', 'amianto', 'chumbo', 'térmitas', 'auditoria energética'],
+    pt: ['Diagnóstico', 'certificação energética', 'certificado energético', 'amianto', 'chumbo', 'térmitas', 'auditoria energética'],
   },
   {
     slug: 'nettoyage-travaux',
@@ -122,7 +122,7 @@ export const SERVICE_KEYWORDS: ServiceKeywords[] = [
   {
     slug: 'plaquiste',
     fr: ['Plaquiste', 'placo', 'cloison placo', 'faux plafond', 'doublage', 'isolation placo', 'BA13'],
-    pt: ['Pladur', 'gesso cartonado', 'parede pladur', 'teto falso', 'duplagem', 'isolamento pladur'],
+    pt: ['Pladur', 'gesso cartonado', 'parede pladur', 'teto falso', 'revestimento de paredes', 'isolamento pladur'],
   },
   {
     slug: 'piscine',
@@ -142,7 +142,7 @@ export const SERVICE_KEYWORDS: ServiceKeywords[] = [
   {
     slug: 'debouchage',
     fr: ['Débouchage', 'canalisation bouchée', 'évier bouché', 'WC bouché', 'douche bouchée', 'furet', 'hydrocurage', 'pompage fosse'],
-    pt: ['Desentupimento', 'cano entupido', 'pia entupida', 'sanita entupida', 'ducha entupida', 'limpeza fossa', 'desobstrução tubagem'],
+    pt: ['Desentupimento', 'cano entupido', 'pia entupida', 'sanita entupida', 'duche entupido', 'limpeza fossa', 'desobstrução tubagem'],
   },
   {
     slug: 'metallerie',
@@ -176,7 +176,8 @@ export function searchServices(query: string, locale: 'fr' | 'pt', limit = 10): 
     return out.slice(0, limit)
   }
 
-  const q = norm(raw)
+  // « telhadista » est absent de Priberam et « ducha » est brésilien : des visiteurs les tapent, la page ne les affiche jamais.
+  const q = norm(raw).replace(/^telhadi.*/, 'telhador').replace(/^ducha.*/, 'duche')
   for (const cat of SERVICE_KEYWORDS) {
     const list = locale === 'pt' ? cat.pt : cat.fr
     if (!list.length) continue

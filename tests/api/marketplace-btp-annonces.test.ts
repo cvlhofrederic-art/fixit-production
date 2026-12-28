@@ -69,6 +69,21 @@ describe('GET /api/marketplace-btp — mes annonces', () => {
     expect(res.status).toBe(401)
   })
 
+  // 26/12/2026 : la liste publique se lit sans connexion et reste dans les caches partagés. Aucun écran n'y montrait le
+  // téléphone du vendeur, prérempli depuis sa fiche.
+  it('liste publique : sans le téléphone des vendeurs, le reste inchangé', async () => {
+    const lue = { id: ANNONCE, title: 'Mini-pelle 2,5 t', status: 'active', vendeur_nom: 'Entreprise Exemple' }
+    base().repondre = () => ({ data: [{ ...lue, vendeur_phone: '0600000000' }], error: null })
+    const res = await GET(new NextRequest('https://vitfix.io/api/marketplace-btp'))
+    expect((await res.json()).listings).toEqual([lue])
+  })
+
+  it('avec la session : mon téléphone reste dans mes annonces, le formulaire le reprend', async () => {
+    base().repondre = () => ({ data: [{ id: ANNONCE, vendeur_phone: '0600000000' }], error: null })
+    const res = await GET(new NextRequest(`https://vitfix.io/api/marketplace-btp?user_id=${MOI}`, { headers: AVEC_SESSION }))
+    expect((await res.json()).listings).toEqual([{ id: ANNONCE, vendeur_phone: '0600000000' }])
+  })
+
   it('liste publique : en-tête de cache inchangé', async () => {
     const res = await GET(new NextRequest('https://vitfix.io/api/marketplace-btp?categorie=mini_engins'))
     expect(res.status).toBe(200)

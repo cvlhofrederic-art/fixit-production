@@ -19,9 +19,9 @@ import { test, expect, type Page } from '@playwright/test'
 // wrapper namespace avant toute assertion.
 // On navigue explicitement vers le chemin locale-préfixé /fr/. Sans préfixe,
 // le middleware i18n négocie la locale via Accept-Language : Chrome headless
-// (Playwright) envoie en-US → redirect vers /en/syndic/dev/tokens qui n'existe
-// pas (404). Le préfixe /fr/ explicite évite cette négociation et matche la
-// route servie (DEFAULT_LOCALE = 'fr').
+// (Playwright) envoie en-US → redirect vers /pt/syndic/dev/tokens (page
+// inexistante en anglais). Le préfixe /fr/ explicite évite cette négociation
+// et matche la route servie (DEFAULT_LOCALE = 'fr').
 async function gotoTokens(page: Page) {
   await page.goto('/fr/syndic/dev/tokens/', { waitUntil: 'domcontentloaded', timeout: 120_000 })
   await page.locator('#syndic-dashboard-v54').waitFor({ state: 'attached', timeout: 60_000 })

@@ -412,7 +412,7 @@ describe('routes SEO : pré-rendues au build et servies telles quelles par le Wo
     const erreurs = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     try {
       expect(await cache.get('/pt/servicos/canalizador-porto', 'cache')).toMatchObject({ value: { type: 'app' } })
-      expect(lireAsset).toHaveBeenCalledWith('http://assets.local/cdn-cgi/_next_cache/build-test/pt/servicos/canalizador-porto.cache')
+      expect(lireAsset).toHaveBeenCalledWith('http://assets.local/cdn-cgi/_next_cache/build-test/pt/servicos/canalizador-porto.cache', { redirect: 'manual' })
       // Slug inconnu rendu à la demande, cache fetch : l'écriture est demandée à chaque requête.
       await cache.set('/pt/servicos/zzz-zzz', { type: 'app' }, 'cache')
       await cache.delete('/pt/servicos/zzz-zzz')

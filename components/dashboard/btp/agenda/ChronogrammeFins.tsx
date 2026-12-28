@@ -9,12 +9,15 @@
 
 import { chronogrammeFins, libelleEcheance, type JalonChantier } from '@/lib/btp/agenda-regles'
 import { semaineParDefaut } from '@/lib/btp/calendrier-obra'
+import type { PaysObra } from '@/lib/btp/jours-feries'
 import { dateLisible } from '@/lib/agenda/dates'
 
 interface ChronogrammeFinsProps {
   chantiers: readonly JalonChantier[]
   aujourdhui: string
   isPt: boolean
+  /** Pays de la société : fériés d'une obra dont le code postal ne dit pas le pays. */
+  pays: PaysObra
   dateLocale: string
   onOuvrir: (jalon: JalonChantier, x: number, y: number) => void
 }
@@ -27,9 +30,9 @@ function couleurEcheance(jours: number): { fond: string; texte: string; barre: s
   return { fond: 'var(--tv-green-light, #DCFCE7)', texte: 'var(--tv-green, #166534)', barre: 'var(--tv-av-g, #16A34A)' }
 }
 
-export default function ChronogrammeFins({ chantiers, aujourdhui, isPt, dateLocale, onOuvrir }: ChronogrammeFinsProps) {
-  // Retard et avancement en jours de travail de chaque obra (fériés de son pays, sinon de la langue de l'écran).
-  const lignes = chronogrammeFins(chantiers, aujourdhui, isPt ? 'PT' : 'FR')
+export default function ChronogrammeFins({ chantiers, aujourdhui, isPt, pays, dateLocale, onOuvrir }: ChronogrammeFinsProps) {
+  // Retard et avancement en jours de travail de chaque obra (fériés de son pays, sinon de celui de la société).
+  const lignes = chronogrammeFins(chantiers, aujourdhui, pays)
   const court = (cle: string) => dateLisible(cle, dateLocale, { day: 'numeric', month: 'short' })
   return (
     <div className="v5-card" style={{ marginBottom: 16 }}>
