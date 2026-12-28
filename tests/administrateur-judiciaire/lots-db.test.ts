@@ -221,7 +221,7 @@ describe('enregistrerCle', () => {
 
   it('refuse un code déjà pris, et le lot d’un autre syndicat : rien n’est écrit', async () => {
     await enregistrerCle('C1', ASCENSEUR)
-    expect(await refus(enregistrerCle('C1', ASCENSEUR))).toBe('La clé « 002 » existe déjà dans ce syndicat.')
+    expect(await refus(enregistrerCle('C1', ASCENSEUR))).toBe('La clé «\u00A0002\u00A0» existe déjà dans ce syndicat.')
     expect(await refus(enregistrerCle('C1', { ...ASCENSEUR, code: '003', lots: [{ lotId: 'L9', tantiemes: 10 }] }))).toContain('n’appartient pas à ce syndicat')
     expect(await ajDb.clesRepartition.count()).toBe(1)
   })
@@ -312,6 +312,13 @@ describe('rattacherCoproprietaire', () => {
     expect(compte.id).toBe('c1')
     expect(position.compteId).toBe('c1')
     expect(await ajDb.comptesCoproprietaires.count()).toBe(2)
+  })
+
+  it('l’annonce du compte refuse un lot qui a déjà un copropriétaire, sorti excepté (décision du 22/12/2026)', async () => {
+    await d2()
+    expect(await refus(lireCompteDuRattachement('C1', 'L3', 'i1'))).toBe('Ce lot a déjà un copropriétaire\u00A0: indivision, démembrement et vente ne se saisissent pas encore ici.')
+    await ajDb.positions.update('p3', { dateSortie: '2026-12-15', statut: 'Sorti' })
+    expect(await lireCompteDuRattachement('C1', 'L3', 'i1')).toMatchObject({ existant: { id: 'c1' } })
   })
 
   it('refuse un lot déjà tenu, une personne inconnue, le lot d’un autre syndicat : rien n’est écrit', async () => {
@@ -424,7 +431,7 @@ describe('rattachement : date d’entrée postérieure au jour (relecture du 19/
     await d2({ sansLot3: true })
     const avant = { positions: await ajDb.positions.count(), comptes: await ajDb.comptesCoproprietaires.count(), journal: await ajDb.activityLog.count() }
     expect(await refus(rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i3', dateEntree: '2062-12-19' }, JOUR))).toBe(
-      'Date d’entrée postérieure à ce jour (19/12/2026) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.',
+      'Date d’entrée postérieure à ce jour (19/12/2026)\u00A0: un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.',
     )
     expect({ positions: await ajDb.positions.count(), comptes: await ajDb.comptesCoproprietaires.count(), journal: await ajDb.activityLog.count() }).toEqual(avant)
     expect((await rattacherCoproprietaire('C1', { lotId: 'L3', identiteId: 'i3', dateEntree: '2026-12-19' }, JOUR)).position.dateEntree).toBe('2026-12-19')
@@ -453,7 +460,7 @@ describe('« Écrire l’appel » sur une clé saisie à la main', () => {
     const cle = await enregistrerCle('C1', { code: '001', libelle: 'Charges communes générales', baseDeclaree: null, lots })
     await appelSur(cle.id)
     expect(await refus(ecrire())).toBe(
-      'Appel non écrit : Clé 001 : lot 3 absent de la clé ; sa part serait appelée aux autres lots. L’ajouter à la clé dans « Lots & copropriétaires ».',
+      'Appel non écrit\u00A0: Clé 001\u00A0: lot 3 absent de la clé\u00A0; sa part serait appelée aux autres lots. L’ajouter à la clé dans «\u00A0Lots & copropriétaires\u00A0».',
     )
     expect(await etat()).toEqual({ pieces: 0, appelees: 0 })
     await enregistrerCle('C1', { code: '001', libelle: 'Charges communes générales', baseDeclaree: null, lots: [...lots, { lotId: 'L3', tantiemes: 200 }] }, { id: cle.id })
@@ -465,7 +472,7 @@ describe('« Écrire l’appel » sur une clé saisie à la main', () => {
     const cle = await enregistrerCle('C1', { ...ASCENSEUR_800, baseDeclaree: 1000 })
     await appelSur(cle.id)
     expect(await refus(ecrire())).toBe(
-      'Appel non écrit : Clé 002 : ses lots totalisent 800 tantièmes pour une base déclarée de 1\u00A0000 ; l’appel serait réparti sur 800. Corriger la clé ou sa base déclarée dans « Lots & copropriétaires ».',
+      'Appel non écrit\u00A0: Clé 002\u00A0: ses lots totalisent 800 tantièmes pour une base déclarée de 1\u00A0000\u00A0; l’appel serait réparti sur 800. Corriger la clé ou sa base déclarée dans «\u00A0Lots & copropriétaires\u00A0».',
     )
     expect(await etat()).toEqual({ pieces: 0, appelees: 0 })
     await enregistrerCle('C1', { ...ASCENSEUR_800, baseDeclaree: 800 }, { id: cle.id })

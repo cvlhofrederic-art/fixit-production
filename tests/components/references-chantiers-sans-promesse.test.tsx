@@ -26,6 +26,8 @@ import { toast } from 'sonner'
 import { LanguageProvider } from '@/lib/i18n/context'
 import type { Artisan } from '@/lib/types'
 import CarnetDeVisiteSection from '@/components/dashboard/CarnetDeVisiteSection'
+import ReferencesFinal from '@/components/dashboard/final/referencias/ReferencesFinal'
+import { toutOuvrir } from '../helpers/ecran-final'
 
 const ARTISAN = {
   id: 'art-1', user_id: 'usr-1', company_name: 'Construções Ribeiro, Lda', slug: 'construcoes-ribeiro', categories: [],
@@ -90,6 +92,23 @@ describe('Références chantiers, écran V5 (artisan et société BTP) : aucune 
       })
     }
   }
+})
+
+describe('Références de chantier, design final (société BTP) : aucune publication promise', () => {
+  const ATTENDU = {
+    fr: { astuce: "Ces références restent dans votre espace pro : elles n'apparaissent pas sur votre profil public.", lien: 'profil public' },
+    pt: { astuce: 'Estas referências ficam no seu espaço profissional: não aparecem no seu perfil público.', lien: 'perfil público' },
+  } as const
+
+  it.each([['fr', true], ['fr', false], ['pt', true], ['pt', false]] as const)('%s, avec des références : %s', async (locale, remplie) => {
+    if (remplie) localStorage.setItem('fixit_portfolio_art-1', JSON.stringify(REALISATIONS))
+    render(<LanguageProvider initialLocale={locale}><ReferencesFinal artisan={{ ...ARTISAN, fiche_societe_id: 'fiche-societe', conditions_intervention: null } as Artisan} droits={toutOuvrir} aller={() => {}} /></LanguageProvider>)
+    await laisserPasser()
+    const lien = screen.getByRole('link', { name: ATTENDU[locale].lien })
+    expect(texteEntier(lien.closest('p'))).toContain(ATTENDU[locale].astuce)
+    expect(screen.queryAllByRole('figure')).toHaveLength(remplie ? 1 : 0)
+    expect(promessesAffichees()).toEqual([])
+  })
 })
 
 describe('Références chantiers, ancien écran (conciergerie, gestionnaire) : aucune publication promise', () => {

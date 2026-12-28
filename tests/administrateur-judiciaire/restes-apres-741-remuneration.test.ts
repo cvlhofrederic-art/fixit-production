@@ -81,7 +81,7 @@ describe('J67, R1 — plan du mandat : base de la tâche « état de frais »', 
 
   it.each([['art. 46 décret du 17 mars 1967 (carence)'], ['art. 47 décret du 17 mars 1967 (syndicat dépourvu de syndic)']])('%s : C. com. R. 814-27', (fondement) => {
     expect(tacheEtatDeFrais(fondement)).toEqual({
-      label: "Soumettre l'état de frais à taxation",
+      label: "Soumettre l'état de frais au président du tribunal",
       date: '02/03/2027',
       basis: 'C. com. R. 814-27 · recours : CPC art. 714 à 718',
       role: 'Comptabilité',
@@ -111,7 +111,7 @@ describe('J67, R1 — état de frais (acte express) : texte cité selon le régi
   const citation = (fondement: string): string => acteExpressEtatFrais(mandat(fondement)).body.split('\n')[6]
 
   it('la ligne lue est bien celle qui suit le titre', () => {
-    expect(acteExpressEtatFrais(mandat('Syndic judiciaire (art. 46)')).body.split('\n')[5]).toBe('ÉTAT DE FRAIS ET HONORAIRES · SOUMIS À TAXATION')
+    expect(acteExpressEtatFrais(mandat('Syndic judiciaire (art. 46)')).body.split('\n')[5]).toBe('ÉTAT DE FRAIS ET HONORAIRES · SOUMIS AU PRÉSIDENT DU TRIBUNAL')
   })
 
   it.each([['Syndic judiciaire (art. 46)'], ['Administrateur provisoire (art. 47)']])('%s : C. com. R. 814-27', (fondement) => {

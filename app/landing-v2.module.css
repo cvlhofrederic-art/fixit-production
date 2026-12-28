@@ -226,11 +226,6 @@
     background: #FFD600;
     padding: 2.5rem clamp(1.5rem, 5%, 5rem);
 }
-.statsBarInner {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 1rem;
-}
 .statItem { text-align: center; }
 .statNumber {
     font-size: 2.2rem;
@@ -428,58 +423,6 @@
     margin-bottom: 3rem;
     margin-top: 0.4rem;
 }
-.reviewsGrid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1.2rem;
-}
-.reviewCard {
-    background: #FFFFFF;
-    border: 1.5px solid #EFEFEF;
-    border-radius: 14px;
-    padding: 1.8rem;
-    transition: box-shadow 0.2s;
-}
-.reviewCard.highlighted {
-    border-color: #FFD600;
-    box-shadow: 0 4px 20px rgba(255, 214, 0, 0.15);
-}
-.reviewStars {
-    color: #FFD600;
-    font-size: 1rem;
-    letter-spacing: 1px;
-    margin-bottom: 0.9rem;
-}
-.reviewText {
-    font-size: 0.88rem;
-    color: #555;
-    line-height: 1.65;
-    font-style: italic;
-    margin-bottom: 1.2rem;
-}
-.reviewAuthor { display: flex; align-items: center; gap: 0.75rem; }
-.reviewAvatar {
-    width: 38px; height: 38px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.82rem;
-    font-weight: 800;
-    color: #0D0D0D;
-    flex-shrink: 0;
-}
-.reviewName { font-size: 0.88rem; font-weight: 700; }
-.reviewMeta { font-size: 0.75rem; color: #555; }
-.reviewVerified {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: #22C55E;
-    margin-top: 0.2rem;
-}
 
 /* ESPACE PRO */
 .espacePro {
@@ -593,7 +536,6 @@
 .artisanName { font-size: 1rem; font-weight: 700; }
 .artisanJob { font-size: 0.82rem; color: #555; margin-top: 0.1rem; }
 .artisanRating { margin-left: auto; text-align: right; }
-.artisanStars { color: #FFD600; font-size: 0.9rem; }
 .artisanRatingSub { font-size: 0.72rem; color: #555; margin-top: 0.1rem; }
 .artisanStats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-bottom: 1.5rem; }
 .artisanStat { background: #FAFAFA; border-radius: 10px; padding: 0.9rem 0.6rem; text-align: center; }
@@ -821,11 +763,9 @@
     .heroCard { max-width: 460px; }
     .servicesGrid { grid-template-columns: repeat(2, 1fr); }
     .howGrid { grid-template-columns: 1fr; max-width: 480px; margin-left: auto; margin-right: auto; }
-    .reviewsGrid { grid-template-columns: 1fr; max-width: 480px; margin-left: auto; margin-right: auto; }
     .espaceProInner { grid-template-columns: 1fr; gap: 2.5rem; }
     .pricingGrid { grid-template-columns: minmax(0, 1fr); max-width: 400px; margin-left: auto; margin-right: auto; }
     .footerGrid { grid-template-columns: repeat(2, 1fr); }
-    .statsBarInner { grid-template-columns: repeat(2, 1fr); gap: 2rem; }
 }
 @media (max-width: 768px) {
     .navLinks { display: none; }
@@ -835,6 +775,5 @@
 }
 @media (max-width: 480px) {
     .heroButtons { flex-direction: column; }
-    .statsBarInner { grid-template-columns: 1fr 1fr; }
     .ctaButtons { flex-direction: column; align-items: center; }
 }

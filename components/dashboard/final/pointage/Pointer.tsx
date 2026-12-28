@@ -1,5 +1,6 @@
 'use client'
 
+import type { Ref } from 'react'
 import { CircleCheck, LocateFixed, MapPin, Play, ShieldCheck, Square, Timer, TriangleAlert, UserX } from 'lucide-react'
 import { formatDistance, libelleBoutonChantier, messageNonRelie, noticePointage } from '@/components/dashboard/btp/pointage/textes'
 import {
@@ -24,12 +25,14 @@ interface PointerProps extends EntreePointer {
   visible?: boolean
   /** « CH-001 », par identifiant ; un salarié ne les reçoit pas. */
   numeros?: ReadonlyMap<string, string>
+  /** Premier bloc affiché : ce qui s'ajoute au-dessus se mesure sur lui. */
+  repere?: Ref<HTMLDivElement>
 }
 
 const SANS_NUMERO: ReadonlyMap<string, string> = new Map()
 
 /** Pointer ses heures : tout seul dans le rayon d'un chantier, ou à la main. Le pointage lui-même est dans usePointer. */
-export default function Pointer({ visible = true, numeros = SANS_NUMERO, ...entree }: Readonly<PointerProps>) {
+export default function Pointer({ visible = true, numeros = SANS_NUMERO, repere, ...entree }: Readonly<PointerProps>) {
   const pointer = usePointer(entree)
   if (!visible) return null
   const { contexte, isPt } = entree
@@ -37,7 +40,7 @@ export default function Pointer({ visible = true, numeros = SANS_NUMERO, ...entr
   const notice = noticePointage(isPt, !pointer.arrierePlan.retireIci)
   return (
     <>
-      <div className="rh-not">
+      <div className="rh-not" ref={repere}>
         <ShieldCheck className="i" aria-hidden="true" />
         <p><b>{notice.titre}</b>{phrase(notice.points.join(' '))}</p>
       </div>

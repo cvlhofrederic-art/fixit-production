@@ -71,6 +71,15 @@ describe('EnTeteEcran', () => {
     rerender(<EnTeteEcran titre="Obras" aller={aller} lectureSeule />)
     expect(screen.getByText('Só leitura')).toBeInTheDocument()
   })
+
+  it('une vue ouverte depuis une liste : le fil y ramène par son propre chemin', () => {
+    const [aller, revenir] = [vi.fn(), vi.fn()]
+    const { container } = render(<EnTeteEcran titre="Lot 1" rubrique="Commercial" aller={aller} parent={{ nom: 'Liste', vers: 'liste', aller: revenir }} />)
+    expect(container.querySelector('.crumb')).toHaveTextContent(/^Tableau de bordCommercialListe$/)
+    expect(screen.getByRole('link', { name: 'Liste' })).toHaveAttribute('href', '/fr/pro/dashboard/?p=liste')
+    fireEvent.click(screen.getByRole('link', { name: 'Liste' }))
+    expect([revenir.mock.calls, aller.mock.calls]).toEqual([[['liste']], []])
+  })
 })
 
 describe('Indicateur', () => {
@@ -204,6 +213,11 @@ describe('MiniGraphique', () => {
     const barres = [...graphique({ type: 'barres', valeurs: [100, 1, 0, -100], enCours: 0, bulle: () => '' }).querySelectorAll<HTMLElement>('.b')]
     expect(barres.map((b) => b.querySelector('i')!.style.height)).toEqual(['50%', '8%', '4%', '50%'])
     expect(barres.map((b) => b.className)).toEqual(['b on', 'b', 'b', 'b neg'])
+  })
+
+  it('barres : tous les mois d’un trimestre se mettent en avant', () => {
+    const barres = [...graphique({ type: 'barres', valeurs: [1, 2, 3, 4], enCours: [1, 2], bulle: () => '' }).querySelectorAll('.b')]
+    expect(barres.map((b) => b.className)).toEqual(['b', 'b on', 'b on', 'b'])
   })
 
   it('l’infobulle suit le pointeur et s’efface en gardant son texte ; au doigt, elle reste le temps d’être lue', () => {

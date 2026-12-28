@@ -18,7 +18,9 @@ import { monterShellJudiciaire, preparerShellJudiciaire } from '../helpers/shell
  * honoraires. Titre de l'écran, entrée du menu et barre du haut « Honoraires & rémunération » ; panneau « Cycle de la
  * rémunération » ; étapes « Demande au président » et « Ordonnance du président » ; boutons « Déposer la demande au
  * président » et « Recouvrer après l'ordonnance » ; objet de l'obligation O4 « État de frais et honoraires (fixation
- * par le juge) » ; tuile « Recours (premier président) ». Rien d'autre ne change (« Total à taxer (TTC) » reste).
+ * par le juge) » ; tuile « Recours (premier président) ». « Total à taxer (TTC) », laissé alors en place, devient
+ * « Total TTC » avec le retrait de « taxation » partout (suite des 10 et 16/12/2026, à valider par le référent métier) :
+ * mot neutre, juste avant comme après le dépôt de la demande au président.
  */
 
 // Écrans du registre remplacés par un écran factice : seuls comptent ici le menu et la barre du haut du Shell.
@@ -110,11 +112,14 @@ describe('Écran Honoraires & rémunération', () => {
     expect(screen.getByText('à compter de la notification')).toBeTruthy()
   })
 
-  it('plus de « taxation » ni de « Recours en taxe » à l’écran ; « Total à taxer (TTC) » reste', async () => {
+  it('plus de « taxation », de « Recours en taxe » ni de « Total à taxer » à l’écran ; « Total TTC »', async () => {
     await rendreHonoraires()
     const texte = document.body.textContent ?? ''
     expect(texte).not.toContain('taxation')
     expect(texte).not.toContain('Recours en taxe')
-    expect(screen.getByText('Total à taxer (TTC)')).toBeTruthy()
+    expect(texte).not.toContain('Total à taxer')
+    // Aucune demande n'est déposée pour Le Méridien (étape « État de frais ») : le total n'est pas dit « demandé ».
+    expect(texte).not.toContain('Total demandé')
+    expect(screen.getByText('Total TTC')).toBeTruthy()
   })
 })

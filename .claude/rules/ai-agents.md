@@ -51,7 +51,8 @@
 
 ## Agents actifs
 - Artisan / BTP (Groq, relais Workers AI) : Fixy AI artisan, Fixy Chat, Matériaux AI, Analyse Devis client,
-  Comptable AI (sur /pt : sans le petit modèle de repli), Analyse DCE, résumés des marchés,
+  Comptable AI (sur /pt, et pour une société portugaise quelle que soit la langue de l'écran : sans le petit
+  modèle de repli), Analyse DCE, résumés des marchés,
   rapport d'intervention, Email Agent (classement réservé au syndic, OCR syndic et artisan) ; Simulateur travaux
   sur Groq seul (appels d'outils, secours Cerebras de lib/groq) ; lecture des documents (voir plus haut).
 - Artisan / BTP, Estimation matériaux : `openai/gpt-oss-120b` sans Cerebras, relais par Claude si Groq échoue ou
@@ -66,9 +67,9 @@
 - BTP, rubrique « Agents IA » du menu (Groq, relais Workers AI, 28/11/2026) : Fixy (création d'un chantier après
   confirmation, par le hook de l'écran Chantiers), Max Expert (technique et juridique, sans corpus : « À vérifier »),
   Léa (comptable), Alfredo (rédaction d'e-mails, aucune boîte reliée), Tempo (planning) — `app/api/btp/agent`,
-  contexte lu en base selon les droits du compte (`lib/btp/agents/`), page agent du syndic v54 réutilisée
-  (`components/dashboard/btp/agents-ia/`). Fermés au salarié de terrain. Sur /pt, Fixy, Max et Léa : règles des travaux de
-  `lib/droit-travaux-pt.ts`, sans le petit modèle de repli.
+  contexte lu en base selon les droits du compte (`lib/btp/agents/`), écrans dans `components/dashboard/final/agentes/` ;
+  en design Rétro, page agent du syndic v54 réutilisée (`components/dashboard/btp/agents-ia/`). Fermés au salarié de
+  terrain. Sur /pt, Fixy, Max et Léa : règles des travaux de `lib/droit-travaux-pt.ts`, sans le petit modèle de repli.
 - Syndic v54 (Claude) : Fixy Syndic (actions exécutées après confirmation), Max (juridique, RAG ; hors base :
   réponse générale « à vérifier »), Léa (comptable), Alfredo (e-mails), Tempo (automatisations), Analyse devis
   syndic, classification d'incidents, accessibilité / sécurité incendie.

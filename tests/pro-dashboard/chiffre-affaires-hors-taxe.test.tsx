@@ -48,16 +48,16 @@ afterEach(() => {
 })
 
 describe.each(FICHES)('prestation saisie à 100 €, %s', (_cas, forme, montant) => {
-  it('total des demandes terminées : accueil, agenda, statistiques', () => {
+  it('total des demandes terminées : statistiques et recouvrement', () => {
     const { result } = renderHook(() => useBookings({ id: 'fiche-1', ...forme }, [], false))
     act(() => result.current.setBookings(demandes(montant)))
     expect(result.current.totalRevenue).toBe(100)
   })
 
-  it('statistiques : mois et répartition', () => {
+  it('statistiques : mois et répartition, sans la demande en attente', () => {
     const page = ecran('stats', forme, montant)
-    expect(lus(page.querySelectorAll('.ch-bar-v')).at(-1)).toBe('200')
-    expect(lus(page.querySelectorAll('.stats-legende span'))).toEqual(['Dépannage — 200 €'])
+    expect(lus(page.querySelectorAll('.ch-bar-v')).at(-1)).toBe('100')
+    expect(lus(page.querySelectorAll('.stats-legende span'))).toEqual(['Dépannage — 100 €'])
   })
 
   it('revenus : mois, attente, recouvrement et encaissements récents', () => {

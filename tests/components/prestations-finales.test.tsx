@@ -128,7 +128,7 @@ describe('indicateurs', () => {
     expect(screen.queryByRole('table')).toBeNull()
     expect(container.querySelector('.es-an, .es-bh')).toBeNull()
     expect(screen.getByText('Aucune prestation dans ce lot.')).toBeInTheDocument()
-    await cliquer('Ajouter une prestation (Structure et maçonnerie)')
+    await cliquer('Ajouter une prestation')
     expect(champ(/^Catégorie/)).toHaveValue('prest')
   })
 })

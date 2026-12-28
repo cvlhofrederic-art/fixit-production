@@ -10,6 +10,7 @@ vi.mock('@/lib/auth/panneau-admin', () => ({ useLienPanneauAdmin: () => null }))
 
 import MenuNouveau from '@/components/dashboard/nouveau/MenuNouveau'
 import type { GroupeMenuNouveau } from '@/components/dashboard/nouveau/menu-nouveau'
+import { CLE_COULEUR_MENU } from '@/components/dashboard/nouveau/reglages-affichage'
 
 const entree = (id: string) => ({ id, section: id, libelle: id })
 const GROUPES: GroupeMenuNouveau[] = [
@@ -36,7 +37,10 @@ beforeEach(() => {
     return { finished: Promise.resolve() } as unknown as Animation
   }
 })
-afterEach(() => { Reflect.deleteProperty(Element.prototype, 'animate') })
+afterEach(() => {
+  Reflect.deleteProperty(Element.prototype, 'animate')
+  localStorage.clear()
+})
 
 const menu = (activePage: string, designFinal = true, groupes = GROUPES) => (
   <MenuNouveau
@@ -53,9 +57,10 @@ describe('repère jaune du menu final', () => {
     vue.rerender(menu('devis'))
     expect(repere()?.style.top).toBe('200px')
     expect(jouees[0]).toMatchObject({ etapes: [{ transform: 'translateY(-100px)' }, { transform: 'none' }], options: { duration: 420 } })
-    // Le texte de l'entrée ouverte passe du clair à l'encre sous le repère.
+    // Le texte de l'entrée ouverte part de la couleur du menu, blanc par défaut, et passe à l'encre sous le repère.
     const ouverte = screen.getByRole('button', { name: 'devis' })
     expect(jouees[1].element).toBe(ouverte)
+    expect(jouees[1].etapes[0]).toEqual({ color: '#33332F' })
     await act(async () => {})
     expect(repere()).toBeNull()
     expect(document.querySelector('.dn-nav')?.className).toBe('dn-nav')
@@ -63,6 +68,13 @@ describe('repère jaune du menu final', () => {
     // Le suivant part de l'écran quitté, pas du premier.
     vue.rerender(menu('home'))
     expect(jouees[2].etapes[0]).toEqual({ transform: 'translateY(100px)' })
+  })
+
+  it('menu noir : le texte de l’entrée ouverte part du clair', () => {
+    localStorage.setItem(CLE_COULEUR_MENU, 'noir')
+    const vue = render(menu('home'))
+    vue.rerender(menu('devis'))
+    expect(jouees[1].etapes[0]).toEqual({ color: '#D9D9D4' })
   })
 
   it('d’un bout à l’autre du menu, il part de plus près', () => {

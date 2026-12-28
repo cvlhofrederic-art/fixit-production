@@ -33,7 +33,7 @@ export const JOURNAL_ACTIVITE_DEMO: Record<string, EntreeJournalActivite[]> = {
     {
       dt: '01/06/2026 11:05',
       who: 'C. Noël',
-      act: 'Dépôt de la requête en taxation des honoraires',
+      act: 'Dépôt de la demande de fixation des honoraires',
     },
     {
       dt: '24/05/2026 10:22',

@@ -4,6 +4,7 @@ import { useId, useState } from 'react'
 import { CalendarDays, CalendarPlus, Pipette, Trash2 } from 'lucide-react'
 import { COULEURS_AGENDA, LIMITES_AGENDA, type AgendaEcran } from '@/lib/btp/agenda-regles'
 import { Champ } from '../commun/Champ'
+import { CASE_ANCREE, LIBELLE_ANCRE } from '../commun/classes'
 import { Confirmation } from '../commun/Confirmation'
 import { Tuile } from '../commun/Etiquettes'
 import { Fenetre } from '../commun/Fenetre'
@@ -94,8 +95,11 @@ function ChoixDeCouleur({ couleur, choisir, isPt }: Readonly<{ couleur: string; 
       <span className="lbl jn-h" id={id}><Tuile icone={Pipette} teinte="p" />{isPt ? 'Cor' : 'Couleur'}</span>
       <div className="ag-cores" role="radiogroup" aria-labelledby={id}>
         {couleurs.map((une) => (
-          <label key={une}>
-            <input type="radio" name={id} value={une} checked={une === couleur} aria-label={NOMS_DES_COULEURS[une]?.[isPt ? 'pt' : 'fr'] ?? une} onChange={() => choisir(une)} />
+          <label key={une} style={LIBELLE_ANCRE}>
+            <input
+              type="radio" name={id} value={une} checked={une === couleur} aria-label={NOMS_DES_COULEURS[une]?.[isPt ? 'pt' : 'fr'] ?? une}
+              onChange={() => choisir(une)} style={CASE_ANCREE}
+            />
             <i style={{ background: une }} />
           </label>
         ))}

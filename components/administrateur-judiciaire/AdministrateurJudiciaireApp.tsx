@@ -7,6 +7,7 @@ import { ToastProvider } from '@/components/administrateur-judiciaire/ui/toast'
 import {
   ajouterCompteBancaireDemo,
   initialiserBaseDemo,
+  mettreAJourHonorairesDemo,
   mettreAJourMandatsDemo,
   mettreAJourProrogationDemo,
 } from '@/lib/administrateur-judiciaire/db/seed-demo'
@@ -35,6 +36,7 @@ export function demarrerApplication(): Promise<void> {
       .then(ajouterCompteBancaireDemo)
       .then(mettreAJourMandatsDemo)
       .then(mettreAJourProrogationDemo)
+      .then(mettreAJourHonorairesDemo)
       .catch((erreur: unknown) => {
         console.warn('VitFix · base locale indisponible :', erreur)
       })

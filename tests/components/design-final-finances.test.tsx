@@ -88,16 +88,16 @@ describe('Colonnes', () => {
   const poser = () => vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     return this.classList.contains('ax-cc') ? new DOMRect(Number((this as HTMLElement).dataset.n) * 20, 0, 10, 40) : new DOMRect(0, 0, 60, 40)
   })
-  const ouvrir = (nombre = 3) => {
-    const { container, rerender } = render(<Graphique nombre={nombre} />)
+  const ouvrir = (nombre = 3, onChoisir?: (rang: number) => void) => {
+    const { container, rerender } = render(<Graphique nombre={nombre} onChoisir={onChoisir} />)
     return {
       zone: container.querySelector<HTMLElement>('.ax-cg')!, avec: (n: number) => rerender(<Graphique nombre={n} />),
       infobulle: () => container.querySelector('.ax-tip')?.textContent?.replace(/\s/g, ' '), montree: () => [...container.querySelectorAll<HTMLElement>('.ax-h')].map((c) => c.dataset.n),
     }
   }
-  function Graphique({ nombre }: Readonly<{ nombre: number }>) {
+  function Graphique({ nombre, onChoisir }: Readonly<{ nombre: number; onChoisir?: (rang: number) => void }>) {
     return (
-      <Colonnes libelle="Encaissements" nombre={nombre} enCours={nombre - 1} detail={(i) => detailDuMois(SERIE, i, etat.locale === 'pt')} className="essai">
+      <Colonnes libelle="Encaissements" nombre={nombre} enCours={nombre - 1} detail={(i) => detailDuMois(SERIE, i, etat.locale === 'pt')} onChoisir={onChoisir} className="essai">
         {(classeDe) => MOIS.slice(0, nombre).map((mois, i) => <div key={mois.getTime()} data-n={i} className={classeDe(i)} />)}
       </Colonnes>
     )
@@ -116,6 +116,41 @@ describe('Colonnes', () => {
     expect([montree(), zone.className, infobulle()]).toEqual([[], 'essai ax-cg', 'Février 2027Encaissé50 €vs mois précédent−50,0 %'])
   })
 
+  it('une colonne s’ouvre : Entrée sur celle que montre le clavier, ou un clic sur son nom', () => {
+    const onOuvrir = vi.fn()
+    render(
+      <Colonnes className="x" libelle="Chantiers" nombre={2} enCours={0} detail={(i) => detailDuMois(SERIE, i, false)} onOuvrir={onOuvrir}>
+        {(classeDe) => ['A', 'B'].map((nom, i) => <div key={nom} className={classeDe(i)}><i>{`barre ${nom}`}</i><small className="ax-abre">{nom}</small></div>)}
+      </Colonnes>,
+    )
+    const zone = screen.getByRole('slider', { name: 'Chantiers' })
+    fireEvent.keyDown(zone, { key: 'Enter' })
+    fireEvent.click(screen.getByText('barre B'))
+    expect(onOuvrir).not.toHaveBeenCalled()
+    fireEvent.keyDown(zone, { key: 'End' })
+    fireEvent.keyDown(zone, { key: 'Enter' })
+    expect(onOuvrir.mock.calls.map(([rang]) => rang)).toEqual([1])
+    fireEvent.click(screen.getByText('A'))
+    expect(onOuvrir.mock.calls.map(([rang]) => rang)).toEqual([1, 0])
+  })
+
+  it('le nom d’une colonne ouverte au clavier est sous le bord de l’écran : l’écran glisse d’abord', () => {
+    const { container } = render(
+      <div className="v5-ct">
+        <Colonnes className="x" libelle="Chantiers" nombre={1} enCours={0} detail={(i) => detailDuMois(SERIE, i, false)} onOuvrir={vi.fn()}>
+          {(classeDe) => <div className={classeDe(0)}><small className="ax-abre">A</small></div>}
+        </Colonnes>
+      </div>,
+    )
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.matches('.v5-ct') ? new DOMRect(0, 0, 300, 400) : new DOMRect(0, 390, 50, 20)
+    })
+    const zone = screen.getByRole('slider', { name: 'Chantiers' })
+    fireEvent.keyDown(zone, { key: 'Home' })
+    fireEvent.keyDown(zone, { key: 'Enter' })
+    expect(container.querySelector('.v5-ct')?.scrollTop).toBe(18)
+  })
+
   it('au clavier : flèches, Début, Fin et Échap ; un lecteur d’écran y trouve un curseur', () => {
     const { zone, infobulle, montree } = ouvrir()
     const lu = () => [zone.getAttribute('aria-valuenow'), zone.getAttribute('aria-valuetext')?.replace(/\s/g, ' ')]
@@ -131,6 +166,19 @@ describe('Colonnes', () => {
     expect([montree(), infobulle()]).toEqual([['2'], 'Mars 2027Encaissé0 €vs mois précédent−100,0 %'])
     fireEvent.keyDown(zone, { key: 'Home' })
     expect(montree()).toEqual(['0'])
+  })
+
+  it('choisir une colonne : au clic, la plus proche ; au clavier, Entrée sur celle qui est montrée', () => {
+    poser()
+    const choisir = vi.fn()
+    const { zone } = ouvrir(3, choisir)
+    fireEvent.keyDown(zone, { key: 'Enter' })
+    expect(choisir).not.toHaveBeenCalled()
+    fireEvent.click(zone, { clientX: 26 })
+    fireEvent.keyDown(zone, { key: 'Home' })
+    fireEvent.keyDown(zone, { key: 'Enter' })
+    fireEvent.keyDown(zone, { key: 'Enter', repeat: true })
+    expect(choisir.mock.calls).toEqual([[1], [0]])
   })
 
   it('au doigt : l’infobulle reste le temps d’être lue', () => {

@@ -72,8 +72,9 @@ function Page({ props }: Readonly<{ props: Props }>) {
       absences={absences} createAbsence={enregistrerAbsence}
       deleteAbsence={async (id) => { if (REFUS !== await props.deleteAbsence(id) as unknown) setAbsences((liste) => liste.filter((une) => une.id !== id)) }} showNewRdv={nouveau} setShowNewRdv={setNouveau} showBookingDetail={detail} setShowBookingDetail={setDetail}
       updateBookingStatus={async (id, statut) => {
-        await props.updateBookingStatus(id, statut)
-        setReservations((liste) => liste.map((une) => (une.id === id ? { ...une, status: statut } as Booking : une)))
+        const enregistree = await props.updateBookingStatus(id, statut)
+        if (enregistree) setReservations((liste) => liste.map((une) => (une.id === id ? { ...une, status: statut } as Booking : une)))
+        return enregistree
       }}
     />
   )
@@ -84,7 +85,7 @@ export async function ouvrirAgenda(langue: Langue = 'fr', plus: Partial<Props> =
     artisan: { ...compteCourant(), language: langue } as unknown as Props['artisan'], documents: [], droits: toutOuvrir, rubrique: 'Rubrique', aller: vi.fn(),
     ouvrirChantier: vi.fn(), bookings: [reservation('r-1')], lectureReservations: 'faite', relireReservations: vi.fn(), getCalendarHours: () => ['08:00', '17:00'], absences: [], isDateAbsent: () => PRESENT,
     deleteAbsence: vi.fn(), showAbsenceModal: false, setShowAbsenceModal: vi.fn(), newAbsence: { start_date: '', end_date: '', reason: langue === 'pt' ? 'Férias' : 'Vacances', label: '' }, setNewAbsence: vi.fn(),
-    createAbsence: vi.fn(), updateBookingStatus: vi.fn(), openDashMessages: vi.fn(), transformBookingToDevis: vi.fn(), ...plus,
+    createAbsence: vi.fn(), updateBookingStatus: vi.fn(async () => true), openDashMessages: vi.fn(), transformBookingToDevis: vi.fn(), ...plus,
   }
   const rendu = render(<StrictMode><LanguageProvider initialLocale={langue}><div className="v5-ct"><Page props={props} /></div></LanguageProvider></StrictMode>)
   await waitFor(() => expect(rendu.container.querySelector('.ag-card, .am-vazio')).not.toBeNull(), { timeout: 15_000 })

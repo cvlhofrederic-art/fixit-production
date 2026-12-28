@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type FocusEvent, type MouseEvent } from 'react'
-import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, ShieldHalf } from 'lucide-react'
+import { ChevronDown, Contrast, LogOut, PanelLeftClose, PanelLeftOpen, ShieldHalf } from 'lucide-react'
 import LienPanneauAdmin from '@/components/common/LienPanneauAdmin'
 import { PRECHARGEMENT_FINAL } from '@/components/dashboard/final/ecrans'
 import { useRepereQuiGlisse } from '@/components/dashboard/final/repere-menu'
@@ -10,7 +10,10 @@ import { PRECHARGEMENT_ARTISAN, PRECHARGEMENT_SOCIETE, prechargerSection } from 
 import { estAffichee, garderLeFocusDans } from './garder-le-focus'
 import { IconeModule } from './IconeModule'
 import { entreeActive, groupeDeLaSection, type GroupeMenuNouveau, type RoleMenu } from './menu-nouveau'
-import { useGrandEcran, useMenuReduit, usePetitEcran } from './reglages-affichage'
+import { useGrandEcran, useMenuBlanc, useMenuReduit, usePetitEcran } from './reglages-affichage'
+
+/** Durée du passage du menu blanc au menu noir (en ms), un peu plus longue que son fondu. */
+const FONDU_DU_MENU = 340
 
 interface MenuNouveauProps {
   orgRole: RoleMenu
@@ -48,6 +51,39 @@ function lectureDeLaPastille(nombre: number, documents: boolean, isPt: boolean):
   return `, ${nombre} en attente`
 }
 
+/** Couleur du menu, design final seulement : blanc par défaut, noir au choix. Elle change en fondu, le temps du passage. */
+function useCouleurDuMenu(designFinal: boolean) {
+  const [blanc, basculer] = useMenuBlanc()
+  const [enFondu, setEnFondu] = useState(false)
+  useEffect(() => {
+    if (!enFondu) return
+    const minuteur = setTimeout(() => setEnFondu(false), FONDU_DU_MENU)
+    return () => clearTimeout(minuteur)
+  }, [enFondu, blanc])
+  const changer = () => {
+    setEnFondu(true)
+    basculer()
+  }
+  return { blanc, changer, classe: `${designFinal && blanc ? ' dn-blanc' : ''}${enFondu ? ' dn-fondu' : ''}` }
+}
+
+interface BoutonCouleurProps {
+  blanc: boolean
+  changer: () => void
+  isPt: boolean
+}
+
+/** Bouton à côté du logo ; il s'appelle comme la couleur qu'il donne. */
+function BoutonCouleur({ blanc, changer, isPt }: Readonly<BoutonCouleurProps>) {
+  const [versLeNoir, versLeBlanc] = isPt ? ['Menu preto', 'Menu branco'] : ['Menu noir', 'Menu blanc']
+  const libelle = blanc ? versLeNoir : versLeBlanc
+  return (
+    <button type="button" className="dn-couleur" title={libelle} aria-label={libelle} onClick={changer}>
+      <Contrast className="dn-i" aria-hidden="true" />
+    </button>
+  )
+}
+
 /**
  * Menu latéral du nouveau design (maquette « Vitfix Pro Painel », 06/12/2026) : noir, logo VIT FIX, rubriques
  * repliables, menu réduit aux icônes avec bulles, tiroir sur petit écran. Les entrées viennent de menu-nouveau.ts,
@@ -58,6 +94,7 @@ export default function MenuNouveau({
   reouvertures = 0,
 }: Readonly<MenuNouveauProps>) {
   const [reduit, basculerReduit] = useMenuReduit()
+  const couleur = useCouleurDuMenu(designFinal)
   const grandEcran = useGrandEcran()
   const petitEcran = usePetitEcran()
   // Le menu réduit n'existe que sur grand écran : dans le tiroir, le réglage de l'ordinateur ne change rien.
@@ -112,6 +149,8 @@ export default function MenuNouveau({
   }, [ouvert])
 
   const tr = (pt: string, fr: string) => (isPt ? pt : fr)
+  /** Dans le menu blanc, une icône a la couleur de sa rubrique, ou la sienne pour un agent. */
+  const famille = (id: string) => (designFinal ? id : undefined)
   const libellePanneauAdmin = tr('Painel de administração', 'Panneau admin')
   const libelleReduire = reduit ? tr('Expandir menu', 'Agrandir le menu') : tr('Recolher menu', 'Réduire le menu')
 
@@ -138,7 +177,7 @@ export default function MenuNouveau({
     <aside
       id="dn-menu-principal"
       ref={asideRef}
-      className={`dn-side${mini ? ' mini' : ''}${ouvert ? ' ouvert' : ''}`}
+      className={`dn-side${mini ? ' mini' : ''}${ouvert ? ' ouvert' : ''}${couleur.classe}`}
       aria-label="Menu principal"
       onKeyDown={tiroir ? garderLeFocusDans : undefined}
       // Tiroir fermé (petit écran) : hors d'atteinte dès la fermeture, pendant qu'il glisse hors de l'écran ; le focus
@@ -149,12 +188,16 @@ export default function MenuNouveau({
         <span className="dn-logo" aria-hidden="true">VIT<b>FIX</b></span>
         <span className="dn-logo-mini" aria-hidden="true">V<b>F</b></span>
       </button>
+      {designFinal && <BoutonCouleur blanc={couleur.blanc} changer={couleur.changer} isPt={isPt} />}
 
       <nav className="dn-nav" ref={navRef} aria-label={isPt ? 'Módulos' : 'Modules'} onScroll={cacherBulle}>
         {groupes.map(groupe => {
           const replie = estRepliee(groupe.id)
           return (
-            <div key={groupe.id} className={`dn-grp${replie ? ' closed' : ''}${groupe.compte ? ' dn-grp-compte' : ''}`}>
+            <div
+              key={groupe.id} className={`dn-grp${replie ? ' closed' : ''}${groupe.compte ? ' dn-grp-compte' : ''}`}
+              data-famille={famille(groupe.id)}
+            >
               <button
                 type="button"
                 className="dn-grp-h"
@@ -175,6 +218,7 @@ export default function MenuNouveau({
                       className={`dn-item${actif ? ' on' : ''}`}
                       aria-current={actif ? 'page' : undefined}
                       data-libelle={entree.libelle}
+                      data-famille={famille(entree.id)}
                       onClick={() => ouvrir(entree.section)}
                       onMouseEnter={e => { prechargerSection(carte, entree.id); montrerBulle(e) }}
                       onMouseLeave={cacherBulle}

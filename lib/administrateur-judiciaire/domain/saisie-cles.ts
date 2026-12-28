@@ -40,7 +40,7 @@ export interface SaisieCle {
 
 /** Refus de toute correction des lots d'une clé verrouillée, affiché tel quel (texte soumis au référent métier). */
 export const MESSAGE_CLE_VERROUILLEE =
-  'Clé utilisée par un appel écrit : ses lots et leurs tantièmes ne se corrigent plus ici. Pour une nouvelle répartition (décision d’assemblée ou de justice), créer une nouvelle clé et l’utiliser aux appels suivants. Ce n’est pas un avis juridique.'
+  'Clé utilisée par un appel écrit\u00A0: ses lots et leurs tantièmes ne se corrigent plus ici. Pour une nouvelle répartition (décision d’assemblée ou de justice), créer une nouvelle clé et l’utiliser aux appels suivants. Ce n’est pas un avis juridique.'
 
 /** Vrai si une échéance du syndicat sur cette clé porte une écriture d'appel. */
 export const cleVerrouillee = (cle: Pick<CleRepartition, 'id' | 'coproprieteId'>, echeances: readonly EcheanceAppelSuivie[]): boolean =>
@@ -52,22 +52,22 @@ function verifierLibelleEtBase(saisie: SaisieCle): { libelle: string; baseDeclar
   const libelle = saisie.libelle.trim()
   if (!libelle) throw new Error('Libellé de la clé attendu.')
   if (saisie.baseDeclaree !== null && !entierPositif(saisie.baseDeclaree))
-    throw new Error(`Base déclarée invalide (${String(saisie.baseDeclaree)}) : un nombre entier positif est attendu, ou rien.`)
+    throw new Error(`Base déclarée invalide (${String(saisie.baseDeclaree)})\u00A0: un nombre entier positif est attendu, ou rien.`)
   return { libelle, baseDeclaree: saisie.baseDeclaree }
 }
 
 /** Lots de la saisie contrôlés : du seul syndicat, sans doublon, tantièmes entiers positifs ; au moins un. */
 function verifierLots(code: string, lots: readonly LotCle[], coproprieteId: string, lotsDuSyndicat: readonly LotLu[]): void {
-  if (lots.length === 0) throw new Error(`Clé ${code} : au moins un lot avec ses tantièmes est attendu.`)
+  if (lots.length === 0) throw new Error(`Clé ${code}\u00A0: au moins un lot avec ses tantièmes est attendu.`)
   const parId = new Map(lotsDuSyndicat.filter((l) => l.coproprieteId === coproprieteId).map((l) => [l.id, l]))
   const vus = new Set<string>()
   for (const { lotId, tantiemes } of lots) {
     const lot = parId.get(lotId)
-    if (!lot) throw new Error(`Clé ${code} : un lot choisi n’appartient pas à ce syndicat.`)
+    if (!lot) throw new Error(`Clé ${code}\u00A0: un lot choisi n’appartient pas à ce syndicat.`)
     const nom = lotDansUnePhrase(lot.numero.trim())
-    if (vus.has(lotId)) throw new Error(`Clé ${code} : le ${nom} est cité deux fois.`)
+    if (vus.has(lotId)) throw new Error(`Clé ${code}\u00A0: le ${nom} est cité deux fois.`)
     vus.add(lotId)
-    if (!entierPositif(tantiemes)) throw new Error(`Clé ${code} : tantièmes invalides pour le ${nom} : un nombre entier positif est attendu.`)
+    if (!entierPositif(tantiemes)) throw new Error(`Clé ${code}\u00A0: tantièmes invalides pour le ${nom}\u00A0: un nombre entier positif est attendu.`)
   }
 }
 
@@ -80,8 +80,8 @@ export function validerNouvelleCle(
   ctx: { id: string; coproprieteId: string; codesPris: readonly string[]; lotsDuSyndicat: readonly LotLu[] },
 ): CleAvecBase {
   const code = saisie.code.trim()
-  if (!/^\d{3}$/.test(code)) throw new Error(`Code de clé « ${code} » : trois chiffres attendus (ex. 002).`)
-  if (ctx.codesPris.includes(code)) throw new Error(`La clé « ${code} » existe déjà dans ce syndicat.`)
+  if (!/^\d{3}$/.test(code)) throw new Error(`Code de clé «\u00A0${code}\u00A0»\u00A0: trois chiffres attendus (ex. 002).`)
+  if (ctx.codesPris.includes(code)) throw new Error(`La clé «\u00A0${code}\u00A0» existe déjà dans ce syndicat.`)
   const { libelle, baseDeclaree } = verifierLibelleEtBase(saisie)
   verifierLots(code, saisie.lots, ctx.coproprieteId, ctx.lotsDuSyndicat)
   const rang = new Map(trierLotsParNumero(ctx.lotsDuSyndicat).map((l, i) => [l.id, i]))
@@ -98,7 +98,7 @@ const memesLots = (a: readonly LotCle[], b: readonly LotCle[]): boolean =>
  * ordre d'origine conservé, lots ajoutés à la fin (par numéro de lot entre eux).
  */
 export function corrigerCle(avant: CleAvecBase, saisie: SaisieCle, ctx: { verrouillee: boolean; lotsDuSyndicat: readonly LotLu[] }): CleAvecBase {
-  if (saisie.code.trim() !== avant.code) throw new Error('Le code d’une clé ne se modifie pas : les échéances déjà enregistrées le portent.')
+  if (saisie.code.trim() !== avant.code) throw new Error('Le code d’une clé ne se modifie pas\u00A0: les échéances déjà enregistrées le portent.')
   const { libelle, baseDeclaree } = verifierLibelleEtBase(saisie)
   if (ctx.verrouillee) {
     if (!memesLots(avant.lots, saisie.lots)) throw new Error(MESSAGE_CLE_VERROUILLEE)
@@ -184,7 +184,7 @@ export function phraseEcartsApresImport(ecarts: readonly EcartCleGenerale[]): st
       : null,
     horsListe > 0 ? `${horsListe} lot${s(horsListe)} de la clé absent${s(horsListe)} de la liste des lots` : null,
   ].filter(Boolean)
-  return `Clé ${CODE_GENERALE}, non modifiée par l’import : ${cas.join(' ; ')}. À voir dans « Lots & copropriétaires ».`
+  return `Clé ${CODE_GENERALE}, non modifiée par l’import\u00A0: ${cas.join('\u00A0; ')}. À voir dans «\u00A0Lots & copropriétaires\u00A0».`
 }
 
 /** Lots du syndicat absents d'une clé générale « 001 », par numéro ; toute autre clé : aucun (elle peut ne viser qu'une partie des lots). */
@@ -198,10 +198,10 @@ export function lotsAbsentsDeLaCleGenerale<L extends Pick<LotLu, 'id' | 'numero'
 export function phraseLotsAbsentsDeLaCle(code: string, absents: readonly Pick<LotLu, 'numero'>[]): string {
   const plusieurs = absents.length > 1
   const noms = absents.map((l) => lotDansUnePhrase(l.numero.trim())).join(', ')
-  return `Clé ${code} : ${noms} absent${plusieurs ? 's' : ''} de la clé ; ${plusieurs ? 'leur' : 'sa'} part serait appelée aux autres lots.`
+  return `Clé ${code}\u00A0: ${noms} absent${plusieurs ? 's' : ''} de la clé\u00A0; ${plusieurs ? 'leur' : 'sa'} part serait appelée aux autres lots.`
 }
 
-const OU_CORRIGER = 'dans « Lots & copropriétaires ».'
+const OU_CORRIGER = 'dans «\u00A0Lots & copropriétaires\u00A0».'
 
 /**
  * Anomalies des clés des échéances à appeler, en phrases complètes : chacune bloque l'écriture de l'appel (écran « Appels
@@ -233,7 +233,7 @@ export function anomaliesClesDeLAppel({
     const ecart = ecartBaseDeclaree(cle)
     if (ecart)
       anomalies.push(
-        `Clé ${cle.code} : ses lots totalisent ${formatNombre(ecart.total)} tantièmes pour une base déclarée de ${formatNombre(ecart.base)} ; l’appel serait réparti sur ${formatNombre(ecart.total)}. Corriger la clé ou sa base déclarée ${OU_CORRIGER}`,
+        `Clé ${cle.code}\u00A0: ses lots totalisent ${formatNombre(ecart.total)} tantièmes pour une base déclarée de ${formatNombre(ecart.base)}\u00A0; l’appel serait réparti sur ${formatNombre(ecart.total)}. Corriger la clé ou sa base déclarée ${OU_CORRIGER}`,
       )
     const absents = cleVerrouillee(cle, echeances) ? [] : lotsAbsentsDeLaCleGenerale(cle, lots)
     if (absents.length > 0) anomalies.push(`${phraseLotsAbsentsDeLaCle(cle.code, absents)} ${absents.length > 1 ? 'Les ajouter' : 'L’ajouter'} à la clé ${OU_CORRIGER}`)

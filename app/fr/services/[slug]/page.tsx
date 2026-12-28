@@ -198,7 +198,7 @@ export default async function FrServiceCityPage({ params }: { params: Promise<{ 
             <span className="flex items-center gap-1.5"><span className="text-yellow">✓</span> Artisans certifiés &amp; de confiance</span>
             <span className="flex items-center gap-1.5"><span className="text-yellow">✓</span> Devis gratuit sans engagement</span>
             <span className="flex items-center gap-1.5"><span className="text-yellow">✓</span> Service 7j/7</span>
-            <span className="flex items-center gap-1.5"><span className="text-yellow">✓</span> Avis clients vérifiés</span>
+            <span className="flex items-center gap-1.5"><span className="text-yellow">✓</span> Réponse rapide</span>
           </div>
         </div>
       </section>

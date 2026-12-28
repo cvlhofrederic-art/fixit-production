@@ -58,28 +58,44 @@ function factureOuverte(container: HTMLElement): Record<string, unknown> | null 
   return formulaire ? JSON.parse(formulaire.getAttribute('data-document') ?? 'null') : null
 }
 
-describe('devis → facture, « Aller à la facture » (artisan)', () => {
-  it('la facture brouillon reçoit un UUID, le même dans la liste et dans le formulaire', async () => {
-    const { default: TableauDeBord } = await import('@/app/(commun)/pro/dashboard/page')
-    banc.etat.recherche = 'p=devis'
-    banc.getSession.mockResolvedValue({ data: { session: { user: UTILISATEUR, access_token: 'jeton' } }, error: null })
-    let container!: HTMLElement
-    await act(async () => {
-      container = render(<TableauDeBord />).container
-      await new Promise((r) => setTimeout(r, 30))
-    })
-    await waitFor(() => expect(proprietesRecues(banc.etat, DEVIS_SECTION)).toBeDefined())
+const lesBrouillons = () => JSON.parse(localStorage.getItem(`fixit_drafts_${FICHE.id}`) || '[]') as Array<Record<string, unknown>>
 
-    // « Facturer » de la liste des devis, puis « Aller à la facture » de la fenêtre de confirmation.
-    const convertir = proprietesRecues(banc.etat, DEVIS_SECTION)?.convertDevisToFacture as (d: unknown) => void
-    await act(async () => { convertir(DEVIS) })
+/** « Facturer » de la liste des devis (« Passer en facture » du formulaire prend le même chemin) : la fenêtre s'ouvre. */
+async function demanderLaFacture(): Promise<HTMLElement> {
+  const { default: TableauDeBord } = await import('@/app/(commun)/pro/dashboard/page')
+  banc.etat.recherche = 'p=devis'
+  banc.getSession.mockResolvedValue({ data: { session: { user: UTILISATEUR, access_token: 'jeton' } }, error: null })
+  let container!: HTMLElement
+  await act(async () => {
+    container = render(<TableauDeBord />).container
+    await new Promise((r) => setTimeout(r, 30))
+  })
+  await waitFor(() => expect(proprietesRecues(banc.etat, DEVIS_SECTION)).toBeDefined())
+  const convertir = proprietesRecues(banc.etat, DEVIS_SECTION)?.convertDevisToFacture as (d: unknown) => void
+  await act(async () => { convertir(DEVIS) })
+  return container
+}
+
+describe('devis → facture, « Aller à la facture » (artisan)', () => {
+  it('« Fermer » ne crée aucune facture, et la fenêtre ne l\'annonce pas comme faite', async () => {
+    await demanderLaFacture()
+    expect(screen.getByRole('heading', { name: 'Facturer ce devis' })).toBeTruthy()
+    expect(screen.getByText(/n’est créée qu’avec «\sAller à la facture\s»/)).toBeTruthy()
+    expect(screen.queryByText(/transformé en facture/)).toBeNull()
+    await act(async () => { fireEvent.click(screen.getByText('Fermer')) })
+    expect(screen.queryByText('Aller à la facture')).toBeNull()
+    expect(lesBrouillons()).toEqual([])
+  })
+
+  it('la facture brouillon reçoit un UUID, le même dans la liste et dans le formulaire', async () => {
+    const container = await demanderLaFacture()
     await act(async () => {
       fireEvent.click(screen.getByText('Aller à la facture'))
       // Le formulaire s'ouvre 60 ms après le changement d'écran.
       await new Promise((r) => setTimeout(r, 120))
     })
 
-    const brouillons = JSON.parse(localStorage.getItem(`fixit_drafts_${FICHE.id}`) || '[]') as Array<Record<string, unknown>>
+    const brouillons = lesBrouillons()
     expect(brouillons).toHaveLength(1)
     expect(brouillons[0]).toMatchObject({ docType: 'facture', status: 'brouillon' })
     expect(isStableDocId(brouillons[0].id)).toBe(true)

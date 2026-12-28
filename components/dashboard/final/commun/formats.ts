@@ -45,10 +45,10 @@ export function euros(valeur: number): string {
   return `${texte.endsWith(',00') ? texte.slice(0, -3) : texte}${INSECABLE}€`
 }
 
-/** Pourcentage à une décimale, sans décimale inutile : « 12,5% », « 12% ». */
-export function pourcent(valeur: number): string {
+/** Pourcentage à une décimale, sans décimale inutile : « 12,5% », « 12% ». `avantLeSigne` : l'espace d'un document, « 12 % ». */
+export function pourcent(valeur: number, avantLeSigne = ''): string {
   const texte = nombre(valeur, 1)
-  return `${texte.endsWith(',0') ? texte.slice(0, -2) : texte}%`
+  return `${texte.endsWith(',0') ? texte.slice(0, -2) : texte}${avantLeSigne}%`
 }
 
 /** Écart avec son signe et toujours une décimale : « +12,5 », « −3,0 », « 0,0 ». */
@@ -79,6 +79,13 @@ export const jourMoisAnnee = (date: Date): string => `${jourMois(date)}/${date.g
 
 /** Jours du calendrier de `depuis` à `jusque`, négatif si `jusque` est passé (les heures ne comptent pas). */
 export const joursEntre = (depuis: Date, jusque: Date): number => joursEntreCles(cleDate(depuis), cleDate(jusque))
+
+/** « aujourd'hui », « hier », « il y a 3 jours ». */
+export function ilYA(jours: number, isPt: boolean): string {
+  if (jours <= 0) return isPt ? 'hoje' : "aujourd'hui"
+  if (jours === 1) return isPt ? 'ontem' : 'hier'
+  return isPt ? `há ${jours} dias` : `il y a ${jours} jours`
+}
 
 /** Rang du jour dans la semaine, lundi = 0. */
 export const rangDansLaSemaine = (date: Date): number => (date.getDay() + 6) % 7

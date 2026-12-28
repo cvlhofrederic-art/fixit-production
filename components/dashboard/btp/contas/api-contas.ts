@@ -28,7 +28,14 @@ export type ReponseContas<T> = ({ ok: true } & T) | { ok: false; code: string }
 
 const BASE = '/api/btp/contas'
 
-async function requete<T>(adresse: string, options: RequestInit = {}): Promise<ReponseContas<T>> {
+/** De combien l'appareil avance sur le serveur, d'après sa dernière réponse. */
+const horloge = { avance: 0 }
+
+/** L'heure du serveur, même sur un appareil mal réglé. */
+export const heureDuServeur = (): number => Date.now() - horloge.avance
+
+/** `coupee` : code d'un accord dont le contenu s'est perdu en route ; null, quand l'accord dit tout. */
+async function requete<T>(adresse: string, options: RequestInit = {}, coupee: string | null = 'reseau'): Promise<ReponseContas<T>> {
   let reponse: Response
   try {
     reponse = await fetch(adresse, { ...options, cache: 'no-store', headers: { ...(options.headers ?? {}), ...(await enTetes()) } })
@@ -36,10 +43,12 @@ async function requete<T>(adresse: string, options: RequestInit = {}): Promise<R
     console.warn('[btp/contas] serveur injoignable :', err instanceof Error ? err.message : err)
     return { ok: false, code: 'reseau' }
   }
+  const dite = Date.parse(reponse.headers.get('date') ?? '')
+  if (Number.isFinite(dite)) horloge.avance = Date.now() - dite
   // Trop de demandes : la limite de débit répond par une phrase, pas par un code.
   if (reponse.status === 429) return { ok: false, code: 'http_429' }
   const corps = (await reponse.json().catch(() => null)) as Record<string, unknown> | null
-  if (reponse.ok) return { ok: true, ...(corps ?? {}) } as ReponseContas<T>
+  if (reponse.ok) return corps || coupee === null ? { ok: true, ...corps } as ReponseContas<T> : { ok: false, code: coupee }
   // Refus du périmètre : `code` ; autres refus : leur code dans `error`.
   const code = [corps?.code, corps?.error].find((v): v is string => typeof v === 'string') ?? `http_${reponse.status}`
   return { ok: false, code }
@@ -84,21 +93,25 @@ export interface SaisieConta {
  * envoie les suivants un par un. `nonEnvoyes` : justificatifs refusés après la création ; la conta existe, ils se
  * rajoutent en la modifiant.
  */
-export async function creerConta(saisie: SaisieConta, fichiers: readonly File[]): Promise<ReponseContas<{ conta: ContaEcran; nonEnvoyes: number }>> {
+export async function creerConta(saisie: SaisieConta, fichiers: readonly File[]): Promise<ReponseContas<{ conta: ContaEcran; nonEnvoyes: File[] }>> {
   const premiers = premierEnvoiConta(fichiers.map(f => f.size))
   const formulaire = new FormData()
   for (const [cle, valeur] of Object.entries(saisie)) formulaire.set(cle, valeur)
   for (const fichier of fichiers.slice(0, premiers)) formulaire.append('fichier', fichier, fichier.name)
-  const reponse = await requete<{ conta: ContaEcran }>(BASE, { method: 'POST', body: formulaire })
-  if (!reponse.ok) return reponse
-  let conta = reponse.conta
-  let nonEnvoyes = 0
-  for (const fichier of fichiers.slice(premiers)) {
+  const reponse = await requete<{ conta: ContaEcran }>(BASE, { method: 'POST', body: formulaire }, 'creee_sans_reponse')
+  return reponse.ok ? { ok: true, ...await joindre(reponse.conta, fichiers.slice(premiers)) } : reponse
+}
+
+/** Joint des justificatifs à une conta enregistrée, un par un ; ceux que le serveur refuse sont rendus. */
+export async function joindre(enregistree: ContaEcran, fichiers: readonly File[]): Promise<{ conta: ContaEcran; nonEnvoyes: File[] }> {
+  let conta = enregistree
+  const nonEnvoyes: File[] = []
+  for (const fichier of fichiers) {
     const ajout = await ajouterFichier(conta.id, fichier)
     if (ajout.ok) conta = { ...conta, fichiers: [...conta.fichiers, ajout.fichier] }
-    else nonEnvoyes += 1
+    else nonEnvoyes.push(fichier)
   }
-  return { ok: true, conta, nonEnvoyes }
+  return { conta, nonEnvoyes }
 }
 
 export const modifierConta = (id: string, saisie: SaisieConta) =>
@@ -108,7 +121,7 @@ export const modifierConta = (id: string, saisie: SaisieConta) =>
 export const marquerRembourse = (id: string, rembourse: boolean) =>
   requete<{ conta: ContaEcran }>(BASE, json('PATCH', rembourse ? { id, action: 'rembourser', date: dateDuJour() } : { id, action: 'annuler_remboursement' }))
 
-export const supprimerConta = (id: string) => requete<object>(`${BASE}?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const supprimerConta = (id: string) => requete<object>(`${BASE}?id=${encodeURIComponent(id)}`, { method: 'DELETE' }, null)
 
 export function ajouterFichier(contaId: string, fichier: File) {
   const formulaire = new FormData()
@@ -117,7 +130,7 @@ export function ajouterFichier(contaId: string, fichier: File) {
 }
 
 export const retirerFichier = (contaId: string, fichierId: string) =>
-  requete<object>(`${BASE}/${encodeURIComponent(contaId)}/fichiers?f=${encodeURIComponent(fichierId)}`, { method: 'DELETE' })
+  requete<object>(`${BASE}/${encodeURIComponent(contaId)}/fichiers?f=${encodeURIComponent(fichierId)}`, { method: 'DELETE' }, null)
 
 /** Adresse signée d'un justificatif, acceptée seulement si elle vient du stockage Supabase. */
 export async function adresseFichier(contaId: string, fichierId: string, telecharger = false): Promise<ReponseContas<{ url: string; nom: string }>> {

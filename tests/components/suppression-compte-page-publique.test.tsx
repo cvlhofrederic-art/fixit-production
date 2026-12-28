@@ -71,6 +71,7 @@ import {
 import { BTP_TABLES_ECRIVABLES } from '@/lib/btp/schema-tables-btp'
 import { useModulesConfig } from '@/hooks/useModulesConfig'
 import { MODULES_COMPTE } from '@/components/dashboard/menu-pro/menu-btp'
+import { nomDeModuleFinal } from '@/components/dashboard/final/noms-menu'
 import { dossiersDuCompte } from '@/lib/suppression-compte-fichiers'
 import {
   BLOQUANTES_APRES_MIGRATIONS_B_C, CLES_PRODUCTION_28_11_2026, FERMETURE_CASCADES_28_11_2026, nomCle,
@@ -267,7 +268,7 @@ const ATTENDU: Record<LangueSuppression, Attendu> = {
       'vos notes de frais avec leurs justificatifs, les documents de votre fiche (fiches de paie, contrat, justificatifs que vous avez envoyés…)',
       'Une fois votre compte supprimé, vous n’y aurez plus accès : téléchargez avant, sur vitfix.io (écran ',
       'vos fiches de paie et vos autres documents.',
-      'ajoutées aux Références chantiers', 'documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui', 'Journal de sécurité',
+      'ajoutées aux Références de chantier', 'documents de Conformité déposés depuis votre compte sont, eux, effacés avec lui', 'Journal de sécurité',
       'adresse IP',
     ],
     dureeOuRaison: [
@@ -557,11 +558,14 @@ describe.each(LANGUES)('page publique de suppression du compte (%s)', (langue) =
 
   // Les documents de sa fiche restent à la société, mais le salarié qui supprime son compte ne les ouvre plus
   // (/api/btp/espace-salarie, compte connecté et relié à sa fiche) : la page l'invite à les télécharger avant, depuis
-  // l'écran nommé comme dans le bloc « Compte » du menu BTP.
+  // l'écran nommé comme dans le menu du nouveau design, celui d'une société par défaut (27/12/2026). Le nom du Rétro
+  // commence par les mêmes mots : la phrase vaut dans les deux.
   it('salarié d’une société : ses documents, à télécharger avant depuis l’écran nommé comme dans le menu', () => {
     const lignes = [...sectionTitree(afficher(langue), attendu.conserveTitre).querySelectorAll('li')].map(texte)
     const salarie = lignes.find((ligne) => ligne.startsWith(langue === 'fr' ? 'Salarié d’une société' : 'Trabalhador de uma empresa'))
-    const ecran = MODULES_COMPTE.find((module) => module.id === 'espace_salarie')?.[langue] ?? '(écran absent du menu)'
+    const enRetro = MODULES_COMPTE.find((module) => module.id === 'espace_salarie')?.[langue] ?? '(écran absent du menu)'
+    const ecran = nomDeModuleFinal('espace_salarie', enRetro, langue === 'pt')
+    expect(enRetro.startsWith(ecran)).toBe(true)
     expect(salarie).toContain(langue === 'fr' ? `(écran ${ecran})` : `(ecrã ${ecran})`)
   })
 

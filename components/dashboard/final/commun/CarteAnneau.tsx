@@ -19,6 +19,8 @@ export interface PartDAnneau {
 
 interface CarteAnneauProps {
   titre: string
+  /** Titre simple, à côté d'autres cartes sans sous-titre. */
+  simple?: boolean
   parts: readonly PartDAnneau[]
   /** Au centre, d'un seul tenant : il compte à l'arrivée. */
   total: string
@@ -51,7 +53,7 @@ function entrer(anneau: HTMLElement, retard: number): void {
 }
 
 /** Carte d'une répartition : un anneau, son total au centre et sa légende. */
-export function CarteAnneau({ titre, parts, total, legende }: Readonly<CarteAnneauProps>) {
+export function CarteAnneau({ titre, simple = false, parts, total, legende }: Readonly<CarteAnneauProps>) {
   const anneau = useRef<HTMLDivElement>(null)
   useEntree(anneau, entrer)
   const { cible, gestes } = useMiseEnAvant()
@@ -59,7 +61,7 @@ export function CarteAnneau({ titre, parts, total, legende }: Readonly<CarteAnne
   const traits = segments(parts, ensemble)
   const enAvant = (cle: string) => cible === cle && 'ax-h'
   return (
-    <Carte titre={titre} fort sousTitre="" className={classes('es-an', cible !== null && 'hov')}>
+    <Carte titre={titre} {...(!simple && { fort: true, sousTitre: '' })} className={classes('es-an', cible !== null && 'hov')}>
       <div className="anel" ref={anneau}>
         <div className="anel-g">
           <svg viewBox="0 0 120 120" aria-hidden="true">

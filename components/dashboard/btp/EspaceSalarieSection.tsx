@@ -1,13 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { toast } from 'sonner'
+import { useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
-import { DOSSIER_ENTREPRISE, RUBRIQUES_DOCUMENTS, comparerDocuments, moisLisible, type DocumentSalarieEcran } from '@/lib/btp/documents-salaries'
-import { libelleContrat, libelleRole, messageDocumentsSalaries, type EspaceSalarie } from '@/lib/btp/espace-salarie'
-import { droitsDuPays } from '@/lib/btp/droits-salaries'
-import { chargerEspaceSalarie, retirerDocument } from './espace-salarie/api-documents'
+import { DOSSIER_ENTREPRISE, RUBRIQUES_DOCUMENTS, moisLisible } from '@/lib/btp/documents-salaries'
+import { libelleContrat, libelleRole, messageDocumentsSalaries } from '@/lib/btp/espace-salarie'
+import { useMinhaArea } from '@/hooks/dashboard/useMinhaArea'
 import { BoutonToutTelecharger } from './espace-salarie/BoutonToutTelecharger'
 import { FormulaireDepot } from './espace-salarie/FormulaireDepot'
 import { ListeDocuments } from './espace-salarie/ListeDocuments'
@@ -41,48 +39,8 @@ function Ligne({ libelle, valeur }: { libelle: string; valeur: ReactNode }) {
 
 export function EspaceSalarieSection({ onNouveauxChange }: { onNouveauxChange?: (nouveaux: number) => void }) {
   const isPt = useLocale() === 'pt'
-  const [espace, setEspace] = useState<EspaceSalarie | null>(null)
-  const [erreur, setErreur] = useState<string | null>(null)
   const [onglet, setOnglet] = useState<Onglet>('documents')
-
-  const appliquer = useCallback((resultat: Awaited<ReturnType<typeof chargerEspaceSalarie>>) => {
-    if (!resultat.ok) { setErreur(resultat.code); return }
-    setErreur(null)
-    setEspace(resultat.espace)
-  }, [])
-  const charger = useCallback(() => chargerEspaceSalarie().then(appliquer), [appliquer])
-
-  // Chargement à l'ouverture ; une réponse arrivée après la fermeture de l'écran est ignorée.
-  useEffect(() => {
-    let actif = true
-    void chargerEspaceSalarie().then(resultat => { if (actif) appliquer(resultat) })
-    return () => { actif = false }
-  }, [appliquer])
-
-  const documents = espace?.documents ?? []
-  const nouveaux = documents.filter(d => !d.deposeParSalarie && !d.consulteLe).length
-  useEffect(() => { if (espace) onNouveauxChange?.(nouveaux) }, [espace, nouveaux, onNouveauxChange])
-
-  // La première ouverture marque le document comme lu côté serveur : l'écran le suit sans tout recharger.
-  const marquerOuvert = (document: DocumentSalarieEcran) => {
-    if (document.consulteLe || document.deposeParSalarie || document.membreId === null) return
-    const maintenant = new Date().toISOString()
-    setEspace(e => e && { ...e, documents: e.documents.map(d => (d.id === document.id ? { ...d, consulteLe: maintenant } : d)) })
-  }
-  // « Tout télécharger » : le serveur a noté comme reçus tous les documents de sa fiche.
-  const marquerToutOuvert = () => {
-    const maintenant = new Date().toISOString()
-    setEspace(e => e && { ...e, documents: e.documents.map(d => (d.consulteLe || d.deposeParSalarie ? d : { ...d, consulteLe: maintenant })) })
-  }
-
-  const retirer = async (document: DocumentSalarieEcran) => {
-    const resultat = await retirerDocument(document.id)
-    if (!resultat.ok) { toast.error(messageDocumentsSalaries(resultat.code, isPt)); return }
-    toast.success(isPt ? 'Justificativo removido.' : 'Justificatif retiré.')
-    setEspace(e => e && { ...e, documents: e.documents.filter(d => d.id !== document.id) })
-  }
-
-  const droits = useMemo(() => droitsDuPays(espace?.societe.pays ?? (isPt ? 'PT' : 'FR')), [espace?.societe.pays, isPt])
+  const { espace, erreur, charger, documents, nouveaux, marquerOuvert, marquerToutOuvert, retirer, ajouter, droits } = useMinhaArea(isPt, onNouveauxChange)
 
   const titre = (
     <div className="v5-pg-t">
@@ -187,7 +145,7 @@ export function EspaceSalarieSection({ onNouveauxChange }: { onNouveauxChange?: 
               : 'Arrêt de travail, justificatif d’absence, certificat… Votre employeur le reçoit dans votre fiche.'}
           </p>
           <FormulaireDepot membreId={fiche.id} isPt={isPt} categories={['justificatif']} libelleBouton={isPt ? 'Enviar' : 'Envoyer'}
-            onDepose={(document) => setEspace(e => e && { ...e, documents: [document, ...e.documents].sort(comparerDocuments) })} />
+            onDepose={ajouter} />
         </div>
       </div>
     )

@@ -1,9 +1,8 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { useMarketplace } from '@/hooks/dashboard/useMarketplace'
 import { useLocale } from '@/lib/i18n/context'
-import { supabase } from '@/lib/supabase'
-import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import {
   MARKETPLACE_CATEGORIES,
   type MarketplaceListing,
@@ -106,9 +105,9 @@ function ListingCard({ listing, isPt, onContact, isOwn, isV5 }: {
         </div>
         {/* Prix */}
         <div style={{ fontSize: 13, fontWeight: 600, color: tv.primary }}>
-          {listing.prix_vente && <span>{fmtEur(listing.prix_vente, isPt ? 'pt' : 'fr')}{isPt ? ' (venda)' : ' (vente)'}</span>}
-          {listing.prix_vente && listing.prix_location_jour && <span> · </span>}
-          {listing.prix_location_jour && <span>{fmtEur(listing.prix_location_jour, isPt ? 'pt' : 'fr')}/{isPt ? 'dia' : 'jour'}</span>}
+          {!!listing.prix_vente && <span>{fmtEur(listing.prix_vente, isPt ? 'pt' : 'fr')}{isPt ? ' (venda)' : ' (vente)'}</span>}
+          {!!listing.prix_vente && !!listing.prix_location_jour && <span> · </span>}
+          {!!listing.prix_location_jour && <span>{fmtEur(listing.prix_location_jour, isPt ? 'pt' : 'fr')}/{isPt ? 'dia' : 'jour'}</span>}
           {!listing.prix_vente && !listing.prix_location_jour && <span style={{ color: tv.textMuted, fontWeight: 400 }}>{isPt ? 'Preço a negociar' : 'Prix à négocier'}</span>}
         </div>
         {/* Localisation + marque */}
@@ -404,10 +403,6 @@ export default function MarketplaceProBTPSection({ artisan, orgRole, pays }: {
 
   type Tab = 'parcourir' | 'mes_annonces' | 'nouvelle_annonce' | 'demandes' | 'stats'
   const [tab, setTab] = useState<Tab>('parcourir')
-  const [listings, setListings] = useState<MarketplaceListing[]>([])
-  const [myListings, setMyListings] = useState<MarketplaceListing[]>([])
-  const [demandes, setDemandes] = useState<MarketplaceDemande[]>([])
-  const [loading, setLoading] = useState(false)
   const [selectedListing, setSelectedListing] = useState<MarketplaceListing | null>(null)
   const [editListing, setEditListing] = useState<MarketplaceListing | null>(null)
   const [showDemandeModal, setShowDemandeModal] = useState(false)
@@ -424,108 +419,40 @@ export default function MarketplaceProBTPSection({ artisan, orgRole, pays }: {
   const demandeCorrespondALaRecherche = (d: MarketplaceDemande) => texteCorrespond(recherche, [
     d.listing?.title, d.message, libelleTypeDemande(d.type_demande, isPt), libelleStatutDemande(d.status, isPt),
   ])
-  const [filterCat, setFilterCat] = useState<string>('')
-  const [filterType, setFilterType] = useState<string>('')
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 3500) }
 
-  const getToken = useCallback(async () => {
-    const { data: { session } } = await supabase.auth.getSession()
-    return session?.access_token ?? null
-  }, [])
+  // Société BTP : ses annonces ne se lisent pas, l'écran le dit (sinon il montre « aucune annonce »).
+  const direLeRefus = useCallback(() => {
+    setToast(isPt ? 'Não foi possível carregar os seus anúncios' : 'Impossible de charger vos annonces')
+    setTimeout(() => setToast(null), 3500)
+  }, [isPt])
+  const {
+    listings, loading, loadListings, filterCat, setFilterCat, filterType, setFilterType, artisanCountry,
+    myListings, loadMyListings, demandes, loadDemandes,
+    enregistrerAnnonce, supprimerAnnonce, changerStatut, envoyerDemande, repondre,
+  } = useMarketplace({ artisan, orgRole, aeOnly, surRefus: direLeRefus })
 
-  // ── Charger annonces publiques ────────────────────────────────────────────
-  // Le pays de la fiche ne filtre pas cette liste : les annonces d'avant sont toutes marquées « FR » et disparaîtraient.
-  const artisanCountry = (artisan as unknown as { country?: string })?.country
-  const loadListings = useCallback(async () => {
-    setLoading(true)
-    try {
-      const params = new URLSearchParams()
-      if (filterCat)  params.set('categorie', filterCat)
-      if (filterType) params.set('type', filterType)
-      if (aeOnly)     params.set('ae_only', 'true')
-      if (artisanCountry) params.set('country', artisanCountry)
-
-      const res = await fetch(`/api/marketplace-btp?${params.toString()}`)
-      const data = await res.json()
-      setListings(data.listings ?? [])
-    } catch {}
-    setLoading(false)
-  }, [filterCat, filterType, aeOnly, artisanCountry])
-
-  const loadMyListings = useCallback(async () => {
-    if (!artisan?.user_id) return
-    const societe = orgRole === 'pro_societe'
-    // Société BTP : un refus du serveur (session expirée, limite de débit, panne) est dit, sinon il s'affiche comme
-    // « aucune annonce ». Côté artisan, la réponse est lue comme avant (règle artisan / BTP).
-    const direLeRefus = () => {
-      setMyListings([])
-      setToast(isPt ? 'Não foi possível carregar os seus anúncios' : 'Impossible de charger vos annonces')
-      setTimeout(() => setToast(null), 3500)
-    }
-    try {
-      // « Mes annonces » exige le jeton de la session : la société BTP l'envoie. Côté artisan, l'appel d'origine est
-      // conservé (règle artisan / BTP) ; le même défaut y reste, signalé.
-      const url = `/api/marketplace-btp?user_id=${artisan.user_id}`
-      const res = await (societe ? fetchAuthentifie(url) : fetch(url))
-      if (societe && !res.ok) {
-        direLeRefus()
-        return
-      }
-      const data = await res.json()
-      setMyListings(data.listings ?? [])
-    } catch (err) {
-      if (societe) direLeRefus()
-      // Artisan : aucun message à l'écran, comme avant ; l'échec reste visible dans la console.
-      else console.warn('[marketplace-btp] Mes annonces non chargées', err)
-    }
-  }, [artisan, orgRole, isPt])
-
-  const loadDemandes = useCallback(async () => {
-    // Charger les demandes reçues sur mes annonces
-    if (!myListings.length) return
-    try {
-      const token = await getToken()
-      const all: MarketplaceDemande[] = []
-      await Promise.allSettled(myListings.map(async l => {
-        const res = await fetch(`/api/marketplace-btp/${l.id}/demande`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        })
-        const d = await res.json()
-        if (d.demandes) all.push(...d.demandes.map((x: MarketplaceDemande) => ({ ...x, listing: l })))
-      }))
-      setDemandes(all.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()))
-    } catch {}
-  }, [myListings, getToken])
-
-  useEffect(() => { loadListings() }, [loadListings])
-  useEffect(() => { loadMyListings() }, [loadMyListings])
   useEffect(() => { if (tab === 'demandes') loadDemandes() }, [tab, loadDemandes])
 
   // ── Créer/modifier annonce ────────────────────────────────────────────────
   const handleSaveAnnonce = async (data: CreateListingPayload) => {
     try {
-      const token = await getToken()
-      if (!token) return
-      const url = editListing ? `/api/marketplace-btp/${editListing.id}` : '/api/marketplace-btp'
-      const method = editListing ? 'PUT' : 'POST'
-      const res = await fetch(url, {
-        method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(data),
-      })
-      if (res.ok) {
+      const res = await enregistrerAnnonce(data, editListing?.id)
+      if (res?.ok) {
         showToast(isPt ? 'Anúncio publicado!' : 'Annonce publiée !')
         setTab('mes_annonces')
         setEditListing(null)
         loadMyListings()
       }
-    } catch {}
+    } catch (raison) {
+      console.warn('[marketplace-btp] Annonce non enregistrée', raison)
+    }
   }
 
   // ── Supprimer annonce ──────────────────────────────────────────────────────
   const handleDelete = async (id: string) => {
-    const token = await getToken()
-    await fetch(`/api/marketplace-btp/${id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    await supprimerAnnonce(id)
     setConfirmDeleteId(null)
     showToast(isPt ? 'Anúncio eliminado' : 'Annonce supprimée')
     loadMyListings()
@@ -533,24 +460,15 @@ export default function MarketplaceProBTPSection({ artisan, orgRole, pays }: {
 
   // ── Changer status annonce ─────────────────────────────────────────────────
   const handleStatusChange = async (listing: MarketplaceListing, newStatus: string) => {
-    const token = await getToken()
-    await fetch(`/api/marketplace-btp/${listing.id}`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ status: newStatus }),
-    })
+    await changerStatut(listing.id, newStatus)
     loadMyListings()
   }
 
   // ── Envoyer demande ────────────────────────────────────────────────────────
   const handleSendDemande = async (d: Partial<MarketplaceDemande>) => {
     if (!selectedListing) return
-    const token = await getToken()
-    if (!token) return
-    const res = await fetch(`/api/marketplace-btp/${selectedListing.id}/demande`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify(d),
-    })
-    if (res.ok) {
+    const res = await envoyerDemande(selectedListing.id, d)
+    if (res?.ok) {
       showToast(isPt ? 'Pedido enviado!' : 'Demande envoyée !')
       setShowDemandeModal(false)
       setSelectedListing(null)
@@ -558,12 +476,8 @@ export default function MarketplaceProBTPSection({ artisan, orgRole, pays }: {
   }
 
   // ── Accepter/Rejeter demande ───────────────────────────────────────────────
-  const handleRespond = async (demande: MarketplaceDemande, status: 'accepted' | 'rejected', reponse?: string) => {
-    const token = await getToken()
-    await fetch(`/api/marketplace-btp/${demande.listing_id}/demande`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ demande_id: demande.id, status, reponse_vendeur: reponse }),
-    })
+  const handleRespond = async (demande: MarketplaceDemande, status: 'accepted' | 'rejected') => {
+    await repondre(demande, status, isPt)
     showToast(status === 'accepted' ? (isPt ? 'Pedido aceite' : 'Demande acceptée') : (isPt ? 'Pedido recusado' : 'Demande refusée'))
     loadDemandes()
   }
@@ -807,10 +721,10 @@ export default function MarketplaceProBTPSection({ artisan, orgRole, pays }: {
                     </div>
                     {d.status === 'pending' && (
                       <div style={{ display: 'flex', gap: 8 }}>
-                        <button className={btnPrimaryCls} style={{ fontSize: 11, padding: '5px 14px' }} onClick={() => handleRespond(d, 'accepted', isPt ? 'Pedido aceite. Entraremos em contacto.' : 'Demande acceptée. Nous vous contacterons.')}>
+                        <button className={btnPrimaryCls} style={{ fontSize: 11, padding: '5px 14px' }} onClick={() => handleRespond(d, 'accepted')}>
                           <Check size={12} /> {isPt ? 'Aceitar' : 'Accepter'}
                         </button>
-                        <button className={btnCls} style={{ fontSize: 11, padding: '5px 14px', color: isV5 ? 'var(--tv-text, #E53935)' : tv.red }} onClick={() => handleRespond(d, 'rejected', isPt ? 'Lamentamos, não está disponível.' : 'Désolé, non disponible.')}>
+                        <button className={btnCls} style={{ fontSize: 11, padding: '5px 14px', color: isV5 ? 'var(--tv-text, #E53935)' : tv.red }} onClick={() => handleRespond(d, 'rejected')}>
                           <X size={12} /> {isPt ? 'Recusar' : 'Refuser'}
                         </button>
                       </div>

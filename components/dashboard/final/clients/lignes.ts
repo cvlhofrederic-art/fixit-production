@@ -35,7 +35,7 @@ const FAMILLE_DU_TYPE: Readonly<Record<string, Famille>> = {
   syndic: 'coproprietes', collectivite: 'institutions', association: 'institutions', architecte: 'architectes',
 }
 
-function familleDe(client: FicheClient): Famille {
+export function familleDe(client: FicheClient): Famille {
   if (!estEntreprise(client)) return 'particuliers'
   return FAMILLE_DU_TYPE[client.type ?? ''] ?? 'entreprises'
 }

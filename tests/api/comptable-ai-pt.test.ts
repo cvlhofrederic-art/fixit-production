@@ -61,12 +61,12 @@ async function messagesEnvoyes(corps: Record<string, unknown>): Promise<Array<{ 
 const promptEnvoye = async (corps: Record<string, unknown>) =>
   lisible((await messagesEnvoyes(corps)).map(m => m.content).join('\n'))
 
-/** Réponse de secours (aucune IA configurée) pour une question en portugais. */
-async function reponseDeSecours(message: string, contexte: Record<string, unknown> = {}): Promise<string> {
+/** Réponse de secours (aucune IA configurée), en portugais sauf mention contraire. */
+async function reponseDeSecours(message: string, contexte: Record<string, unknown> = {}, locale = 'pt'): Promise<string> {
   remettreCles()
   retirerWorkersAI()
   remettreCles = poserCles({ groq: false, claude: false })
-  const corps = (await (await comptableAi(requete({ message, locale: 'pt', financialContext: { annualCAHT: 20_000, totalExpenses: 2_000, ...contexte } }))).json()) as { response: string; fallback?: boolean }
+  const corps = (await (await comptableAi(requete({ message, locale, financialContext: { annualCAHT: 20_000, totalExpenses: 2_000, ...contexte } }))).json()) as { response: string; fallback?: boolean }
   expect(corps.fallback).toBe(true)
   return lisible(corps.response)
 }
@@ -208,6 +208,45 @@ describe('Léa en portugais : réponses de secours (IA indisponible)', () => {
     const { response } = (await reponse.json()) as { response: string }
 
     expect(response).toContain('Não foi possível gerar uma resposta. Tente novamente.')
+  })
+})
+
+describe('Léa en français : réponses de secours (IA indisponible)', () => {
+  const demander = (message: string, orgRole: string) => reponseDeSecours(message, { orgRole }, 'fr')
+  const compteVide = { annualCAHT: 0, annualCA: 0, totalExpenses: 0 }
+
+  it('« Bénéfice net réel » et « Ce mois » : le résultat net, pas les cotisations citées ensuite', async () => {
+    // Boutons de l'écran (ComptabiliteSection) : ils recevaient le texte sur l'URSSAF (artisan) ou les charges sociales (société).
+    expect(await demander('Quel est mon bénéfice net réel après toutes les charges, cotisations URSSAF et impôt ? Fais le calcul complet.', 'artisan')).toContain('Résultat net estimé')
+    for (const orgRole of ['artisan', 'pro_societe']) {
+      expect(await demander('Résultat net du mois en cours : revenus moins charges moins cotisations ?', orgRole)).toContain('Résultat net estimé')
+    }
+  })
+
+  it('une question sur les cotisations garde sa réponse, même si elle cite le bénéfice net', async () => {
+    expect(await demander('L’URSSAF se calcule sur le chiffre d’affaires ou sur le bénéfice net ?', 'artisan')).toContain('Cotisations URSSAF 2026')
+    expect(await demander('Quelles cotisations pour le gérant ?', 'pro_societe')).toContain('Charges sociales — Entreprise BTP 2026')
+  })
+
+  it('compte sans chiffre d’affaires : 0 €, aucune CFE retirée', async () => {
+    for (const [orgRole, resultat] of [['artisan', '= Résultat net : 0,00 €'], ['pro_societe', '= Résultat net après IS : 0,00 €']]) {
+      const reponse = await reponseDeSecours('Quel est mon bénéfice net réel ?', { orgRole, ...compteVide }, 'fr')
+      expect(reponse).toContain('CFE (estimation) : **0 €**')
+      expect(reponse).toContain(resultat)
+    }
+    expect(await demander('Quel est mon bénéfice net réel ?', 'artisan')).toContain('CFE (estimation) : **200 €**')
+    expect(await demander('Quel est mon bénéfice net réel ?', 'pro_societe')).toContain('CFE (estimation) : **500 €**')
+  })
+
+  it('compte sans chiffre d’affaires : même règle dans les chiffres donnés à l’IA', async () => {
+    expect(await promptEnvoye({ message: 'Bonjour', locale: 'fr', financialContext: compteVide })).toMatch(/Résultat net estimé +: 0,00 €/)
+  })
+
+  it('« net » en mot entier : une question de TVA sur un robinet garde sa réponse', async () => {
+    expect(await demander('Quelle TVA pour un remplacement de robinet ?', 'artisan')).toContain('TVA BTP 2026')
+    for (const question of ['Quelle est ma marge nette ?', 'Quels sont mes revenus nets ?']) {
+      expect(await demander(question, 'artisan')).toContain('Résultat net estimé')
+    }
   })
 })
 

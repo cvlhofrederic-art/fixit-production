@@ -44,7 +44,7 @@ const SERVICOS_CONDOMINIO = [
 const FAQ_CONDOMINIO = [
   {
     question: 'Como funciona a faturação para condomínios?',
-    answer: 'A VITFIX emite fatura diretamente ao condomínio ou ao administrador. Cada intervenção é acompanhada de relatório assinado. O IVA é dedutível conforme o regime fiscal do condomínio.',
+    answer: 'A VITFIX emite fatura diretamente ao condomínio ou ao administrador. Cada intervenção é acompanhada de relatório assinado.',
   },
   {
     question: 'Fazem contratos anuais de manutenção?',
@@ -190,7 +190,7 @@ export default function PtCondominioPage() {
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {[
-              { icon: '📋', title: 'Faturação profissional', desc: 'Orçamentos e faturas em nome do condomínio ou administrador. IVA dedutível, relatórios de intervenção assinados.' },
+              { icon: '📋', title: 'Faturação profissional', desc: 'Orçamentos e faturas em nome do condomínio ou administrador, relatórios de intervenção assinados.' },
               { icon: '📅', title: 'Contratos à medida', desc: 'Contratos mensais, trimestrais ou anuais para manutenção regular. Prioridade nas urgências e relatórios periódicos.' },
               { icon: '⚡', title: 'Resposta rápida', desc: 'Urgências tratadas em 24–48h. Um interlocutor único para todos os pedidos. Disponível 7 dias por semana.' },
               { icon: '📍', title: 'Cobertura regional', desc: `Atuamos em ${concelhosDaGrelha()}, com profissionais da região.` },

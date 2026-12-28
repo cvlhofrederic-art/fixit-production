@@ -226,6 +226,124 @@ const lignesDuTableauDesPointages = () => within(screen.getByRole('table', { nam
   .map((ligne) => within(ligne).getAllByRole('cell').map((c) => propre(c.textContent)))
 const personnesDuTableau = () => lignesDuTableauDesPointages().map((ligne) => `${ligne[0]} ${ligne[1]}`)
 
+// La maquette ne montre qu'un gérant sans fiche dans l'équipe. Relié, il pointe aussi, et le plus souvent sur son téléphone.
+describe('le gérant qui pointe lui-même', () => {
+  const relie = (surcharge: Parameters<typeof contexteDuGerant>[0] = {}) => contexteDuGerant({ rattachement: 'relie', moi: { id: 'm-ana', nom: 'Ana Costa' }, chantiers: [VILLA], ...surcharge })
+  /** Blocs de l'écran, de haut en bas : le titre de chacun. */
+  const blocs = () => [...document.querySelectorAll('.view .kpis, .view .eq-tabs, .view .card-t, .view .rh-not b, .view .rh-sem b, .view [role="status"]')]
+    .map((e) => (e.matches('.kpis') && 'indicateurs') || (e.matches('.eq-tabs') && 'onglets') || propre(e.textContent))
+  const SES_HEURES = ['Pointage : ce qui est enregistré', 'Pointage automatique', 'Mes chantiers en cours', 'Mes pointages (31 jours)']
+  const CELLES_DE_L_EQUIPE = ['Heures par jour', "Main-d'œuvre par chantier", 'Équipe sur les chantiers']
+  /** Les tables de la société répondent dès la demande, mais rien n'arrive ; rend de quoi libérer les réponses. */
+  const listesEnAttente = () => {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    const reseau = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const reponse = await reseau(url, init)
+      if (String(url).includes('table=')) await promise
+      return reponse
+    })
+    return resolve
+  }
+
+  it.each([
+    ['au téléphone, juste sous les onglets', 390, [...SES_HEURES, ...CELLES_DE_L_EQUIPE]],
+    ['à l’ordinateur, sous les blocs de la maquette', 1366, [...CELLES_DE_L_EQUIPE, ...SES_HEURES]],
+  ])('%s', async (_, largeur, attendus) => {
+    vi.stubGlobal('innerWidth', largeur)
+    serveur.contexte = relie()
+    await ouvrir()
+    expect(blocs()).toEqual(['indicateurs', 'onglets', ...attendus])
+  })
+
+  it('sans fiche dans l’équipe, il ne pointe pas : au téléphone aussi, l’ordre de la maquette', async () => {
+    vi.stubGlobal('innerWidth', 390)
+    await ouvrir()
+    expect(blocs()).toEqual(['indicateurs', 'onglets', ...CELLES_DE_L_EQUIPE, 'Pointage : ce qui est enregistré', 'Pointage indisponible'])
+  })
+
+  it('tablette que l’on tourne : l’ordre change, le pointage automatique en route continue', async () => {
+    vi.stubGlobal('innerWidth', 1024)
+    const arreter = vi.fn()
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { watchPosition: () => 1, clearWatch: arreter } })
+    serveur.contexte = relie()
+    await ouvrir()
+    await cliquer('Activer le pointage automatique')
+    for (const [largeur, premier] of [[760, SES_HEURES[0]], [1024, CELLES_DE_L_EQUIPE[0]]] as const) {
+      vi.stubGlobal('innerWidth', largeur)
+      act(() => { window.dispatchEvent(new Event('resize')) })
+      expect(blocs()[2]).toBe(premier)
+      expect(bouton('Arrêter le pointage automatique')).toBeInTheDocument()
+    }
+    expect(arreter).not.toHaveBeenCalled()
+    delete (navigator as unknown as Record<string, unknown>).geolocation
+  })
+
+  it('réseau lent : au téléphone il pointe sans attendre l’équipe, dont les heures arrivent ensuite', async () => {
+    vi.stubGlobal('innerWidth', 390)
+    serveur.contexte = relie()
+    const liberer = listesEnAttente()
+    await ouvrir()
+    expect(blocs()).toEqual(['Chargement…'])
+    await attendre(1500)
+    expect(blocs()).toEqual(['Chargement…', ...SES_HEURES])
+    await cliquer('Pointer ici Villa')
+    expect(serveur.envois).toMatchObject([{ action: 'arrivee', chantierId: VILLA.id }])
+    liberer()
+    await attendre(100)
+    expect(blocs()).toEqual(['indicateurs', 'onglets', ...SES_HEURES, ...CELLES_DE_L_EQUIPE])
+  })
+
+  it('réseau lent : s’il pointe avant l’arrivée des listes, les chiffres de l’équipe le comptent', async () => {
+    vi.stubGlobal('innerWidth', 390)
+    serveur.contexte = relie()
+    const liberer = listesEnAttente()
+    const { container } = await ouvrir()
+    await attendre(1500)
+    const arrivee = { id: 'p-6', chantierId: VILLA.id, chantierNom: 'Villa', date: '2026-12-23', heureArrivee: '08:00:00', heureDepart: null, heuresTravaillees: 0, mode: 'manuel' as const }
+    etat.base.pointages = [pointage('p-6', '2026-12-23', ANA, SANS_DEPART), ...(etat.base.pointages ?? [])]
+    serveur.contexte = relie({ pointageEnCours: arrivee, historique: [arrivee] })
+    await cliquer('Pointer ici Villa')
+    liberer()
+    await attendre(100)
+    expect(indicateurs(container)[0]).toBe("Présents aujourd'hui 1/2 sur 1 chantier")
+  })
+
+  // Chrome garde seul la place de ce qu'on lit ; Safari non, et « Pointer ici » part sans rien demander.
+  it.each([
+    ['en haut de l’écran : rien ne défile tout seul', 0, 0],
+    ['l’écran déjà défilé : la page suit, ses chantiers restent sous son doigt', 300, 686],
+  ])('réseau lent, les chiffres de l’équipe arrivent au-dessus de ses heures, %s', async (_, avant, apres) => {
+    vi.stubGlobal('innerWidth', 390)
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(() => (document.querySelector('.kpis') ? 486 : 100))
+    serveur.contexte = relie()
+    const liberer = listesEnAttente()
+    const { container } = await ouvrir()
+    container.className = 'v5-ct'
+    await attendre(1500)
+    container.scrollTop = avant
+    liberer()
+    await attendre(100)
+    expect(blocs().slice(0, 3)).toEqual(['indicateurs', 'onglets', SES_HEURES[0]])
+    expect(container.scrollTop).toBe(apres)
+  })
+
+  it.each([
+    ['à l’ordinateur', 1366, relie()],
+    ['au téléphone, sans fiche dans l’équipe', 390, contexteDuGerant()],
+  ])('réseau lent, %s : l’écran s’ouvre d’un bloc', async (_, largeur, contexte) => {
+    vi.stubGlobal('innerWidth', largeur)
+    serveur.contexte = contexte
+    const liberer = listesEnAttente()
+    await ouvrir()
+    await attendre(7000)
+    expect(blocs()).toEqual(['Chargement…'])
+    liberer()
+    await attendre(100)
+    expect(blocs().slice(0, 3)).toEqual(['indicateurs', 'onglets', CELLES_DE_L_EQUIPE[0]])
+  })
+})
+
 describe('un salarié', () => {
   it('ne voit que ses heures : ni onglets, ni chiffres de la société, ni lecture de ses tables', async () => {
     serveur.contexte = contexteRelie({ chantiers: [VILLA, DEPOT] })

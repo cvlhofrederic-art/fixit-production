@@ -335,8 +335,27 @@ describe('Appels de fonds en mode réel — écran', () => {
     expect(avis().getByText('Lot 3 : aucun compte copropriétaire en place au 01/01/2027 (« Provisions T1 2027 »).')).toBeTruthy()
     expect((avis().getByRole('button', { name: 'Écrire l’appel' }) as HTMLButtonElement).disabled).toBe(true)
     expect(avis().getByText("Appel non écrit : 1 anomalie de répartition à lever d'abord.")).toBeTruthy()
+    // Chaque avis par compte garde ses montants, marqué : le lecteur ne les prend pas pour justes (décision du 22/12/2026).
+    expect(avis().getAllByText(/^à payer /)).toHaveLength(2)
+    expect(avis().getAllByText('Non appelable tant que l’anomalie n’est pas levée.')).toHaveLength(2)
     // Pastille du lot sans propriétaire : sans point final (défaut 8 du 22/11/2026).
     expect(avis().getByText('Lot sans propriétaire en place')).toBeTruthy()
+  })
+
+  it('clé 001 sans un lot et total différent de la base : les avis sont marqués au pluriel ; clé corrigée : plus de marque', async () => {
+    await donneesD2()
+    await appelsDb.ouvrirExercice(copro.id, { ouverture: '2027-01-01', cloture: '2027-12-31' })
+    await appelsDb.enregistrerNouvelAppel(copro.id, SAISIE_APPEL)
+    const [cle] = await ajDb.clesRepartition.toArray()
+    await ajDb.clesRepartition.update(cle.id, { lots: cle.lots.filter((l) => l.lotId !== 'L3'), totalTantiemes: 800, baseDeclaree: 1000 })
+    await rendre()
+    expect(avis().getByText("Appel non écrit : 2 anomalies de répartition à lever d'abord.")).toBeTruthy()
+    expect(avis().getAllByText('Non appelable tant que les anomalies ne sont pas levées.')).toHaveLength(2)
+    cleanup()
+    await ajDb.clesRepartition.update(cle.id, { lots: cle.lots, totalTantiemes: cle.totalTantiemes })
+    await rendre()
+    expect(avis().getAllByText(/^à payer /)).toHaveLength(3)
+    expect(avis().queryByText(/Non appelable/)).toBeNull()
   })
 
   it('exercice absent : « Ouvrir l’exercice », puis l’appel peut être écrit', async () => {

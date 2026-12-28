@@ -59,6 +59,8 @@ interface Etroit {
 export interface Colonne<L> {
   id: string
   titre: ReactNode
+  /** Ce que la colonne compte, montré au survol de son titre. */
+  aide?: string
   /**
    * Contenu de la cellule. `rangees` : les colonnes passées sous celle-ci, qu'elle peut placer elle-même dans son texte
    * (`.c2`, `.pills`) ; sinon, elles vont à la fin.
@@ -102,6 +104,8 @@ interface TableauAdaptatifProps<L> extends Omit<ComponentPropsWithoutRef<'table'
   libelleTotal?: ReactNode
   /** Message à la place des lignes quand il n'y en a aucune. */
   vide?: ReactNode
+  /** Prévenu quand le tableau passe à sa vue résumée, ou en sort. */
+  surResume?: (resume: boolean) => void
 }
 
 /** En dessous, la colonne principale ne se lit plus. */
@@ -165,6 +169,8 @@ export const ouverture = (ouvrir: () => void) => ({
   onClick: (e: MouseEvent<HTMLElement>) => {
     // Une fenêtre ouverte depuis la ligne est ailleurs dans la page, mais React fait remonter ses clics jusqu'ici.
     if (!(e.target instanceof Element) || !e.currentTarget.contains(e.target)) return
+    // Second clic d'un double clic : il ouvrirait deux fois, ou la ligne découverte par la fenêtre que le premier a fermée.
+    if (e.detail > 1) return
     if (!e.target.closest('a,button,input,select,textarea,label')) ouvrir()
   },
   onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
@@ -254,7 +260,7 @@ function LigneDepliee({ colSpan, children, ...attributs }: Readonly<AttributsLig
  * (`telephone`), dix d'abord. Les autres attributs (`className`, `data-filter`) vont sur la table.
  */
 export function TableauAdaptatif<L>({
-  libelle, colonnes, lignes, cleDe, filtre, jusqua, attributsLigne, onOuvrir, ligneDepliee, libelleTotal, vide, className = '', ...attributs
+  libelle, colonnes, lignes, cleDe, filtre, jusqua, attributsLigne, onOuvrir, ligneDepliee, libelleTotal, vide, surResume, className = '', ...attributs
 }: Readonly<TableauAdaptatifProps<L>>) {
   const isPt = useLocale() === 'pt'
   const perdue = colonnes.find(({ etroit }) => etroit?.sous && !colonnes.some(({ id, etroit: accueil }) => id === etroit.sous && (!accueil || accueil.forme)))
@@ -277,6 +283,8 @@ export function TableauAdaptatif<L>({
 
   // Seules les colonnes dont le tour est venu gardent leur consigne.
   const actuelles = colonnes.map((colonne) => (colonne.etroit && colonne.etroit.etape > etape ? { ...colonne, etroit: undefined } : colonne))
+  const enResume = actuelles.some(({ etroit }) => etroit?.forme === 'resume')
+  useLayoutEffect(() => { surResume?.(enResume) }, [surResume, enResume])
   const estRangee = ({ etroit }: Colonne<L>) => etroit !== undefined && !etroit.forme
   const visibles = actuelles.filter((colonne) => !estRangee(colonne))
   const rangees = actuelles.filter(estRangee).sort((a, b) => (a.etroit?.etape ?? 0) - (b.etroit?.etape ?? 0))
@@ -344,7 +352,7 @@ export function TableauAdaptatif<L>({
           <thead>
             <tr>
               {actuelles.map((colonne) => (
-                <th key={colonne.id} scope="col" hidden={colonne.cachee} className={classes(colonne.classe, estRangee(colonne) && 'en-x')}>{colonne.titre}</th>
+                <th key={colonne.id} scope="col" title={colonne.aide} hidden={colonne.cachee} className={classes(colonne.classe, estRangee(colonne) && 'en-x')}>{colonne.titre}</th>
               ))}
             </tr>
           </thead>

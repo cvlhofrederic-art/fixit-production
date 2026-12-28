@@ -2,8 +2,9 @@
 
 /* eslint-disable @next/next/no-img-element -- fidélité DOM : mascottes en <img> simples, comme dans la maquette */
 
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import MarkdownIA from '@/components/common/MarkdownIA'
+import { useConfirmerNoms } from '@/components/administrateur-judiciaire/ia/ConfirmationNoms'
 import { ErreurIANonActivee, MESSAGE_IA_NON_ACTIVEE } from '@/components/administrateur-judiciaire/ia/niveau-ia-ouvert'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { AVATARS_AGENTS, type IdAgentAvatar } from '@/components/administrateur-judiciaire/ui/avatars'
@@ -11,6 +12,7 @@ import { optionsAvecNom, useNomCoproSuivi } from '@/components/administrateur-ju
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useAgentIA } from '@/components/administrateur-judiciaire/modules/agents-ia/useAgentIA'
+import { EnvoiAnnule, messageEnvoiRefuse, type ChoixNom, type Confirmer } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { AGENT_PAR_DOMAINE } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
 import { MODE_ACTIF } from '@/lib/administrateur-judiciaire/mode'
 
@@ -47,6 +49,12 @@ export interface MessageAgent {
   text: string
   /** Réponse de l'agent en cours de rédaction. */
   enAttente?: boolean
+  /**
+   * Tour dont la question n'est pas partie (refus du contrôle final des noms) : affiché, jamais renvoyé avec les
+   * questions suivantes, sinon le mot refusé ferait refuser toute la suite de la conversation.
+   * De même pour une réponse simulée de la démonstration : elle peut citer un nom de la base.
+   */
+  horsHistorique?: boolean
 }
 
 export interface AgentChatPageProps {
@@ -104,14 +112,14 @@ export function repondreAgentSimule(domaine: DomaineAgent, question: string, pre
   }
   if (domaine === 'echeances') {
     if (q.includes('automatis') || q.includes('active') || q.includes('cours'))
-      return '7 automatisations configurées, 6 actives : sauvegarde hebdomadaire, relance des impayés (lundi 10 h), alerte échéance J-90, rapport mensuel au tribunal, notification des ordonnances, relance de taxation. La convocation AG est en pause.'
+      return '7 automatisations configurées, 6 actives : sauvegarde hebdomadaire, relance des impayés (lundi 10 h), alerte échéance J-90, rapport mensuel au tribunal, notification des ordonnances, relance de la demande de fixation des honoraires. La convocation AG est en pause.'
     if (q.includes('échou') || q.includes('echou') || q.includes('échec') || q.includes('echec'))
       return 'Une exécution a échoué cette semaine : relance des quotas du 21 mai (e-mail invalide). Je peux la rejouer après correction du contact.'
     if (q.includes('rappel') || q.includes('programme') || q.includes('mensuel'))
-      return "Je programme un rappel mensuel des échéances légales (le 1er à 8 h) : reddition, convocation AG, taxation, obligations. Confirmez-vous l'activation ?"
+      return "Je programme un rappel mensuel des échéances légales (le 1er à 8 h) : reddition, convocation AG, fixation des honoraires, obligations. Confirmez-vous l'activation ?"
     if (q.includes('pause') || q.includes('impay'))
       return "J'ai mis en pause les relances automatiques d'impayés. Les relances manuelles restent possibles depuis le module Impayés & recouvrement."
-    return 'Je surveille vos échéances : fin de mission, convocation AG, reddition, taxation, obligations. 6 automatisations actives, 90 exécutions ce mois.'
+    return 'Je surveille vos échéances : fin de mission, convocation AG, reddition, fixation des honoraires, obligations. 6 automatisations actives, 90 exécutions ce mois.'
   }
   if (q.includes('majorit'))
     return "Le syndic est désigné à la majorité des voix de tous les copropriétaires (art. 25 de la loi du 10 juillet 1965) ; si elle n'est pas atteinte mais que le projet recueille au moins le tiers de ces voix, la même assemblée revote aussitôt à la majorité de l'article 24 (art. 25-1). Si l'assemblée convoquée à cet effet ne nomme pas de syndic, le président du tribunal judiciaire peut en désigner un sur requête (art. 17 de la loi, art. 46 du décret du 17 mars 1967)."
@@ -156,27 +164,68 @@ export function AgentChatPage({
   const enAttente = messages.some((message) => message.enAttente)
   /** Requête en cours : annulée par « Nouvelle conversation », pour qu'une réponse n'arrive pas dans la suivante. */
   const requeteEnCours = useRef<AbortController | null>(null)
+  const confirmerCoquille = useConfirmerNoms()
+  /**
+   * Choix « C'est un nom » / « Mot ordinaire » de la discussion en cours (décision du 23/12/2026) : en mémoire
+   * seulement, oubliés à la nouvelle conversation ; un autre agent ou une page rechargée repart d'une discussion neuve.
+   */
+  const memoireNoms = useRef(new Map<string, ChoixNom>())
+  // Écran quitté (autre écran de la coquille) : la requête en cours est annulée ; la fenêtre des mots douteux se ferme,
+  // rien ne part (contrôle adverse du 23/12/2026).
+  useEffect(() => () => requeteEnCours.current?.abort(), [])
 
   /**
    * Question envoyée à l'agent IA. En cas d'échec : réponse simulée de la maquette en démonstration (toast
    * d'information), simple message d'indisponibilité en mode réel (pas de chiffres fictifs). Annulation : null.
+   * Question refusée par le contrôle final des noms : la discussion dit pourquoi, sans réponse type ni mention d'une
+   * panne, et la question revient dans le champ (#795 · 9 A, 28/12/2026).
+   * `horsHistorique` : tour à ne pas renvoyer avec les questions suivantes (question refusée, réponse simulée).
+   * « Revenir au message » dans la fenêtre des mots douteux : null, rien n'est parti ; la question quitte la
+   * conversation et revient dans le champ.
    * IA non activée pour le cabinet (décision du 18/12/2026, rien n'est envoyé) : même comportement, avec un texte qui
    * n'invite pas à réessayer (proposition à valider sur captures).
    */
-  const demanderAgent = async (texte: string, historique: MessageAgent[], signal: AbortSignal): Promise<string | null> => {
+  const demanderAgent = async (texte: string, historique: MessageAgent[], signal: AbortSignal): Promise<{ text: string; horsHistorique: boolean } | null> => {
+    // Tant que la fenêtre est ouverte, la question est de nouveau dans le champ ; elle n'en part que si l'envoi est
+    // confirmé. Sans fenêtre (hors de la coquille), le refus d'avant reste.
+    const confirmer: Confirmer | undefined =
+      confirmerCoquille &&
+      (async (doutes, signalFenetre) => {
+        setQuestion(texte)
+        const choix = await confirmerCoquille(doutes, signalFenetre, true)
+        if (choix !== null) setQuestion('')
+        return choix
+      })
     try {
-      return await appelerAgent(AGENT_PAR_DOMAINE[domain], texte, {
+      const text = await appelerAgent(AGENT_PAR_DOMAINE[domain], texte, {
         historique: historique.map((message) => ({ role: message.role === 'me' ? 'user' : 'assistant', content: message.text })),
         copropriete: contexte || contextSelector?.options?.[0] || '',
         donneesEcran,
         signal,
+        confirmer,
+        memoire: memoireNoms.current,
       })
+      return { text, horsHistorique: false }
     } catch (erreur) {
       if (signal.aborted) return null
+      if (erreur instanceof EnvoiAnnule) {
+        setMessages((precedents) => precedents.filter((message, rang) => !message.enAttente && !precedents[rang + 1]?.enAttente))
+        setQuestion(texte)
+        champRef.current?.focus()
+        return null
+      }
+      const messageRefus = messageEnvoiRefuse(erreur)
+      if (messageRefus) {
+        // Ce qui a été tapé pendant l'attente reste ; la question refusée se lit dans la discussion.
+        setQuestion((saisie) => (saisie.trim() === '' ? texte : saisie))
+        champRef.current?.focus()
+        // Italique en astérisques : seule forme rendue par MarkdownIA.
+        return { text: `*${messageRefus}*`, horsHistorique: true }
+      }
       const nonActivee = erreur instanceof ErreurIANonActivee ? MESSAGE_IA_NON_ACTIVEE[erreur.niveau] : null
       if (MODE_ACTIF === 'reel') {
-        // Italique en astérisques : seule forme rendue par MarkdownIA.
-        return nonActivee ? `*${nonActivee}*` : `_${prenom} (IA) est momentanément indisponible. Réessayez dans un instant._`
+        const text = nonActivee ? `*${nonActivee}*` : `*${prenom} (IA) est momentanément indisponible. Réessayez dans un instant.*`
+        return { text, horsHistorique: false }
       }
       push({
         kind: 'info',
@@ -185,7 +234,7 @@ export function AgentChatPage({
           ? `${nonActivee.slice(0, -1)} : réponse type affichée.`
           : `${prenom} (IA) est momentanément indisponible : réponse type affichée.`,
       })
-      return repondreAgentSimule(domain, texte, prenom)
+      return { text: repondreAgentSimule(domain, texte, prenom), horsHistorique: true }
     }
   }
 
@@ -198,10 +247,14 @@ export function AgentChatPage({
     setQuestion('')
     const controleur = new AbortController()
     requeteEnCours.current = controleur
-    void demanderAgent(texte, historique, controleur.signal).then((reponse) => {
+    void demanderAgent(texte, historique.filter((message) => !message.horsHistorique), controleur.signal).then((reponse) => {
       if (reponse === null || controleur.signal.aborted) return
       setMessages((precedents) =>
-        precedents.map((message) => (message.enAttente ? { role: 'bot', text: reponse } : message)),
+        precedents.map((message, rang) => {
+          if (message.enAttente) return { role: 'bot', text: reponse.text, horsHistorique: reponse.horsHistorique }
+          // La question de ce tour est le message juste avant la réponse en attente.
+          return reponse.horsHistorique && precedents[rang + 1]?.enAttente ? { ...message, horsHistorique: true } : message
+        }),
       )
     })
   }
@@ -221,6 +274,7 @@ export function AgentChatPage({
   const nouvelleConversation = () => {
     requeteEnCours.current?.abort()
     requeteEnCours.current = null
+    memoireNoms.current = new Map()
     setMessages([])
     push({
       kind: 'success',
@@ -434,6 +488,8 @@ export function AgentChatPage({
                   />
                 )}
                 <div
+                  // Présente avant la réponse : le texte qui remplace l'attente (réponse, refus) est annoncé.
+                  aria-live={message.role === 'bot' ? 'polite' : undefined}
                   style={{
                     background: message.role === 'me' ? 'var(--navy-700)' : '#fff',
                     color: message.role === 'me' ? '#fff' : 'var(--ink)',
@@ -446,7 +502,7 @@ export function AgentChatPage({
                   }}
                 >
                   {message.enAttente ? (
-                    <span aria-live="polite">{prenom} rédige sa réponse…</span>
+                    <span>{prenom} rédige sa réponse…</span>
                   ) : message.role === 'bot' ? (
                     <MarkdownIA texte={message.text} />
                   ) : (

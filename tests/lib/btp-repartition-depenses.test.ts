@@ -8,7 +8,7 @@ import {
   CATEGORIES_DEPENSE_OBRA, additionnerRepartitions, posteDepense, repartitionDepenses, repartitionDepensesObra,
   totalAutresDepensesHT, totalMateriauxHT,
 } from '@/lib/btp/rentabilite-obra'
-import { dansLaPeriode, lignesParObra } from '@/components/dashboard/btp/DepensesParObra'
+import { dansLaPeriode, lignesParObra } from '@/lib/btp/depenses-par-obra'
 
 const DEPENSES = [
   { chantier_id: 'c-1', category: 'materiaux', amount: 1000, date: '2026-11-03' },

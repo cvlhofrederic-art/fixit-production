@@ -124,11 +124,11 @@ export function CleFormModal({ cle, verrouillee, codesPris, lotsDuSyndicat, onCl
               <p className="field-hint">Le code d’une clé ne se modifie pas.</p>
             </div>
           ) : (
-            <Field label="Code" name="cle-code" required hint="Trois chiffres ; il ne se modifie plus ensuite.">
+            <Field label="Code" name="cle-code" required hint={'Trois chiffres\u00A0; il ne se modifie plus ensuite.'}>
               <input value={code} inputMode="numeric" autoComplete="off" onChange={(evenement) => setCode(evenement.target.value)} />
             </Field>
           )}
-          <Field label="Base déclarée" name="cle-base" hint="Facultative : total de la clé selon l’état de répartition des charges.">
+          <Field label="Base déclarée" name="cle-base" hint={'Facultative\u00A0: total de la clé selon l’état de répartition des charges.'}>
             <input value={base} inputMode="numeric" autoComplete="off" onChange={(evenement) => setBase(evenement.target.value)} />
           </Field>
           <Field label="Libellé" name="cle-libelle" required full>
@@ -150,7 +150,7 @@ export function CleFormModal({ cle, verrouillee, codesPris, lotsDuSyndicat, onCl
             )}
             {lignes.length === 0 ? (
               <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-                Aucun lot enregistré dans ce syndicat : saisir les lots d’abord.
+                {'Aucun lot enregistré dans ce syndicat\u00A0: saisir les lots d’abord.'}
               </p>
             ) : (
               <FieldRow>
@@ -174,7 +174,7 @@ export function CleFormModal({ cle, verrouillee, codesPris, lotsDuSyndicat, onCl
         {absents.length > 0 && saisis.length > 0 && (
           <Alert kind="warn" icon="alert" title={`${phraseLotsAbsentsDeLaCle(code.trim(), absents)} Un appel sur cette clé est refusé tant qu’un lot du syndicat en est absent.`} />
         )}
-        {ecartAvecLaBase && <Alert kind="warn" icon="alert" title="Total différent de la base déclarée : un appel sur cette clé est refusé tant que l’écart n’est pas levé." />}
+        {ecartAvecLaBase && <Alert kind="warn" icon="alert" title={'Total différent de la base déclarée\u00A0: un appel sur cette clé est refusé tant que l’écart n’est pas levé.'} />}
       </ModalBody>
       <ModalFooter>
         <button type="button" className="btn ghost" onClick={onClose}>

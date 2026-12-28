@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   calculerMajoriteAG,
+  membresPourEntier,
   membresSaisisCoherents,
   type TypeMajorite,
   type VoteAssemblee,
@@ -326,8 +327,22 @@ describe('art. 26 sans nombre total (copropriétaires enregistrés seulement) : 
 })
 
 describe('nombres de copropriétaires saisis : cohérence', () => {
-  it('rien de saisi : cohérent (comportement de #927, le nombre de copropriétaires pour n’est pas contrôlé)', () => {
-    expect(membresSaisisCoherents({ membresPour: 12.5, membresSyndicat: null, membresVotants: null })).toBe(true)
+  it('rien de saisi pour le total et les présents : cohérent si le nombre de copropriétaires pour est entier', () => {
+    for (const membresPour of [0, 1, 12])
+      expect(membresSaisisCoherents({ membresPour, membresSyndicat: null, membresVotants: null }), `${membresPour}`).toBe(true)
+  })
+
+  // Réponses du référent métier du 14/12/2026 (#987 · d3 A) : nombre entier exigé, même sans total ; avant, sans total ni
+  // présents, le nombre de copropriétaires pour n'était pas contrôlé (12,5 était « cohérent »).
+  it('copropriétaires pour non entier ou négatif : incohérent, même sans total ni présents (#987 · d3 A)', () => {
+    for (const membresPour of [0.3, 1.5, 12.5, -1, Number.NaN])
+      expect(membresSaisisCoherents({ membresPour, membresSyndicat: null, membresVotants: null }), `${membresPour}`).toBe(false)
+  })
+
+  it('membresPourEntier : entier positif ou nul (#987 · d3 A)', () => {
+    for (const membresPour of [0, 1, 12]) expect(membresPourEntier(membresPour), `${membresPour}`).toBe(true)
+    for (const membresPour of [0.3, 1.5, 12.5, -1, Number.NaN, Number.POSITIVE_INFINITY])
+      expect(membresPourEntier(membresPour), `${membresPour}`).toBe(false)
   })
 
   it('cohérents : entiers, copropriétaires pour ≤ présents, représentés ou votants par correspondance ≤ total', () => {

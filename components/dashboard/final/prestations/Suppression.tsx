@@ -5,7 +5,8 @@ import { Trash2 } from 'lucide-react'
 import type { ResultatEnregistrement } from '@/hooks/dashboard/usePrestationsBtp'
 import { useLocale } from '@/lib/i18n/context'
 import { Fenetre } from '../commun/Fenetre'
-import { NON_ENREGISTRE, VUES } from './lignes'
+import { NON_ENREGISTRE } from '../commun/stockage'
+import { VUES } from './lignes'
 
 interface SuppressionProps {
   titre: string
