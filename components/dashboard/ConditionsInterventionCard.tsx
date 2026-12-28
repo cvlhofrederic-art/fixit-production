@@ -7,6 +7,7 @@
 // ce qu'il laisse vide ne s'affiche pas. Enregistrement par POST /api/artisan-settings (seul ce champ est envoyé).
 
 import { toast } from 'sonner'
+import { conditionsChangees, useSignalerLaSaisie } from '@/hooks/dashboard/saisiesDuProfil'
 import { useConditionsIntervention } from '@/hooks/dashboard/useConditionsIntervention'
 import { useLocale } from '@/lib/i18n/context'
 import { DELAI_VISITE_MAX, UNITES_DELAI_VISITE, conditionsSansContenu, type UniteDelaiVisite } from '@/lib/conditions-intervention'
@@ -58,8 +59,9 @@ export default function ConditionsInterventionCard({ isV5, ficheId, conditionsDe
   const isPt = useLocale() === 'pt'
   const langue = isPt ? 'pt' : 'fr'
   const {
-    formulaire, modifier, pret, lectureImpossible, enregistrement, apercu, aujourdhui, enregistrer: envoyer,
+    formulaire, modifier, pret, lectureImpossible, enregistrement, apercu, aujourdhui, enregistrees, enregistrer: envoyer,
   } = useConditionsIntervention({ ficheId, conditionsDeLaSociete })
+  useSignalerLaSaisie('conditions', conditionsChangees({ pret, formulaire, apercu, enregistrees }))
 
   const enregistrer = async () => {
     const issue = await envoyer()

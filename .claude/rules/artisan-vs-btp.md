@@ -6,13 +6,16 @@
 
 | Zone | Artisan | BTP Pro | Partagé (⚠️ conditionner) |
 |---|---|---|---|
-| Formulaire devis/facture | `components/DevisFactureForm.tsx` | `components/DevisFactureFormBTP.tsx` | — |
+| Formulaire devis/facture | `components/DevisFactureForm.tsx` | `final/editeur/` ; Rétro : `components/DevisFactureFormBTP.tsx` | — |
 | Générateur PDF | `lib/pdf/devis-generator-v2.ts` (V2) | `lib/pdf/devis-pdf-v3.ts` (V3) | `lib/pdf/build-v2-input.ts` |
 | Téléchargement PDF | `downloadSavedDevis` avec `useBtpDesign: false` | `downloadSavedDevis` avec `useBtpDesign: true` | `lib/pdf/download-saved-devis.ts` |
-| Section Devis | `DevisSection` branche artisan | `DevisSection` branche pro_societe | `components/dashboard/DevisSection.tsx` |
-| Section Factures | `FacturesSectionV5` branche artisan | `FacturesSectionV5` branche pro_societe | `components/dashboard/FacturesSection.tsx` |
-| Section Prestations | artisan uniquement | BTP n'a pas de Prestations | `components/dashboard/PrestationsSection.tsx` |
+| Section Devis | `DevisSection` branche artisan | `final/devis/` ; Rétro : `DevisSection` branche pro_societe | `components/dashboard/DevisSection.tsx` |
+| Section Factures | `FacturesSectionV5` branche artisan | `final/factures/` ; Rétro : `FacturesSectionV5` branche pro_societe | `components/dashboard/FacturesSection.tsx` |
+| Section Prestations | `components/dashboard/PrestationsSection.tsx` | `final/prestations/` ; Rétro : `PrestationsBTPSection` | — |
 | Listes Devis/Factures V5 : recherche, cases à cocher, téléchargement groupé (ZIP) | `useBtpDesign: false` (PDF V2) | `useBtpDesign: true` (PDF V3, mode `action: 'fichier'`) | `components/dashboard/documents/OutilsListeDocuments.tsx`, `lib/documents/recherche-documents.ts`, `lib/pdf/telechargement-groupe.ts` |
+
+`final/` = `components/dashboard/final/`, les écrans que voient les sociétés depuis le 27/12/2026 ; « Rétro » = ceux d'avant,
+gardés au choix dans Mon profil. Une correction d'affichage BTP se regarde dans les deux.
 
 ## Règles de modification
 

@@ -199,20 +199,23 @@ function sansRepere(ligne: LignePreremplie): ProductLine {
  * Société BTP : son formulaire applique toujours la TVA, au taux du pays de ses documents (`tauxTva`). Une ligne
  * préremplie perd son repère ; préparée à un autre taux (Fixy calcule au taux de l'écran : société portugaise ouverte
  * sur /fr), elle passe à ce taux, recalculée depuis son prix TTC s'il en a un, à prix HT inchangé sinon (prix du
- * catalogue, ou aucun). Les autres lignes ne changent pas.
+ * catalogue, ou aucun). Les autres lignes ne changent pas. Même règle pour les matériaux (ticket de caisse scanné avec
+ * Fixy, lib/btp/ticket-scanne.ts).
  */
 export function preremplissageSociete<T extends Record<string, unknown>>(donnees: T, tauxTva: number): T {
-  const lignes = donnees.lines
-  if (!Array.isArray(lignes) || !lignes.some(estPreremplie)) return donnees
-  const lignesDeLaSociete = lignes.map((ligne: unknown) => {
+  const auTauxDeLaSociete = (ligne: unknown) => {
     if (!estPreremplie(ligne)) return ligne
     const reste = sansRepere(ligne)
     if (reste.tvaRate === tauxTva) return reste
     if (typeof ligne.prixTtc !== 'number') return { ...reste, tvaRate: tauxTva }
     const priceHT = arrondiCentimes(ligne.prixTtc / (1 + tauxTva / 100))
     return { ...reste, priceHT, tvaRate: tauxTva, totalHT: montantNetLigne(reste.qty || 0, priceHT, reste.remise) }
+  }
+  const tableaux = ['lines', 'materialLines'].flatMap((nom) => {
+    const lignes = donnees[nom]
+    return Array.isArray(lignes) && lignes.some(estPreremplie) ? [[nom, lignes.map(auTauxDeLaSociete)] as const] : []
   })
-  return { ...donnees, lines: lignesDeLaSociete }
+  return tableaux.length > 0 ? { ...donnees, ...Object.fromEntries(tableaux) } : donnees
 }
 
 /** Prix d'une ligne préremplie de l'artisan, gardés à l'ouverture : TTC payé par le client, et sa part HT. */

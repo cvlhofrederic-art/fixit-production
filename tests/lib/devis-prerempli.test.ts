@@ -20,6 +20,7 @@ import {
   uniteDuCatalogue,
 } from '@/lib/devis-prerempli'
 import { UNITE_VALUES } from '@/lib/devis-types'
+import { materiauxDuTicket } from '@/lib/btp/ticket-scanne'
 
 // Prestations telles que les écrans du catalogue les enregistrent (hooks/dashboard/useServices.ts) : prix minimum dans
 // price_ht, maximum dans price_ttc, et l'étiquette [unit|min|max] de la description.
@@ -202,6 +203,14 @@ describe('preremplissageSociete (société BTP : TVA toujours appliquée, au tau
     expect(preremplissageSociete({ lines: [ligne] }, 20).lines).toEqual([
       { id: 1, description: 'Débouchage', qty: 1, unit: 'u', priceHT: 120, tvaRate: 20, totalHT: 120 },
     ])
+  })
+
+  it('matériaux d’un ticket de caisse : taux de la société, prix montré au scan gardé, lignes de prestation intactes', () => {
+    const lines = [{ id: 1, description: 'Pose', qty: 1, unit: 'h', priceHT: 40, tvaRate: 10, totalHT: 40 }]
+    const materialLines = materiauxDuTicket([{ description: 'Ciment', qty: 3, unit: 'sac', priceHT: 11.5 }], 20)
+    expect(preremplissageSociete({ docType: 'devis', lines, materialLines }, 23)).toEqual({
+      docType: 'devis', lines, materialLines: [{ id: 1, description: 'Ciment', qty: 3, unit: 'sac', priceHT: 11.5, tvaRate: 23, totalHT: 34.5 }],
+    })
   })
 
   it('sans ligne préremplie : document rendu tel quel', () => {

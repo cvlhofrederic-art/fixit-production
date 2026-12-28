@@ -19,7 +19,7 @@ interface ListeDesChantiersProps {
   ouverts: ReadonlySet<string>
   /** Chantier demandé : montré même au-delà des premières fiches du téléphone, et sur un fond qui le distingue. */
   vise?: string
-  /** Ce qu'un compte qui ne fait que lire n'a pas : le détail, le statut à changer, le client, le chef et le montant. */
+  /** Ce qu'un compte qui ne fait que lire n'a pas : le détail, le statut à changer, le client, le chef et le montant. L'adresse, que le détail donne, se lit alors sous le nom. */
   gestes?: {
     basculer: (id: string) => void
     changerStatut: (id: string, statut: string) => Promise<boolean>
@@ -55,8 +55,8 @@ export default function ListeDesChantiers({ chantiers, filtre, ouverts, vise, ge
   }
   const communes: readonly Colonne<LigneChantier>[] = [
     {
-      id: 'titre', titre: isPt ? 'Obra' : 'Chantier', telephone: ['titre'],
-      cellule: (chantier, rangees) => <Nom chantier={chantier} rangees={rangees} isPt={isPt} />,
+      id: 'titre', titre: isPt ? 'Obra' : 'Chantier', telephone: [gestes ? 'titre' : 'titreEtStatut'],
+      cellule: (chantier, rangees) => <Nom chantier={chantier} rangees={rangees} avecAdresse={!gestes} isPt={isPt} />,
     },
     ...(gestes ? [chef] : []),
     {
@@ -85,16 +85,17 @@ export default function ListeDesChantiers({ chantiers, filtre, ouverts, vise, ge
   )
 }
 
-interface NomProps { chantier: LigneChantier; rangees: ReactNode; isPt: boolean }
+interface NomProps { chantier: LigneChantier; rangees: ReactNode; avecAdresse: boolean; isPt: boolean }
 
 /** Nom du chantier et de son client, puis ce qui lui manque ou le surveille. */
-function Nom({ chantier, rangees, isPt }: Readonly<NomProps>) {
-  const { titre, enRetard, client, fiche } = chantier
+function Nom({ chantier, rangees, avecAdresse, isPt }: Readonly<NomProps>) {
+  const { titre, enRetard, client, adresse, fiche } = chantier
   const localise = estLocalise(chantier)
   return (
     <span className="ob-n">
       <TitreDuChantier titre={titre} enRetard={enRetard} />
       {client && <small className="ob-cli">{client}</small>}
+      {avecAdresse && adresse && <small className="ob-cli">{adresse}</small>}
       <span className="pills">
         {!localise && (
           <span className="ob-al" title={isPt ? 'Sem localização GPS para o registo de horas' : 'Pas de position GPS pour le pointage'}>

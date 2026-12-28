@@ -19,6 +19,7 @@ const CIBLES = [
   'components/dashboard',
   'components/marches',
   'components/chat/AiChatBot.tsx',
+  'components/common/ReceiptScanner.tsx',
   'hooks/useModulesConfig.ts',
   'hooks/useModuleCategories.ts',
   'hooks/useNotifications.ts',

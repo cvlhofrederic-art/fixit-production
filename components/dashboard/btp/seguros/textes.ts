@@ -37,7 +37,7 @@ export function messageErreurSeguros(code: string, isPt: boolean): string {
     reserve_btp: ['Module réservé aux sociétés du BTP.', 'Módulo reservado às empresas de construção.'],
     reserve_a_la_gestion: ['Seul le gérant (ou un compte en accès complet) modifie les assurances.', 'Só o gerente (ou uma conta com acesso total) altera os seguros.'],
     migration_requise: ['Disponible après la mise à jour de la base de données (migration du 04/12/2026).', 'Disponível após a atualização da base de dados (migração de 04/12/2026).'],
-    viatura_inconnue: ['Ce véhicule n’est plus dans le répertoire Outillage et véhicules : rechargez la page.', 'Esta viatura já não está no inventário de Ferramentas e viaturas: recarregue a página.'],
+    viatura_inconnue: ['Ce véhicule n’est plus dans votre répertoire de véhicules : rechargez la page.', 'Esta viatura já não está no inventário de Ferramentas e viaturas: recarregue a página.'],
     seguro_introuvable: ['Cette assurance n’existe plus : la liste a été rechargée.', 'Este seguro já não existe: a lista foi recarregada.'],
     echeance_non_repoussee: ['La nouvelle échéance doit être après l’actuelle.', 'A nova data de renovação tem de ser posterior à atual.'],
     trop_de_seguros: ['Nombre maximal d’assurances atteint (500).', 'Número máximo de seguros atingido (500).'],
