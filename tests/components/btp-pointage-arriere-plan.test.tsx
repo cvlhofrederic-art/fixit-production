@@ -359,6 +359,17 @@ describe('Activation par l’employé', () => {
     expect(localStorage.getItem(CLE)).toBeNull()
   })
 
+  it('réseau coupé pendant l’activation, en portugais : c’est dit, sans promettre de nouvel essai ; module jamais configuré', async () => {
+    appli()
+    serveur.refus = 'reseau'
+    render(<Banc depart={CONTEXTE} isPt />)
+    fireEvent.click(screen.getByRole('button', { name: 'Ativar neste telemóvel' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Sem rede: nada foi registado. Verifique a ligação e tente de novo.'))
+    expect(natif.configuration).toBeNull()
+    expect(natif.zones.size).toBe(0)
+    expect(localStorage.getItem(CLE)).toBeNull()
+  })
+
   it('panne du module : rien ne reste à moitié en place (zones, réglage, jeton du serveur)', async () => {
     appli()
     natif.panne = 'setupGeofencing'
@@ -417,6 +428,20 @@ describe('Téléphone qui pointe déjà', () => {
     expect(toast.success).toHaveBeenCalledWith('Pointage téléphone en poche coupé')
     // Le pointage page ouverte redevient possible.
     expect(screen.getByRole('button', { name: 'Activer le pointage automatique' })).toBeTruthy()
+  })
+
+  it('coupure sans réseau, en portugais : zones retirées et réglage effacé, l’écran dit que seul ce téléphone est coupé', async () => {
+    appli()
+    dejaActif([VILLA, GARAGE])
+    serveur.appareil = 'app-1'
+    serveur.retraitEnPanne = true
+    render(<Banc depart={{ ...CONTEXTE, appareilArrierePlan: 'app-1' }} isPt />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Desligar neste telemóvel' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Sem rede: desligado apenas neste telemóvel. Com rede, volte a ativá-lo e desligue-o de novo.'))
+    expect(natif.zones.size).toBe(0)
+    expect(localStorage.getItem(CLE)).toBeNull()
+    expect(serveur.appareil).toBe('app-1')
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it('activé puis coupé, relecture impossible après la coupure : l’écran dit bien « Désactivé »', async () => {
