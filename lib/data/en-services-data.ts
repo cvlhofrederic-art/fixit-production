@@ -219,7 +219,7 @@ export const EN_SERVICE_PAGES: EnServicePage[] = [
     coverageAreas: ['Porto', 'Vila Nova de Gaia', 'Matosinhos', 'Maia', 'Gondomar', 'Valongo', 'Marco de Canaveses', 'Penafiel'],
     faqs: [
       { question: 'Can one professional handle multiple types of repairs?', answer: 'For smaller mixed tasks, our handymen can handle multiple repair types. For specialized work (plumbing, electrical), we connect you with the right verified professional for each trade.' },
-      { question: 'How do I get a quote for home repairs?', answer: 'Simply fill out our free quote form describing the work needed. You can add photos to your email or WhatsApp message to help our professionals give you an accurate estimate. Most quotes are provided within 24 hours.' },
+      { question: 'How do I get a quote for home repairs?', answer: 'Simply fill out our free quote form describing the work needed. You can add photos to help our professionals give you an accurate estimate. Most quotes are provided within 24 hours.' },
       { question: 'Do you offer renovation services for entire apartments?', answer: 'Yes, we can connect you with professionals who handle full apartment renovations, from design planning to final finishing. If you live abroad, you can follow progress through photos sent on WhatsApp.' },
     ],
     schemaServiceType: 'HomeRepair',

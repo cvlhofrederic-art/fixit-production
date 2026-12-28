@@ -1,5 +1,5 @@
 import type { CityData } from '@/lib/data/seo-pages-data'
-import { deConcelho } from '@/lib/seo/pt-meta'
+import { deConcelho, exemplosFreguesias } from '@/lib/seo/pt-meta'
 
 interface Props {
   city: CityData
@@ -7,7 +7,6 @@ interface Props {
 
 export function NotableFreguesiasSection({ city }: Props) {
   const enriched = city.notableFreguesias ?? []
-  const allFreguesias = city.freguesias
 
   return (
     <section className="py-14 md:py-18 bg-white">
@@ -15,10 +14,10 @@ export function NotableFreguesiasSection({ city }: Props) {
         <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-3">
           Freguesias {deConcelho(city.name)}
         </h2>
-        {/* Phase 3 SEO PT : plus de « todas as N freguesias » (couverture non vérifiée, décompte non officiel)
+        {/* Phase 3 SEO PT : plus de « todas as N freguesias » (couverture non vérifiée)
             ni de liste en bloc (interdit 3.2 du plan) : quelques freguesias en prose. */}
         <p className="text-text-muted mb-6">
-          Freguesias do concelho {deConcelho(city.name)}: {allFreguesias.slice(0, 5).join(', ')}{allFreguesias.length > 5 ? ', entre outras.' : '.'}
+          Freguesias do concelho {deConcelho(city.name)}: {exemplosFreguesias(city)}.
         </p>
 
         {enriched.length > 0 ? (

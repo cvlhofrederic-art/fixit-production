@@ -5,7 +5,7 @@ import { logger } from '@/lib/logger'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { z } from 'zod'
 import { validateBody, VALID_UUID } from '@/lib/validation'
-import { CACHE_PERSONNEL, vuePubliqueMarche } from '@/lib/marches-public'
+import { CACHE_PERSONNEL, vueDuPublieur, vuePubliqueMarche } from '@/lib/marches-public'
 
 const marchesPatchSchema = z.object({
   access_token: z.string().max(200).optional(),
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       .order('created_at', { ascending: false })
 
     return NextResponse.json({
-      marche: { ...marche },
+      marche: vueDuPublieur(marche),
       candidatures: candidatures || [],
       is_publisher: true,
     }, { headers: { 'Cache-Control': CACHE_PERSONNEL } })
@@ -122,5 +122,5 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ error: 'Une erreur interne est survenue' }, { status: 500 })
   }
 
-  return NextResponse.json({ marche: updated })
+  return NextResponse.json({ marche: vueDuPublieur(updated) })
 }

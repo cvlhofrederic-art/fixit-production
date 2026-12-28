@@ -18,7 +18,8 @@ function echapperMotifLike(valeur: string): string {
  * - super admin qui consulte un autre tableau de bord (rôle d'emprunt, _original_role) → son propre id,
  *   qui est aussi son cabinet de syndic ;
  * - copropriétaire ou locataire → cabinet de sa fiche syndic_coproprios (même e-mail, casse ignorée).
- * null quand rien ne permet de le déterminer : la route retombe alors sur le comportement public.
+ * null quand rien ne permet de le déterminer : la route retombe alors sur le comportement public. Base en erreur : exception,
+ * pour ne pas répondre « immeuble inconnu » à un copropriétaire connecté.
  */
 async function cabinetDeLUtilisateur(user: User, immeuble: string): Promise<string | null> {
   if (isSyndicRole(user)) return resolveCabinetId(user, supabaseAdmin)
@@ -33,10 +34,7 @@ async function cabinetDeLUtilisateur(user: User, immeuble: string): Promise<stri
     .select('cabinet_id, email_proprietaire, immeuble')
     .ilike('email_proprietaire', echapperMotifLike(email))
     .limit(10)
-  if (error) {
-    logger.error('[COPRO SIGNALEMENT] recherche du cabinet du copropriétaire', { code: error.code, message: error.message })
-    return null
-  }
+  if (error) throw new Error(`recherche du cabinet du copropriétaire : ${error.code} ${error.message}`)
   // Égalité stricte vérifiée ici : PostgREST traite aussi « * » comme un joker dans un motif ilike.
   const fiches = (data || []).filter(f => f.cabinet_id && (f.email_proprietaire || '').trim().toLowerCase() === email)
   const immeubleCherche = immeuble.toLowerCase()
@@ -44,9 +42,27 @@ async function cabinetDeLUtilisateur(user: User, immeuble: string): Promise<stri
   return (memeImmeuble ?? fiches[0])?.cabinet_id ?? null
 }
 
+/** « Le Cœur d’Édifice, n.º 2 » → « le coeur d edifice n 2 » : un accent oublié, « nº » ou l'apostrophe d'un téléphone ne fait pas un autre immeuble. */
+function nomComparable(nom: string): string {
+  // « º » et « ª » (portugais) comptent comme des lettres pour \p{L} : retirés avant le reste de la ponctuation.
+  return nom.toLowerCase().replaceAll('œ', 'oe').replaceAll('æ', 'ae').replaceAll(/[ºª]/g, ' ')
+    .normalize('NFD').replaceAll(/\p{M}/gu, '').replaceAll(/[^\p{L}\p{N}]+/gu, ' ').trim()
+}
+
+/** Nom enregistré de l'immeuble nommé par le demandeur, parmi ceux que ce cabinet gère encore (non suspendus) ; null = inconnu. */
+async function immeubleDuCabinet(nom: string, cabinetId: string): Promise<string | null> {
+  const cherche = nomComparable(nom)
+  if (!cherche) return null
+  const { data, error } = await supabaseAdmin
+    .from('syndic_immeubles').select('nom').eq('cabinet_id', cabinetId).eq('statut', 'ativo').limit(1000)
+  if (error) throw new Error(`recherche de l'immeuble : ${error.code} ${error.message}`)
+  return (data || []).find(i => nomComparable(i.nom || '') === cherche)?.nom ?? null
+}
+
 // POST /api/coproprietaire/signalement — créer un signalement
-// Rate-limité pour éviter le spam. Sans jeton : appel public (copropriétaires non inscrits, QR code) ;
-// avec un jeton Bearer valide, le cabinet est déduit du compte connecté (voir cabinetDeLUtilisateur).
+// Rate-limité pour éviter le spam. Avec un jeton Bearer valide, le cabinet est déduit du compte connecté (voir
+// cabinetDeLUtilisateur) ; sinon (page publique), c'est celui de l'adresse que le syndic a remise, pour un immeuble qu'il
+// gère. Jamais une recherche par le seul nom : un homonyme enverrait la demande, et les coordonnées, à un autre syndic.
 export async function POST(request: NextRequest) {
   try {
     // Rate limiting strict
@@ -76,8 +92,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Description trop longue (max 5000 caract\u00e8res)' }, { status: 400 })
     }
 
-    // 1. Compte connecté : cabinet déduit du jeton. 2. Sinon : cabinetId transmis, puis nom de l'immeuble.
+    // 1. Compte connecté : cabinet déduit du jeton. 2. Sinon : cabinetId transmis, s'il gère l'immeuble nommé.
     const user = await getAuthUser(request)
+    // Jeton refusé (session expirée) : pas un visiteur sans compte, à qui la route dirait « immeuble inconnu ».
+    if (!user && request.headers.get('Authorization')) return NextResponse.json({ error: 'non_authentifie' }, { status: 401 })
     let cabinetId: string | null = user ? await cabinetDeLUtilisateur(user, immeuble) : null
 
     // Copropriétaire ou locataire rattaché à sa fiche (accès activé) : le signalement porte l'identité
@@ -96,21 +114,17 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (!cabinetId) cabinetId = body.cabinetId || null
-
-    if (!cabinetId && immeuble) {
-      const { data: immeubles } = await supabaseAdmin
-        .from('syndic_immeubles')
-        .select('cabinet_id')
-        .ilike('nom', echapperMotifLike(immeuble))
-        .limit(1)
-      if (immeubles && immeubles.length > 0) {
-        cabinetId = immeubles[0].cabinet_id
-      }
+    let nomImmeuble = immeuble
+    if (!cabinetId) {
+      const nomEnregistre = body.cabinetId ? await immeubleDuCabinet(immeuble, body.cabinetId) : null
+      if (!nomEnregistre) return NextResponse.json({ error: 'immeuble_inconnu' }, { status: 404 })
+      cabinetId = body.cabinetId
+      nomImmeuble = nomEnregistre
     }
 
-    const demandeurRole = body.demandeurRole || body.role || 'coproprio'
-    if (!['coproprio', 'locataire', 'technicien'].includes(demandeurRole)) {
+    // Qualité non demandée par la page publique : inconnue, et non « copropriétaire » par défaut (le syndic la lit à l'écran).
+    const demandeurRole = body.demandeurRole || body.role || null
+    if (demandeurRole && !['coproprio', 'locataire', 'technicien'].includes(demandeurRole)) {
       return NextResponse.json({ error: 'Rôle demandeur invalide' }, { status: 400 })
     }
 
@@ -123,7 +137,7 @@ export async function POST(request: NextRequest) {
 
     const ligneSignalement = {
         cabinet_id: cabinetId,
-        immeuble_nom: fiche ? (fiche.immeuble || '').trim() || immeuble : immeuble,
+        immeuble_nom: fiche ? (fiche.immeuble || '').trim() || immeuble : nomImmeuble,
         demandeur_nom: (nomFiche || demandeurNom).substring(0, 200),
         demandeur_role: ficheConnectee ? (locataire ? 'locataire' : 'coproprio') : demandeurRole,
         // En minuscules : le suivi (GET ?email= et espace) cherche l'e-mail exact, mis en minuscules.
@@ -131,8 +145,8 @@ export async function POST(request: NextRequest) {
           ? ficheConnectee.email
           : (body.demandeurEmail || body.email || '').trim().toLowerCase().substring(0, 200) || null,
         demandeur_telephone: fiche
-          ? texteOuNull(locataire ? fiche.tel_locataire : fiche.tel_proprietaire, 20)
-          : (body.demandeurTelephone || body.telephone || '').substring(0, 20) || null,
+          ? texteOuNull(locataire ? fiche.tel_locataire : fiche.tel_proprietaire, 30)
+          : (body.demandeurTelephone || body.telephone || '').substring(0, 30) || null,
         type_intervention: (body.typeIntervention || body.type || 'Autre').substring(0, 100),
         description: description.substring(0, 5000),
         priorite: ['urgente', 'normale', 'planifiee'].includes(body.priorite) ? body.priorite : 'normale',

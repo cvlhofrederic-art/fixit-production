@@ -10,6 +10,7 @@
  */
 
 import type { DevisGeneratorInput, LigneDevis } from './devis-generator-v2'
+import { lireDateLocale } from '@/lib/agenda/dates'
 import { FRAIS_ANNEXES_CATEGORIES, type ProductLine, type DevisAcompte, type FraisAnnexeItem, type CustomTable } from '@/lib/devis-types'
 import { sumMoney, computeAcomptesAmounts, mulMoney, round2 } from '@/lib/money'
 import { appliquerRemiseGlobale, libelleRemiseGlobale, texteRemiseLigne } from '@/lib/remise-commerciale'
@@ -345,10 +346,10 @@ export function buildV2Input(
     devis: {
       numero: overrides?.numero || docNumber || numeroBrouillon(docType, pt),
       titre: docTitle || titreParDefaut(docType, pt),
-      date_emission: new Date(docDate),
+      date_emission: lireDateLocale(docDate),
       validite_jours: docValidity || 30,
       delai_execution: executionDelay || (pt ? 'A combinar' : 'À convenir'),
-      date_prestation: prestationDate ? new Date(prestationDate) : null,
+      date_prestation: prestationDate ? lireDateLocale(prestationDate) : null,
       docType,
       factureSubType,
       situationNumber,

@@ -83,6 +83,18 @@ describe('filOrdre', () => {
   it('ordre absent : fil vide', () => {
     expect(filOrdre(conversation, 'inconnu', 'mis-9')).toEqual([])
   })
+
+  // Garde, pas un choix : ce cas fixe ce que le fil rend aujourd'hui. Le cloisonnement du 18/12/2026 ne touche pas
+  // filOrdre ; la suite dépend de la réponse du référent métier.
+  it('état actuel, question posée au référent métier le 18/12/2026 : un échange du Syndic qui suit l’ordre du module entre dans son fil', () => {
+    const partagee = [
+      m('ordre-os-901', 'ordre_mission', { syndic_mission_id: 'mis-901', origine: 'administrateur_judiciaire', reference_aj: 'OS-2026-901' }),
+      m('accepte-901', 'system', { cote: 'artisan', ordre_message_id: 'ordre-os-901' }),
+      m('question-du-syndic', 'text', { cote: 'donneur_ordre' }),
+      m('reponse-du-prestataire', 'text', { cote: 'artisan' }),
+    ]
+    expect(filOrdre(partagee, 'ordre-os-901', 'mis-901').map((x) => x.id)).toEqual(['accepte-901', 'question-du-syndic', 'reponse-du-prestataire'])
+  })
 })
 
 describe('dernierOrdreParReference', () => {

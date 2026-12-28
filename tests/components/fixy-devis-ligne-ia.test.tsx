@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 
-const etat = vi.hoisted(() => ({ locale: 'fr' as 'fr' | 'pt', donnees: {} as Record<string, unknown>, action: 'open_devis_form', iaEnPanne: false }))
+const etat = vi.hoisted(() => ({ locale: 'fr' as 'fr' | 'pt', donnees: {} as Record<string, unknown>, action: 'open_devis_form', iaEnPanne: false, enregistre: true }))
 vi.mock('@/lib/i18n/context', () => ({
   useTranslation: () => ({ t: (cle: string) => cle, locale: etat.locale }),
   useLocale: () => etat.locale,
@@ -43,13 +43,14 @@ const CATALOGUE = [
  */
 async function demander(
   message: string, confirmer = '✅ Confirmer', services = CATALOGUE, rappel: 'onCreateDevis' | 'onCreateRdv' = 'onCreateDevis',
+  horaires: Parameters<typeof AiChatBot>[0]['availability'] = [],
 ): Promise<Record<string, unknown>> {
-  const rappels = { onCreateDevis: vi.fn(), onCreateRdv: vi.fn() }
+  const rappels = { onCreateDevis: vi.fn(), onCreateRdv: vi.fn(async () => etat.enregistre) }
   const textes = TEXTES[etat.locale]
   render(
     <AiChatBot
       artisan={{ id: 'art-fixy-ligne', company_name: 'Jardins Exemple' } as unknown as Artisan}
-      bookings={[]} services={services} availability={[]} dayServices={{}} absences={[]}
+      bookings={[]} services={services} availability={horaires} dayServices={{}} absences={[]}
       onCreateRdv={rappels.onCreateRdv} onCreateDevis={rappels.onCreateDevis} onNavigate={vi.fn()}
     />,
   )
@@ -67,6 +68,7 @@ beforeEach(() => {
   etat.locale = 'fr'
   etat.action = 'open_devis_form'
   etat.iaEnPanne = false
+  etat.enregistre = true
   // jsdom n'a pas scrollIntoView (défilement du fil de messages)
   Element.prototype.scrollIntoView = vi.fn()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -142,6 +144,16 @@ describe('Fixy, réponse de l’IA : ligne du devis préparé', () => {
     const { context } = JSON.parse(String((envoi as RequestInit).body))
     expect(context.services).toEqual(CATALOGUE.map(s => expect.objectContaining({ id: s.id, description: s.description })))
   })
+
+  it('l’IA reçoit la plage RDV du jour, pas la plage « visite » : elle annonçait fermé un jour ouvert (22/12/2026)', async () => {
+    etat.donnees = { clientName: 'Lefevre' }
+    const plage = (slot_type: string, is_available: boolean) => (
+      { id: slot_type, day_of_week: 1, slot_type, is_available, start_time: '08:00', end_time: '17:30' }
+    )
+    await demander('devis lefevre', undefined, undefined, undefined, [plage('visite', false), plage('rdv', true)])
+    const envoi = vi.mocked(fetchAuthentifie).mock.calls.findLast(([url]) => String(url).startsWith('/api/fixy-ai'))?.[1]
+    expect(JSON.parse(String((envoi as RequestInit).body)).context.availability).toEqual([expect.objectContaining({ id: 'rdv', is_available: true })])
+  })
 })
 
 describe('Fixy, IA en panne : lecture locale du message', () => {
@@ -199,5 +211,18 @@ describe('Fixy, IA en panne : lecture locale du message', () => {
     etat.iaEnPanne = true
     const rdv = await demander('RDV mardi 15h au 12 rue des Lilas 80 € Mme Dupont', '✓ Confirmer', CATALOGUE, 'onCreateRdv')
     expect(rdv).toMatchObject({ time: '15:00', address: '12 rue des Lilas' })
+  })
+
+  // 26/12/2026 : « RDV créé avec succès » s'affichait sans attendre la base, même quand elle refusait le rendez-vous.
+  it.each([
+    [true, 'fr' as const, 'RDV mardi 15h taille de haies Mme Dupont', '✓ Confirmer', /RDV créé avec succès/, /Une erreur est survenue/],
+    [false, 'fr' as const, 'RDV mardi 15h taille de haies Mme Dupont', '✓ Confirmer', /Une erreur est survenue/, /RDV créé avec succès/],
+    [false, 'pt' as const, 'Marcação terça 15h Sra. Dupont', '✓ Confirmar', /Ocorreu um erro ao criar a marcação/, /Marcação criada com sucesso/],
+  ])('rendez-vous enregistré : %s (%s) → Fixy dit ce qui s’est passé', async (enregistre, locale, message, confirmer, dit, tait) => {
+    Object.assign(etat, { iaEnPanne: true, enregistre, locale })
+    await demander(message, confirmer, CATALOGUE, 'onCreateRdv')
+    expect(await screen.findByText(dit)).toBeInTheDocument()
+    expect(screen.queryByText(tait)).toBeNull()
+    expect(screen.queryByRole('button', { name: confirmer })).toBeNull()
   })
 })

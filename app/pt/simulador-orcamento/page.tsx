@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     },
   },
   openGraph: {
-    title: 'Simulador de Orçamento Grátis : VITFIX',
+    title: 'Simulador de Orçamento Grátis: VITFIX',
     description: 'Descreva as suas obras e peça um orçamento grátis, sem compromisso.',
     url: 'https://vitfix.io/pt/simulador-orcamento/',
     siteName: 'VITFIX',
@@ -40,7 +40,7 @@ const FAQ_SIMULADOR = [
   },
   {
     question: 'Existem apoios do Estado para obras em casa?',
-    answer: 'Sim. Em Portugal existem vários apoios: IVA reduzido a 6% para reabilitação urbana, Fundo Ambiental para eficiência energética, programas municipais de reabilitação, e isenção de IMI para imóveis reabilitados.',
+    answer: 'Sim. Em Portugal existem vários apoios: IVA a 6% em certas obras de remodelação e de reabilitação urbana, Fundo Ambiental para eficiência energética, programas municipais de reabilitação e, em certos casos, isenção de IMI para imóveis reabilitados.',
   },
   {
     question: 'O orçamento é mesmo gratuito?',
@@ -54,7 +54,7 @@ export default function SimuladorOrcamentoPage() {
     '@graph': [
       {
         '@type': 'WebPage',
-        name: 'Simulador de Orçamento : VITFIX Portugal',
+        name: 'Simulador de Orçamento: VITFIX Portugal',
         url: 'https://vitfix.io/pt/simulador-orcamento/',
         description: 'Descreva as suas obras e peça um orçamento grátis em Portugal, sem compromisso.',
         inLanguage: 'pt-PT',

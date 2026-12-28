@@ -30,6 +30,16 @@ describe('translateUrl', () => {
       expect(translateUrl('/fr/mentions-legales', 'en')).toBe('/en/legal-notices')
     })
 
+    it.each([
+      ['/fr/confidentialite', '/pt/privacidade', '/en/privacy'],
+      ['/fr/confidentialite/mes-donnees', '/pt/privacidade/meus-dados', '/en/privacy/my-data'],
+      ['/fr/cookies', '/pt/politica-cookies', '/en/cookie-policy'],
+    ])('%s, %s et %s mènent l’une à l’autre', (fr, pt, en) => {
+      for (const page of [fr, pt, en]) {
+        expect((['fr', 'pt', 'en'] as const).map((langue) => translateUrl(`${page}/`, langue))).toEqual([fr, pt, en])
+      }
+    })
+
     it('FR comment-ca-marche → PT como-funciona', () => {
       expect(translateUrl('/fr/comment-ca-marche', 'pt')).toBe('/pt/como-funciona')
     })

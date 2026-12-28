@@ -8,6 +8,7 @@ import { refusEffacementGestionnaireQr } from '@/lib/vitfixsignal/serveur-compte
 import {
   colonneInconnue, lireParValeursQr, lirePagesQr, lotsPourFiltreQr, tableAbsenteQr, type ErreurBase,
 } from '@/lib/vitfixsignal/serveur'
+import { fermerAccesDuCompteSupprime } from '@/lib/coproprietaire/acces'
 import { suppressionEnLigneOuverte } from '@/lib/suppression-compte'
 import {
   cheminsDesignesParFiches,
@@ -647,6 +648,13 @@ export async function DELETE(request: NextRequest) {
         await safeDelete('syndic_artisans', 'cabinet_id', userId)
         await safeDelete('syndic_immeubles', 'cabinet_id', userId)
         await safeDelete('syndic_team_members', 'cabinet_id', userId)
+
+        // Copropriétaire ou locataire : la fiche de son lot est au syndic et reste, tout accès de son adresse est refermé
+        try {
+          if (!(await fermerAccesDuCompteSupprime(supabaseAdmin, role, user.email))) errors.push('syndic_coproprios.acces_portail: accès non refermé')
+        } catch (e: unknown) {
+          errors.push(`syndic_coproprios.acces_portail: ${e instanceof Error ? e.message : String(e)}`)
+        }
 
         // Tokens OAuth et emails analysés
         await safeDelete('syndic_oauth_tokens', 'syndic_id', userId)

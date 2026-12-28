@@ -115,8 +115,8 @@ REGULAMENTAÇÃO CONTRATAÇÃO PÚBLICA PORTUGAL :
 - Concurso público : ≥ 150 000 € (obras), ≥ 75 000 € (bens/serviços)
 - Concurso limitado por prévia qualificação : obras complexas
 - Habilitação : certidão permanente, declaração IRS/IRC, certidão SS e AT
-- Alvará IMPIC : obrigatório por classe e subcategoria (1ª a 9ª classe)
-  Classes: 1 (≤166k€), 2 (≤332k€), 3 (≤664k€), 4 (≤1.328M€), 5 (≤2.656M€)...
+- Título do IMPIC obrigatório : alvará com a classe (1ª a 9ª) e as subcategorias da obra, ou certificado de empreiteiro de obras públicas, só até 40 000 € e nas subcategorias do anexo II da Lei n.º 41/2015
+  Classes: 1 (≤200k€), 2 (≤400k€), 3 (≤800k€), 4 (≤1,6M€), 5 (≤3,2M€)...
 - Caução : 5% do preço contratual (garantia bancária, seguro-caução, depósito)
 - Prazo de pagamento : 30 dias (entidades públicas), 60 dias (saúde)
 - Adiantamento : possível até 30% do preço contratual

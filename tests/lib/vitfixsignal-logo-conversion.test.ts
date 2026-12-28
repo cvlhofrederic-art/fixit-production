@@ -30,6 +30,23 @@ const texte = (s: string) => new TextEncoder().encode(s)
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="502" height="186" viewBox="0 0 502 186"><path d="M0 0h10v10z" fill="#123456"/></svg>'
 const NS = 'xmlns="http://www.w3.org/2000/svg"'
 
+// Temps d'une lecture, refaite (cinq fois au plus) tant qu'elle ne passe pas sous le seuil. Une seule mesure ne suffit pas :
+// la première lecture paie la compilation du code (20 ms contre 3 à 10 pour les suivantes ; 61,8 ms sur un poste de CI
+// chargé, le 27/12/2026). Une lecture linéaire passe sous le seuil à la reprise ; une lecture quadratique, jamais.
+const SEUIL_MS = 50
+const chrono = <T>(lire: () => T): { rendu: T; ms: number } => {
+  let essais = 0
+  let rendu: T
+  let ms: number
+  do {
+    const debut = performance.now()
+    rendu = lire()
+    ms = performance.now() - debut
+    essais++
+  } while (ms >= SEUIL_MS && essais < 5)
+  return { rendu, ms }
+}
+
 describe('typeImageLogoQr : le type d’après les octets, jamais d’après le nom du fichier', () => {
   it.each([
     ['PNG', pngSynthetique(4, 4), 'png'],
@@ -58,22 +75,18 @@ describe('typeImageLogoQr : le type d’après les octets, jamais d’après le 
 // 22 commentaires vides sans racine <svg> prenaient près d'une seconde, 35 figeaient l'onglet. Le prologue est
 // désormais lu en un seul passage.
 describe('typeImageLogoQr : prologue d’un SVG lu en temps linéaire (relecture de sécurité)', () => {
-  const chrono = (octets: Uint8Array) => {
-    const debut = performance.now()
-    const type = typeImageLogoQr(octets)
-    return { type, ms: performance.now() - debut }
-  }
-
   it.each([10, 22, 40, 585])('%i commentaires vides sans racine <svg> : refus en moins de 50 ms', (n) => {
-    const r = chrono(texte(`${'<!---->'.repeat(n)}<x`))
-    expect(r.type).toBeNull()
-    expect(r.ms).toBeLessThan(50)
+    const octets = texte(`${'<!---->'.repeat(n)}<x`)
+    const r = chrono(() => typeImageLogoQr(octets))
+    expect(r.rendu).toBeNull()
+    expect(r.ms).toBeLessThan(SEUIL_MS)
   })
 
   it('les mêmes commentaires, de part et d’autre d’un DOCTYPE, puis la racine <svg> : reconnu en moins de 50 ms', () => {
-    const r = chrono(texte(`${'<!---->'.repeat(40)}<!DOCTYPE svg>${'<!---->\n'.repeat(40)}${SVG}`))
-    expect(r.type).toBe('svg')
-    expect(r.ms).toBeLessThan(50)
+    const octets = texte(`${'<!---->'.repeat(40)}<!DOCTYPE svg>${'<!---->\n'.repeat(40)}${SVG}`)
+    const r = chrono(() => typeImageLogoQr(octets))
+    expect(r.rendu).toBe('svg')
+    expect(r.ms).toBeLessThan(SEUIL_MS)
   })
 
   it.each([
@@ -281,11 +294,9 @@ describe('preparerSvgQr : SVG lu comme texte, sans analyseur DOM ni XML (alerte 
     ['déclaration XML démesurée', forger('<?xml version="1.0"', ' ', `?>${racine}/>`), 'ok'],
   ])('%s (200 000 caractères) : traité en moins de 50 ms', (_cas, entree, attendu) => {
     expect(entree.length).toBeGreaterThanOrEqual(200_000)
-    const debut = performance.now()
-    const prepare = preparerSvgQr(entree)
-    const ms = performance.now() - debut
-    expect(typeof prepare === 'string' ? prepare : 'ok').toBe(attendu)
-    expect(ms).toBeLessThan(50)
+    const { rendu, ms } = chrono(() => preparerSvgQr(entree))
+    expect(typeof rendu === 'string' ? rendu : 'ok').toBe(attendu)
+    expect(ms).toBeLessThan(SEUIL_MS)
   })
 })
 

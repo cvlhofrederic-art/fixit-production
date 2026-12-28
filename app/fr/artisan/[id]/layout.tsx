@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { logger } from '@/lib/logger'
+import { noteArtisan } from '@/lib/note-artisan'
 import { serialiserJsonLd } from '@/lib/seo/json-ld'
 import { fetchArtisanProfile, type LectureProfil } from '@/lib/seo/fiche-artisan'
 import { urlImagePublique } from '@/lib/storage/images-artisan'
@@ -70,7 +71,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const ogLocale = isPT ? 'pt_PT' : 'fr_FR'
   const siteName = isPT ? 'VITFIX' : 'Vitfix'
 
-  const rating = artisan.rating_avg ? artisan.rating_avg.toFixed(1) : null
+  const rating = noteArtisan(artisan)?.toFixed(1)
   const ratingText = isPT
     ? (rating ? ` - Nota: ${rating}/5 (${artisan.rating_count} avaliações)` : '')
     : (rating ? ` - Note : ${rating}/5 (${artisan.rating_count} avis)` : '')
@@ -81,9 +82,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     ? `${nomTitre} - ${categories || 'Profissional'} em ${city}`
     : `${nomTitre} - ${categories || 'Artisan'} à ${city}`
 
+  // Les prestations par jour, rangées à la fin de la présentation (/api/availability-services), ne se publient pas.
+  const presentation = artisan.bio?.split('<!--DS:')[0].trim().substring(0, 160)
   const description = isPT
-    ? (artisan.bio?.substring(0, 160) || `${name}, ${categories} em ${city}.${ratingText} Reserve online no VITFIX.`)
-    : (artisan.bio?.substring(0, 160) || `${name}, artisan ${categories} à ${city}.${ratingText} Réservez en ligne sur Vitfix.`)
+    ? (presentation || `${name}, ${categories} em ${city}.${ratingText} Reserve online no VITFIX.`)
+    : (presentation || `${name}, artisan ${categories} à ${city}.${ratingText} Réservez en ligne sur Vitfix.`)
 
   const canonicalPath = getCanonicalPath(artisan.slug, id, isPT)
   const photo = urlImagePublique(artisan.profile_photo_url)

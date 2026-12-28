@@ -1,13 +1,12 @@
 'use client'
 
-import { useState, useCallback, useRef } from 'react'
-import { toast } from 'sonner'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { authFetch } from '@/lib/api-client'
-import { estSousCompteSociete } from '@/lib/documents/identite-documents'
 import { messageRefusDocuments } from '@/lib/documents/messages-refus'
+import { annoncer, type Annonce } from './annonce'
 
-interface SettingsForm {
+export interface SettingsForm {
   company_name: string
   email: string
   phone: string
@@ -38,6 +37,9 @@ const DEFAULT_SETTINGS: SettingsForm = {
   mediator_name: '', mediator_url: '',
 }
 
+/** `refus` : session perdue ou refus du serveur, que l'ancien design dit dans une fenêtre du navigateur. */
+export type AnnonceDeLaFiche = Annonce & { refus?: true }
+
 /** Champs dont la valeur diffère de la référence (fiche telle que chargée, puis dernier enregistrement). */
 function champsModifies(champs: SettingsForm, reference: SettingsForm): Partial<SettingsForm> {
   return Object.fromEntries(
@@ -50,7 +52,6 @@ function champsModifies(champs: SettingsForm, reference: SettingsForm): Partial<
 export function useSettings(
   artisan: any,
   setArtisan: (a: any) => void,
-  dayServices: Record<string, string[]>,
   isPt: boolean,
   t: (key: string) => string,
 ) {
@@ -60,15 +61,21 @@ export function useSettings(
   const [profilePhotoPreview, setProfilePhotoPreview] = useState<string>('')
   const [profilePhotoUploading, setProfilePhotoUploading] = useState(false)
   const [uploadMsg, setUploadMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
-  // Société BTP (pro_societe), que sa fiche soit en français ou en portugais : valeurs de la fiche au chargement, puis
-  // après chaque enregistrement. Seuls les champs changés depuis partent : un formulaire chargé une fois ne réécrit plus
-  // ce qui a été enregistré entre-temps (assurance d'une attestation déposée dans Conformité), ni l'e-mail des devis par
-  // celui de connexion.
-  // null (artisan) : les 18 champs partent à chaque enregistrement, comme avant.
+  // Valeurs de la fiche au chargement, puis après chaque enregistrement (null : formulaire jamais chargé). Seuls les champs
+  // changés depuis partent : un formulaire chargé une fois ne réécrit plus ce qui a été enregistré entre-temps (assurance
+  // d'une attestation déposée dans Conformité, présentation ou nom changés par Fixy), ni l'e-mail des devis par celui de
+  // connexion.
   const valeursEnregistrees = useRef<SettingsForm | null>(null)
+  // Les mêmes telles qu'affichées : l'e-mail de connexion, proposé à une fiche sans e-mail, n'est pas une saisie.
+  const [valeursAffichees, setValeursAffichees] = useState<SettingsForm | null>(null)
+  const [emailDeLaFiche, setEmailDeLaFiche] = useState('')
+  // Un logo, une photo ou des zones enregistrés pendant l'envoi de la fiche y sont déjà quand la réponse arrive.
+  const derniereFiche = useRef(artisan)
+  useEffect(() => { derniereFiche.current = artisan }, [artisan])
 
-  const saveSettings = useCallback(async () => {
-    if (!artisan) return
+  /** Enregistre les champs changés, et rend ce qu'il y a à en dire. */
+  const enregistrerLaFiche = useCallback(async (): Promise<AnnonceDeLaFiche | undefined> => {
+    if (!artisan) return undefined
     setSavingSettings(true)
     try {
       const champs: SettingsForm = {
@@ -92,22 +99,17 @@ export function useSettings(
         mediator_url: settingsForm.mediator_url,
       }
       const reference = valeursEnregistrees.current
-      // Compte invité dans une société : la fiche est celle de l'entreprise. Sans valeurs de référence (formulaire
-      // jamais chargé depuis elle), les 18 champs partiraient, vides, par-dessus la fiche : rien n'est envoyé.
-      if (!reference && estSousCompteSociete(artisan)) {
-        toast.error(t('proDash.alerts.cantSave'))
-        return
-      }
-      const aEnregistrer = reference ? champsModifies(champs, reference) : champs
-      if (reference && Object.keys(aEnregistrer).length === 0) {
-        // Société BTP, rien de changé : la fiche est déjà à jour
-        toast.success(t('proDash.alerts.profileUpdated'))
-        return
+      // Formulaire jamais chargé depuis la fiche : ses 18 champs partiraient, vides, par-dessus elle. Rien n'est envoyé.
+      if (!reference) return { type: 'error', text: t('proDash.alerts.cantSave') }
+      const aEnregistrer = champsModifies(champs, reference)
+      if (Object.keys(aEnregistrer).length === 0) {
+        // Rien de changé : la fiche est déjà à jour
+        return { type: 'success', text: t('proDash.alerts.profileUpdated') }
       }
 
       const { data: { session } } = await supabase.auth.getSession()
       const token = session?.access_token
-      if (!token) { alert(t('proDash.alerts.sessionExpired')); setSavingSettings(false); return }
+      if (!token) return { type: 'error', text: t('proDash.alerts.sessionExpired'), refus: true }
 
       const res = await authFetch('/api/artisan-settings', token, {
         method: 'POST',
@@ -116,39 +118,31 @@ export function useSettings(
       const json = await res.json()
       // Refus d'un compte invit\u00e9 (r\u00f4le sans droit sur la fiche, soci\u00e9t\u00e9 non r\u00e9solue) : dans la langue de l'\u00e9cran.
       const motif = json.code ? messageRefusDocuments({ message: json.error || '', code: json.code }, isPt) : json.error
-      if (!res.ok) { alert(`\u274c ${t('proDash.alerts.error')}: ${motif || t('proDash.alerts.cantSave')}`); setSavingSettings(false); return }
+      if (!res.ok) return { type: 'error', text: `\u274c ${t('proDash.alerts.error')}: ${motif || t('proDash.alerts.cantSave')}`, refus: true, statut: json.code ? undefined : res.status }
 
-      if (reference) valeursEnregistrees.current = { ...reference, ...aEnregistrer }
+      valeursEnregistrees.current = { ...reference, ...aEnregistrer }
+      setValeursAffichees((avant) => avant && { ...avant, ...aEnregistrer })
+      setEmailDeLaFiche((avant) => aEnregistrer.email ?? avant)
       setArtisan({
-        ...artisan,
+        ...derniereFiche.current,
         ...aEnregistrer,
         ...(json.slug ? { slug: json.slug } : {}),
       })
-      // Re-save dayServices marker after bio update (pas pour un compte invité : `artisan.id` est son compte, pas une fiche)
-      if (!estSousCompteSociete(artisan) && Object.values(dayServices).some(arr => arr.length > 0)) {
-        try {
-          const token2 = (await supabase.auth.getSession()).data.session?.access_token
-          if (token2) {
-            await authFetch('/api/availability-services', token2, {
-              method: 'POST',
-              body: JSON.stringify({ artisan_id: artisan.id, dayServices }),
-            })
-          }
-        } catch {}
-      }
-      // Toast Sonner (UX pro) au lieu de window.alert() natif (look 90s, bloquant,
-      // non automatable). Pattern SaaS pro 2026 (Stripe, Vercel, Linear).
-      if (json.partial && json.warning) {
-        toast.warning(`${t('proDash.alerts.partialSave')}: ${json.warning}`)
-      } else {
-        toast.success(t('proDash.alerts.profileUpdated'))
-      }
-    } catch {
-      toast.error(t('proDash.alerts.networkError'))
+      if (json.partial && json.warning) return { type: 'warning', text: `${t('proDash.alerts.partialSave')}: ${json.warning}`, statut: res.status }
+      return { type: 'success', text: t('proDash.alerts.profileUpdated') }
+    } catch (erreur) {
+      console.error('[profil] enregistrement impossible :', erreur)
+      return { type: 'error', text: t('proDash.alerts.networkError') }
     } finally {
       setSavingSettings(false)
     }
-  }, [artisan, settingsForm, dayServices, setArtisan, t, isPt])
+  }, [artisan, settingsForm, setArtisan, t, isPt])
+
+  const saveSettings = useCallback(async () => {
+    const annonce = await enregistrerLaFiche()
+    if (annonce?.refus) alert(annonce.text)
+    else if (annonce) annoncer(annonce)
+  }, [enregistrerLaFiche])
 
   const uploadDocument = useCallback(async (
     file: File,
@@ -184,8 +178,8 @@ export function useSettings(
     }
   }, [artisan, setArtisan, isPt])
 
-  /** Initialize settings form from artisan data (called once on load). `orgRole` : rôle du compte connecté. */
-  const initSettingsForm = useCallback((artisanData: any, userEmail: string, orgRole?: string) => {
+  /** Formulaire rempli depuis la fiche : à l'ouverture, puis quand Fixy l'a changée ; la saisie en cours reste. */
+  const initSettingsForm = useCallback((artisanData: any, userEmail: string) => {
     const cleanBio = (artisanData.bio || '').replace(/\s*<!--DS:[\s\S]*?-->/, '').trim()
     const formulaire: SettingsForm = {
       company_name: artisanData.company_name || '',
@@ -213,24 +207,27 @@ export function useSettings(
       mediator_name: artisanData.mediator_name || '',
       mediator_url: artisanData.mediator_url || '',
     }
-    if (orgRole === 'pro_societe') {
-      // Société BTP, quelle que soit la langue de sa fiche : la référence garde l'e-mail de la fiche, celui des devis et
-      // factures. Une fiche sans e-mail affiche celui de connexion, qui est alors enregistré au premier clic, comme avant
-      // (la référence garde l'e-mail vide de la fiche).
-      valeursEnregistrees.current = { ...formulaire, email: artisanData.email || '' }
-    } else {
-      valeursEnregistrees.current = null
-    }
-    setSettingsForm(formulaire)
+    // La référence garde l'e-mail de la fiche, celui des devis et factures. Une fiche sans e-mail affiche celui de
+    // connexion, qui est alors enregistré au premier clic, comme avant (la référence garde l'e-mail vide de la fiche).
+    const avant = valeursEnregistrees.current
+    valeursEnregistrees.current = { ...formulaire, email: artisanData.email || '' }
+    // Fiche changée par Fixy : relue sans l'e-mail de connexion, qui reste proposé.
+    setValeursAffichees((affichees) => ({ ...formulaire, email: formulaire.email || affichees?.email || '' }))
+    setEmailDeLaFiche(artisanData.email || '')
+    setSettingsForm(saisi => (avant ? { ...formulaire, ...champsModifies(saisi, avant) } : formulaire))
   }, [])
+
+  const champsChanges = valeursAffichees && Object.keys(champsModifies(settingsForm, valeursAffichees)) as Array<keyof SettingsForm>
 
   return {
     settingsForm, setSettingsForm,
+    /** Champs saisis et pas encore enregistrés ; null tant que la fiche n'a pas été lue. Effacer l'e-mail proposé rend celui de la fiche. */
+    champsNonEnregistres: champsChanges && champsChanges.filter((cle) => cle !== 'email' || settingsForm.email !== emailDeLaFiche),
     savingSettings,
     profilePhotoFile, setProfilePhotoFile,
     profilePhotoPreview, setProfilePhotoPreview,
     profilePhotoUploading, setProfilePhotoUploading,
     uploadMsg, setUploadMsg,
-    saveSettings, uploadDocument, initSettingsForm,
+    saveSettings, enregistrerLaFiche, uploadDocument, initSettingsForm,
   }
 }

@@ -251,11 +251,6 @@
             background: #FFD600;
             padding: 2.5rem clamp(1.5rem, 5%, 5rem);
         }
-        .stats-bar-inner {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 1rem;
-        }
         .stat-item { text-align: center; }
         .stat-number {
             font-size: 2.2rem;
@@ -410,64 +405,6 @@
             margin-bottom: 3rem;
             margin-top: 0.4rem;
         }
-        .reviews-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 1.2rem;
-        }
-        .review-card {
-            background: #FFFFFF;
-            border: 1.5px solid #EFEFEF;
-            border-radius: 14px;
-            padding: 1.8rem;
-            transition: box-shadow 0.2s;
-        }
-        .review-card.highlighted {
-            border-color: #FFD600;
-            box-shadow: 0 4px 20px rgba(255, 214, 0, 0.15);
-        }
-        .review-stars {
-            color: #FFD600;
-            font-size: 1rem;
-            letter-spacing: 1px;
-            margin-bottom: 0.9rem;
-        }
-        .review-stars.four::after { content: '★★★★☆'; }
-        .review-stars.five::after { content: '★★★★★'; }
-        .review-text {
-            font-size: 0.88rem;
-            color: #555;
-            line-height: 1.65;
-            font-style: italic;
-            margin-bottom: 1.2rem;
-        }
-        .review-author {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-        }
-        .review-avatar {
-            width: 38px; height: 38px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.82rem;
-            font-weight: 800;
-            color: #0D0D0D;
-            flex-shrink: 0;
-        }
-        .review-name { font-size: 0.88rem; font-weight: 700; }
-        .review-meta { font-size: 0.75rem; color: #999; }
-        .review-verified {
-            display: flex;
-            align-items: center;
-            gap: 0.25rem;
-            font-size: 0.72rem;
-            font-weight: 600;
-            color: #22C55E;
-            margin-top: 0.2rem;
-        }
 
         /* ══════════════════════════════
            ESPACE PRO
@@ -592,7 +529,6 @@
             margin-left: auto;
             text-align: right;
         }
-        .artisan-stars { color: #FFD600; font-size: 0.9rem; }
         .artisan-rating-sub { font-size: 0.72rem; color: #999; margin-top: 0.1rem; }
 
         .artisan-stats {
@@ -898,11 +834,9 @@
             .services-grid { grid-template-columns: repeat(2, 1fr); }
             #extra-services .services-grid { grid-template-columns: repeat(2, 1fr); }
             .how-grid { grid-template-columns: 1fr; max-width: 480px; margin-left: auto; margin-right: auto; }
-            .reviews-grid { grid-template-columns: 1fr; max-width: 480px; margin-left: auto; margin-right: auto; }
             .espace-pro-inner { grid-template-columns: 1fr; gap: 2.5rem; }
             .pricing-grid { grid-template-columns: 1fr; max-width: 400px; margin-left: auto; margin-right: auto; }
             .footer-grid { grid-template-columns: repeat(2, 1fr); }
-            .stats-bar-inner { grid-template-columns: repeat(2, 1fr); gap: 2rem; }
         }
         @media (max-width: 768px) {
             .nav-links { display: none; }
@@ -912,7 +846,6 @@
         }
         @media (max-width: 480px) {
             .hero-buttons { flex-direction: column; }
-            .stats-bar-inner { grid-template-columns: 1fr 1fr; }
             .cta-buttons { flex-direction: column; align-items: center; }
         }
     </style>
@@ -951,7 +884,6 @@
                 <div class="hero-trust-tags">
                     <span class="trust-tag">✅ Artisans vérifiés</span>
                     <span class="trust-tag">⚡ Réponse en 2h</span>
-                    <span class="trust-tag">⭐ 4.9/5 satisfaction</span>
                     <span class="trust-tag">📅 Agenda en temps réel</span>
                 </div>
             </div>
@@ -985,23 +917,9 @@
 
     <!-- ══════ STATS BAR ══════ -->
     <div class="stats-bar reveal">
-        <div class="stats-bar-inner">
-            <div class="stat-item">
-                <div class="stat-number">2 800+</div>
-                <div class="stat-label">Artisans certifiés</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-number">48 000+</div>
-                <div class="stat-label">Interventions réalisées</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-number">4.9 / 5</div>
-                <div class="stat-label">Note moyenne clients</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-number">&lt; 2h</div>
-                <div class="stat-label">Délai de réponse moyen</div>
-            </div>
+        <div class="stat-item">
+            <div class="stat-number">&lt; 2h</div>
+            <div class="stat-label">Délai de réponse moyen</div>
         </div>
     </div>
 
@@ -1127,7 +1045,7 @@
             <div class="how-step">
                 <div class="step-num">3</div>
                 <h4>Recevez</h4>
-                <p>L'artisan intervient au créneau choisi. Vous recevez un rappel 24h avant. Payez et notez après l'intervention.</p>
+                <p>Votre artisan intervient au créneau prévu. Vous recevez une confirmation et pouvez laisser un avis après l'intervention.</p>
             </div>
         </div>
     </section>
@@ -1135,83 +1053,9 @@
     <!-- ══════ REVIEWS ══════ -->
     <section class="reviews">
         <div class="section-center reveal">
-            <span class="section-eyebrow">CE QU'ILS EN DISENT</span>
+            <span class="section-eyebrow">AVIS</span>
             <h2 class="section-title">Avis de nos utilisateurs</h2>
-            <p class="reviews-subtitle">Plus de 12 000 avis vérifiés · Note moyenne <strong>4.9 / 5</strong></p>
-        </div>
-        <div class="reviews-grid reveal">
-            <div class="review-card">
-                <div class="review-stars five"></div>
-                <p class="review-text">« Super rapide, j'ai trouvé un plombier en 30 minutes pour une fuite urgente. L'artisan était ponctuel, professionnel et le prix correspondait exactement au devis. »</p>
-                <div class="review-author">
-                    <div class="review-avatar" style="background:#FFCC80;">ML</div>
-                    <div>
-                        <div class="review-name">Marie L.</div>
-                        <div class="review-meta">Plomberie — Marseille 13006</div>
-                        <div class="review-verified">✔ Avis vérifié</div>
-                    </div>
-                </div>
-            </div>
-            <div class="review-card">
-                <div class="review-stars five"></div>
-                <p class="review-text">« J'utilise Vitfix depuis 6 mois pour tous mes travaux. La réservation en ligne c'est vraiment pratique, plus besoin de courir après les artisans par téléphone. »</p>
-                <div class="review-author">
-                    <div class="review-avatar" style="background:#80DEEA;">TC</div>
-                    <div>
-                        <div class="review-name">Thomas C.</div>
-                        <div class="review-meta">Électricité — Lyon 69003</div>
-                        <div class="review-verified">✔ Avis vérifié</div>
-                    </div>
-                </div>
-            </div>
-            <div class="review-card highlighted">
-                <div class="review-stars five"></div>
-                <p class="review-text">« L'espace artisan est top. Mon agenda est géré automatiquement, je reçois mes rendez-vous sans décrocher le téléphone. Mon CA a augmenté de 40% en 3 mois. »</p>
-                <div class="review-author">
-                    <div class="review-avatar" style="background:#FFCC80;">KD</div>
-                    <div>
-                        <div class="review-name">Karim D.</div>
-                        <div class="review-meta">Artisan Serrurier — Paris</div>
-                        <div class="review-verified">✔ Avis vérifié</div>
-                    </div>
-                </div>
-            </div>
-            <div class="review-card">
-                <div class="review-stars four"></div>
-                <p class="review-text">« Interface simple et efficace. J'ai réservé un peintre pour ma chambre, confirmation immédiate, l'artisan est venu à l'heure pile. Très satisfaite. »</p>
-                <div class="review-author">
-                    <div class="review-avatar" style="background:#FFAB91;">SB</div>
-                    <div>
-                        <div class="review-name">Sophie B.</div>
-                        <div class="review-meta">Peinture — Bordeaux</div>
-                        <div class="review-verified">✔ Avis vérifié</div>
-                    </div>
-                </div>
-            </div>
-            <div class="review-card">
-                <div class="review-stars five"></div>
-                <p class="review-text">« Ma chaudière est tombée en panne un vendredi soir. Grâce à Vitfix j'ai trouvé un chauffagiste disponible le lendemain matin. Incroyable réactivité. »</p>
-                <div class="review-author">
-                    <div class="review-avatar" style="background:#90CAF9;">PR</div>
-                    <div>
-                        <div class="review-name">Pierre R.</div>
-                        <div class="review-meta">Chauffage — Nantes</div>
-                        <div class="review-verified">✔ Avis vérifié</div>
-                    </div>
-                </div>
-            </div>
-            <div class="review-card">
-                <div class="review-stars five"></div>
-                <p class="review-text">« En tant qu'artisan, Vitfix m'a permis de digitaliser mon activité sans effort. Le Proof of Work avec photo et signature client est une vraie plus-value pour mes clients. »</p>
-                <div class="review-author">
-                    <div class="review-avatar" style="background:#FFCC80;">YM</div>
-                    <div>
-                        <div class="review-name">Youssef M.</div>
-                        <div class="review-meta">Artisan Plombier — Toulouse</div>
-                        <div class="review-verified">✔ Avis vérifié</div>
-                    </div>
-                </div>
-            </div>
+            <p class="reviews-subtitle">Plateforme jeune en phase de lancement : les premiers avis vérifiés de nos clients seront publiés au fil des interventions. Nous ne publions aucun avis fabriqué. <a href="/fr/avis/" style="text-decoration:underline;font-weight:600;">Comment fonctionnent les avis</a></p>
         </div>
     </section>
 
@@ -1221,14 +1065,14 @@
             <div class="pro-left reveal">
                 <div class="pro-eyebrow">ESPACE PROFESSIONNEL</div>
                 <h2 class="pro-title">Développez votre activité avec Vitfix</h2>
-                <p class="pro-desc">Rejoignez les 2 800 artisans qui gèrent leur agenda, leurs devis et leur comptabilité depuis une seule application.</p>
+                <p class="pro-desc">Gérez votre agenda, vos devis et votre comptabilité depuis une seule application.</p>
                 <ul class="pro-features">
                     <li><span class="pro-check">✓</span> Agenda en ligne avec confirmations automatiques par SMS</li>
                     <li><span class="pro-check">✓</span> Génération de devis et factures PDF en 30 secondes</li>
                     <li><span class="pro-check">✓</span> Proof of Work : photos avant/après + signature client géolocalisée</li>
                     <li><span class="pro-check">✓</span> Comptabilité IA avec déclarations TVA et bilan automatisé</li>
                     <li><span class="pro-check">✓</span> Application mobile iOS &amp; Android incluse</li>
-                    <li><span class="pro-check">✓</span> Visibilité auprès de milliers de clients vérifiés</li>
+                    <li><span class="pro-check">✓</span> Visibilité auprès des clients de votre zone</li>
                 </ul>
                 <div class="pro-buttons">
                     <a href="#" class="btn-yellow">Créer mon espace pro gratuit</a>
@@ -1244,8 +1088,7 @@
                             <div class="artisan-job">Serrurier — Paris 75011</div>
                         </div>
                         <div class="artisan-rating">
-                            <div class="artisan-stars">★★★★★</div>
-                            <div class="artisan-rating-sub">4.9 · 127 avis</div>
+                            <div class="artisan-rating-sub">Exemple illustratif</div>
                         </div>
                     </div>
                     <div class="artisan-stats">
@@ -1281,7 +1124,7 @@
         <div class="section-center reveal">
             <span class="section-eyebrow">TARIFS TRANSPARENTS</span>
             <h2 class="section-title">Choisissez votre offre</h2>
-            <p class="section-desc">Sans engagement · Sans frais cachés · 14 jours d'essai gratuit</p>
+            <p class="section-desc">Sans engagement · Sans frais cachés · 30 jours d'essai gratuit</p>
         </div>
         <div class="pricing-grid reveal">
             <!-- STARTER -->
@@ -1312,7 +1155,7 @@
                     <li><span class="pf-check">✓</span> App mobile iOS &amp; Android</li>
                     <li><span class="pf-check">✓</span> Support prioritaire</li>
                 </ul>
-                <a href="#" class="btn-pricing-filled">Essayer 14 jours gratuit</a>
+                <a href="#" class="btn-pricing-filled">Essayer 30 jours gratuitement</a>
             </div>
 
             <!-- BUSINESS -->
@@ -1362,7 +1205,7 @@
     <!-- ══════ CTA ══════ -->
     <section class="cta">
         <h2 class="reveal">Prêt à réserver votre artisan ?</h2>
-        <p class="reveal">Rejoignez des milliers d'utilisateurs qui ont simplifié leurs dépannages</p>
+        <p class="reveal">Trouvez le professionnel qu'il vous faut : devis gratuit et sans engagement.</p>
         <div class="cta-buttons reveal">
             <a href="#" class="btn-cta-white">Trouver un artisan maintenant</a>
             <a href="#espace-pro" class="btn-cta-outline">Créer mon espace artisan</a>
