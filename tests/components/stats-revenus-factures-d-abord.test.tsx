@@ -49,7 +49,7 @@ function ecran(activePage: 'stats' | 'revenus', role: Role, documents: object[],
   }
   const { container } = render(<StatsRevenusSection {...(props as unknown as ComponentProps<typeof StatsRevenusSection>)} />)
   const lus = (selecteur: string) => [...container.querySelectorAll(selecteur)].map((e) => (e.textContent ?? '').replaceAll(/\s/g, ' '))
-  return { valeurs: lus('.v5-kpi-v'), details: lus('.v5-kpi-s'), barres: lus('.ch-bar-v'), parts: lus('.stats-legende span'), lignes: lus('.v5-dt tbody tr') }
+  return { valeurs: lus('.v5-kpi-v'), details: lus('.v5-kpi-s'), barres: lus('.ch-bar-v'), parts: lus('.stats-legende span'), tuiles: lus('.tuile-chiffre'), lignes: lus('.v5-dt tbody tr') }
 }
 const euros = (montant: number) => formatPrice(montant, etat.locale).replaceAll(/\s/g, ' ')
 
@@ -102,6 +102,33 @@ describe.each(ROLES)('%s : une demande de rendez-vous ne cache plus rien', (role
   it('chantiers en base : ils comptent, pas les demandes', () => {
     etat.chantiers = [{ statut: 'En cours' }, { statut: 'En attente' }, { statut: 'Terminé' }]
     expect(ecran('stats', role, [], [DEMANDE]).valeurs[1]).toBe('2')
+  })
+})
+
+// « CA facturé » : toutes les factures émises, payées ou non, comme le graphique du mois juste dessous. Jusqu'au 28/12/2026
+// il ne comptait que l'argent encaissé, et la marge brute avec lui.
+describe.each(ROLES)('%s : « CA facturé » de Statistiques', (role) => {
+  const FACTURES = [FACTURE_PAYEE, document('facture', 'F-2', 'envoye', 1200), document('facture', 'F-3', 'pending', 800)]
+
+  it('compte les factures envoyées comme les factures payées, pas les annulées', () => {
+    const { valeurs, details, barres } = ecran('stats', role, [...FACTURES, document('facture', 'F-4', 'cancelled', 500)], [])
+    expect(valeurs[0]).toBe(euros(9000))
+    expect(details[0]).toBe('3 factures émises')
+    expect(barres.at(-1)).toBe('9k')
+  })
+
+  it('un avoir se retire', () => {
+    const avoir = { ...document('facture', 'AV-1', 'envoye', -1000), factureSubType: 'avoir', parentInvoiceNumber: 'F-1' }
+    expect(ecran('stats', role, [...FACTURES, avoir], []).valeurs[0]).toBe(euros(8000))
+  })
+
+  it('la marge brute suit', () => {
+    localStorage.setItem('fixit_expenses_fiche-1', JSON.stringify([{ amount: '1500', date: '2026-12-03' }, { amount: 300, date: '2026-12-04' }]))
+    expect(ecran('stats', role, FACTURES, []).tuiles).toEqual([`CA facturé${euros(9000)}`, `Dépenses${euros(1800)}`, `Marge brute${euros(7200)} (80%)`])
+  })
+
+  it('Revenus garde l’argent encaissé d’un côté, l’attente de l’autre', () => {
+    expect(ecran('revenus', role, FACTURES, []).valeurs).toEqual([euros(7000), euros(7000), euros(2000), '78%'])
   })
 })
 
