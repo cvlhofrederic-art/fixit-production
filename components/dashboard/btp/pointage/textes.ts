@@ -213,7 +213,10 @@ export function messageErreurPointage(code: string, isPt: boolean): string {
   return isPt ? 'O registo não foi guardado. Tente novamente.' : 'Le pointage n’a pas été enregistré. Réessayez.'
 }
 
-/** Refus d'un pointage fait à la main : sans réseau, rien ne le renvoie, contrairement à une arrivée ou un départ automatique. */
+/**
+ * Refus d'un geste (pointage à la main, téléphone en poche activé, réglage du gérant) : sans réseau, rien ne le renvoie,
+ * contrairement à une arrivée ou un départ automatique.
+ */
 export function messageErreurPointageManuel(code: string, isPt: boolean): string {
   if (code !== 'reseau') return messageErreurPointage(code, isPt)
   return isPt

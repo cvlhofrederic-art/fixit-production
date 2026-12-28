@@ -359,6 +359,17 @@ describe('Activation par l’employé', () => {
     expect(localStorage.getItem(CLE)).toBeNull()
   })
 
+  it('réseau coupé pendant l’activation, en portugais : c’est dit, sans promettre de nouvel essai ; module jamais configuré', async () => {
+    appli()
+    serveur.refus = 'reseau'
+    render(<Banc depart={CONTEXTE} isPt />)
+    fireEvent.click(screen.getByRole('button', { name: 'Ativar neste telemóvel' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Sem rede: nada foi registado. Verifique a ligação e tente de novo.'))
+    expect(natif.configuration).toBeNull()
+    expect(natif.zones.size).toBe(0)
+    expect(localStorage.getItem(CLE)).toBeNull()
+  })
+
   it('panne du module : rien ne reste à moitié en place (zones, réglage, jeton du serveur)', async () => {
     appli()
     natif.panne = 'setupGeofencing'
