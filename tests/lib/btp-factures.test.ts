@@ -118,6 +118,17 @@ describe('la liste', () => {
     ])
     expect(liste.map(({ doc }) => doc.docNumber)).toEqual(['BR-1', 'FACT-2026-011', 'FACT-2026-010', 'FACT-2026-009'])
   })
+  it('une facture antidatée garde la place de son numéro ; deux séries se mêlent par date', () => {
+    const liste = suivre([
+      facture('FT-2026-001', 1, { docDate: '2026-12-01' }), facture('FT-2026-003', 1, { docDate: '2026-11-15' }), facture('FT-2026-002', 1, { docDate: '2026-12-11' }),
+      facture('AD-2026-007', 1, { docDate: '2026-12-05' }), facture('AD-2026-006', 1, { docDate: '2026-12-12' }),
+    ])
+    expect(liste.map(({ doc }) => doc.docNumber)).toEqual(['AD-2026-007', 'AD-2026-006', 'FT-2026-003', 'FT-2026-002', 'FT-2026-001'])
+  })
+  it('la première facture de l’année, antidatée en décembre, reste au-dessus de celles de l’année d’avant', () => {
+    const liste = suivre([facture('FT-2026-015', 1, { docDate: '2026-12-31' }), facture('FT-2027-001', 1, { docDate: '2026-12-30' })])
+    expect(liste.map(({ doc }) => doc.docNumber)).toEqual(['FT-2027-001', 'FT-2026-015'])
+  })
   it('acomptes payés sur ceux émis, et facture de chaque acompte', () => {
     const liste = suivre([
       facture('F-1', 1000), acompte('AC-1', 300, 'F-1', { status: 'paid', paidAt: '2026-12-09' }), acompte('AC-2', 200, 'F-1'), acompte('AC-3', 100, 'DEV-1'),

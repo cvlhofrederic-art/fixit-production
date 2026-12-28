@@ -6,7 +6,7 @@
 
 import { joursEntre } from '@/lib/agenda/dates'
 import { jourLocal } from '@/lib/btp/accueil'
-import { estBrouillon, ordreDeLaListe } from '@/lib/btp/factures'
+import { estBrouillon, rangerLaListe } from '@/lib/btp/factures'
 import { sansAccents } from '@/lib/btp/genre-facture'
 import { clientDe, douzeDerniersMois, jourDe, totauxParMois, travauxDe } from '@/lib/btp/painel'
 import type { DevisDocument } from '@/lib/documents/liste-devis'
@@ -66,14 +66,14 @@ export interface DevisSuivi {
 
 /** Les devis d'une société, dans l'ordre de la liste. */
 export function suivreDevis(devis: readonly DevisDocument[], aujourdhui: Date): DevisSuivi[] {
-  return devis.map((doc): DevisSuivi => {
+  return rangerLaListe(devis.map((doc): DevisSuivi => {
     const enregistre = doc as unknown as SavedDocument
     const etat = etatDuDevis(doc)
     return {
       doc, etat, client: texteDe(clientDe(enregistre)), objet: objetDuDocument(enregistre), montant: docRevenueHT(doc), jour: jourDe(doc.docDate),
       attente: etat === 'envoye' ? joursDAttente(enregistre, aujourdhui) : null,
     }
-  }).sort(ordreDeLaListe)
+  }))
 }
 
 const MOIS_MONTRES = 8
