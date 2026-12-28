@@ -24,8 +24,8 @@ import {
   type ConfigArrierePlan,
 } from './arrierePlan'
 import {
-  messageArrierePlanActive, messageArrierePlanCoupe, messageArrierePlanEchec, messageArrierePlanRetire, messageErreurPointage,
-  messageErreurPointageManuel,
+  messageArrierePlanActive, messageArrierePlanCoupe, messageArrierePlanEchec, messageArrierePlanRetire,
+  messageErreurCoupureArrierePlan, messageErreurPointageManuel,
 } from './textes'
 
 // Pointage « téléphone en poche » (appli Vitfix Pro) : activation par l'employé (autorisation « Toujours », téléphone
@@ -254,7 +254,7 @@ export function useArrierePlan({ contexte, chantiers, envoyer, recharger, isPt }
         setReponse({ contexte: contexteVu.current, appareilId: null })
         toast.success(messageArrierePlanCoupe(isPt))
       } else {
-        toast.error(messageErreurPointage(resultat.code, isPt))
+        toast.error(messageErreurCoupureArrierePlan(resultat.code, isPt))
       }
       await recharger()
     } finally {

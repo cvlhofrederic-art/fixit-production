@@ -430,6 +430,20 @@ describe('Téléphone qui pointe déjà', () => {
     expect(screen.getByRole('button', { name: 'Activer le pointage automatique' })).toBeTruthy()
   })
 
+  it('coupure sans réseau, en portugais : zones retirées et réglage effacé, l’écran dit que seul ce téléphone est coupé', async () => {
+    appli()
+    dejaActif([VILLA, GARAGE])
+    serveur.appareil = 'app-1'
+    serveur.retraitEnPanne = true
+    render(<Banc depart={{ ...CONTEXTE, appareilArrierePlan: 'app-1' }} isPt />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Desligar neste telemóvel' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Sem rede: desligado apenas neste telemóvel. Com rede, volte a ativá-lo e desligue-o de novo.'))
+    expect(natif.zones.size).toBe(0)
+    expect(localStorage.getItem(CLE)).toBeNull()
+    expect(serveur.appareil).toBe('app-1')
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
   it('activé puis coupé, relecture impossible après la coupure : l’écran dit bien « Désactivé »', async () => {
     appli()
     render(<Banc depart={CONTEXTE} />)

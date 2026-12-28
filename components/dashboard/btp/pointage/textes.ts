@@ -224,6 +224,17 @@ export function messageErreurPointageManuel(code: string, isPt: boolean): string
     : 'Pas de réseau : rien n’a été enregistré. Vérifiez la connexion et réessayez.'
 }
 
+/**
+ * Coupure du téléphone en poche refusée : sans réseau, ce téléphone ne suit déjà plus rien, mais le serveur le croit
+ * encore actif et rien ne le lui redira. Réactivé puis coupé avec du réseau, il disparaît aussi du serveur.
+ */
+export function messageErreurCoupureArrierePlan(code: string, isPt: boolean): string {
+  if (code !== 'reseau') return messageErreurPointage(code, isPt)
+  return isPt
+    ? 'Sem rede: desligado apenas neste telemóvel. Com rede, volte a ativá-lo e desligue-o de novo.'
+    : 'Pas de réseau : coupé sur ce téléphone seulement. Avec du réseau, réactivez-le puis coupez-le de nouveau.'
+}
+
 /** Durée en heures décimales → « 7 h 30 ». */
 export function formatHeures(heures: number): string {
   const minutes = Math.max(0, Math.round(heures * 60))
