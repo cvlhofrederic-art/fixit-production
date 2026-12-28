@@ -20,6 +20,8 @@ export interface BancEcranMobile {
   prestations: Record<string, unknown>[]
   ecritures: Record<string, unknown>[]
   reponseEcriture: Mock
+  /** Texte rédigé du rapport d'une intervention (`bookings.rapport_ia_texte_brut`), lu par `.maybeSingle()`. */
+  rapport?: { rapport_ia_texte_brut: string; rapport_ia_source: string }
   /** Réponse d'une création que la base refuse. */
   refusCreation?: { data: null; error: { message: string }; status: number }
   notifier: (ligne: Record<string, unknown>) => void
@@ -27,7 +29,10 @@ export interface BancEcranMobile {
   lireDocuments: Mock
   toastError: Mock
   toastWarning: Mock
+  toastSuccess: Mock
   locale: string
+  /** Texte d'une clé : la clé elle-même au départ ; `lireVraisTextes(banc, langue)` pose le dictionnaire. */
+  t: (cle: string, defaut?: string) => string
 }
 
 export function creerBancEcranMobile(): BancEcranMobile {
@@ -41,8 +46,17 @@ export function creerBancEcranMobile(): BancEcranMobile {
     lireDocuments: vi.fn(async () => []),
     toastError: vi.fn(),
     toastWarning: vi.fn(),
+    toastSuccess: vi.fn(),
     locale: 'fr',
+    t: (cle) => cle,
   }
+}
+
+/** Met l'écran dans une langue, avec les textes de son dictionnaire. */
+export async function lireVraisTextes(banc: BancEcranMobile, langue: 'fr' | 'pt'): Promise<void> {
+  const { traducteurPour } = await vi.importActual<typeof import('@/lib/i18n/context')>('@/lib/i18n/context')
+  banc.locale = langue
+  banc.t = traducteurPour(langue)
 }
 
 /** Modules que la page importe, simulés et rangés par chemin d'import, pour vi.doMock. */
@@ -55,6 +69,7 @@ export function simulationsEcranMobile(banc: BancEcranMobile, section: Component
   }
   const lecture = (table: string) => Object.assign(Promise.resolve({ data: table === 'services' ? banc.prestations : [], error: null }), {
     single: async () => ({ data: table === 'profiles_artisan' ? { ...banc.fiche } : null, error: null }),
+    maybeSingle: async () => ({ data: table === 'bookings' ? banc.rapport ?? null : null, error: null }),
   })
   const miseAJour = (table: string, valeur: unknown) => ({
     eq: (colonne: string, id: unknown) => ({
@@ -84,10 +99,10 @@ export function simulationsEcranMobile(banc: BancEcranMobile, section: Component
   }
   return {
     '@/lib/supabase': () => ({ supabase }),
-    sonner: () => ({ toast: { error: banc.toastError, success: vi.fn(), warning: banc.toastWarning } }),
+    sonner: () => ({ toast: { error: banc.toastError, success: banc.toastSuccess, warning: banc.toastWarning } }),
     'next/navigation': () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }),
     'next/image': () => ({ default: () => null }),
-    '@/lib/i18n/context': () => ({ useTranslation: () => ({ t: (cle: string) => cle, locale: banc.locale }) }),
+    '@/lib/i18n/context': () => ({ useTranslation: () => ({ t: banc.t, locale: banc.locale }) }),
     '@/lib/bookings-fetch': () => ({ fetchAllBookings: async () => ({ data: banc.reservations }) }),
     '@/lib/document-sync': () => ({ fetchDocumentsFromSupabase: banc.lireDocuments }),
     '@/lib/realtime-reconnect': () => ({ subscribeWithReconnect: () => undefined }),

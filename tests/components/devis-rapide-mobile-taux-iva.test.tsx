@@ -39,7 +39,7 @@ describe('devis rapide de l\'appli : taux à l\'ouverture', () => {
     ['forme juridique inconnue', 'fr', null, 'fr', '0'],
   ] as const)('%s, par les deux boutons', (_cas, locale, forme, langue, tva) => {
     const { setDevisForm, setShowDevisModal } = ouvrirDevisRapide(locale, forme, langue)
-    for (const bouton of [screen.getByText('+ Créer'), screen.getByText('📝 Nouveau devis')]) fireEvent.click(bouton)
+    for (const bouton of [screen.getByText('mob.quickQuote.create'), screen.getByText('📝 proDash.devis.nouveauDevis')]) fireEvent.click(bouton)
     expect(setShowDevisModal).toHaveBeenCalledWith(true)
     const attendu = expect.objectContaining({ tva, validite: '30' })
     expect(setDevisForm.mock.calls).toEqual([[attendu], [attendu]])
