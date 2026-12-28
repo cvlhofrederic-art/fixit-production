@@ -18,7 +18,7 @@ import {
 import * as Sentry from '@sentry/nextjs'
 import { useTranslation, useLocale, traducteurPour } from '@/lib/i18n/context'
 import { getLocaleFormats, type Locale } from '@/lib/i18n/config'
-import ReceiptScanner, { type DevisReceiptLine } from '@/components/common/ReceiptScanner'
+import ReceiptScanner from '@/components/common/ReceiptScanner'
 import RentabiliteDevisModal from '@/components/dashboard/btp/RentabiliteDevisModal'
 import {
   type SignatureData,
@@ -57,6 +57,7 @@ import { lignesRemisablesArtisan, ventilationTvaArtisan } from '@/lib/totaux-art
 import { localeTva, tauxTvaParDefaut, tauxTvaSelecteur } from '@/lib/tva-calculator'
 import { libellePrixCatalogue, ligneAuTaux, lignePreremplie, lignesInitialesArtisan, montantEstUnTotal, prixUniqueDuCatalogue } from '@/lib/devis-prerempli'
 import { montantAnnonce, prestationAuPrixClient, tauxTvaCatalogue } from '@/lib/prix-client'
+import { prestationsDuTicket } from '@/lib/ticket-scanne'
 import {
   appliquerRemiseGlobale, libelleRemiseGlobale, lignesApresRemiseGlobale, lireRemise, montantNetLigne, aUneRemiseDeLigne,
   type LigneRemisable, type Remise,
@@ -3322,7 +3323,7 @@ export default function DevisFactureForm({
                     className="v22-btn devart-scanner"
                     style={{ flex: 1, border: '1px solid var(--tv-primary-border, #FFC107)', background: 'linear-gradient(135deg, var(--tv-primary-bg, #FFF8E1), #FFFDE7)', color: 'var(--tv-primary, #F57F17)', fontWeight: 600 }}
                   >
-                    📷 Scanner ticket
+                    📷 {locale === 'pt' ? 'Digitalizar talão' : 'Scanner ticket'}
                   </button>
                 </div>
               </div>
@@ -4540,20 +4541,14 @@ export default function DevisFactureForm({
         <ReceiptScanner
           mode="modal"
           onClose={() => setShowReceiptScanner(false)}
-          onInject={(receiptLines: DevisReceiptLine[]) => {
+          tauxTva={tauxTvaParDefaut(localeTva(locale))}
+          avecTva={tvaEnabled}
+          onInject={(articles) => {
             setShowReceiptScanner(false)
-            const defaultTva = tvaEnabled ? (locale === 'pt' ? 23 : 20) : 0
-            const newLines: ProductLine[] = receiptLines.map((rl, i) => ({
-              id: Date.now() + i,
-              description: rl.description,
-              qty: rl.qty,
-              unit: rl.unit,
-              priceHT: rl.priceHT,
-              tvaRate: defaultTva,
-              totalHT: rl.totalHT,
-              source: 'manual' as const,
-            }))
-            setLines(prev => [...prev, ...newLines])
+            const prestations = prestationsDuTicket(articles, tauxTvaParDefaut(localeTva(locale)), tvaEnabled, Date.now())
+            const { lignes = [], prixTtc } = lignesInitialesArtisan(prestations, tvaEnabled)
+            prixTtcPreremplis.current = new Map([...prixTtcPreremplis.current, ...prixTtc])
+            setLines(prev => [...prev, ...lignes])
           }}
         />
       )}
