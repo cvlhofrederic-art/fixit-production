@@ -301,14 +301,34 @@ describe('Agents IA — mots douteux : la fenêtre demande au lieu de refuser (d
       )
     })
     await poser('Où en est Mercier ?')
-    expect(
-      await screen.findByText('Rien n’a été envoyé : « Mercier » est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.'),
-    ).toBeInTheDocument()
+    const refus = await screen.findByText('Rien n’a été envoyé : « Mercier » est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.')
+    // Annoncé aux lecteurs d'écran : aucune notification ne le dit plus.
+    expect(refus.closest('[aria-live="polite"]')).not.toBeNull()
     // Pas une panne : ni « indisponible », ni réponse type. La question est rendue au champ, prête à être récrite.
     expect(document.body.textContent).not.toMatch(/indisponible|Réponse de démonstration/)
     expect(champ()).toHaveValue('Où en est Mercier ?')
     expect(document.activeElement).toBe(champ())
     expect(screen.queryByRole('dialog')).toBeNull()
+    expect(espion).not.toHaveBeenCalled()
+  })
+
+  it('envoi refusé : la bulle d’attente annonce le refus ; ce qui a été tapé entre-temps reste dans le champ', async () => {
+    const { espion } = routeQuiRepond()
+    await act(async () => {
+      render(
+        <ToastProvider>
+          <MaxJuridiqueModule />
+        </ToastProvider>,
+      )
+    })
+    fireEvent.change(champ(), { target: { value: 'Où en est Mercier ?' } })
+    fireEvent.submit(champ().closest('form') as HTMLFormElement)
+    const zone = screen.getByText(/rédige sa réponse/).closest('[aria-live="polite"]')
+    fireEvent.change(champ(), { target: { value: 'Question suivante' } })
+    const refus = await screen.findByText(/^Rien n’a été envoyé : « Mercier »/)
+    // La zone existait avant le texte : c'est ce changement qu'un lecteur d'écran annonce.
+    expect(zone).toContainElement(refus)
+    expect(champ()).toHaveValue('Question suivante')
     expect(espion).not.toHaveBeenCalled()
   })
 })

@@ -52,6 +52,7 @@ export interface MessageAgent {
   /**
    * Tour dont la question n'est pas partie (refus du contrôle final des noms) : affiché, jamais renvoyé avec les
    * questions suivantes, sinon le mot refusé ferait refuser toute la suite de la conversation.
+   * De même pour une réponse simulée de la démonstration : elle peut citer un nom de la base.
    */
   horsHistorique?: boolean
 }
@@ -176,14 +177,15 @@ export function AgentChatPage({
   /**
    * Question envoyée à l'agent IA. En cas d'échec : réponse simulée de la maquette en démonstration (toast
    * d'information), simple message d'indisponibilité en mode réel (pas de chiffres fictifs). Annulation : null.
-   * `refuse` : la question n'est pas partie (contrôle final des noms) ; la discussion dit pourquoi, sans réponse type ni
-   * mention d'une panne, la question revient dans le champ et le tour ne sera pas renvoyé (#795 · 9 A, 28/12/2026).
+   * Question refusée par le contrôle final des noms : la discussion dit pourquoi, sans réponse type ni mention d'une
+   * panne, et la question revient dans le champ (#795 · 9 A, 28/12/2026).
+   * `horsHistorique` : tour à ne pas renvoyer avec les questions suivantes (question refusée, réponse simulée).
    * « Revenir au message » dans la fenêtre des mots douteux : null, rien n'est parti ; la question quitte la
    * conversation et revient dans le champ.
    * IA non activée pour le cabinet (décision du 18/12/2026, rien n'est envoyé) : même comportement, avec un texte qui
    * n'invite pas à réessayer (proposition à valider sur captures).
    */
-  const demanderAgent = async (texte: string, historique: MessageAgent[], signal: AbortSignal): Promise<{ text: string; refuse: boolean } | null> => {
+  const demanderAgent = async (texte: string, historique: MessageAgent[], signal: AbortSignal): Promise<{ text: string; horsHistorique: boolean } | null> => {
     // Tant que la fenêtre est ouverte, la question est de nouveau dans le champ ; elle n'en part que si l'envoi est
     // confirmé. Sans fenêtre (hors de la coquille), le refus d'avant reste.
     const confirmer: Confirmer | undefined =
@@ -203,7 +205,7 @@ export function AgentChatPage({
         confirmer,
         memoire: memoireNoms.current,
       })
-      return { text, refuse: false }
+      return { text, horsHistorique: false }
     } catch (erreur) {
       if (signal.aborted) return null
       if (erreur instanceof EnvoiAnnule) {
@@ -214,15 +216,16 @@ export function AgentChatPage({
       }
       const messageRefus = messageEnvoiRefuse(erreur)
       if (messageRefus) {
-        setQuestion(texte)
+        // Ce qui a été tapé pendant l'attente reste ; la question refusée se lit dans la discussion.
+        setQuestion((saisie) => (saisie.trim() === '' ? texte : saisie))
         champRef.current?.focus()
         // Italique en astérisques : seule forme rendue par MarkdownIA.
-        return { text: `*${messageRefus}*`, refuse: true }
+        return { text: `*${messageRefus}*`, horsHistorique: true }
       }
       const nonActivee = erreur instanceof ErreurIANonActivee ? MESSAGE_IA_NON_ACTIVEE[erreur.niveau] : null
       if (MODE_ACTIF === 'reel') {
         const text = nonActivee ? `*${nonActivee}*` : `*${prenom} (IA) est momentanément indisponible. Réessayez dans un instant.*`
-        return { text, refuse: false }
+        return { text, horsHistorique: false }
       }
       push({
         kind: 'info',
@@ -231,7 +234,7 @@ export function AgentChatPage({
           ? `${nonActivee.slice(0, -1)} : réponse type affichée.`
           : `${prenom} (IA) est momentanément indisponible : réponse type affichée.`,
       })
-      return { text: repondreAgentSimule(domain, texte, prenom), refuse: false }
+      return { text: repondreAgentSimule(domain, texte, prenom), horsHistorique: true }
     }
   }
 
@@ -248,9 +251,9 @@ export function AgentChatPage({
       if (reponse === null || controleur.signal.aborted) return
       setMessages((precedents) =>
         precedents.map((message, rang) => {
-          if (message.enAttente) return { role: 'bot', text: reponse.text, horsHistorique: reponse.refuse }
+          if (message.enAttente) return { role: 'bot', text: reponse.text, horsHistorique: reponse.horsHistorique }
           // La question de ce tour est le message juste avant la réponse en attente.
-          return reponse.refuse && precedents[rang + 1]?.enAttente ? { ...message, horsHistorique: true } : message
+          return reponse.horsHistorique && precedents[rang + 1]?.enAttente ? { ...message, horsHistorique: true } : message
         }),
       )
     })
@@ -485,6 +488,8 @@ export function AgentChatPage({
                   />
                 )}
                 <div
+                  // Présente avant la réponse : le texte qui remplace l'attente (réponse, refus) est annoncé.
+                  aria-live={message.role === 'bot' ? 'polite' : undefined}
                   style={{
                     background: message.role === 'me' ? 'var(--navy-700)' : '#fff',
                     color: message.role === 'me' ? '#fff' : 'var(--ink)',
@@ -497,7 +502,7 @@ export function AgentChatPage({
                   }}
                 >
                   {message.enAttente ? (
-                    <span aria-live="polite">{prenom} rédige sa réponse…</span>
+                    <span>{prenom} rédige sa réponse…</span>
                   ) : message.role === 'bot' ? (
                     <MarkdownIA texte={message.text} />
                   ) : (

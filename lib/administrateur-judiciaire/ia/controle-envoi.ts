@@ -1630,6 +1630,19 @@ export function fichesDuNeutre(repertoire: RepertoireNoms, ecrit: string): strin
   return [...new Set(index.nomsEnregistres.filter((_nom, numero) => formes.some((forme) => index.neutres[numero].has(forme))))]
 }
 
+/** Vrai si une même fiche porte tous ces mots ; les nombres n'en sont pas (« lot 7 » : « lot »). */
+export function dansUnMemeNom(repertoire: RepertoireNoms, mots: readonly string[]): boolean {
+  const connus = indexDe(repertoire).mots
+  const [premieres, ...autres] = mots.flatMap(motsDe).map((mot) => connus.get(mot)?.noms ?? new Set<number>())
+  return premieres !== undefined && [...premieres].some((fiche) => autres.every((fiches) => fiches.has(fiche)))
+}
+
+/** Vrai si ces mots sont tout le nom d'une fiche, dans n'importe quel ordre, civilité à part. */
+export function estUnNomEntier(repertoire: RepertoireNoms, mots: readonly string[]): boolean {
+  const ranges = motsRanges(mots.join(' '))
+  return indexDe(repertoire).nomsEnregistres.some((nom) => motsRanges(nom) === ranges)
+}
+
 /** Mot d'un nom de la base écrit en morceaux dans `ecrit` (« Ro-se », « R-o-s-e », « R O S E » → « rose »). */
 export function motEnMorceaux(repertoire: RepertoireNoms, ecrit: string): string | undefined {
   const { mots } = indexDe(repertoire)

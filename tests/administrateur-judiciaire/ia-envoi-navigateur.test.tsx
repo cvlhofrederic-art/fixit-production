@@ -305,20 +305,6 @@ describe('posterIA — pseudonymes posés dans le navigateur', () => {
     for (const trace of [erreur.message, String(erreur), JSON.stringify(erreur), JSON.stringify(Object.entries(erreur))]) expect(replier(trace)).not.toMatch(/ker|valiec/)
   })
 
-  it('refus : chaque nom est cité une seule fois, sans ses morceaux (réponse du référent métier du 28/12/2026, #795 · 9 A)', () => {
-    const cites = (...mots: string[]) => /^Rien n’a été envoyé : (.*) (?:est|sont) aussi/.exec(messageEnvoiRefuse(new ErreurPreparationLocale('controle', mots)))?.[1]
-    // Listes rendues par le contrôle final pour « Garnier (lot 7) », « Le Galloudec (Anne Sophie) », « Martin (Paul) et Martin (Anne) ».
-    expect(messageEnvoiRefuse(new ErreurPreparationLocale('controle', ['GARNIER lot 7', 'GARNIER', 'GARNIER lot', 'lot']))).toBe(
-      'Rien n’a été envoyé : « GARNIER lot 7 » est aussi un nom de la base. Reformulez, ou écrivez le nom complet ou la civilité devant le nom.',
-    )
-    expect(cites('Le Galloudec', 'Galloudec Anne', 'Anne Sophie')).toBe('« Le Galloudec », « Anne Sophie »')
-    // Deux personnes du même nom : les deux restent citées.
-    expect(cites('Martin', 'Martin Paul', 'Martin Anne')).toBe('« Martin Paul », « Martin Anne »')
-    // Les morceaux ne prennent pas la place d'un autre nom parmi les trois cités.
-    expect(cites('GARNIER', 'GARNIER lot', 'lot', 'GARNIER lot 7', 'Mercier')).toBe('« GARNIER lot 7 », « Mercier »')
-    expect(cites('Mercier')).toBe('« Mercier »')
-  })
-
   it('nom de fichier qui n’est pas un texte, valeur plus profonde que le contrôle ne lit : rien ne part', async () => {
     const { appels, espion } = espionnerFetch()
     const fichier = 'data:application/pdf;base64,JVBERi0xLjQK'
@@ -897,6 +883,55 @@ describe('posterIA — mot douteux : la personne tranche au lieu d’un refus (d
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+  })
+
+  it('refus : seul l’endroit où le nom a été lu est cité, pas la conversation quand la question suffit', async () => {
+    await coproprietaire('c0', 'Jean-Pierre Garnier')
+    oublierNomsConnus()
+    espionnerFetch()
+    const envoi = { agent: 'lea', message: 'Garnier Jean a payé, puis Jean Pierre', historique: [{ role: 'user', content: 'Garnier Jean Pierre' }] }
+    expect(messageEnvoiRefuse(await echec(posterIA('agent', envoi)))).toContain('« Garnier Jean », « Jean Pierre » sont')
+  })
+
+  it('refus sans mot à citer (nom complet dans une clé) : aucun message à trou, l’écran garde celui d’un échec', async () => {
+    await coproprietaire('c0', 'Anne Trévignon')
+    oublierNomsConnus()
+    const { espion } = espionnerFetch()
+    const refus = await echec(posterIA('agent', { agent: 'lea', message: 'Bonjour', contexte: { 'Mme Ystarion': 1 } }))
+    expect(refus).toBeInstanceOf(ErreurPreparationLocale)
+    expect(messageEnvoiRefuse(refus)).toBe('')
+    expect(espion).not.toHaveBeenCalled()
+  })
+
+  // Réponse du référent métier du 28/12/2026 (#795 · 9 A) ; cas de deux relectures indépendantes du même jour.
+  it.each([
+    ['le nom complet, sans ses morceaux', ['GARNIER (lot 7)'], 'GARNIER (lot 7) a payé', '« GARNIER (lot 7) » est'],
+    ['le nom complet, écrit avec des parenthèses que la fiche n’a pas', ['GARNIER lot 7'], 'Garnier (lot 7) a payé', '« GARNIER lot 7 » est'],
+    ['un nom de deux mots, écrit « Nom (Prénom) »', ['Garnier Petit'], 'Garnier (Petit) a payé', '« Garnier Petit » est'],
+    ['un prénom composé : le passage écrit', ['Jean-Pierre Garnier'], 'Garnier (Jean-Pierre) a payé', '« Garnier (Jean-Pierre) » est'],
+    ['un nom à particule, puis le nom seul', ['Yann Le Goff'], 'Le Goff (Yann) a payé et Goff aussi', '« Le Goff (Yann) » est'],
+    ['une personne écrite de deux façons', ['Paul Martin'], 'Martin (Paul) a payé, puis (Paul) Martin', '« Martin Paul » est'],
+    ['un nom en morceaux, puis en entier', ['Ondine Kervaliec'], 'Ker-valiec a payé, puis Kervaliec', '« Kervaliec » est'],
+    ['deux personnes du même nom', ['Paul Martin', 'Anne Martin'], 'Martin (Paul) et Martin (Anne)', '« Martin Paul », « Martin Anne » sont'],
+    ['deux personnes du même prénom composé', ['Jean-Pierre Garnier', 'Jean-Pierre Mercier', 'Jean Mercier'], 'Garnier (Jean-Pierre) et Mercier (Jean-Pierre) ont payé', '« Garnier (Jean-Pierre) », « Mercier (Jean-Pierre) » sont'],
+    ['une personne dont le nom tient dans celui d’une autre', ['Paul Martin', 'Jean-Paul Martin'], 'Martin (Paul) et Martin (Jean-Paul)', '« Martin Paul », « Martin (Jean-Paul) » sont'],
+    ['deux personnes et la fiche de leur couple', ['Paul Martin', 'Anne Martin', 'Paul et Anne Martin'], '(Paul) Martin a payé, puis Martin (Anne)', '« Paul Martin », « Martin Anne » sont'],
+    ['trois personnes dont les mots se croisent', ['Paul Garnier', 'Anne Mercier', 'Paul Mercier'], 'Garnier (Paul), puis Mercier (Anne), puis Mercier (Paul)', '« Garnier Paul », « Mercier Anne », « Mercier Paul » sont'],
+    ['deux personnes dans un même passage', ['Paul Garnier', 'Paul Mercier'], 'Garnier (Paul) Mercier', '« Garnier (Paul) Mercier » sont'],
+    ['un nom collé n’en remplace pas un autre', ['Marie-Anne Kervella', 'Anne-Marie Kervella', 'Paul Marie'], 'MARIEKERVELLA a payé, puis Marie', '« MARIEKERVELLA » (lu comme « Marie-Anne Kervella ou Anne-Marie Kervella »), « Marie » sont'],
+    ['un nom encodé (page web copiée) : tel que le contrôle l’a lu', ['Jean-Pierre Garnier'], 'G&#97;rnier (Jean-Pierre) a payé', '« Garnier (Jean-Pierre) » est'],
+    ['deux personnes du même nom dans un passage : parenthèses complétées', ['Paul Garnier', 'Luc Garnier'], '(Paul) Garnier (Luc) a payé', '« (Paul) Garnier (Luc) » sont'],
+    ['un nom mis en italique : sans les astérisques', ['Jean-Pierre Garnier'], 'Garnier *(Jean-Pierre)* a payé', '« Garnier (Jean-Pierre) » est'],
+    ['une adresse dans le passage : l’adresse écrite, pas son masque', ['Jean-Pierre Garnier'], 'Garnier (garnier@exemple.fr) Jean-Pierre a payé', '« Garnier (garnier@exemple.fr) Jean-Pierre » est'],
+    ['un nom que la coupe d’un long passage cache, cité plus loin', ['Garnier', 'Mercier', 'Kervella', 'Vaudrimey', 'Trévignon'].map((nom) => `Jean-Pierre ${nom}`), 'Garnier (Jean-Pierre), Mercier (Jean-Pierre), Kervella (Jean-Pierre), Vaudrimey (Jean-Pierre), Trévignon (Jean-Pierre). Le solde de Trévignon est de 12 euros', '« Garnier (Jean-Pierre), Mercier (Jean-Pierre), Kervella (Jean-Pierre), Vaudrimey… », « Trévignon » sont'],
+    ['une longue liste : le début du passage', ['Garnier', 'Mercier', 'Kervella', 'Vaudrimey', 'Trévignon'].map((nom) => `Jean-Pierre ${nom}`), 'Garnier (Jean-Pierre), Mercier (Jean-Pierre), Kervella (Jean-Pierre), Vaudrimey (Jean-Pierre), Trévignon (Jean-Pierre)', '« Garnier (Jean-Pierre), Mercier (Jean-Pierre), Kervella (Jean-Pierre), Vaudrimey… » sont'],
+  ])('refus : chaque nom est cité une seule fois — %s', async (_cas, fiches, message, attendu) => {
+    for (const [rang, nom] of fiches.entries()) await coproprietaire(`c${rang}`, nom)
+    oublierNomsConnus()
+    const { espion } = espionnerFetch()
+    const refus = messageEnvoiRefuse(await echec(posterIA('agent', { agent: 'lea', message })))
+    expect(/^Rien n’a été envoyé : (.*) aussi (?:un nom|des noms) de la base\./.exec(refus)?.[1]).toBe(attendu)
+    expect(espion).not.toHaveBeenCalled()
   })
 
   it('doute seul : la personne est consultée, rien n’est posté avant sa réponse', async () => {

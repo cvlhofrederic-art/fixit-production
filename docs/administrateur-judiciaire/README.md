@@ -695,16 +695,23 @@ mémoire n'est complétée que si l'envoi part. Tant que la fenêtre est ouverte
 discussion (courriers d'Alfredo, analyse de devis, procès-verbal, saisie de facture), la fenêtre s'ouvre à chaque
 envoi, sans mémoire, et « Annuler » n'affiche aucun message d'échec.
 
-Quand l'envoi est refusé par le contrôle final (écran sans fenêtre, choix qui ne peut pas être tenu), l'écran dit
-« Rien n'a été envoyé », sans parler de panne (réponse du référent métier du 28/12/2026) : il cite jusqu'à trois mots en
-cause, chaque nom une seule fois (« GARNIER lot 7 », sans « GARNIER » ni « GARNIER lot » ; `sansMorceaux`), et dit où ils
-ont été lus : dans ce qui vient d'être écrit, plus haut dans la conversation, ou dans un
-texte de la base joint à la question. Dans la page d'un agent, ce message s'affiche dans la discussion, sans réponse
-type en démonstration, et la question revient dans le champ. Un nom lu en recollant des morceaux est
-cité par le passage écrit, suivi du nom lu : « "Le Goff" (lu comme "Legoff") », avec les guillemets français à
-l'écran. Ces mots ne figurent ni dans le message
-de l'erreur, ni dans sa sérialisation, ni dans la console. Dans la page d'un agent, la question refusée et la réponse
-affichée à sa place ne sont pas renvoyées avec les questions suivantes : la même question, récrite, part.
+Quand l'envoi est refusé par le contrôle final (écran sans fenêtre, choix qui ne peut pas être tenu), l'écran dit « Rien
+n'a été envoyé », sans parler de panne (réponse du référent métier du 28/12/2026) : il cite jusqu'à trois noms en
+cause, chacun une seule fois (« GARNIER lot 7 », sans « GARNIER » ni « GARNIER lot »), et dit où ils ont été lus :
+dans ce qui vient d'être écrit, plus haut dans la conversation, ou dans un texte de la base joint à la question.
+
+Les mots en cause qui se chevauchent dans le texte n'y font qu'une citation (`citationsDe`) : le nom de la fiche s'il
+dit tous les mots du passage, sinon le passage écrit (« Garnier (Jean-Pierre) »), coupé à 80 caractères. Un nom lu en
+recollant des morceaux est cité par le passage écrit, suivi du nom lu : « "Le Goff" (lu comme "Legoff") », avec les
+guillemets français à l'écran. Une même personne peut encore être citée deux fois si son nom est écrit collé ou à
+moitié encodé, puis normalement. Ces mots ne figurent ni dans le message de l'erreur, ni dans sa sérialisation, ni
+dans la console.
+
+Dans la page d'un agent, ce message s'affiche dans la discussion, sans réponse type en démonstration, et la question
+revient dans le champ, sauf si autre chose y a été tapé entre-temps ; la bulle de réponse est annoncée aux lecteurs
+d'écran. La question refusée et la réponse affichée à sa place ne sont pas renvoyées avec les questions suivantes : la
+même question, récrite, part. De même pour une réponse type de la démonstration, qui ne vient pas de l'IA et peut
+citer un nom de la base.
 
 **Nom du fichier d'une pièce** (facture, devis). Il ne part jamais : « Pièce 1 » suivi de l'extension si elle est d'un
 format accepté (`.pdf`, `.png`, `.jpg`, `.jpeg`, `.webp`). Un nom de fichier qui n'est pas un texte (liste, objet)

@@ -46,7 +46,7 @@
  * de famille (fiche « Prénom Nom » ; sinon il bloque), un nom collé en minuscules à un mot étranger, un nom absent de la
  * base et cité sans civilité.
  */
-import { bloque, extraitAutour, fichesDuNeutre, motEnMorceaux, motsDe, motsDesSuites, motsEnCause, motsLisibles, neutresDesFiches, neutresLisibles, textesLus as lecturesDe, type MotEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
+import { bloque, dansUnMemeNom, estUnNomEntier, extraitAutour, fichesDuNeutre, motEnMorceaux, motsDe, motsDesSuites, motsEnCause, motsLisibles, neutresDesFiches, neutresLisibles, textesLus as lecturesDe, type MotEnCause, type OptionsControle } from '@/lib/administrateur-judiciaire/ia/controle-envoi'
 import { lireNomsConnus } from '@/lib/administrateur-judiciaire/db/noms-connus'
 import { sansAccentsMinuscules } from '@/lib/administrateur-judiciaire/domain/texte'
 import {
@@ -175,33 +175,30 @@ export interface ReponseIA {
 
 /**
  * Étape locale en échec : rien n'a été envoyé. Le message est fixe et ne porte aucun nom (il peut atteindre un journal).
- * Les mots qui ont fait refuser l'envoi ne sont lisibles que par `motsEnCause`, champ privé : ni `JSON.stringify` ni
- * une trace ne les voient. Ils sont destinés à l'écran, qui les montre à la personne qui vient de les écrire.
+ * Les mots qui ont fait refuser l'envoi ne sont lisibles que par `motsEnCause` et `messageEcran`, champs privés : ni
+ * `JSON.stringify` ni une trace ne les voient. L'écran montre le second à la personne qui vient de les écrire.
  */
 export class ErreurPreparationLocale extends Error {
   readonly #mots: readonly string[]
   readonly #origine: OrigineRefus
-  readonly #passages: ReadonlyMap<string, string>
+  readonly #messageEcran: string
 
   constructor(
     readonly etape: 'noms' | 'remplacement' | 'controle',
     mots: readonly string[] = [],
     origine: OrigineRefus = 'saisie',
-    passages: ReadonlyMap<string, string> = new Map(),
+    messageEcran = '',
   ) {
     super(`Préparation locale de l'envoi à l'IA impossible (${etape}) : rien n'a été envoyé`)
     this.name = 'ErreurPreparationLocale'
     this.#mots = mots
     this.#origine = origine
-    this.#passages = passages
+    this.#messageEcran = messageEcran
   }
 
-  /**
-   * Mot en cause → passage tel qu'il est écrit, quand le nom n'a été lu qu'en recollant des morceaux (« Le Goff » ou
-   * « la-porte », lus comme « Legoff », « Laporte ») : le mot cité seul ne figurerait nulle part dans ce qui a été écrit.
-   */
-  get passagesLus(): ReadonlyMap<string, string> {
-    return this.#passages
+  /** Message d'un envoi refusé, à montrer à l'écran (`messageDuRefus`) ; vide pour un autre échec, ou sans nom à citer. */
+  get messageEcran(): string {
+    return this.#messageEcran
   }
 
   /** Où les mots en cause ont été lus (le premier endroit, dans l'ordre : saisie, conversation, base). */
@@ -215,11 +212,8 @@ export class ErreurPreparationLocale extends Error {
   }
 }
 
-/** Nombre de mots cités dans le message d'un envoi refusé. */
+/** Nombre de noms cités dans le message d'un envoi refusé. */
 const MOTS_CITES_MAX = 3
-
-/** Vrai si l'envoi a été refusé par le contrôle final (un mot qui est aussi un nom de la base) : rien n'est parti. */
-const envoiRefuse = (erreur: unknown): erreur is ErreurPreparationLocale => erreur instanceof ErreurPreparationLocale && erreur.motsEnCause.length > 0
 
 /** Conseil selon l'endroit où le mot a été lu (textes validés par le référent métier le 28/12/2026). */
 const CONSEILS: Readonly<Record<OrigineRefus, (pluriel: boolean) => string>> = {
@@ -228,40 +222,8 @@ const CONSEILS: Readonly<Record<OrigineRefus, (pluriel: boolean) => string>> = {
   base: (pluriel) => ` ${pluriel ? 'Ils figurent' : 'Il figure'} dans un texte de la base joint à la question (tâche, notification, échéance) : modifiez ce texte.`,
 }
 
-/**
- * Mots à citer, chaque nom une seule fois : sans ceux dont chaque mot figure déjà dans les autres (« GARNIER »,
- * « GARNIER lot » et « lot » à côté de « GARNIER lot 7 »). Les plus courts partent d'abord ; l'ordre est gardé.
- */
-function sansMorceaux(mots: readonly string[]): string[] {
-  // Lettres et chiffres, sans casse ni accents (`motsDe` ne lit pas les chiffres : « lot 7 »).
-  const lus = new Map(mots.map((mot) => [mot, new Set(sansAccentsMinuscules(mot).match(/[\p{L}\p{N}]+/gu))]))
-  const fois = new Map<string, number>()
-  for (const lu of [...lus.values()].flatMap((ensemble) => [...ensemble])) fois.set(lu, (fois.get(lu) ?? 0) + 1)
-  for (const [mot, ensemble] of [...lus].sort(([, a], [, b]) => a.size - b.size)) {
-    if ([...ensemble].some((lu) => fois.get(lu) === 1)) continue
-    lus.delete(mot)
-    for (const lu of ensemble) fois.set(lu, (fois.get(lu) ?? 0) - 1)
-  }
-  return [...lus.keys()]
-}
-
-/**
- * Message d'un envoi que le contrôle final a refusé ; chaîne vide pour tout autre échec. Il ne parle pas de panne : rien
- * n'est parti à cause d'un nom, cité une seule fois (réponse du référent métier du 28/12/2026, #795 · 9 A). Le mot cité
- * peut être un simple homonyme (« petit », « blanc ») : le texte le dit. Un nom lu en recollant des morceaux est cité
- * par le passage écrit, suivi du nom lu : « Le Goff » (lu comme « Legoff »).
- */
-export function messageEnvoiRefuse(erreur: unknown): string {
-  if (!envoiRefuse(erreur)) return ''
-  const mots = sansMorceaux(erreur.motsEnCause).slice(0, MOTS_CITES_MAX)
-  const pluriel = mots.length > 1
-  const citer = (mot: string) => {
-    const passage = erreur.passagesLus.get(mot)
-    return passage === undefined ? `« ${mot} »` : `« ${passage} » (lu comme « ${mot} »)`
-  }
-  const cites = mots.map(citer).join(', ')
-  return `Rien n’a été envoyé : ${cites} ${pluriel ? 'sont aussi des noms' : 'est aussi un nom'} de la base.${CONSEILS[erreur.origine](pluriel)}`
-}
+/** Message d'un envoi que le contrôle final a refusé (`messageDuRefus`) ; chaîne vide pour tout autre échec, ou sans nom à citer. */
+export const messageEnvoiRefuse = (erreur: unknown): string => (erreur instanceof ErreurPreparationLocale ? erreur.messageEcran : '')
 
 /** Répertoire de l'état courant de la base : reconstruit seulement quand la lecture rend une nouvelle liste. */
 let garde: { noms: NomsConnus; repertoire: RepertoireNoms } | null = null
@@ -386,21 +348,6 @@ function controler(repertoire: RepertoireNoms, ecrit: string, citees: OptionsCon
   return { resteUnNom, signales }
 }
 
-/** Refus du contrôle final : les mots qui bloquent au premier endroit où il y en a (saisie, puis conversation, puis base). */
-function refusDe(signales: readonly Signale[]): ErreurPreparationLocale {
-  const origine = ORDRE_DES_ORIGINES.find((candidate) => signales.some((signale) => signale.origine === candidate)) ?? 'saisie'
-  const ici = signales.filter((signale) => signale.origine === origine)
-  const refuses = [...new Set(ici.map(({ mot }) => mot))]
-  // Passage cité à la place du mot : seulement si ce mot n'a été lu, à cet endroit, qu'en recollant des morceaux.
-  const passages = new Map<string, string>()
-  for (const mot of refuses) {
-    const lus = ici.filter((signale) => signale.mot === mot)
-    const [premier] = lus
-    if (premier?.lu !== undefined && lus.every((signale) => signale.lu !== undefined)) passages.set(mot, premier.lu)
-  }
-  return new ErreurPreparationLocale('controle', refuses, origine, passages)
-}
-
 /** Extraits montrés pour une graphie douteuse. */
 const EXTRAITS_MAX = 3
 
@@ -466,12 +413,112 @@ const contient = ([texte, debut, fin]: Endroit, [autreTexte, autreDebut, autreFi
 const etendueDe = (ici: readonly Endroit[]) => Math.max(0, ...ici.map(([, debut, fin]) => fin - debut))
 
 /** Textes lus du corps écrit, comme le contrôle final les lit, dans l'ordre : saisie, conversation, base. */
-function textesDuCorps(ecrit: string): string[] {
+function textesDuCorps(ecrit: string, origines: readonly OrigineRefus[] = ORDRE_DES_ORIGINES): string[] {
   const lu = JSON.parse(ecrit) as Record<string, unknown>
   const champs = Object.entries(lu).filter(([champ]) => !CHAMPS_NON_LUS.has(champ))
-  return ORDRE_DES_ORIGINES.flatMap((origine) =>
+  return origines.flatMap((origine) =>
     champs.filter(([champ]) => (ORIGINE_DU_CHAMP[champ] ?? 'saisie') === origine).flatMap(([champ, valeur]) => [...textesLus(partieLue(champ, valeur))].map(commeLu)),
   )
+}
+
+/** Signalements relus pour choisir les noms que le message cite (trois au plus) : borne le calcul d'un envoi rempli de noms. */
+const SIGNALES_RELUS_MAX = 30
+/** Longueur d'un passage cité ; au-delà, son début. */
+const PASSAGE_CITE_MAX = 80
+
+/** Nom cité dans un refus. `recolle` : lu en recollant des morceaux (« Le Goff » lu comme « Legoff »). */
+interface Citation {
+  texte: string
+  mots: readonly string[]
+  pluriel: boolean
+  recolle: boolean
+}
+
+/** Mots d'une citation, sans casse ni accents, chiffres compris (`motsDe` ne les lit pas : « lot 7 »). */
+const motsCites = (texte: string): string[] => sansAccentsMinuscules(texte).match(/[\p{L}\p{N}]+/gu) ?? []
+
+/**
+ * Citation d'un endroit du texte : le nom du signalement qui le couvre en entier, s'il en dit tous les mots ; sinon
+ * (« Garnier (Jean-Pierre) », lu « Garnier Jean » et « Jean Pierre »), le passage écrit, parenthèses complétées, coupé
+ * s'il est long.
+ */
+function citer({ repertoire, retablir }: Passage, textes: readonly string[], endroit: Endroit, membres: ReadonlyArray<{ signale: Signale; ici: Endroit }>): Citation {
+  const entiers = membres.filter(({ ici }) => contient(ici, endroit)).map(({ signale }) => signale)
+  const entier = entiers.find(({ mot, ecrit, lu }) => lu === undefined && motsCites(ecrit).length <= motsCites(mot).length) ?? entiers.find(({ lu }) => lu !== undefined)
+  if (entier) {
+    const { mot, lu } = entier
+    return { texte: lu === undefined ? `« ${mot} »` : `« ${lu} » (lu comme « ${mot} »)`, mots: motsCites(mot), pluriel: false, recolle: lu !== undefined }
+  }
+  const [rang, debut, fin] = endroit
+  // Aucun texte à cet endroit : passage encodé, cité comme le contrôle l'a lu.
+  const ecrit = textes[rang]?.slice(debut, fin) ?? membres[0].signale.ecrit
+  const parentheses = ecrit.replaceAll(/[^()]/g, '')
+  const ouvrante = parentheses.startsWith(')') ? '(' : ''
+  const fermante = parentheses.endsWith('(') ? ')' : ''
+  // L'astérisque mettrait fin à l'italique du message dans la discussion.
+  const passage = retablir(`${ouvrante}${ecrit}${fermante}`).replaceAll(/[\s*]+/g, ' ')
+  const montre = passage.length > PASSAGE_CITE_MAX ? `${passage.slice(0, PASSAGE_CITE_MAX).trimEnd()}…` : passage
+  return {
+    texte: `« ${montre} »`,
+    mots: motsCites(montre),
+    pluriel: !dansUnMemeNom(repertoire, [...new Set(membres.map(({ signale }) => signale.mot))]),
+    recolle: false,
+  }
+}
+
+/**
+ * Noms à citer dans un refus, dans l'ordre du texte, chacun une seule fois (réponse du référent métier du 28/12/2026,
+ * #795 · 9 A) : une citation par endroit, les signalements qui se chevauchent n'en font qu'une. Puis une citation dont
+ * tous les mots sont dans une autre est retirée (« Goff » après « Le Goff (Yann) »), sauf si elle est le nom entier d'une
+ * fiche (« Martin (Paul) » à côté de « Martin (Jean-Paul) ») ou si l'autre est un nom recollé, cité par son passage.
+ */
+function citationsDe(lu: Passage, textes: readonly string[], signales: readonly Signale[]): Citation[] {
+  const places = signales.slice(0, SIGNALES_RELUS_MAX).flatMap((signale, rang) => {
+    const partout = endroits(textes, signale.ecrit)
+    // Écrit nulle part tel quel (texte encodé) : cité seul, après les autres.
+    return (partout.length > 0 ? partout : [[textes.length + rang, 0, 0] as const]).map((ici) => ({ signale, ici }))
+  })
+  places.sort(({ ici: a }, { ici: b }) => a[0] - b[0] || a[1] - b[1] || b[2] - a[2])
+  const groupes: Array<{ endroit: Endroit; membres: typeof places }> = []
+  for (const place of places) {
+    const dernier = groupes.at(-1)
+    if (dernier && chevauche(dernier.endroit, place.ici)) {
+      dernier.endroit = [dernier.endroit[0], dernier.endroit[1], Math.max(dernier.endroit[2], place.ici[2])]
+      dernier.membres.push(place)
+    } else groupes.push({ endroit: place.ici, membres: [place] })
+  }
+  // Un nom écrit cent fois ne fait qu'une citation : le filtre compare ensuite chaque paire.
+  const parTexte = new Map(groupes.map(({ endroit, membres }) => citer(lu, textes, endroit, membres)).map((citation) => [citation.texte, citation]))
+  const citations = [...parTexte.values()]
+  return citations.filter(
+    (citation, rang) =>
+      !citations.some((autre, place) => {
+        if (place === rang || !citation.mots.every((mot) => autre.mots.includes(mot))) return false
+        const memesMots = autre.mots.every((mot) => citation.mots.includes(mot))
+        if (memesMots) return citation.recolle === autre.recolle ? place < rang : citation.recolle
+        return !autre.recolle && !estUnNomEntier(lu.repertoire, citation.mots)
+      }),
+  )
+}
+
+/**
+ * Message d'un envoi refusé. Il ne parle pas de panne : rien n'est parti à cause d'un nom (réponse du référent métier du
+ * 28/12/2026, #795 · 9 A). Le mot cité peut être un simple homonyme (« petit », « blanc ») : le texte le dit. Sans nom à
+ * citer (nom complet dans une clé du contexte), chaîne vide : l'écran montre le message d'un échec.
+ */
+function messageDuRefus(citations: readonly Citation[], origine: OrigineRefus): string {
+  if (citations.length === 0) return ''
+  const cites = citations.slice(0, MOTS_CITES_MAX)
+  const pluriel = cites.length > 1 || cites.some((citation) => citation.pluriel)
+  return `Rien n’a été envoyé : ${cites.map(({ texte }) => texte).join(', ')} ${pluriel ? 'sont aussi des noms' : 'est aussi un nom'} de la base.${CONSEILS[origine](pluriel)}`
+}
+
+/** Refus du contrôle final : les mots qui bloquent dans `passage`, au premier endroit où il y en a (saisie, puis conversation, puis base). */
+function refusDe(passage: Passage, signales: readonly Signale[]): ErreurPreparationLocale {
+  const origine = ORDRE_DES_ORIGINES.find((candidate) => signales.some((signale) => signale.origine === candidate)) ?? 'saisie'
+  const ici = signales.filter((signale) => signale.origine === origine)
+  const citations = citationsDe(passage, textesDuCorps(passage.corps, [origine]), ici)
+  return new ErreurPreparationLocale('controle', [...new Set(ici.map(({ mot }) => mot))], origine, messageDuRefus(citations, origine))
 }
 
 /**
@@ -646,11 +693,11 @@ function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms,
   const admis = new Set([...choisis].filter(([, choisi]) => choisi === 'ordinaire').map(([ecrit]) => ecrit))
   const essai = passer(corps, repertoireBase, nomsEcran, [], admis)
   const choix = avecSuitesTranchees(essai, choisis)
-  if (essai.signales.some(({ ecrit }) => signeSeul(ecrit))) return { refus: refusDe(essai.signales), signalees: new Set(essai.signales.map(({ ecrit }) => ecrit)) }
+  if (essai.signales.some(({ ecrit }) => signeSeul(ecrit))) return { refus: refusDe(essai, essai.signales), signalees: new Set(essai.signales.map(({ ecrit }) => ecrit)) }
   const tranchees = new Set(essai.signales.filter(({ ecrit }) => choix.get(ecrit) === 'nom').map(({ ecrit }) => ecrit))
   // R4 : un mot de R1 (« Le ») ne contredit pas le passage plus long qui le contient (« Le Goff »).
   const contraires = reponsesContraires(essai, new Set([...admis].filter((ecrit) => fichesDuNeutre(essai.repertoire, ecrit).length === 0)), tranchees)
-  if (contraires.size > 0) return { refus: refusDe(essai.signales), signalees: contraires }
+  if (contraires.size > 0) return { refus: refusDe(essai, essai.signales), signalees: contraires }
   const selon = (reponses: ChoixNoms): Passage => {
     const formes = formesChoisies(essai, reponses)
     return formes.length > 0 ? passer(corps, repertoireBase, nomsEcran, formes, admis) : essai
@@ -683,15 +730,15 @@ function essayer(corps: Record<string, unknown>, repertoireBase: RepertoireNoms,
   const signales = [...restes, ...final.signales, ...ajoutes]
   if (!final.resteUnNom && signales.length === 0) {
     const nommes = neutresNommes(essai, final, choix, admis)
-    if (nommes.length > 0) return { refus: refusDe(nommes), signalees: new Set(nommes.map(({ ecrit }) => ecrit)) }
+    if (nommes.length > 0) return { refus: refusDe(final, nommes), signalees: new Set(nommes.map(({ ecrit }) => ecrit)) }
     return { corps: final.corps, retablir: final.retablir }
   }
   // Le refus cite les mots qui bloquent ; ceux qui n'auraient eu qu'une ligne, seulement s'il n'y en a pas d'autre.
   const enCause = restes.length + final.signales.length > 0 ? [...restes, ...final.signales] : ajoutes
   // « Martin » déjà tranché ne refuse pas « Paul Martin (locataire) », qui le couvre et a sa ligne.
   const lignes = doutesDe(final.corps, signales)
-  if (final.resteUnNom || restes.length > 0 || lignes.doutes.some(({ ecrit }) => choix.has(ecrit))) return { refus: refusDe(enCause), signalees: new Set(signales.map(({ ecrit }) => ecrit)) }
-  return { ...lignes, refus: refusDe([...neutresNommes(essai, final, choix, admis), ...enCause]) }
+  if (final.resteUnNom || restes.length > 0 || lignes.doutes.some(({ ecrit }) => choix.has(ecrit))) return { refus: refusDe(final, enCause), signalees: new Set(signales.map(({ ecrit }) => ecrit)) }
+  return { ...lignes, refus: refusDe(final, [...neutresNommes(essai, final, choix, admis), ...enCause]) }
 }
 
 /**

@@ -45,7 +45,8 @@ export interface OptionsAgentIA {
  * locale : copropriétés et mandats, débiteurs, échéances, tâches, contrats… tels qu'affichés à l'écran. Les noms sont
  * remplacés par des pseudonymes dans le navigateur avant l'envoi (décision du 18/12/2026) et rétablis dans la réponse
  * rendue : la conversation de l'écran ne garde que du texte en clair. Rejette en cas d'échec (préparation locale,
- * réseau, IA indisponible, annulation) : l'appelant garde son comportement de démonstration.
+ * réseau, IA indisponible, annulation) : l'appelant garde son comportement de démonstration, sauf pour un envoi que le
+ * contrôle final refuse (il dit le nom en cause, #795 · 9 A).
  *
  * IA par cabinet (décision du 18/12/2026) : si le niveau « texte » n'est pas ouvert au cabinet, RIEN ne part. Le
  * contrôle est la première instruction, avant toute lecture de la base et avant l'envoi (règle d'assemblage : tout
