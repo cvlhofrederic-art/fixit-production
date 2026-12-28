@@ -2,6 +2,9 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getAuthUser } from '@/lib/auth-helpers'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { chantierPourTelephone } from '@/lib/btp/pointage-regles'
+import { paysDeLaLangue, paysDuCodePostal } from '@/lib/btp/jours-feries'
+import { lirePaysDeLaSociete } from '@/lib/btp/pays-societe-serveur'
+import { supabaseAdmin } from '@/lib/supabase-server'
 import { calendrierDeLaFiche } from '@/lib/btp/calendrier-obra'
 import { jourValide } from '@/lib/btp/equipe-par-jour'
 import { HORIZON_PLANNING_JOURS, jourTravailleObra, planningJourParJour, tachesDuPlanning } from '@/lib/btp/planning-obra'
@@ -15,7 +18,8 @@ import { SANS_CACHE, erreurServeur, lireDocumentsDeLObra, obrasDuSalarie, refus,
 // salarié connecté, dans le fuseau de son téléphone : la règle du pointage (lib/btp/documents-obra-serveur.ts), donc
 // une des obras de l'onglet Obras de l'appli. Sinon 404 `chantier_non_affecte`, sans dire si elle existe : le code du
 // pointage, que l'appli traduit déjà (« Esta obra não lhe está atribuída (ou já não está em curso). »).
-// Langue de l'appli : pays du calendrier (fériés) quand le code postal de l'obra ne le dit pas, comme l'écran Obras.
+// Pays du calendrier (fériés) quand le code postal de l'obra ne le dit pas : celui de la fiche de la société, comme l'écran
+// Obras ; fiche illisible, celui de la langue de l'appli.
 // Aucune écriture.
 
 export async function GET(request: NextRequest) {
@@ -27,7 +31,6 @@ export async function GET(request: NextRequest) {
   const obra = parametres.get('obra')
   if (!estUuidObra(obra)) return refus(400, 'obra_invalide')
   const langue = parametres.get('langue')
-  const paysParDefaut = langue === 'pt' ? 'PT' : langue === 'fr' ? 'FR' : null
   try {
     const salarie = await obrasDuSalarie(user, parametres.get('fuseau'))
     if (salarie instanceof NextResponse) return salarie
@@ -36,6 +39,8 @@ export async function GET(request: NextRequest) {
 
     // Colonnes lues par select('*') mais hors du type du pointage : relues ici, sans confiance.
     const ligne = chantier as unknown as Record<string, unknown>
+    const paysParDefaut = paysDuCodePostal(chantier.code_postal)
+      ?? await lirePaysDeLaSociete(supabaseAdmin, salarie.ctx.societeId) ?? paysDeLaLangue(langue)
     const ouvre = calendrierDeLaFiche({ code_postal: chantier.code_postal, jours_travail: ligne.jours_travail }, paysParDefaut)
     const planning = planningJourParJour(tachesDuPlanning(ligne.sous_taches, chantier.id), {
       aujourdhui: salarie.jour,

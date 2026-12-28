@@ -9,6 +9,7 @@ import { peutEcrireTable, visibiliteListe, type PerimetreBtp } from '@/lib/btp/p
 import { PLAFONDS_LECTURE_BTP } from '@/lib/btp/plafonds-lecture'
 import { fusionnerDepenses } from '@/lib/btp/contas-obra'
 import { depensesDesContas, type LectureDesContas } from '@/lib/btp/contas-obra-serveur'
+import { paysFicheBtp } from '@/lib/btp/pays-societe'
 import type { AgentBtp } from './agents'
 import {
   LISTES_PAR_AGENT, construireContexteAgentBtp,
@@ -71,7 +72,7 @@ async function lireListe(admin: SupabaseClient, societeId: string, cle: ListeCon
 async function lireSociete(admin: SupabaseClient, societeId: string): Promise<ContexteAgentBtp['societe']> {
   try {
     const { data, error } = await admin
-      .from('profiles_artisan').select('company_name, legal_form').eq('user_id', societeId).limit(1).maybeSingle()
+      .from('profiles_artisan').select('company_name, legal_form, language').eq('user_id', societeId).limit(1).maybeSingle()
     if (error) {
       // Nom de la société absent : l'agent répond sans, ce n'est pas une donnée dont dépend la réponse.
       logger.warn('[btp-agent] fiche de la société illisible', { code: error.code })
@@ -82,6 +83,8 @@ async function lireSociete(admin: SupabaseClient, societeId: string): Promise<Co
     const societe: ContexteAgentBtp['societe'] = {}
     if (typeof fiche.company_name === 'string' && fiche.company_name.trim()) societe.nom = fiche.company_name.trim().slice(0, 120)
     if (typeof fiche.legal_form === 'string' && fiche.legal_form.trim()) societe.formeJuridique = fiche.legal_form.trim().slice(0, 60)
+    const pays = paysFicheBtp(data)
+    if (pays) societe.pays = pays
     return societe
   } catch (err) {
     logger.warn('[btp-agent] fiche de la société impossible à lire', { error: err instanceof Error ? err.message : String(err) })

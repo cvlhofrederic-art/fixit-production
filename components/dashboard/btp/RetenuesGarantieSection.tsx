@@ -4,15 +4,9 @@ import { useState } from 'react'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { Lightbulb } from 'lucide-react'
 import { useThemeVars } from '../useThemeVars'
-import { useBTPData } from '@/lib/hooks/use-btp-data'
-import { cleDate } from '@/lib/agenda/dates'
+import { useRetenues } from '@/hooks/dashboard/useRetenues'
+import { montantDeLaRetenue } from '@/lib/btp/retenues'
 import { ChantierSelect } from './ChantierSelect'
-
-interface Retenue {
-  id: string; chantier: string; chantier_id?: string; client: string; montantMarche: number; tauxRetenue: number
-  montantRetenu: number; dateFinTravaux: string; dateLiberation?: string
-  statut: 'active' | 'mainlevée_demandée' | 'libérée'; caution: boolean
-}
 
 // userId : fiche société (clés du navigateur) ; authUserId : compte, clé de cache commune aux écrans BTP (donnees-btp-15).
 export function RetenuesGarantieSection({ userId, authUserId, orgRole }: { userId: string; authUserId?: string; orgRole?: string }) {
@@ -23,29 +17,16 @@ export function RetenuesGarantieSection({ userId, authUserId, orgRole }: { userI
   const isPt = locale === 'pt'
   const dateLocale = isPt ? 'pt-PT' : 'fr-FR'
 
-  const { items: retenues, loading, add, update } = useBTPData<Retenue>({ table: 'retenues', artisanId: userId, userId: authUserId || userId })
+  const {
+    retenues, enLecture: loading, totaux, imminentes: imminentRetenues,
+    saisie: form, setSaisie: setForm, saisieComplete, creer, demanderLiberation, liberer,
+  } = useRetenues({ userId, authUserId })
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ chantier_id: '', chantier: '', client: '', montantMarche: 0, tauxRetenue: 5, dateFinTravaux: '', caution: false })
 
   const addRetenue = async () => {
-    const cree = await add({ ...form, chantier_id: form.chantier_id || undefined, montantRetenu: form.montantMarche * form.tauxRetenue / 100, statut: 'active' })
     // Formulaire et saisie gardés si l'enregistrement échoue (le hook en affiche la raison).
-    if (!cree) return
-    setShowForm(false); setForm({ chantier_id: '', chantier: '', client: '', montantMarche: 0, tauxRetenue: 5, dateFinTravaux: '', caution: false })
+    if (await creer()) setShowForm(false)
   }
-  const changeStatut = async (id: string, statut: Retenue['statut']) => {
-    await update(id, { statut, dateLiberation: statut === 'libérée' ? cleDate(new Date()) : undefined })
-  }
-
-  const totalRetenu = retenues.filter(r => r.statut === 'active').reduce((s, r) => s + r.montantRetenu, 0)
-  const totalLibéré = retenues.filter(r => r.statut === 'libérée').reduce((s, r) => s + r.montantRetenu, 0)
-  const imminentRetenues = retenues.filter(r => {
-    if (r.statut !== 'active' || !r.dateFinTravaux) return false
-    const lib = new Date(r.dateFinTravaux)
-    lib.setFullYear(lib.getFullYear() + 1)
-    const diff = (lib.getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-    return diff > 0 && diff <= 90
-  })
 
   const retBadgeV5: Record<string, string> = {
     active: 'v5-badge v5-badge-blue',
@@ -82,26 +63,26 @@ export function RetenuesGarantieSection({ userId, authUserId, orgRole }: { userI
         <div className="v5-kpi-g" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
           <div className="v5-kpi hl">
             <div className="v5-kpi-l">{t('proDash.btp.retenues.retenuEnAttente')}</div>
-            <div className="v5-kpi-v">{totalRetenu.toLocaleString(dateLocale)} &euro;</div>
-            <div className="v5-kpi-s">{t('proDash.btp.retenues.chantiersConcernes')}: {retenues.filter(r => r.statut === 'active').length}</div>
+            <div className="v5-kpi-v">{totaux.active.montant.toLocaleString(dateLocale)} &euro;</div>
+            <div className="v5-kpi-s">{t('proDash.btp.retenues.chantiersConcernes')}: {totaux.active.nombre}</div>
           </div>
           <div className="v5-kpi">
             <div className="v5-kpi-l">{t('proDash.btp.retenues.libere') || 'Libération imminente'}</div>
-            <div className="v5-kpi-v">{imminentRetenues.length > 0 ? `${imminentRetenues.reduce((s, r) => s + r.montantRetenu, 0).toLocaleString(dateLocale)} €` : `${totalLibéré.toLocaleString(dateLocale)} €`}</div>
-            <div className="v5-kpi-s">{imminentRetenues.length > 0 ? imminentRetenues.map(r => r.chantier).join(', ') : `${retenues.filter(r => r.statut === 'libérée').length} ${isPt ? 'obra(s)' : 'chantier(s)'}`}</div>
+            <div className="v5-kpi-v">{imminentRetenues.length > 0 ? `${imminentRetenues.reduce((s, r) => s + r.montantRetenu, 0).toLocaleString(dateLocale)} €` : `${totaux.libérée.montant.toLocaleString(dateLocale)} €`}</div>
+            <div className="v5-kpi-s">{imminentRetenues.length > 0 ? imminentRetenues.map(r => r.chantier).join(', ') : `${totaux.libérée.nombre} ${isPt ? 'obra(s)' : 'chantier(s)'}`}</div>
           </div>
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12, marginBottom: 16 }}>
           <div className="v22-card" style={{ padding: 16 }}>
             <div style={{ fontSize: 11, color: tv.textMid, marginBottom: 4 }}>{t('proDash.btp.retenues.retenuEnAttente')}</div>
-            <div style={{ fontSize: 22, fontWeight: 700 }}>{totalRetenu.toLocaleString(dateLocale)} &euro;</div>
-            <div style={{ fontSize: 11, color: tv.textMid }}>{t('proDash.btp.retenues.chantiersConcernes')}: {retenues.filter(r => r.statut === 'active').length}</div>
+            <div style={{ fontSize: 22, fontWeight: 700 }}>{totaux.active.montant.toLocaleString(dateLocale)} &euro;</div>
+            <div style={{ fontSize: 11, color: tv.textMid }}>{t('proDash.btp.retenues.chantiersConcernes')}: {totaux.active.nombre}</div>
           </div>
           <div className="v22-card" style={{ padding: 16 }}>
             <div style={{ fontSize: 11, color: tv.textMid, marginBottom: 4 }}>{t('proDash.btp.retenues.libere') || 'Libération imminente'}</div>
-            <div style={{ fontSize: 22, fontWeight: 700 }}>{imminentRetenues.length > 0 ? `${imminentRetenues.reduce((s, r) => s + r.montantRetenu, 0).toLocaleString(dateLocale)} €` : `${totalLibéré.toLocaleString(dateLocale)} €`}</div>
-            <div style={{ fontSize: 11, color: tv.textMid }}>{imminentRetenues.length > 0 ? imminentRetenues.map(r => r.chantier).join(', ') : `${retenues.filter(r => r.statut === 'libérée').length} ${isPt ? 'obra(s)' : 'chantier(s)'}`}</div>
+            <div style={{ fontSize: 22, fontWeight: 700 }}>{imminentRetenues.length > 0 ? `${imminentRetenues.reduce((s, r) => s + r.montantRetenu, 0).toLocaleString(dateLocale)} €` : `${totaux.libérée.montant.toLocaleString(dateLocale)} €`}</div>
+            <div style={{ fontSize: 11, color: tv.textMid }}>{imminentRetenues.length > 0 ? imminentRetenues.map(r => r.chantier).join(', ') : `${totaux.libérée.nombre} ${isPt ? 'obra(s)' : 'chantier(s)'}`}</div>
           </div>
         </div>
       )}
@@ -144,11 +125,11 @@ export function RetenuesGarantieSection({ userId, authUserId, orgRole }: { userI
           </div>
           {form.montantMarche > 0 && (
             <div className={isV5 ? 'v5-al info' : undefined} style={{ marginTop: '.75rem', ...(isV5 ? {} : { background: '#E8F4FD', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: '#1565C0' }) }}>
-              <Lightbulb size={14} /> {t('proDash.btp.retenues.montantRetenuInfo')} <strong>{(form.montantMarche * form.tauxRetenue / 100).toLocaleString(dateLocale)} &euro;</strong>
+              <Lightbulb size={14} /> {t('proDash.btp.retenues.montantRetenuInfo')} <strong>{montantDeLaRetenue(form.montantMarche, form.tauxRetenue).toLocaleString(dateLocale)} &euro;</strong>
             </div>
           )}
           <div style={{ display: 'flex', gap: 8, marginTop: '.75rem' }}>
-            <button className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn'} onClick={addRetenue} disabled={!form.chantier || !form.client || !form.montantMarche || form.montantMarche <= 0 || !form.dateFinTravaux}>{t('proDash.btp.retenues.enregistrer')}</button>
+            <button className={isV5 ? 'v5-btn v5-btn-p' : 'v22-btn'} onClick={addRetenue} disabled={!saisieComplete}>{t('proDash.btp.retenues.enregistrer')}</button>
             <button className={isV5 ? 'v5-btn' : 'v22-btn'} style={isV5 ? undefined : { background: 'none', border: `1px solid ${tv.border}` }} onClick={() => setShowForm(false)}>{t('proDash.btp.retenues.annuler')}</button>
           </div>
         </div>
@@ -180,8 +161,8 @@ export function RetenuesGarantieSection({ userId, authUserId, orgRole }: { userI
                 <td style={isV5 ? undefined : { padding: '8px 12px' }}>{r.dateFinTravaux ? new Date(r.dateFinTravaux).toLocaleDateString(dateLocale) : '—'}</td>
                 <td style={isV5 ? undefined : { padding: '8px 12px' }}><span className={(isV5 ? retBadgeV5 : retBadgeV22)[r.statut] || (isV5 ? 'v5-badge' : 'v22-tag')}>{retLabel[r.statut] || r.statut}</span></td>
                 <td style={isV5 ? undefined : { padding: '8px 12px' }}>
-                  {r.statut === 'active' && <button className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn'} style={isV5 ? undefined : { fontSize: 11, padding: '4px 8px' }} onClick={() => changeStatut(r.id, 'mainlevée_demandée')}>{t('proDash.btp.retenues.demanderMainlevee')}</button>}
-                  {r.statut === 'mainlevée_demandée' && <button className={isV5 ? 'v5-btn v5-btn-s v5-btn-sm' : 'v22-btn'} style={isV5 ? undefined : { fontSize: 11, padding: '4px 8px' }} onClick={() => changeStatut(r.id, 'libérée')}>{t('proDash.btp.retenues.liberer')}</button>}
+                  {r.statut === 'active' && <button className={isV5 ? 'v5-btn v5-btn-sm' : 'v22-btn'} style={isV5 ? undefined : { fontSize: 11, padding: '4px 8px' }} onClick={() => void demanderLiberation(r.id)}>{t('proDash.btp.retenues.demanderMainlevee')}</button>}
+                  {r.statut === 'mainlevée_demandée' && <button className={isV5 ? 'v5-btn v5-btn-s v5-btn-sm' : 'v22-btn'} style={isV5 ? undefined : { fontSize: 11, padding: '4px 8px' }} onClick={() => void liberer(r.id)}>{t('proDash.btp.retenues.liberer')}</button>}
                 </td>
               </tr>
             ))}

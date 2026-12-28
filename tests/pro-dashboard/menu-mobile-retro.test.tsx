@@ -12,7 +12,7 @@
  * menu ouvert puis écran pivoté, la page ne reste pas sous le voile.
  * Page montée sous jsdom (banc tests/helpers/tableau-de-bord-pro-simule.ts) ; jsdom n'applique pas les media queries :
  * les règles CSS sont lues dans la feuille, et l'affichage a été vérifié au banc navigateur à 375 px.
- * Le nouveau design étant celui par défaut (06/12/2026), le compte choisit ici le design Rétro ; le voile du tiroir du
+ * Le design Rétro n'étant celui par défaut d'aucun espace (06/12/2026), le compte le choisit ici ; le voile du tiroir du
  * nouveau design est vérifié dans coquille-btp.test.tsx.
  */
 import React from 'react'
@@ -96,7 +96,7 @@ beforeEach(() => {
   remettreDroitsSimules()
   localStorage.clear()
   oublierChoixDeLaPage()
-  localStorage.setItem(cleDesignPro('compte-1'), 'retro')
+  for (const espace of ['societe', 'artisan'] as const) localStorage.setItem(cleDesignPro('compte-1', espace), 'retro')
   mocks.rappels.length = 0
   mocks.etat.fiche = { data: FICHE, error: null }
   mocks.etat.recherche = ''

@@ -254,14 +254,39 @@ export const DATA_FONTES_BLOG = '2026-12-22'
 /**
  * Règles de droit corrigées sur les textes officiels en vigueur (alvará et certificado de l'IMPIC, Lei n.º 41/2015 et
  * Portaria n.º 212/2022 ; TVA à 6 %, verba 2.27 de la Lista I du Código do IVA) : jour de la mise en production de
- * - six articles de blog, par leur `dateModified` (lib/data/seo-pages-data.ts) ; titres et introductions ne changent pas :
- *   l'index /pt/blog/ garde DATA_FONTES_BLOG ;
- * - /pt/especialidades/ et /pt/simulador-orcamento/ (FAQ), qui annonçaient la TVA à 6 % et l'exonération d'IMI sans leurs
- *   conditions (lib/sitemap-pt-pages.ts).
+ * - six articles de blog, par leur `dateModified` (lib/data/seo-pages-data.ts), sauf deux, changés depuis
+ *   (DATA_ENUNCIADOS_CORRIGIDOS) ; titres et introductions ne changent pas : l'index /pt/blog/ garde DATA_FONTES_BLOG ;
+ * - /pt/simulador-orcamento/ (FAQ) et /pt/especialidades/ (changée depuis, même date), qui annonçaient la TVA à 6 % et
+ *   l'exonération d'IMI sans leurs conditions (lib/sitemap-pt-pages.ts).
  * Règles, sources et liste des pages : tests/seo/pt-regras-direito.test.ts. Jamais antérieure à DATA_FONTES_BLOG (test) ; à
  * reporter au jour réel de la fusion, avec la ligne correspondante de docs/seo/journal-pt.md.
  */
 export const DATA_REGRAS_DIREITO = '2026-12-23'
+
+/**
+ * Faits des fiches de ville contrôlés un par un, avec une source (demande du propriétaire du 23/12/2026, « Corrige les trucs
+ * faux » ; règle 0.2 : aucune donnée inventée) : jour de la mise en production des pages de `PAGINAS_FACTOS_CIDADES`
+ * (lib/sitemap-pt-pages.ts) : les pages ville dont la fiche a changé, et les pages métier x ville dont l'introduction propre à la
+ * ville disait un de ces faits. Les autres pages métier x ville, dont seuls changent le nombre d'habitants et les freguesias
+ * citées dans une phrase, gardent leur date, comme les pages qui listent les villes avec leur population. Anciens textes et
+ * sources : data/seo/factos-cidades-fontes.json, gardé par tests/seo/pt-factos-cidades.test.tsx. Jamais antérieure à
+ * DATA_PRECOS_SEM_FONTE (test) ; à reporter au jour réel de la fusion, avec la ligne correspondante de docs/seo/journal-pt.md.
+ */
+export const DATA_FACTOS_CIDADES = '2026-12-26'
+
+/**
+ * Énoncés faux, douteux ou contradictoires corrigés sur les textes officiels, ou retirés : jour de la mise en production de
+ * - quatre articles de blog, par leur `dateModified` (lib/data/seo-pages-data.ts) : garantie légale des travaux et droits du
+ *   client (plombier de nuit, choix de l'entrepreneur), prises à ne pas ouvrir (disjoncteur), électricité à couper d'abord et
+ *   entrée chez le voisin (fuite au plafond) ; titres et introductions ne changent pas : l'index /pt/blog/ garde
+ *   DATA_FONTES_BLOG ;
+ * - /pt/condominio/ (TVA dite récupérable), /pt/especialidades/ (concelhos et distritos comptés sur la grille),
+ *   /pt/avaliacoes/ et /pt/profissionais-verificados/ (qui peut laisser un avis, et quand), /pt/sobre/ (« avaliações
+ *   verificadas »), dans lib/sitemap-pt-pages.ts.
+ * Sources et liste des pages : tests/seo/pt-regras-direito.test.ts. Jamais antérieure à DATA_REGRAS_DIREITO (test) ; à
+ * reporter au jour réel de la fusion, avec la ligne correspondante de docs/seo/journal-pt.md.
+ */
+export const DATA_ENUNCIADOS_CORRIGIDOS = '2026-12-27'
 
 // Les articles de blog portent leur propre date (dateModified, sinon datePublished,
 // lib/data/seo-pages-data.ts) ; `blog` ne vaut que pour l'index /pt/blog/. `paginas` est la date

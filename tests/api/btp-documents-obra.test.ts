@@ -331,6 +331,19 @@ describe('appli Vitfix Equipa : fiche Obra du salarié', () => {
     expect(await jours('')).toEqual(['2026-05-07', '2026-05-11', '2026-05-12', '2026-05-13', '2026-05-15'])
   })
 
+  it('obra sans code postal : fériés du pays de la fiche de la société, avant la langue de l’appli', async () => {
+    vi.setSystemTime(Date.UTC(2026, 4, 4, 7, 30))
+    Object.assign(villa(), { code_postal: null, sous_taches: [{ id: 'p', chantierId: C_VILLA, nom: 'Pladur', debut: '2026-05-07', fin: '2026-05-08' }] })
+    const jours = async (pays: string, langue: string) => {
+      etat.tables.profiles_artisan = [{ user_id: SOC_A, language: pays }]
+      return (await reponse(await FICHE(requete('GET', `/api/btp/equipa/obra?obra=${C_VILLA}&fuseau=Europe%2FLisbon&langue=${langue}`)))).json.planning
+        .map((j: { jour: string }) => j.jour)
+    }
+    // Le 8 mai est férié en France, travaillé au Portugal.
+    expect(await jours('pt', 'fr')).toEqual(['2026-05-07', '2026-05-08'])
+    expect(await jours('fr', 'pt')).toEqual(['2026-05-07'])
+  })
+
   it('obra non affectée, terminée, d’une autre société ou inconnue : 404 chantier_non_affecte, sans rien en dire', async () => {
     for (const obra of [C_JEAN, C_FINI, C_SOC_B, randomUUID()]) {
       expect(await fiche(obra), obra).toMatchObject({ status: 404, json: { error: 'chantier_non_affecte' } })

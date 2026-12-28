@@ -99,7 +99,8 @@ describe('devis prérempli depuis un rendez-vous', () => {
 
     // « marie.exemple@… » et « marie.essai@… », ou deux clients sans e-mail (« - »), ne faisaient qu'une fiche.
     it('demandes acceptées : une fiche par client, adresse et numéro entiers', async () => {
-      vi.mocked(supabase.from).mockReturnValue({ update: () => ({ eq: async () => ({}) }) } as never)
+      // Réponse d'une écriture enregistrée : la ligne touchée. Sans elle, le rendez-vous reste en attente.
+      vi.mocked(supabase.from).mockReturnValue({ update: () => ({ eq: (_: string, id: string) => ({ select: async () => ({ data: [{ id }], error: null, status: 200 }) }) }) } as never)
       const { result } = renderHook(() => useBookings({ id: 'fiche-1' }, [], false))
       const clients = [['Marie Exemple', 'marie.exemple@exemple.test'], ['Marie Essai', 'marie.essai@exemple.test'], ['M. Jean Exemple', '-'], ['Mme Anne Essai', '-']]
       act(() => result.current.setBookings(clients.map(([nom, email]) => ({ ...(demandeDe(nom, email) as object), id: nom }))))

@@ -17,6 +17,9 @@ import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
  *   à la suite ; sur ordinateur, rien ne change (boutons à gauche de la cellule) ;
  * - « Absent de la clé » (et « À saisir ») en texte courant, pas en police à chasse fixe comme un nombre ;
  * - aide du champ Base : espaces insécables dans les nombres.
+ * Puis les défauts d'aspect du point Q37 (décision du 22/12/2026) : tableau d'un lot sans copropriétaire qui défilait de
+ * 11 px à 1 024 px, aide « Facultatif. » collée à l'encadré de la clé 001. En-têtes des onglets :
+ * correctifs-entetes-affichage.test.tsx.
  * Feuilles du module chargées à une largeur donnée ; jsdom ne calcule pas la mise en page, mesurée dans Chrome par l'outil
  * de capture de la PR (débordement nul à 375 et 320 px).
  */
@@ -66,8 +69,8 @@ function racine(): HTMLElement {
   return noeud
 }
 
-function rendreOnglet(): HTMLElement[] {
-  render(<OngletLots lignes={LIGNES} onSaisir={vi.fn()} onCorriger={vi.fn()} onRattacher={vi.fn()} />, { container: racine() })
+function rendreOnglet(annulables: ReadonlySet<string> = new Set()): HTMLElement[] {
+  render(<OngletLots lignes={LIGNES} annulables={annulables} onSaisir={vi.fn()} onCorriger={vi.fn()} onRattacher={vi.fn()} onAnnuler={vi.fn()} />, { container: racine() })
   return within(screen.getByRole('table', { name: 'Lots' })).getAllByRole('row').slice(1)
 }
 
@@ -127,6 +130,42 @@ describe('fiche d’un lot sans copropriétaire : boutons de la cellule « Actio
     const seul = within(cellule(tenu, 'Actions')).getAllByRole('button')
     expect(seul.map((b) => b.textContent)).toEqual(['Corriger'])
     expect(getComputedStyle(seul[0].parentElement as HTMLElement).display).toBe('inline-block')
+  })
+
+  it('« Annuler le rattachement » prend la même place, pour un lot tenu dont le rattachement s’annule', () => {
+    // Un lot sans copropriétaire garde « Rattacher… », même si l'ancienne liste le donne encore pour annulable.
+    const [tenu, sansCoproprietaire] = rendreOnglet(new Set(['L1', 'L3']))
+    const boutons = within(cellule(tenu, 'Actions')).getAllByRole('button')
+    expect(boutons.map((b) => b.textContent)).toEqual(['Corriger', 'Annuler le rattachement'])
+    expect(boutons[1].getAttribute('aria-label')).toBe('Annuler le rattachement du lot 1')
+    expect(boutons[1].className).toBe(boutons[0].className)
+    expect(boutons[1].parentElement).toBe(boutons[0].parentElement)
+    expect(within(cellule(sansCoproprietaire, 'Actions')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Corriger', 'Rattacher un copropriétaire'])
+  })
+})
+
+describe('défauts d’aspect du point Q37 (décision du 22/12/2026)', () => {
+  /** Marge droite écrite sur l'élément ; vide : celle du tableau (22 px). */
+  const margeDroite = (element: HTMLElement): string => element.style.paddingRight
+
+  it('en-têtes longs : marge droite réduite, les cellules gardent la leur (le tableau tient à 1 024 px)', () => {
+    const [tenu] = rendreOnglet()
+    const entetes = within(screen.getByRole('table', { name: 'Lots' })).getAllByRole('columnheader')
+    expect(entetes.filter((h) => margeDroite(h) === '8px').map((h) => h.textContent)).toEqual([
+      'Quote-part des parties communes (état descriptif)',
+      'Clé 001 (état de répartition des charges)',
+      'Copropriétaire en place et compte',
+    ])
+    expect(entetes.filter((h) => !['', '8px'].includes(margeDroite(h)))).toEqual([])
+    // Une marge écrite sur les cellules décalerait les fiches du téléphone.
+    expect(within(tenu).getAllByRole('cell').map(margeDroite)).toEqual(Array(8).fill(''))
+  })
+
+  it('fenêtre d’un lot : l’encadré de la clé 001 s’écarte de l’aide « Facultatif. » comme les champs entre eux', () => {
+    render(<LotFormModal lot={null} lotsDuSyndicat={[]} cleGeneraleExiste onClose={vi.fn()} onEnregistrer={vi.fn(async () => true)} />, {
+      container: racine(),
+    })
+    expect((screen.getByText('La clé 001 n’est pas modifiée').closest('.alert')?.parentElement as HTMLElement).style.marginTop).toBe('14px')
   })
 })
 

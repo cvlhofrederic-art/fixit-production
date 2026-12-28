@@ -25,8 +25,8 @@ import ServiceCityPage from '@/app/pt/servicos/[slug]/page'
 import HubMetierPage from '@/app/pt/perto-de-mim/[slug]/page'
 import { BLOG_ARTICLES, CITIES, SERVICES, getAllPageCombos, type BlogArticle } from '@/lib/data/seo-pages-data'
 import { emConcelho } from '@/lib/seo/pt-artigos'
-import { comAuditoriaSeo, comPrecosSemFonte, sitemapsPt } from '@/lib/sitemap-pt-pages'
-import { DATA_AUDITORIA_SEO, DATA_FONTES_BLOG, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO } from '@/lib/seo/pt-datas'
+import { comAuditoriaSeo, comFactosCidades, comPrecosSemFonte, sitemapsPt } from '@/lib/sitemap-pt-pages'
+import { DATA_AUDITORIA_SEO, DATA_ENUNCIADOS_CORRIGIDOS, DATA_FONTES_BLOG, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO } from '@/lib/seo/pt-datas'
 
 const BASE = 'https://vitfix.io'
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) })
@@ -65,8 +65,8 @@ const MONTANTES_AUTORIZADOS: Readonly<Record<string, RegExp>> = {
   'iva-6-obras-remodelacao-portugal': /IVA|poupança|faturad|pagam/,
   // Coimas du RJUE (DL 555/99, art. 98.º).
   'obras-sem-licenca-portugal': /coima/,
-  // Seuil au-dessus duquel un contrat écrit est conseillé.
-  'como-escolher-empreiteiro-confianca': /contrato escrito/,
+  // Seuils du contrat écrit : conseillé, puis obligatoire (texte : pt-regras-direito.test.ts).
+  'como-escolher-empreiteiro-confianca': /contrato escrito|acima de 20 000€, é obrigatório \(Lei n\.º 41\/2015, artigo 26\.º\)/,
   // Plafonds légaux du certificado et des classes d'alvará, coimas (textes : pt-regras-direito.test.ts).
   'empreiteiro-certificado-portugal-alvara-verificar': /Classe [1-9]: |40 000€ sem IVA|classe 1 vai até 200 000€|coima/,
 }
@@ -111,7 +111,7 @@ describe('détecteur de montants', () => {
 
   it('repère les comparaisons de prix chiffrées, pas les taux d’IVA, les économies d’énergie ni les seuils de prudence', () => {
     for (const f of ['A mão de obra é tipicamente 10% a 20% mais económica.', 'O EPS é mais económico (custo 15-20% inferior).', 'O seu custo é 15-25% superior ao EPS.', 'Em preço, o PVC é geralmente 10-20% mais económico.', 'com um acréscimo de 30% a 50%']) expect(COMPARACAO_DE_PRECOS.test(f), f).toBe(true)
-    for (const f of ['a diferença entre 23% e 6% de IVA representa cerca de 3 400€', 'pode reduzir os custos de aquecimento entre 25% e 40%', 'até 70% do custo do isolamento', 'Preço 30%+ abaixo mercado']) expect(COMPARACAO_DE_PRECOS.test(f), f).toBe(false)
+    for (const f of ['a diferença entre 23% e 6% de IVA representa cerca de 3 400€', 'pode reduzir os custos de aquecimento entre 25% e 40%', 'até 70% do custo do isolamento', 'Preço mais de 30% abaixo do mercado']) expect(COMPARACAO_DE_PRECOS.test(f), f).toBe(false)
   })
 })
 
@@ -134,7 +134,7 @@ describe('simulador de /pt/simulador-orcamento/ (TDD)', () => {
     const { container } = render(<SimuladorOrcamentoClient />)
     fireEvent.change(container.querySelector('textarea') as HTMLTextAreaElement, { target: { value: pedido } })
     const antes = container.textContent ?? ''
-    expect(antes).toContain(`${servico} detetado`)
+    expect(antes).toContain(`Serviço detetado: ${servico}`)
     expect(comMontante(antes)).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: /Procurar/ }))
     const depois = container.textContent ?? ''
@@ -149,7 +149,7 @@ describe('simulador de /pt/simulador-orcamento/ (TDD)', () => {
 
   it('en-tête : le simulateur détecte le serviço et la cidade, plus « os preços em tempo real »', () => {
     const { container } = render(<SimuladorOrcamentoClient />)
-    expect(container.textContent).toContain('Escreva o que precisa em linguagem natural. Detetamos o serviço e a cidade.')
+    expect(container.textContent).toContain('Escreva aquilo de que precisa, em linguagem natural. Detetamos o serviço e a cidade.')
     expect(container.textContent).not.toMatch(/pre[çc]os em tempo real/i)
   })
 
@@ -307,7 +307,7 @@ describe('guides /pt/precos/ et bloc des pages ville', () => {
 })
 
 describe('lastmod', () => {
-  it('DATA_PRECOS_SEM_FONTE sur les 480 pages de la grille et les 19 hubs qui affichent une réponse de prix changée, les 24 pages ville, /pt/precos/ et ses guides, le simulateur, le plan du site et 12 des 23 articles changés, et seulement elles ; l’index du blog, le simulateur et les onze autres articles, changés depuis, portent une date plus récente', () => {
+  it('DATA_PRECOS_SEM_FONTE sur les 480 pages de la grille et les 19 hubs qui affichent une réponse de prix changée, les 24 pages ville, /pt/precos/ et ses guides, le simulateur, le plan du site et 10 des 23 articles changés, et seulement elles ; l’index du blog, le simulateur et les treize autres articles, changés depuis, portent une date plus récente', () => {
     const g = sitemapsPt(BASE)
     const chemin = (u: { url: string }) => u.url.replace(BASE, '')
     const alteradas = (liste: Array<{ url: string }>) => liste.map(chemin).filter((c) => comPrecosSemFonte(c, '') === DATA_PRECOS_SEM_FONTE).sort((a, b) => a.localeCompare(b))
@@ -322,18 +322,20 @@ describe('lastmod', () => {
     expect(alteradas(g.cidades)).toEqual(CITIES.map((c) => `/pt/cidade/${c.slug}/`).sort((a, b) => a.localeCompare(b)))
     expect(alteradas(g.paginas)).toEqual(['/pt/mapa-do-site/', '/pt/precos/', '/pt/precos/canalizador/', '/pt/precos/eletricista/', '/pt/precos/pintor/', '/pt/simulador-orcamento/'])
     expect(alteradas(g.blog)).toEqual(['/pt/blog/'])
-    // Le sitemap donne à chacune cette date, sauf à deux pages changées depuis : l’index du blog (introductions) et le
-    // simulateur (avantages fiscaux de sa FAQ).
+    // Le sitemap donne à chacune cette date, sauf aux pages changées depuis : l’index du blog (introductions), le simulateur
+    // (avantages fiscaux de sa FAQ), les pages ville et les introductions dont un fait a été corrigé (comFactosCidades).
     const alteradasDepois: Readonly<Record<string, string>> = { '/pt/blog/': DATA_FONTES_BLOG, '/pt/simulador-orcamento/': DATA_REGRAS_DIREITO }
     const todas = Object.values(g).flat()
-    for (const u of todas.filter((x) => comPrecosSemFonte(chemin(x), '') === DATA_PRECOS_SEM_FONTE)) expect(u.lastModified, chemin(u)).toBe(alteradasDepois[chemin(u)] ?? DATA_PRECOS_SEM_FONTE)
-    // Articles : par leur dateModified. Onze des 23 ont changé depuis : huit d’introduction (DATA_FONTES_BLOG,
-    // pt-blog-fontes.test.ts), trois de règle de droit (DATA_REGRAS_DIREITO, pt-regras-direito.test.ts).
+    for (const u of todas.filter((x) => comPrecosSemFonte(chemin(x), '') === DATA_PRECOS_SEM_FONTE)) expect(u.lastModified, chemin(u)).toBe(alteradasDepois[chemin(u)] ?? comFactosCidades(chemin(u), DATA_PRECOS_SEM_FONTE))
+    // Articles : par leur dateModified. Treize des 23 ont changé depuis : huit d’introduction (DATA_FONTES_BLOG,
+    // pt-blog-fontes.test.ts), deux de règle de droit (DATA_REGRAS_DIREITO) et trois d’énoncé faux
+    // (DATA_ENUNCIADOS_CORRIGIDOS, pt-regras-direito.test.ts).
     const dataDe = (slug: string) => BLOG_ARTICLES.find((a) => a.slug === slug)?.dateModified
     const redatados = ARTIGOS_ALTERADOS.filter((slug) => dataDe(slug) !== DATA_PRECOS_SEM_FONTE)
     expect(redatados.filter((s) => dataDe(s) === DATA_FONTES_BLOG)).toHaveLength(8)
-    expect(redatados.filter((s) => dataDe(s) === DATA_REGRAS_DIREITO)).toHaveLength(3)
-    expect(redatados).toHaveLength(11)
+    expect(redatados.filter((s) => dataDe(s) === DATA_REGRAS_DIREITO)).toHaveLength(2)
+    expect(redatados.filter((s) => dataDe(s) === DATA_ENUNCIADOS_CORRIGIDOS)).toHaveLength(3)
+    expect(redatados).toHaveLength(13)
     expect(BLOG_ARTICLES.filter((a) => a.dateModified === DATA_PRECOS_SEM_FONTE).map((a) => a.slug).sort((a, b) => a.localeCompare(b))).toEqual(ARTIGOS_ALTERADOS.filter((s) => !redatados.includes(s)).sort((a, b) => a.localeCompare(b)))
     for (const slug of ARTIGOS_ALTERADOS) expect(g.blog.find((u) => u.url === `${BASE}/pt/blog/${slug}/`)?.lastModified, slug).toBe(dataDe(slug))
     // Ailleurs, aucune URL ne prend cette date, sauf une page de l'audit SEO de décembre 2026 mise en production le même jour.

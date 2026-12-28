@@ -1,0 +1,9 @@
+# Empreintes Gitleaks ignorées une à une (commit:fichier:règle:ligne). N'y mettre qu'un faux positif vérifié :
+# chaque ligne n'écarte qu'une détection, à cet endroit précis de ce commit ; tout le reste du commit reste scanné.
+#
+# Clé Supabase FICTIVE « cle-anonyme-fictive-e2e » du job E2E du module administrateur judiciaire (faux serveur
+# d'authentification local, aucun service réel). Remplacée depuis par « fictive-a », trop courte pour la règle
+# generic-api-key ; ces deux commits de la même PR gardent l'ancienne valeur dans l'historique (scan base..head et
+# scan quotidien de tout l'historique).
+051736ab65063c66c77b8ef29e15d2cb270b1e14:.github/workflows/tests.yml:generic-api-key:161
+413aa0a9030388a52355d385cff973a44b589060:tests/securite/e2e-judiciaire-garde-fous.test.ts:generic-api-key:217
