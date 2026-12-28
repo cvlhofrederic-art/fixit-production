@@ -58,17 +58,17 @@ export function validerLot(saisie: SaisieLot, autresNumeros: readonly string[]):
   const cle = normaliserNumeroLot(numero)
   if (!cle) throw new Error('Numéro de lot attendu.')
   if (autresNumeros.some((autre) => normaliserNumeroLot(autre) === cle))
-    throw new Error(`Le lot « ${numero} » existe déjà dans ce syndicat : un numéro de lot ne sert qu’une fois.`)
+    throw new Error(`Le lot «\u00A0${numero}\u00A0» existe déjà dans ce syndicat\u00A0: un numéro de lot ne sert qu’une fois.`)
   const { numerateur, denominateur } = saisie.tantiemes
   if (!entierPositif(numerateur) || !entierPositif(denominateur) || numerateur > denominateur)
     throw new Error(
-      `Quote-part des parties communes invalide (${String(numerateur)}/${String(denominateur)}) : deux nombres entiers positifs sont attendus, la quote-part au plus égale à la base.`,
+      `Quote-part des parties communes invalide (${String(numerateur)}/${String(denominateur)})\u00A0: deux nombres entiers positifs sont attendus, la quote-part au plus égale à la base.`,
     )
   const type = saisie.type ?? null
-  if (type !== null && !(TYPE_LOT as readonly string[]).includes(type)) throw new Error(`Nature de lot inconnue : « ${String(type)} ».`)
+  if (type !== null && !(TYPE_LOT as readonly string[]).includes(type)) throw new Error(`Nature de lot inconnue\u00A0: «\u00A0${String(type)}\u00A0».`)
   const usageEtatDescriptif = saisie.usageEtatDescriptif ?? null
   if (usageEtatDescriptif !== null && !(USAGES_LOT_FISCAL as readonly string[]).includes(usageEtatDescriptif))
-    throw new Error(`Usage inconnu : « ${String(usageEtatDescriptif)} ».`)
+    throw new Error(`Usage inconnu\u00A0: «\u00A0${String(usageEtatDescriptif)}\u00A0».`)
   return { numero, tantiemes: { numerateur, denominateur }, type, usageEtatDescriptif }
 }
 

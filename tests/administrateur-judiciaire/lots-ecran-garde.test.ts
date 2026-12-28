@@ -1,12 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { espaces, textesDuCode } from './aide-espaces'
 
 /**
  * Garde des textes de l'écran « Lots & copropriétaires » en données réelles (décision du 18/12/2026), hors commentaires :
  * aucun nom de rôle interne dans un texte affiché (garde J75), aucune couleur en dur, aucune feuille de style dans le
  * dossier de l'écran, et toute phrase qui cite un article finit, dans le même texte, par « Ce n’est pas un avis
- * juridique ».
+ * juridique ». Dernier essai : espaces insécables dans les guillemets et avant les signes doubles (décision du 22/12/2026,
+ * point Q45).
  */
 
 const RACINE = process.cwd()
@@ -60,4 +62,13 @@ describe('garde des textes de l’écran Lots', () => {
     for (const texte of textesDe(lire(chemin)))
       if (/\bart\.|\barticle\b/i.test(texte)) expect(texte.trimEnd(), `${chemin} : ${texte}`).toMatch(/Ce n’est pas un avis juridique\.?$/)
   })
+
+  // Les deux fichiers de la reprise des fiches gardent leurs textes d'origine, repris tels quels de l'écran des appels.
+  it.each([...FICHIERS_ECRAN.filter((chemin) => chemin.startsWith(DOSSIER_ECRAN)), ...FICHIERS_DOMAINE])(
+    '%s : espaces insécables dans les guillemets et avant les signes doubles',
+    (chemin) => {
+      const secables = textesDuCode(join(RACINE, chemin)).filter(({ texte }) => /« | [:;?!»]/.test(texte))
+      expect(secables.map(({ ligne, texte }) => `${ligne} ${espaces(texte)}`)).toEqual([])
+    },
+  )
 })

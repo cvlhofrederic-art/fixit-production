@@ -7,6 +7,7 @@ import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/administrateur-judiciaire/ui/Modal'
 import { LIBELLES_USAGE } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/lots-vue'
 import { CODE_CLE_GENERALE } from '@/lib/administrateur-judiciaire/db/appels-de-fonds'
+import { lotDansUnePhrase } from '@/lib/administrateur-judiciaire/domain/format'
 import type { LotLu, SaisieLot } from '@/lib/administrateur-judiciaire/domain/saisie-lots'
 import { USAGES_LOT_FISCAL, type UsageLotFiscal } from '@/lib/administrateur-judiciaire/domain/travaux-retenue-garantie'
 import { TYPE_LOT, type TypeLot } from '@/lib/data/referentiels-gesteam-judiciaire'
@@ -65,7 +66,7 @@ export function LotFormModal({ lot, lotsDuSyndicat, cleGeneraleExiste, onClose, 
 
   return (
     <Modal open onClose={onClose} labelledBy="lot-saisie-titre">
-      <ModalHeader id="lot-saisie-titre" icon="building" title={lot ? 'Corriger le lot' : 'Saisir un lot'} onClose={onClose} />
+      <ModalHeader id="lot-saisie-titre" icon="building" title={lot ? `Corriger le ${lotDansUnePhrase(lot.numero.trim())}` : 'Saisir un lot'} onClose={onClose} />
       <ModalBody>
         <FieldRow>
           <Field label="Numéro du lot" name="lot-numero" required full>
@@ -77,7 +78,7 @@ export function LotFormModal({ lot, lotsDuSyndicat, cleGeneraleExiste, onClose, 
           <Field label="Base" name="lot-base" required hint={'Total des quotes-parts de l’immeuble (1\u00A0000, 10\u00A0000…).'}>
             <input value={valeurs.denominateur} inputMode="numeric" autoComplete="off" onChange={(evenement) => changer('denominateur', evenement.target.value)} />
           </Field>
-          <Field label="Nature" name="lot-nature" hint="Facultative ; à choisir dans la liste.">
+          <Field label="Nature" name="lot-nature" hint={'Facultative\u00A0; à choisir dans la liste.'}>
             <input value={valeurs.type} list="lot-natures" autoComplete="off" onChange={(evenement) => changer('type', evenement.target.value)} />
           </Field>
           <Field label="Usage selon l’état descriptif ou le règlement" name="lot-usage" hint="Facultatif.">
@@ -97,10 +98,12 @@ export function LotFormModal({ lot, lotsDuSyndicat, cleGeneraleExiste, onClose, 
           ))}
         </datalist>
         {cleGeneraleExiste && (
-          <Alert kind="info" icon="info" title={`La clé ${CODE_CLE_GENERALE} n’est pas modifiée`}>
-            La quote-part des parties communes d’un lot et ses tantièmes dans la clé {CODE_CLE_GENERALE} se corrigent séparément ; un écart entre les deux est
-            signalé à l’écran.
-          </Alert>
+          // Même écart qu'entre les champs : l'encadré touchait l'aide « Facultatif. » (décision du 22/12/2026).
+          <div style={{ marginTop: 14 }}>
+            <Alert kind="info" icon="info" title={`La clé ${CODE_CLE_GENERALE} n’est pas modifiée`}>
+              {`La quote-part des parties communes d’un lot et ses tantièmes dans la clé ${CODE_CLE_GENERALE} se corrigent séparément\u00A0; un écart entre les deux est signalé à l’écran.`}
+            </Alert>
+          </div>
         )}
       </ModalBody>
       <ModalFooter>

@@ -49,7 +49,15 @@ import { useCodeCoproCourant } from '@/lib/administrateur-judiciaire/selection'
 const messageErreur = (erreur: unknown): string => (erreur instanceof Error ? erreur.message : String(erreur))
 const pluriel = (n: number, mot: string): string => `${n} ${mot}${n > 1 ? 's' : ''}`
 
-const INDICATEURS_VIDES: IndicateursLots = { lots: 0, lotsSaisisSurLaFiche: 0, quotesParts: '—', sansCoproprietaire: 0, cles: 0, clesVerrouillees: 0 }
+const INDICATEURS_VIDES: IndicateursLots = {
+  lots: 0,
+  lotsSaisisSurLaFiche: 0,
+  quotesParts: '—',
+  quotesPartsEnEcart: false,
+  sansCoproprietaire: 0,
+  cles: 0,
+  clesVerrouillees: 0,
+}
 
 function EnTeteLots({ indicateurs }: Readonly<{ indicateurs: IndicateursLots }>) {
   const { clesVerrouillees } = indicateurs
@@ -68,7 +76,8 @@ function EnTeteLots({ indicateurs }: Readonly<{ indicateurs: IndicateursLots }>)
             lbl: 'Lots enregistrés',
             sub: `${pluriel(indicateurs.lotsSaisisSurLaFiche, 'saisi')} sur la fiche de la copropriété`,
           },
-          { icon: 'chart', num: indicateurs.quotesParts, lbl: 'Quotes-parts des parties communes', accent: 'gold' },
+          // Ambre, comme l'alerte qui l'explique ; la rouille reste à ce qui bloque l'appel (décision du 22/12/2026).
+          { icon: 'chart', num: indicateurs.quotesParts, lbl: 'Quotes-parts des parties communes', accent: indicateurs.quotesPartsEnEcart ? 'amber' : 'gold' },
           { icon: 'users', num: formatNombre(indicateurs.sansCoproprietaire), lbl: 'Lots sans copropriétaire', accent: indicateurs.sansCoproprietaire > 0 ? 'rust' : 'sage' },
           {
             icon: 'key',
@@ -121,26 +130,30 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
     fermerSiReussi(
       lancer('Lot non enregistré', async () => {
         const lot = await enregistrerLot(copro.id, saisie, { id })
-        return { title: 'Lot enregistré', desc: `${libelleLot(lot.numero)} : ${formatTantiemes(lot.tantiemes)}.` }
+        return { title: 'Lot enregistré', desc: `${libelleLot(lot.numero)}\u00A0: ${formatTantiemes(lot.tantiemes)}.` }
       }),
     )
   const enregistrerLaCle = (id: string | null, saisie: SaisieCle) =>
     fermerSiReussi(
       lancer('Clé non enregistrée', async () => {
         const cle = await enregistrerCle(copro.id, saisie, { id })
-        return { title: 'Clé enregistrée', desc: `Clé ${cle.code} « ${cle.libelle} » : ${pluriel(cle.lots.length, 'lot')}, ${formatNombre(cle.totalTantiemes)} tantièmes.` }
+        return { title: 'Clé enregistrée', desc: `Clé ${cle.code} «\u00A0${cle.libelle}\u00A0»\u00A0: ${pluriel(cle.lots.length, 'lot')}, ${formatNombre(cle.totalTantiemes)} tantièmes.` }
       }),
     )
-  const rattacher = (numero: string, saisie: SaisieRattachement, nom: string) =>
-    fermerSiReussi(
+  const rattacher = async (numero: string, saisie: SaisieRattachement, nom: string) => {
+    const reussi = await fermerSiReussi(
       lancer('Rattachement impossible', async () => {
         const { compte, compteCree } = await rattacherCoproprietaire(copro.id, saisie, { aujourdhui: AUJOURDHUI_ISO })
         return {
           title: 'Copropriétaire rattaché',
-          desc: `${nom}, ${lotDansUnePhrase(numero.trim())}, à compter du ${dateIsoVersFr(saisie.dateEntree)} ; compte ${compte.serie} ${compteCree ? 'créé' : 'repris'}.`,
+          desc: `${nom}, ${lotDansUnePhrase(numero.trim())}, à compter du ${dateIsoVersFr(saisie.dateEntree)}\u00A0; compte ${compte.serie} ${compteCree ? 'créé' : 'repris'}.`,
         }
       }),
     )
+    // Refus possible pour ce qu'un autre onglet a écrit depuis la lecture : l'écran relit et le montre (décision du 22/12/2026).
+    if (!reussi) lus.relire()
+    return reussi
+  }
 
   const lotDe = (id: string | null) => donnees?.lots.find((l) => l.id === id) ?? null
   const cleDe = (id: string | null) => donnees?.cles.find((c) => c.id === id) ?? null
@@ -157,7 +170,7 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
       )}
       {lus.erreur && (
         <Panel title="Lots" icon="building">
-          <p className="muted" style={{ margin: 0, fontSize: 13 }}>{`Données illisibles : ${lus.erreur}`}</p>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>{`Données illisibles\u00A0: ${lus.erreur}`}</p>
         </Panel>
       )}
       {donnees && lues && (
@@ -186,7 +199,7 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
               <EmptyState
                 icon="building"
                 title="Aucun lot enregistré"
-                desc="L’import de la liste des copropriétaires, à l’écran « Reprise judiciaire », crée les lots ; un lot se saisit aussi ici."
+                desc={'L’import de la liste des copropriétaires, à l’écran «\u00A0Reprise judiciaire\u00A0», crée les lots\u00A0; un lot se saisit aussi ici.'}
                 action={
                   <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
                     <button type="button" className="btn ghost" onClick={() => naviguerVers('reprise')}>
