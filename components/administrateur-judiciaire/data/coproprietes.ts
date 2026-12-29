@@ -23,6 +23,7 @@ export interface CoproprieteDemo {
   ordonnance: string
   dureeMois: number
   echeance: string
+  /** Une des cinq valeurs Gestéam (décision du 30/11/2026, questions produit, F30) ; les indicateurs se calculent à côté. */
   statut: string
   pill: 'sage' | 'amber' | 'rust' | 'gold'
   budget: number
@@ -30,11 +31,18 @@ export interface CoproprieteDemo {
   impayes: number
   fondsTravaux: number
   notifOrdonnance: string
+  /** Date « JJ/MM/AAAA » de la demande de prorogation, s'il y en a une (indicateur « Prorogation demandée »). */
+  prorogationDemandeeLe?: string
 }
 
 /**
  * Les quatre copropriétés de démonstration : seed de la base locale, repli des hooks en mode démo et une dizaine d'écrans.
  * Villa Montaigne (« syndicat dépourvu de syndic ») relève de l'art. 46, donc du régime sj.
+ *
+ * Décision du 30/11/2026 (questions produit, F30) : les quatre mandats sont « En gestion ». Les états de la maquette
+ * (« Échéance proche », « Prorogation demandée », « Notification en cours ») ne sont plus écrits dans le statut : ils se
+ * calculent depuis l'échéance (Le Clos des Vignes), la demande de prorogation datée (Les Tilleuls, date fictive) et
+ * l'état de la notification de l'ordonnance (Villa Montaigne).
  */
 export const DEMO_COPROPRIETES: CoproprieteDemo[] = [
   {
@@ -50,7 +58,7 @@ export const DEMO_COPROPRIETES: CoproprieteDemo[] = [
     ordonnance: '12/03/2026',
     dureeMois: 12,
     echeance: '12/03/2027',
-    statut: 'En cours',
+    statut: 'En gestion',
     pill: 'sage',
     budget: 142000,
     depense: 58400,
@@ -71,8 +79,8 @@ export const DEMO_COPROPRIETES: CoproprieteDemo[] = [
     ordonnance: '22/07/2025',
     dureeMois: 12,
     echeance: '22/07/2026',
-    statut: 'Échéance proche',
-    pill: 'amber',
+    statut: 'En gestion',
+    pill: 'sage',
     budget: 198000,
     depense: 151200,
     impayes: 21750,
@@ -92,13 +100,14 @@ export const DEMO_COPROPRIETES: CoproprieteDemo[] = [
     ordonnance: '05/11/2024',
     dureeMois: 18,
     echeance: '05/05/2026',
-    statut: 'Prorogation demandée',
-    pill: 'rust',
+    statut: 'En gestion',
+    pill: 'sage',
     budget: 96000,
     depense: 88200,
     impayes: 34800,
     fondsTravaux: 2100,
     notifOrdonnance: 'Effectuée',
+    prorogationDemandeeLe: '20/04/2026',
   },
   {
     id: 'C4',
@@ -113,8 +122,8 @@ export const DEMO_COPROPRIETES: CoproprieteDemo[] = [
     ordonnance: '28/04/2026',
     dureeMois: 9,
     echeance: '28/01/2027',
-    statut: 'Notification en cours',
-    pill: 'gold',
+    statut: 'En gestion',
+    pill: 'sage',
     budget: 54000,
     depense: 9800,
     impayes: 0,

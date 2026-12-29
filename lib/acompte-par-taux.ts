@@ -17,6 +17,7 @@ import { toCents } from '@/lib/money'
 import { appliquerRemiseGlobale, lireRemise, montantNetLigne, type LigneRemisable } from '@/lib/remise-commerciale'
 import { getMentionLegale, type TvaLocale, type TvaRegime } from '@/lib/tva-calculator'
 import { traducteurDevisBtp } from '@/lib/devis-btp-traduction'
+import { formaterDateCourte } from '@/lib/dates/date-courte'
 
 type DocumentLike = Record<string, unknown>
 type LigneLike = Record<string, unknown>
@@ -222,11 +223,8 @@ export function formaterMontantCents(cents: number): string {
   return `${cents < 0 ? '-' : ''}${euros},${String(absolu % 100).padStart(2, '0')}`
 }
 
-/** « 2026-09-12 » (ou date ISO complète) → « 12/09/2026 » ; chaîne vide si la date est absente. */
-export function formaterDateCourte(date: unknown): string {
-  const correspondance = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(date || ''))
-  return correspondance ? `${correspondance[3]}/${correspondance[2]}/${correspondance[1]}` : ''
-}
+/** « 2026-09-12 » (ou date ISO complète) → « 12/09/2026 » : lib/dates/date-courte.ts, réexporté ici pour les appelants. */
+export { formaterDateCourte }
 
 /** Référence du document parent : « Devis n° DEV-2026-009 du 12/09/2026 ». */
 function referenceParent(parent: DocumentLike, locale: TvaLocale): string {
@@ -322,10 +320,16 @@ export function buildAcompteParTauxPrefill(
   const notes = locale === 'pt'
     ? `Adiantamento de ${pourcentage} % (n.º ${params.ordre} de ${params.total}) por conta ${estDevis ? 'do' : 'da'} ${referenceMinuscule}. Vencimento: ${traducteurDevisBtp('pt')(params.declencheur)}.`
     : `Acompte de ${pourcentage} % (n° ${params.ordre} sur ${params.total}) sur ${estDevis ? 'le' : 'la'} ${referenceMinuscule}. Échéance : ${params.declencheur}.`
+  const aujourdHui = dateDuJourLocale()
   return {
     ...buildAcomptePrefill(parent, { ...params, percentage: pourcentageArrondi }),
     // Date d'émission dans le fuseau du poste, comme la facture émise directement.
-    docDate: dateDuJourLocale(),
+    docDate: aujourdHui,
+    // Acompte tiré d'un devis : date de prestation = jour d'émission, comme la facture finale (lib/facture-depuis-devis.ts).
+    // Sans cela, buildAcomptePrefill recopie celle du devis, c'est-à-dire le DÉBUT du chantier (« Início da obra »),
+    // postérieur à l'acompte encaissé (décision de Frédéric du 02/12/2026). Acompte tiré d'une facture : la date des
+    // travaux de cette facture est gardée.
+    ...(estDevis ? { prestationDate: aujourdHui } : {}),
     lines: buildAcompteLinesParTaux(parent, pourcentageArrondi, options),
     laborLines: undefined,
     materialLines: [],

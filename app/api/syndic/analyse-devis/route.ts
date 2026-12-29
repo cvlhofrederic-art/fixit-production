@@ -6,6 +6,7 @@ import { callClaudeWithRetry, hasAnthropicKey } from '@/lib/claude'
 import { CEREBRAS_API_URL, CEREBRAS_MODEL_PRIMARY, GROQ_API_URL, GROQ_MODEL_PRIMARY } from '@/lib/constants'
 import { parametresRaisonnement } from '@/lib/ai/raisonnement'
 import { calculateScores, type AnalyseScores } from '@/lib/analyse-devis-scoring'
+import { IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
 import { logger } from '@/lib/logger'
 import { getSecret } from '@/lib/env'
 
@@ -140,7 +141,7 @@ Verificar a presença das menções obrigatórias segundo a legislação portugu
 - Número de NIPC (Pessoa Coletiva) ou NIF (Empresário em Nome Individual)
 - Número de matrícula na Conservatória do Registo Comercial
 - Código de Atividade Económica (CAE) adequado às obras
-- Alvará de construção (Lei 41/2015) — obrigatório para obras > 16.750 € ou trabalhos especializados
+- Alvará ou certificado de empreiteiro : ${TITULO_EMPREITEIRO_PT}
 - Seguro de responsabilidade civil profissional (recomendado, não obrigatório por lei mas exigível pelo condomínio)
 - Garantia legal de 5 anos para obras de construção/reabilitação (DL 67/2003, art. 5º) — equivalente português da garantia décennale
 - Garantia de bom funcionamento de 2 anos para equipamentos (DL 67/2003)
@@ -149,10 +150,11 @@ Verificar a presença das menções obrigatórias segundo a legislação portugu
 - Para faturas: ATCUD (Código Único de Documento, Portaria 195/2020), exportação SAF-T PT (DL 28/2019)
 - Designação precisa dos trabalhos (natureza, quantidade, unidade)
 - Preços unitários (com indicação se com ou sem IVA), taxa de IVA aplicável
-- IVA Portugal 2024-2025 :
+- IVA Portugal :
   - 23% (taxa normal continente, 22% Açores, 18% Madeira)
   - 13% (taxa intermédia)
-  - 6% (taxa reduzida — obras de reabilitação em prédios > 30 anos ou em ARU/Áreas de Reabilitação Urbana — Lei 8/2022)
+  - 6% (taxa reduzida)
+  - Nas obras : ${IVA_OBRAS_PT}
 - Prazo de execução das obras
 - Condições de pagamento (entrada/sinal, prestações)
 - Validade do orçamento (Código Civil art. 224º)
@@ -165,15 +167,15 @@ Na secção ❌ MENÇÕES EM FALTA, inclui APENAS itens efetivamente obrigatóri
 
 a) **ENI / Trabalhador independente** (NIF pessoa singular 1XX/2XX, menções "Recibos verdes" ou "Trabalhador independente") :
    - NÃO tem matrícula na Conservatória do Registo Comercial (só sociedades com NIPC 5XX XXX XXX).
-   - NÃO precisa de alvará se montante < 16 750 € e obra não especializada.
+   - Para fazer obras, precisa de alvará ou certificado do IMPIC, como uma sociedade.
    - Seguro RC profissional : recomendado mas NÃO obrigatório por lei — se ausente, assinalar como recomendação, não como falha obrigatória.
 
 b) **Orçamento (não fatura)** :
    - ATCUD (Portaria 195/2020) — NÃO aplicável, só faturas. NÃO mencionar.
    - SAF-T PT (DL 28/2019) — NÃO aplicável, só faturas. NÃO mencionar.
 
-c) **Montante < 16 750 € e obra não especializada** (instalações simples, motorizações de portões, canalizações, pintura, serralharia ligeira) :
-   - Alvará de construção (Lei 41/2015) — NÃO obrigatório. NÃO mencionar.
+c) **Serviços que não são obras** (limpeza das partes comuns, manutenção de jardins, desinfestação, vigilância, manutenção corrente de caldeiras ou ar condicionado, manutenção ou reparação de elevadores por empresa inscrita na DGEG, fornecimento de bens que não ficam integrados no imóvel) :
+   - Alvará ou certificado do IMPIC — NÃO aplicável. NÃO mencionar.
 
 **2. ANÁLISE DOS PREÇOS & BENCHMARK MERCADO PORTUGAL 2024-2025**
 
@@ -217,9 +219,9 @@ ALVENARIA :
 **3. DETEÇÃO DE RISCOS JURÍDICOS (PORTUGAL)**
 - Preço excessivo (> 30%) → faturação abusiva
 - Menções obrigatórias em falta → orçamento juridicamente inválido
-- Sem alvará para obras > 16.750 € → trabalho ilegal (Lei 41/2015) — risco MAIOR
+- Obra sem alvará nem certificado do IMPIC → atividade ilegal (Lei 41/2015) — risco MAIOR. Se o documento não indicar o número, pedir o número e confirmar a empresa no site do IMPIC antes de recusar : nas obras sem licença nem comunicação prévia, é o dono da obra que verifica o título e guarda a prova (art. 29.º)
 - Sem garantia de 5 anos (DL 67/2003) → risco em caso de defeito de construção
-- IVA incorreto (23% aplicado em vez de 6% para reabilitação em ARU) → sobrefaturação
+- IVA incorreto : 23% numa obra com direito a 6% → sobrefaturação ; 6% fora dos casos acima → imposto em falta
 - Condições abusivas (sinal > 30%) → DL 67/2003 art. 4º
 - Sem ATCUD numa fatura emitida em 2024+ → não conformidade fiscal (Portaria 195/2020) — SÓ faturas, nunca orçamentos
 
@@ -507,11 +509,11 @@ Responde APENAS com um objeto JSON válido, sem texto antes ou depois, sem markd
 - "tva_taux" → a taxa de IVA aplicada (23, 13, 6 para continente, ou 22, 13, 5 Açores, ou 18, 9, 4 Madeira)
 - "montant_ht" → o montante sem IVA (em PT diz-se "valor sem IVA")
 - "montant_ttc" → o montante com IVA
-- "mentions_presentes" / "mentions_manquantes" devem usar os termos portugueses : "NIPC", "NIF", "IVA", "Alvará", "ATCUD", "Garantia legal DL 84/2021", "Garantia 5 anos DL 67/2003", "Seguro RC", "CAE", "Matrícula Conservatória"
+- "mentions_presentes" / "mentions_manquantes" devem usar os termos portugueses : "NIPC", "NIF", "IVA", "Alvará", "Certificado de empreiteiro", "ATCUD", "Garantia legal DL 84/2021", "Garantia 5 anos DL 67/2003", "Seguro RC", "CAE", "Matrícula Conservatória"
   ⚠️ mentions_manquantes : incluir APENAS menções obrigatórias E aplicáveis ao caso :
   - Se orçamento (não fatura) → NÃO incluir ATCUD nem SAF-T.
   - Se ENI/trabalhador independente → NÃO incluir Matrícula Conservatória.
-  - Se montante < 16 750 € e obra simples → NÃO incluir Alvará.
+  - Se não houver obras (travaux_batiment = false) → NÃO incluir Alvará nem Certificado de empreiteiro.
 
 Campos a extrair :
 {
@@ -520,6 +522,7 @@ Campos a extrair :
   "artisan_metier": "área de atividade (string, ex: 'Canalização', 'Eletricidade', '' se não encontrado)",
   "type_document": "devis ou facture ou autre",
   "description_travaux": "descrição curta das obras (string, max 100 chars)",
+  "travaux_batiment": "boolean : true se o documento incluir alguma obra num imóvel (construção, remodelação, reparação, pintura, impermeabilização, instalação de equipamentos integrados no imóvel, demolição) ; false se só tiver serviços sem obra (limpeza das partes comuns, manutenção de jardins, desinfestação, vigilância, manutenção corrente de caldeiras ou ar condicionado, manutenção ou reparação de elevadores) ou fornecimento de bens que não ficam integrados no imóvel",
   "immeuble": "nome ou morada do local de intervenção (string, '' se não encontrado)",
   "prestations": [
     { "designation": "nome da prestação", "type": "prestation|description|etape", "quantite": 1, "unite": "u/m²/h/ml/forfait", "prix_unitaire_ht": 0, "total_ht": 0 }

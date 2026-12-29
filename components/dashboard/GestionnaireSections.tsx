@@ -2,6 +2,9 @@
 
 import { useState } from 'react'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
+import { useContrats } from '@/hooks/dashboard/useContrats'
+import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
+import { estContratDeSousTraitance, referenceContrat } from '@/lib/contrats'
 import type { Artisan, Booking } from '@/lib/types'
 
 interface ImmeubleItem {
@@ -12,10 +15,6 @@ interface MissionItem {
   id: string; titre: string; immeuble: string; lot: string; locataire: string; type: string
   priorite: string; description: string; artisan: string; dateIntervention: string; devis: string
   statut: string; createdAt: string
-}
-interface ContratItem {
-  id: string; titre: string; client: string; type: string; dateDebut: string; dateFin: string
-  montant: string; periodicite: string; statut: string; description: string; createdAt: string
 }
 
 /* ========== IMMEUBLES GESTIONNAIRE SECTION ========== */
@@ -306,93 +305,43 @@ export function MissionsGestionnaireSection({ artisan, bookings }: { artisan: Ar
 }
 
 /* ========== CONTRATS SECTION ========== */
+/** Pastilles de statut : couleurs du nouveau design, valeurs du Rétro en repli. Le fond de repli est l'ancien « couleur + '18' »,
+ *  écrit en entier : ce suffixe ajouté à un var() rendrait la couleur invalide. */
+const PASTILLES_STATUT_CONTRAT = {
+  actif: { couleur: 'var(--tv-green, #22c55e)', fond: 'var(--tv-green-light, #22c55e18)' },
+  expire: { couleur: 'var(--tv-red, #ef4444)', fond: 'var(--tv-red-bg, #ef444418)' },
+  autre: { couleur: 'var(--tv-warn, #f59e0b)', fond: 'var(--tv-warn-bg, #f59e0b18)' },
+}
+
 export function ContratsSection({ artisan }: { artisan: Artisan }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const storageKey = `fixit_contrats_${artisan?.id}`
-  const [contrats, setContrats] = useState<ContratItem[]>(() => {
-    try { return JSON.parse(localStorage.getItem(storageKey) || '[]') } catch { return [] }
+  const {
+    contrats, types, periodicites, saisie: form, setSaisie: setForm, creer, pdfEnCours: pdfLoadingId, telechargerPdf: handleDownloadPdf,
+  } = useContrats({
+    artisan,
+    annoncerEchecPdf: raison => alert(t('proDash.gestionnaire.contrats.erreurPdf') + ' : ' + raison),
   })
   const [showModal, setShowModal] = useState(false)
-  const [form, setForm] = useState({ titre: '', client: '', type: t('proDash.gestionnaire.contrats.maintenance'), dateDebut: '', dateFin: '', montant: '', periodicite: t('proDash.gestionnaire.contrats.annuel'), statut: t('proDash.gestionnaire.contrats.actif'), description: '' })
+  useFermetureParEchap(showModal, () => setShowModal(false))
 
   const handleSave = () => {
-    if (!form.titre.trim() && !form.client.trim()) return
-    const c = { id: Date.now().toString(), ...form, createdAt: new Date().toISOString() }
-    const updated = [c, ...contrats]
-    setContrats(updated)
-    localStorage.setItem(storageKey, JSON.stringify(updated))
-    setShowModal(false)
-    setForm({ titre: '', client: '', type: t('proDash.gestionnaire.contrats.maintenance'), dateDebut: '', dateFin: '', montant: '', periodicite: t('proDash.gestionnaire.contrats.annuel'), statut: t('proDash.gestionnaire.contrats.actif'), description: '' })
+    if (creer()) setShowModal(false)
   }
 
   const actifLabel = t('proDash.gestionnaire.contrats.actif')
   const expireLabel = t('proDash.gestionnaire.contrats.expireStat')
-  const STATUS_COLORS: Record<string, string> = {}
-  STATUS_COLORS[actifLabel] = 'bg-green-100 text-green-700'
-  STATUS_COLORS[expireLabel] = 'bg-red-100 text-red-700'
-  STATUS_COLORS[t('proDash.gestionnaire.contrats.enRenouvellement')] = 'bg-orange-100 text-orange-700'
-  STATUS_COLORS[t('proDash.gestionnaire.contrats.suspendu')] = 'bg-gray-100 text-gray-700'
-
-  const expirantBientot = contrats.filter(c => {
-    if (!c.dateFin || c.statut !== actifLabel) return false
-    const diff = (new Date(c.dateFin).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-    return diff > 0 && diff <= 30
-  })
-
-  const nbActifs = contrats.filter(c => c.statut === actifLabel).length
-  const nbExpires = contrats.filter(c => c.statut === expireLabel).length
-  const valeurTotale = contrats.filter(c => c.statut === actifLabel).reduce((s, c) => s + (parseFloat(c.montant) || 0), 0)
+  const pastilleStatut = (statut: string) => {
+    if (statut === actifLabel) return PASTILLES_STATUT_CONTRAT.actif
+    if (statut === expireLabel) return PASTILLES_STATUT_CONTRAT.expire
+    return PASTILLES_STATUT_CONTRAT.autre
+  }
 
   const [tab, setTab] = useState<'all' | 'soustraitance'>('all')
-  const visibleContrats = contrats
-  void tab; void nbActifs; void nbExpires; void valeurTotale; void expirantBientot
-
-  const [pdfLoadingId, setPdfLoadingId] = useState<string | null>(null)
-  const handleDownloadPdf = async (c: ContratItem) => {
-    setPdfLoadingId(c.id)
-    try {
-      const { generateContratPdf } = await import('@/lib/pdf/contrat-generator')
-      const pdf = await generateContratPdf({
-        artisan: {
-          logo_url: artisan?.logo_url || null,
-          nom: artisan?.company_name || artisan?.nom || artisan?.full_name || '—',
-          siret: artisan?.siret || null,
-          adresse: (artisan as unknown as { company_address?: string; address?: string })?.company_address
-            || (artisan as unknown as { address?: string })?.address || null,
-          telephone: artisan?.phone || null,
-          email: artisan?.email || null,
-          insurance_name: artisan?.insurance_name || null,
-          insurance_number: artisan?.insurance_number || null,
-        },
-        client: {
-          nom: c.client || c.titre || '—',
-          adresse: null,
-          telephone: null,
-          email: null,
-          siret: null,
-        },
-        contrat: {
-          numero: `CTR-${c.id.slice(-6).toUpperCase()}`,
-          titre: c.titre || `Contrat de ${c.type || 'prestation'}`,
-          type: c.type || 'Prestation',
-          date_debut: c.dateDebut,
-          date_fin: c.dateFin,
-          montant: c.montant || '',
-          periodicite: c.periodicite || '',
-          statut: c.statut || 'Actif',
-          description: c.description || '',
-          date_emission: c.createdAt ? new Date(c.createdAt) : new Date(),
-        },
-      })
-      pdf.save(`contrat-${c.id.slice(-6)}.pdf`)
-    } catch (err) {
-      console.error('Contrat PDF error:', err)
-      alert(t('proDash.gestionnaire.contrats.erreurPdf') + ' : ' + (err instanceof Error ? err.message : String(err)))
-    } finally {
-      setPdfLoadingId(null)
-    }
-  }
+  // Le filtre « Sous-traitance » ne filtrait rien (défaut du 06/12/2026).
+  // Statut dans la langue de l'écran (son libellé enregistré s'il n'est pas reconnu).
+  const visibleContrats = (tab === 'soustraitance' ? contrats.filter(c => estContratDeSousTraitance(c.type)) : contrats)
+    .map(c => (c.cleStatut ? { ...c, statut: t(`proDash.gestionnaire.contrats.${c.cleStatut}`) } : c))
 
   return (
     <div style={{ width: '100%' }}>
@@ -412,7 +361,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
       </div>
 
       {/* Filtres — spec HTML lignes 1279-1284 (Marchés + Avenants retirés) */}
-      <div style={{ display: 'flex', gap: '.4rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
+      <div className="puces-choix" style={{ display: 'flex', gap: '.4rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
         {([
           { key: 'all' as const, label: t('proDash.gestionnaire.contrats.tous') },
           { key: 'soustraitance' as const, label: t('proDash.gestionnaire.contrats.sousTraitanceFilter') },
@@ -422,6 +371,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
             <button
               key={opt.key}
               onClick={() => setTab(opt.key)}
+              aria-pressed={active}
               className="v5-btn"
               style={{
                 borderRadius: 20,
@@ -436,7 +386,7 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
       </div>
 
       {/* Table — spec HTML lignes 1287-1313 */}
-      <div className="v5-card" style={{ overflow: 'hidden', padding: 0 }}>
+      <div className="v5-card carte-tableau" style={{ overflow: 'hidden', padding: 0 }}>
         <table className="v5-dt" style={{ width: '100%' }}>
           <thead>
             <tr>
@@ -453,9 +403,9 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
             {visibleContrats.length === 0 ? (
               <tr>
                 <td colSpan={7}>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '.6rem', padding: '3rem 2rem', color: '#CCC' }}>
-                    <span style={{ fontSize: 36, opacity: 0.3 }}>📑</span>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: '#BBB' }}>{t('proDash.gestionnaire.contrats.aucunContratTable')}</span>
+                  <div className="etat-vide" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '.6rem', padding: '3rem 2rem', color: '#CCC' }}>
+                    <span className="etat-vide-ic" style={{ fontSize: 36, opacity: 0.3 }}>📑</span>
+                    <span className="etat-vide-t" style={{ fontSize: 13, fontWeight: 600, color: '#BBB' }}>{t('proDash.gestionnaire.contrats.aucunContratTable')}</span>
                     <span style={{ fontSize: 11, color: '#CCC', textAlign: 'center', maxWidth: 260, lineHeight: 1.6 }}>{t('proDash.gestionnaire.contrats.contratsSousTraitanceApparaitront')}</span>
                     <button onClick={() => setShowModal(true)} className="v5-btn v5-btn-p" style={{ marginTop: '.25rem', borderRadius: 20, padding: '6px 18px' }}>{t('proDash.gestionnaire.contrats.creerPremierContrat')}</button>
                   </div>
@@ -463,15 +413,15 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
               </tr>
             ) : (
               visibleContrats.map(c => {
-                const statusColor = c.statut === actifLabel ? '#22c55e' : c.statut === expireLabel ? '#ef4444' : '#f59e0b'
+                const pastille = pastilleStatut(c.statut)
                 return (
                   <tr key={c.id}>
-                    <td style={{ fontWeight: 600 }}>{c.id.slice(-6)}</td>
+                    <td style={{ fontWeight: 600 }}>{referenceContrat(c)}</td>
                     <td>{c.type}</td>
                     <td>{c.titre || c.client}</td>
                     <td>{c.montant ? `${c.montant} €` : '—'}</td>
                     <td>{c.dateDebut || '—'}</td>
-                    <td><span style={{ padding: '2px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: statusColor + '18', color: statusColor }}>{c.statut}</span></td>
+                    <td><span style={{ padding: '2px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: pastille.fond, color: pastille.couleur }}>{c.statut}</span></td>
                     <td>
                       <button
                         onClick={() => handleDownloadPdf(c)}
@@ -492,58 +442,59 @@ export function ContratsSection({ artisan }: { artisan: Artisan }) {
       </div>
 
       {showModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 520, maxHeight: '90vh', overflowY: 'auto' }}>
+        <div className="fen-rapide-voile" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div role="dialog" aria-modal="true" aria-label={t('proDash.gestionnaire.contrats.nouveauContratModal')}
+            style={{ background: '#fff', borderRadius: 12, width: '100%', maxWidth: 520, maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ padding: '20px 24px', borderBottom: '1px solid #e5e7eb' }}>
-              <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>📑 {t('proDash.gestionnaire.contrats.nouveauContratModal')}</h2>
+              <h2 className="fen-rapide-titre" style={{ fontSize: 18, fontWeight: 700, margin: 0 }}><span className="emoji-retro emoji-titre">📑</span> {t('proDash.gestionnaire.contrats.nouveauContratModal')}</h2>
             </div>
             <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>{t('proDash.gestionnaire.contrats.titreContrat')}</label>
-                <input value={form.titre} onChange={e => setForm({...form, titre: e.target.value})} placeholder={t('proDash.gestionnaire.contrats.titrePlaceholder')} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box' }} />
+                <input className="dn-champ" value={form.titre} onChange={e => setForm({...form, titre: e.target.value})} placeholder={t('proDash.gestionnaire.contrats.titrePlaceholder')} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box' }} />
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>{t('proDash.gestionnaire.contrats.clientPrestataire')}</label>
-                  <input value={form.client} onChange={e => setForm({...form, client: e.target.value})} placeholder={t('proDash.gestionnaire.contrats.clientPlaceholder')} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box' }} />
+                  <input className="dn-champ" value={form.client} onChange={e => setForm({...form, client: e.target.value})} placeholder={t('proDash.gestionnaire.contrats.clientPlaceholder')} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box' }} />
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>{t('proDash.gestionnaire.contrats.type')}</label>
-                  <select value={form.type} onChange={e => setForm({...form, type: e.target.value})} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box', background: '#fff' }}>
-                    {[t('proDash.gestionnaire.contrats.maintenance'), t('proDash.gestionnaire.contrats.prestation'), t('proDash.gestionnaire.contrats.location'), t('proDash.gestionnaire.contrats.assurance'), t('proDash.gestionnaire.contrats.autre')].map(tp => <option key={tp}>{tp}</option>)}
+                  <select className="dn-champ" value={form.type} onChange={e => setForm({...form, type: e.target.value})} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box', background: '#fff' }}>
+                    {types.map(tp => <option key={tp}>{tp}</option>)}
                   </select>
                 </div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>{t('proDash.gestionnaire.contrats.montant')}</label>
-                  <input type="number" value={form.montant} onChange={e => setForm({...form, montant: e.target.value})} placeholder="0" style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box' }} />
+                  <input className="dn-champ" type="number" value={form.montant} onChange={e => setForm({...form, montant: e.target.value})} placeholder="0" style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box' }} />
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>{t('proDash.gestionnaire.contrats.periodicite')}</label>
-                  <select value={form.periodicite} onChange={e => setForm({...form, periodicite: e.target.value})} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box', background: '#fff' }}>
-                    {[t('proDash.gestionnaire.contrats.mensuel'), t('proDash.gestionnaire.contrats.trimestriel'), t('proDash.gestionnaire.contrats.annuel'), t('proDash.gestionnaire.contrats.unique')].map(p => <option key={p}>{p}</option>)}
+                  <select className="dn-champ" value={form.periodicite} onChange={e => setForm({...form, periodicite: e.target.value})} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box', background: '#fff' }}>
+                    {periodicites.map(p => <option key={p}>{p}</option>)}
                   </select>
                 </div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>{t('proDash.gestionnaire.contrats.dateDebut')}</label>
-                  <input type="date" value={form.dateDebut} onChange={e => setForm({...form, dateDebut: e.target.value})} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box' }} />
+                  <input className="dn-champ" type="date" value={form.dateDebut} onChange={e => setForm({...form, dateDebut: e.target.value})} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box' }} />
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>{t('proDash.gestionnaire.contrats.dateFin')}</label>
-                  <input type="date" value={form.dateFin} onChange={e => setForm({...form, dateFin: e.target.value})} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box' }} />
+                  <input className="dn-champ" type="date" value={form.dateFin} onChange={e => setForm({...form, dateFin: e.target.value})} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box' }} />
                 </div>
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>{t('proDash.gestionnaire.contrats.description')}</label>
-                <textarea value={form.description} onChange={e => setForm({...form, description: e.target.value})} rows={3} placeholder={t('proDash.gestionnaire.contrats.descriptionPlaceholder')} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box', resize: 'none' }} />
+                <textarea className="dn-champ" value={form.description} onChange={e => setForm({...form, description: e.target.value})} rows={3} placeholder={t('proDash.gestionnaire.contrats.descriptionPlaceholder')} style={{ width: '100%', padding: '9px 12px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 14, outline: 'none', boxSizing: 'border-box', resize: 'none' }} />
               </div>
             </div>
-            <div style={{ padding: '16px 24px', borderTop: '1px solid #e5e7eb', display: 'flex', gap: 12 }}>
+            <div className="fen-rapide-pied" style={{ padding: '16px 24px', borderTop: '1px solid #e5e7eb', display: 'flex', gap: 12 }}>
               <button onClick={() => setShowModal(false)} style={{ flex: 1, padding: '10px 0', border: '1px solid #d1d5db', borderRadius: 8, fontWeight: 600, fontSize: 14, cursor: 'pointer', background: '#fff', color: '#374151' }}>{t('proDash.gestionnaire.contrats.annuler')}</button>
-              <button onClick={handleSave} style={{ flex: 1, padding: '10px 0', background: '#FFC107', color: '#1a1a1a', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>{t('proDash.gestionnaire.contrats.creerLeContrat')}</button>
+              <button onClick={handleSave} style={{ flex: 1, padding: '10px 0', background: 'var(--tv-primary-fill, #FFC107)', color: '#1a1a1a', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>{t('proDash.gestionnaire.contrats.creerLeContrat')}</button>
             </div>
           </div>
         </div>

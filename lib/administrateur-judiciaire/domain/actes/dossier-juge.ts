@@ -9,6 +9,11 @@ import { badgeStatutEcheance } from '@/lib/administrateur-judiciaire/domain/eche
 import type { Fiche360Copropriete } from '@/lib/administrateur-judiciaire/domain/fiche-360'
 import { formatDateOuPoint, formatEuros } from '@/lib/administrateur-judiciaire/domain/format'
 import { LIBELLES_REGIMES, regimeDepuisFondement } from '@/lib/administrateur-judiciaire/domain/fondements'
+import {
+  ARRET_FIN_DE_MISSION,
+  situationProrogation,
+  suiteMissionExpiree,
+} from '@/lib/administrateur-judiciaire/domain/prorogation-mission'
 
 /**
  * Dossier du juge : proposition automatique du document à rédiger (Mode IA), rapport au tribunal et aide-mémoire
@@ -25,7 +30,10 @@ export interface PropositionDocumentJuge {
   type: TypeDocumentJuge
   /** Dans l'ordre où les règles les ont retenus. */
   objectifs: ObjectifDemandeJuge[]
-  /** 12 mois en régime art. 29-1, 6 sinon ; null si aucune prorogation n'est proposée. */
+  /**
+   * 12 mois en régime art. 29-1, 6 sinon ; null si aucune prorogation n'est proposée. Durées proposées, sans minimum
+   * légal : le minimum de douze mois de l'art. 29-1 vaut pour la décision de désignation (décision du 16/12/2026).
+   */
   dureeProrogation: number | null
   /** Raisons de la proposition, affichées dans l'encadré « Analyse du dossier ». */
   motifs: string[]
@@ -47,6 +55,9 @@ const dateSeulement = (valeur: Date | string): Date | null => (valeur instanceof
  * rapport intermédiaire art. 29-1 dû sous 60 jours ; fin de mission sous 60 jours ou dépassée (prorogation) ;
  * convocation de l'AG (syndic judiciaire) échue ; redressement ; obligations échues ; rémunération si la mission
  * a expiré ; à défaut, rapport d'étape sans demande particulière.
+ * Décision du 08/12/2026, vérification de droit : quand une requête en prorogation est datée (déposée au greffe,
+ * Mandat.prorogationDemandeeLe), elle attend son ordonnance : aucune nouvelle requête n'est proposée, le motif dit où en
+ * est la requête (domain/prorogation-mission.ts).
  */
 export function proposerDocumentJuge(
   fiche: Fiche360Copropriete,
@@ -75,20 +86,26 @@ export function proposerDocumentJuge(
 
   // joursAvantFin non nul implique finMission non nul.
   if (finMission && joursAvantFin != null && joursAvantFin <= 60) {
-    if (type !== 'rapport_intermediaire') type = 'requete_prorogation'
-    objectifs.add('prorogation')
-    motifs.push(
-      joursAvantFin < 0
-        ? `Mission expirée depuis ${-joursAvantFin} j : sans prorogation, elle a cessé à la date fixée (Cass. 3e civ., 14 janv. 2016).`
-        : `Mission expirant dans ${joursAvantFin} j : la prorogation doit être demandée avant le ${dateIsoVersFr(finMission)}.`,
-    )
+    const requete = situationProrogation(vue),
+      requeteDatee = requete.cas !== 'sans_requete'
+    if (!requeteDatee) {
+      if (type !== 'rapport_intermediaire') type = 'requete_prorogation'
+      objectifs.add('prorogation')
+    }
+    const suite = requeteDatee
+      ? suiteMissionExpiree(requete)
+      : `la requête en prorogation doit être déposée au greffe avant le ${dateIsoVersFr(finMission)}`
+    if (joursAvantFin >= 0) motifs.push(`Mission expirant dans ${joursAvantFin} j : ${suite}.`)
+    else {
+      const expiree = `Mission expirée depuis ${-joursAvantFin} j : sans prorogation ou renouvellement par le juge, elle a cessé à la date fixée (${ARRET_FIN_DE_MISSION})`
+      motifs.push(requeteDatee ? `${expiree} ; ${suite}.` : `${expiree}.`)
+    }
   }
 
   const dureeProrogation = objectifs.has('prorogation') ? (regime === 'ap291' ? 12 : 6) : null
-  if (dureeProrogation)
-    motifs.push(
-      `Durée proposée : ${dureeProrogation} mois${regime === 'ap291' ? " (minimum légal pour l'art. 29-1)" : ''}.`,
-    )
+  // Décision du 16/12/2026, vérification de droit : le minimum de douze mois de l'art. 29-1 vaut pour la décision de
+  // désignation ; aucun texte ne fixe de durée minimale à une prorogation (« la prolonger », même alinéa).
+  if (dureeProrogation) motifs.push(`Durée proposée : ${dureeProrogation} mois.`)
 
   const convocationAg = echeances.find((echeance) => echeance.regleId === 'convocation-ag-sj')
   if (
@@ -266,8 +283,10 @@ export function composerRapportJuge(fiche: Fiche360Copropriete, referenceIso: st
       li: `${dateIsoVersFr(evenement.date)} · ${evenement.libelle}`,
     }),
   )
+  // Phrase commune à tous les régimes, donc sans « au barème » : l'arrêté du 8 octobre 2015 ne vaut que pour l'art. 29-1 et
+  // le mandataire ad hoc (texte-remuneration-mandat.ts).
   lignes.push(
-    'Non couvert par ce rapport, faute de données enregistrées : comptes bancaires et rapprochements, procédures en cours, sinistres, honoraires et frais (taxation au barème à établir séparément).',
+    'Non couvert par ce rapport, faute de données enregistrées : comptes bancaires et rapprochements, procédures en cours, sinistres, honoraires et frais (rémunération à établir séparément).',
   )
   return lignes
 }
@@ -340,7 +359,7 @@ export function composerAideMemoireAudience(fiche: Fiche360Copropriete, referenc
     )
       ? [
           {
-            li: 'Prorogation de la mission : la date fixée est dépassée, la mission cesse à cette date sans prorogation (Cass. 3e civ., 14 janv. 2016).',
+            li: `Prorogation de la mission : la date fixée est dépassée, la mission cesse à cette date sans prorogation ou renouvellement par le juge (${ARRET_FIN_DE_MISSION}).`,
           },
         ]
       : []),
@@ -352,7 +371,7 @@ export function composerAideMemoireAudience(fiche: Fiche360Copropriete, referenc
         ]
       : []),
     {
-      li: 'Honoraires et frais : état à soumettre séparément, au barème applicable.',
+      li: 'Honoraires et frais : état à soumettre séparément.',
     },
   ]
 }

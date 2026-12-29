@@ -2,22 +2,24 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { SERVICES, CITIES } from '@/lib/data/seo-pages-data'
 import { PHONE_PT } from '@/lib/constants'
+import { terminaNoPlural } from '@/lib/seo/pt-pluralize'
 import { grafo, noFilAriane, noWebPage } from '@/lib/seo/pt-schemas'
+import { concelhosDaGrelha, zonaGrelhaCurta } from '@/lib/seo/pt-meta'
 
 // ── Static SEO metadata ──
 // Phase 1 SEO PT : marque une fois (template du layout), pas d'alternate (/fr/urgence/ ne renvoie
 // pas vers cette page). Phase 2 (point 2.2) : page unique du service d'urgence ; les 462 pages
 // /pt/urgencia/{metier}-urgente-{ville}/ répondent 301 (middleware.ts) vers /pt/servicos/{metier}-{ville}/.
-// Cette page lie les 21 hubs métier et les 22 pages ville, plus les 462 pages. Aucun délai ni
+// Cette page lie les 21 hubs métier et les pages ville (23 depuis Ponte de Lima, 06/12/2026), plus la grille. Aucun délai ni
 // horaire annoncé tant que le propriétaire n'a pas fourni de données réelles (règle 0.2).
 export const metadata: Metadata = {
-  title: `Urgências em ${CITIES.length} concelhos do Porto, Braga e Aveiro`,
+  title: `Urgências: ${zonaGrelhaCurta()}`,
   description:
-    `Urgências de canalizador, eletricista, serralheiro e outros serviços em ${CITIES.length} concelhos do Porto, Braga e Aveiro. Telefone e WhatsApp +351 912 014 971.`,
+    `Urgências de canalizador, eletricista e serralheiro em ${concelhosDaGrelha('curta')}. Telefone e WhatsApp +351 912 014 971.`,
   openGraph: {
-    title: 'Serviços de Urgência : VITFIX',
+    title: 'Serviços de Urgência: VITFIX',
     description:
-      'Urgências de canalizador, eletricista, serralheiro e outros serviços em 22 concelhos dos distritos do Porto, Braga e Aveiro.',
+      `Urgências de canalizador, eletricista, serralheiro e outros serviços em ${concelhosDaGrelha()}.`,
     siteName: 'VITFIX',
     locale: 'pt_PT',
     type: 'website',
@@ -25,9 +27,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Serviços de Urgência : VITFIX',
+    title: 'Serviços de Urgência: VITFIX',
     description:
-      'Urgências de canalizador, eletricista, serralheiro e outros serviços em 22 concelhos dos distritos do Porto, Braga e Aveiro.',
+      `Urgências de canalizador, eletricista, serralheiro e outros serviços em ${concelhosDaGrelha()}.`,
     images: ['https://vitfix.io/api/og/?locale=pt'],
   },
   alternates: {
@@ -41,7 +43,7 @@ const STEPS = [
     number: '1',
     icon: '📞',
     title: 'Ligue',
-    description: 'Contacte-nos por telefone ou através do site. Descrevemos a situação e enviamos um profissional imediatamente.',
+    description: 'Contacte-nos por telefone ou através do site. Descreva a situação e enviamos um profissional imediatamente.',
   },
   {
     number: '2',
@@ -64,7 +66,7 @@ export default function UrgenciaHubPage() {
     noWebPage({
       url: 'https://vitfix.io/pt/urgencia/',
       nome: 'Serviços de urgência',
-      descricao: `Urgências de canalizador, eletricista, serralheiro e outros serviços em ${CITIES.length} concelhos do Porto, Braga e Aveiro.`,
+      descricao: `Urgências de canalizador, eletricista, serralheiro e outros serviços em ${concelhosDaGrelha('curta')}.`,
     }),
     noFilAriane([
       { name: 'VITFIX', url: 'https://vitfix.io/pt/' },
@@ -86,7 +88,7 @@ export default function UrgenciaHubPage() {
 
         <div className="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Breadcrumb */}
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-dark/60">
+          <nav aria-label="Trilho de navegação" className="mb-6 text-sm text-dark/60">
             <Link href="/pt/" className="hover:text-yellow transition">VITFIX</Link>
             <span className="mx-2">/</span>
             <span className="text-dark font-medium">Urgência</span>
@@ -98,14 +100,14 @@ export default function UrgenciaHubPage() {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
             </span>
-            <span className="text-red-700">URGÊNCIA, Disponível 24h, 7/7</span>
+            <span className="text-red-700">URGÊNCIA: 24h, 7 dias por semana</span>
           </div>
 
           <h1 className="font-display text-[clamp(2rem,4.5vw,3.2rem)] font-extrabold tracking-tight leading-[1.1] text-dark mb-4">
             Serviços de Urgência
           </h1>
           <p className="text-lg text-dark/70 max-w-2xl mb-8 leading-relaxed">
-            Emergência em casa? Contacte-nos por WhatsApp ou telefone, 24 horas por dia, 7 dias por semana: profissionais verificados em {CITIES.length} concelhos dos distritos do Porto, Braga e Aveiro.
+            Emergência em casa? Contacte-nos por WhatsApp ou telefone, 24 horas por dia, 7 dias por semana: profissionais verificados em {concelhosDaGrelha()}.
           </p>
 
           {/* CTAs */}
@@ -118,7 +120,7 @@ export default function UrgenciaHubPage() {
               style={{ background: '#25D366', boxShadow: '0 6px 20px rgba(37,211,102,0.4)' }}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-              WhatsApp, Resposta imediata
+              WhatsApp: resposta imediata
             </a>
             <a
               href={`tel:${PHONE_PT}`}
@@ -167,7 +169,7 @@ export default function UrgenciaHubPage() {
               >
                 <span className="text-3xl">{service.icon}</span>
                 <div>
-                  <span className="font-display font-bold text-dark text-lg group-hover:text-yellow transition-colors">{service.name} urgente</span>
+                  <span className="font-display font-bold text-dark text-lg group-hover:text-yellow transition-colors">{service.name} {terminaNoPlural(service.name) ? 'urgentes' : 'urgente'}</span>
                   <span className="block text-sm text-text-muted">{CITIES.length} concelhos</span>
                 </div>
               </Link>
@@ -208,7 +210,7 @@ export default function UrgenciaHubPage() {
             Zona de cobertura
           </h2>
           <p className="text-text-muted mb-8 max-w-2xl">
-            Atuamos em {CITIES.length} concelhos dos distritos do Porto, Braga e Aveiro.
+            Atuamos em {concelhosDaGrelha()}.
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
@@ -244,7 +246,7 @@ export default function UrgenciaHubPage() {
             Tem uma emergência? Contacte-nos.
           </h2>
           <p className="text-dark/70 mb-8 max-w-md mx-auto">
-            Profissionais verificados em {CITIES.length} concelhos dos distritos do Porto, Braga e Aveiro. WhatsApp ou telefone, 24h por dia, 7 dias por semana.
+            Profissionais verificados em {concelhosDaGrelha()}. WhatsApp ou telefone, 24h por dia, 7 dias por semana.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <a
@@ -255,7 +257,7 @@ export default function UrgenciaHubPage() {
               style={{ background: '#25D366', boxShadow: '0 6px 24px rgba(37,211,102,0.45)' }}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-              WhatsApp, Resposta imediata
+              WhatsApp: resposta imediata
             </a>
             <a
               href={`tel:${PHONE_PT}`}

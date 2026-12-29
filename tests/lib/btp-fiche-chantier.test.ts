@@ -85,7 +85,7 @@ describe('questions posées', () => {
     const fr = questionRetirerPosition('Villa', false)
     expect(fr).toContain('Retirer la position GPS du chantier « Villa » (le chantier a changé d’endroit) ?')
     expect(fr).toContain('OK : la retirer et enregistrer')
-    expect(fr).toContain('(écran Pointage équipes, onglet Affectations)')
+    expect(fr).toContain('(écran Pointage, onglet Affectations)')
     expect(fr).toContain('L’autre bouton : revenir à la fiche sans rien enregistrer.')
     const pt = questionRetirerPosition('Moradia', true)
     expect(pt).toContain('Retirar a posição GPS da obra « Moradia »')

@@ -19,6 +19,7 @@ const CIBLES = [
   'components/dashboard',
   'components/marches',
   'components/chat/AiChatBot.tsx',
+  'components/common/ReceiptScanner.tsx',
   'hooks/useModulesConfig.ts',
   'hooks/useModuleCategories.ts',
   'hooks/useNotifications.ts',
@@ -29,13 +30,48 @@ const CIBLES = [
   'lib/tva-thresholds.ts',
   'lib/rapport-pdf.ts',
   'lib/chat-parsers.ts',
+  // Types de client de la base clients (24/12/2026), sortis de components/dashboard/ClientsSection.tsx.
+  'lib/base-clients.ts',
   'lib/btp/accueil.ts',
   'lib/btp/fiche-chantier.ts',
+  // Prestations du BTP (24/12/2026) : lots, unités et messages sortis de components/dashboard/PrestationsBTPSection.tsx.
+  'lib/btp/prestations.ts',
+  'hooks/dashboard/usePrestationsBtp.ts',
+  // Écran Obras (26/12/2026) : messages, statuts et libellés sortis de components/dashboard/ChantiersBTPV2.tsx et de ses éditeurs.
+  'lib/btp/saisie-depense-obra.ts',
+  'lib/btp/import-devis-chantier.ts',
+  'lib/btp/documents-chantier.ts',
+  'lib/btp/liste-chantiers.ts',
+  'lib/btp/journee-equipe.ts',
+  'hooks/dashboard/useDocumentsEtEmployes.ts',
+  'hooks/dashboard/useFicheChantier.ts',
   'lib/btp/pointage-regles.ts',
+  // Écran Contabilidade (26/12/2026) : fichier de l'IVA et messages de Léa sortis de components/dashboard/ComptabiliteSection.tsx.
+  'hooks/dashboard/useComptabilite.ts',
+  'hooks/dashboard/useAgentComptable.ts',
+  // Écran Subempreitadas (26/12/2026) : textes sortis de components/dashboard/btp/SousTraitanceDC4Section.tsx.
+  'lib/btp/reponse-appel-offres.ts',
+  'lib/btp/analyse-dce.ts',
+  'lib/btp/resultat-dce.ts',
+  // Écran Orçamentos de fornecedores (26/12/2026) : unités et catégories sorties de components/dashboard/RFQSection.tsx.
+  'lib/btp/demandes-de-prix.ts',
+  // Documents d'obra pour l'équipe (18/12/2026) : libellés des catégories, vus sur le site et dans l'appli Vitfix Equipa.
+  'lib/btp/documents-obra.ts',
+  // Appli Vitfix Equipa (fiche Obra, version 1.1) : ses textes et ses messages d'échec, vus par les salariés.
+  'apps/equipe/src/textes.ts',
+  'apps/equipe/src/erreurs.ts',
   'app/(commun)/pro/dashboard/page.tsx',
   // Conditions d'intervention (délai de visite, début des travaux) : textes PT vus par le client et par le pro.
   'lib/conditions-intervention.ts',
   'components/common/ConditionsInterventionAffichage.tsx',
+  // Messages d'échec des écrans BTP (19/12/2026) : refus de /api/btp et messages du hook des données BTP.
+  'lib/btp/erreurs-base-btp.ts',
+  'lib/hooks/use-btp-data.ts',
+  'app/api/btp/route.ts',
+  // Avertissements de liste incomplète et échecs d'enregistrement des documents d'une société (27/12/2026).
+  'lib/btp/plafonds-lecture.ts',
+  'lib/document-sync.ts',
+  'lib/documents/messages-refus.ts',
 ]
 
 // Hors sujet ou sujets exclus par Frédéric (devis, factures, PDF) : relus à part.
@@ -49,7 +85,15 @@ const IGNORES = [
 ]
 
 // Textes portugais admis malgré une règle, avec la raison.
-const EXCEPTIONS: ReadonlyArray<{ fichier: RegExp; texte: RegExp; raison: string }> = []
+const EXCEPTIONS: ReadonlyArray<{ fichier: RegExp; texte: RegExp; raison: string }> = [
+  // Société française dont l'écran est en portugais (24/12/2026) : ces noms officiels n'ont pas d'équivalent portugais.
+  { fichier: /btp\/SousTraitanceDC4Section\.tsx$/, texte: /^DC4( gerados)?$/, raison: 'formulaire français de sous-traitance' },
+  { fichier: /ajuda\/questions\.ts$/, texte: /(?:^Como preencher um formulário DC4\?|com os elementos do DC4, para assinar\.)$/, raison: 'formulaire français de sous-traitance' },
+  { fichier: /comptabilite-textes-fiscaux\.ts$/, texte: /^URSSAF est\. \(/, raison: 'organisme français des cotisations' },
+  { fichier: /contas\/textes\.ts$/, texte: /^Sem fatura em nome da empresa, a TVA não se recupera/, raison: 'taxe française' },
+  { fichier: /contas\/textes\.ts$/, texte: /^Esta conta não tem comprovativo: .* a URSSAF pode sujeitar/, raison: 'organisme français des cotisations' },
+  { fichier: /reglages-textes-legaux\.ts$/, texte: /^Informações legais \(Kbis\)$/, raison: 'extrait français du registre du commerce' },
+]
 
 const DEFAUTS: ReadonlyArray<[string, RegExp]> = [
   ['espace avant ponctuation', /\S[ \u00a0\u202f]+[:;!?](?=\s|$)/],
@@ -95,7 +139,7 @@ function texteFixe(gabarit: string): string {
 const LITTERAL = String.raw`'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|` + '`(?:[^`\\\\]|\\\\.)*`'
 const LITTERAL_G = new RegExp(LITTERAL, 'g')
 // Condition « portugais » d'un ternaire : isPt, l'alias `pt` (AiChatBot), locale === 'pt'…
-const CONDITION_PT = String.raw`(?:isPt|_isPt|estPt|(?<![\w.$])pt|locale\s*===\s*'pt'|lang\s*===\s*'pt')\s*\?(?!\?)\s*`
+const CONDITION_PT = String.raw`(?:isPt|_isPt|estPt|(?<![\w.$])pt|locale\s*===\s*'pt'|lang(?:ue)?\s*===\s*'pt')\s*\?(?!\?)\s*`
 const MOTIFS_PT = [
   // isPt ? 'texte'
   new RegExp(CONDITION_PT + '(' + LITTERAL + ')', 'g'),
@@ -219,9 +263,36 @@ describe('portugais du tableau de bord pro : branches PT du code', () => {
   })
 })
 
-describe('portugais du tableau de bord pro : locales/pt.json', () => {
-  it('aucune valeur proDash.* fautive', () => {
+// Messages d'échec des écrans BTP (19/12/2026) : chaque texte a sa version portugaise (paire `fr: '…', pt: '…'`),
+// non vide et distincte du français. Avant, une société portugaise lisait sur /pt « Ce chantier ne peut pas être
+// supprimé… » ; ces fichiers n'avaient alors aucune paire. Le nombre de paires relevé le 19/12/2026 sert de minimum :
+// ce test échoue si des messages repassent au français seul ; à ajuster quand un message est retiré ou déplacé exprès.
+// Les constantes typées `Traductions` (tables du module, messages du hook) ne compilent pas sans portugais ; un nouveau
+// `refus('…')` ou `new ErreurEcriture(e, '…')` de la route en français seul n'est vu par aucun garde. La qualité du
+// portugais (typographie, brésilianismes, mots français) est contrôlée plus haut, ces fichiers étant dans CIBLES.
+describe('portugais du tableau de bord pro : messages d’échec des écrans BTP', () => {
+  const PAIRE = new RegExp(String.raw`(?<![\w.$])fr\s*:\s*(` + LITTERAL + String.raw`)\s*,\s*pt\s*:\s*(` + LITTERAL + ')', 'g')
+  /** Texte d'un littéral, sans ses guillemets : `'Erro'` et `"Erro"` sont le même texte. */
+  const texte = (litteral: string) => litteral.slice(1, -1)
+  const MINIMUM: Record<string, number> = { 'lib/btp/erreurs-base-btp.ts': 28, 'lib/hooks/use-btp-data.ts': 7, 'app/api/btp/route.ts': 2 }
+
+  for (const [fichier, minimum] of Object.entries(MINIMUM)) {
+    it(`${fichier} : au moins ${minimum} messages en paires français-portugais, portugais non vide et distinct`, () => {
+      const paires = [...readFileSync(join(RACINE, fichier), 'utf8').matchAll(PAIRE)].map(m => ({ fr: texte(m[1]), pt: texte(m[2]) }))
+      expect(paires.length).toBeGreaterThanOrEqual(minimum)
+      expect(paires.filter(p => p.pt.trim() === '' || p.pt === p.fr)).toEqual([])
+    })
+  }
+})
+
+// Onglet Docs de l'appli des artisans (28/12/2026) : il était presque tout en français. Le reste de `mob` n'est pas contrôlé.
+const ONGLET_DOCS = ['docs', 'report', 'reportText', 'services', 'quickQuote', 'sitePhotos', 'wallet']
+
+describe('portugais du pro : locales/pt.json', () => {
+  it.each(['proDash', ...ONGLET_DOCS.map((groupe) => `mob.${groupe}`)])('aucune valeur %s.* fautive', (racine) => {
     const pt = JSON.parse(readFileSync(join(RACINE, 'locales/pt.json'), 'utf8')) as Record<string, unknown>
+    const groupe = racine.split('.').reduce<unknown>((noeud, cle) => (noeud as Record<string, unknown>)[cle], pt)
+    expect(groupe).toBeTypeOf('object')
     const fautes: string[] = []
     const parcourir = (noeud: unknown, chemin: string) => {
       if (typeof noeud === 'string') {
@@ -230,7 +301,7 @@ describe('portugais du tableau de bord pro : locales/pt.json', () => {
       }
       if (noeud && typeof noeud === 'object') for (const [cle, valeur] of Object.entries(noeud)) parcourir(valeur, `${chemin}.${cle}`)
     }
-    parcourir(pt.proDash, 'proDash')
+    parcourir(groupe, racine)
     expect(fautes).toEqual([])
   })
 })

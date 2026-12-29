@@ -8,7 +8,7 @@ import { CONTACT_EMAIL } from '@/lib/constants'
  * écrit tant que la fiche n'a pas été chargée.
  */
 export function FicheSocieteIndisponible(
-  { isPt, onReessayer, message }: Readonly<{ isPt: boolean; onReessayer: () => void; message?: string }>,
+  { isPt, onReessayer, message, nouveauDesign = false }: Readonly<{ isPt: boolean; onReessayer: () => void; message?: string; nouveauDesign?: boolean }>,
 ) {
   return (
     <div role="alert" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F2F2F0', padding: 16 }}>
@@ -23,10 +23,14 @@ export function FicheSocieteIndisponible(
             ? `A ficha da sua empresa não pôde ser lida (ligação interrompida ou servidor indisponível). Nada foi alterado. Verifique a ligação e tente novamente; se o problema persistir, escreva-nos para ${CONTACT_EMAIL}.`
             : `La fiche de votre société n’a pas pu être lue (connexion interrompue ou serveur indisponible). Rien n’a été modifié. Vérifiez votre connexion puis réessayez ; si le problème persiste, écrivez-nous à ${CONTACT_EMAIL}.`)}
         </p>
+        {/* Nouveau design : bouton principal de la maquette (.btn.btn-y : pilule de 44 px, jaune #FFD200, encre #0D0D0D,
+            14 px, 700). Cette page remplace la racine du tableau de bord : design-nouveau.css ne l'atteint pas. */}
         <button
           type="button"
           onClick={onReessayer}
-          style={{ padding: '10px 18px', borderRadius: 8, border: 'none', background: '#FFC107', color: '#111', cursor: 'pointer', fontSize: 13, fontWeight: 700 }}
+          style={nouveauDesign
+            ? { height: 44, padding: '0 18px', borderRadius: 999, border: 'none', background: '#FFD200', color: '#0D0D0D', cursor: 'pointer', fontSize: 14, fontWeight: 700 }
+            : { padding: '10px 18px', borderRadius: 8, border: 'none', background: '#FFC107', color: '#111', cursor: 'pointer', fontSize: 13, fontWeight: 700 }}
         >
           {isPt ? 'Tentar novamente' : 'Réessayer'}
         </button>

@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
   reponseIA: 'Bonjour.' as string | Error,
   appels: [] as Array<{ messages: Array<{ role: string; content: string }> }>,
   configs: [] as Array<Record<string, unknown>>,
-  contextes: [] as Array<{ agent: string }>,
+  contextes: [] as Array<{ agent: string; contas?: unknown }>,
   agenda: null as string | null | Error,
   lecturesAgenda: [] as unknown[][],
 }))
@@ -34,7 +34,10 @@ vi.mock('@/lib/auth-helpers', async (importOriginal) => ({
 vi.mock('@/lib/supabase-server', () => ({ supabaseAdmin: {} }))
 vi.mock('@/lib/langfuse', () => ({ traceAgent: vi.fn((_p: unknown, fn: () => unknown) => fn()) }))
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }))
-vi.mock('@/lib/btp/perimetre-compte', () => ({ lirePerimetreBtp: vi.fn(async () => h.perimetre) }))
+vi.mock('@/lib/btp/perimetre-compte', async (io) => ({
+  ...(await io<typeof import('@/lib/btp/perimetre-compte')>()),
+  lirePerimetreBtp: vi.fn(async () => h.perimetre),
+}))
 // Agenda de la société lu pour Fixy (lib/btp/agenda-serveur.ts, testé à part dans tests/api/fixy-ai-agenda-btp.test.ts).
 vi.mock('@/lib/btp/agenda-serveur', () => ({
   agendaPourFixy: vi.fn(async (...args: unknown[]) => {
@@ -44,8 +47,8 @@ vi.mock('@/lib/btp/agenda-serveur', () => ({
   }),
 }))
 vi.mock('@/lib/btp/agents/lecture-contexte', () => ({
-  lireContexteAgentBtp: vi.fn(async ({ agent, utilisateur }: { agent: 'fixy' | 'max' | 'lea' | 'alfredo' | 'tempo'; utilisateur?: string }) => {
-    h.contextes.push({ agent })
+  lireContexteAgentBtp: vi.fn(async ({ agent, utilisateur, contas }: { agent: 'fixy' | 'max' | 'lea' | 'alfredo' | 'tempo'; utilisateur?: string; contas?: unknown }) => {
+    h.contextes.push({ agent, contas })
     return construireContexteAgentBtp({
       agent,
       lectures: {
@@ -75,6 +78,9 @@ vi.mock('@/lib/ai/relais', () => ({
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { POST } from '@/app/api/btp/agent/route'
+import { AGENTS_BTP } from '@/lib/btp/agents/agents'
+import { GROQ_MODEL_PRIMARY } from '@/lib/constants'
+import { LEMBRETE_OBRAS_COM_TAXA_PT } from '@/lib/droit-travaux-pt'
 
 const titulaire: PerimetreBtp = { societeId: 'societe-1', titulaire: true, roleEquipe: null, permissions: {}, email: 'gerant@exemple.fr' }
 
@@ -189,11 +195,51 @@ describe('POST /api/btp/agent — réponse', () => {
     expect(h.contextes.map((c) => c.agent)).toEqual(['max', 'lea', 'alfredo', 'tempo'])
   })
 
+  it('contas d’obra dans les dépenses du contexte, comme les écrans : détail avec le module Contas en Complet seulement', async () => {
+    await appeler({ agent: 'lea', message: 'Despesas da obra ?' })
+    // Comptable (module Contas en Complet) puis salarié de bureau à qui le gérant a fermé le détail des contas.
+    h.perimetre = { ...titulaire, titulaire: false, roleEquipe: 'COMPTABLE', permissions: { compta_btp: 'FULL', contas: 'FULL' } }
+    await appeler({ agent: 'lea', message: 'Despesas da obra ?' })
+    h.perimetre = { ...titulaire, titulaire: false, roleEquipe: 'COMPTABLE', permissions: { compta_btp: 'FULL', contas: 'READ' } }
+    await appeler({ agent: 'lea', message: 'Despesas da obra ?' })
+    // super_admin (aucune société BTP à lui) : les dépenses seules.
+    h.user = { ...h.user!, app_metadata: { role: 'super_admin' } }
+    h.perimetre = titulaire
+    await appeler({ agent: 'lea', message: 'Despesas da obra ?' })
+    expect(h.contextes.map((c) => c.contas)).toEqual([{ detail: true }, { detail: true }, { detail: false }, null])
+  })
+
   it('Max : prompt portugais pour locale pt, appel nommé pour les journaux', async () => {
     await appeler({ agent: 'max', message: 'Garantia da obra?', locale: 'pt' })
-    expect(h.configs[0]).toEqual({ contexte: 'btp-agent-max' })
+    expect(h.configs[0]).toMatchObject({ contexte: 'btp-agent-max' })
     expect(h.appels[0].messages[0].content).toContain('És o **Max Expert**')
     expect(h.appels[0].messages[0].content).toContain('português europeu')
+  })
+
+  it('en portugais : rappel des règles des travaux avant la question à Max et à Léa ; ni eux ni Fixy sur le petit modèle de repli', async () => {
+    for (const agent of AGENTS_BTP) await appeler({ agent, message: 'Que IVA ponho na fatura?', locale: 'pt' })
+    const comRappel = `${LEMBRETE_OBRAS_COM_TAXA_PT}\n\nQue IVA ponho na fatura?`
+    const sansPetitModele = { fallbackModel: GROQ_MODEL_PRIMARY }
+    expect(AGENTS_BTP.map((agent, i) => [agent, h.appels[i].messages.at(-1)!.content, h.configs[i]])).toEqual([
+      ['fixy', 'Que IVA ponho na fatura?', { contexte: 'btp-agent-fixy', ...sansPetitModele }],
+      ['max', comRappel, { contexte: 'btp-agent-max', ...sansPetitModele }],
+      ['lea', comRappel, { contexte: 'btp-agent-lea', ...sansPetitModele }],
+      ['alfredo', 'Que IVA ponho na fatura?', { contexte: 'btp-agent-alfredo' }],
+      ['tempo', 'Que IVA ponho na fatura?', { contexte: 'btp-agent-tempo' }],
+    ])
+  })
+
+  it('question en portugais : adresse e-mail masquée, même derrière le rappel', async () => {
+    await appeler({ agent: 'lea', message: 'Que IVA ponho na fatura de cliente@exemple.fr?', locale: 'pt' })
+    const [rappel, question] = h.appels[0].messages.at(-1)!.content.split('\n\n')
+    expect(rappel).toBe(LEMBRETE_OBRAS_COM_TAXA_PT)
+    expect(question).toMatch(/^Que IVA ponho na fatura de <email:[a-f0-9]{8}>\?$/)
+  })
+
+  it('en français : la question telle quelle, réglages par défaut', async () => {
+    for (const agent of AGENTS_BTP) await appeler({ agent, message: 'Quelle TVA ?', locale: 'fr' })
+    expect(h.appels.map((a) => a.messages.at(-1)!.content)).toEqual(AGENTS_BTP.map(() => 'Quelle TVA ?'))
+    expect(h.configs).toEqual(AGENTS_BTP.map((agent) => ({ contexte: `btp-agent-${agent}` })))
   })
 
   it('action seule, sans texte : message par défaut', async () => {

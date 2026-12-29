@@ -38,7 +38,7 @@ type TextesCode = {
   roles: Record<string, string>
   /**
    * Page dont la langue n'est pas celle des messages de la route (en français) : texte de chaque refus reconnu (dont celui
-   * d'un compte AJ Signalement géré par son cabinet, demande_au_cabinet), et texte de tout autre échec. Absent : le
+   * d'un compte Vitfix Signal géré par son cabinet, demande_au_cabinet), et texte de tout autre échec. Absent : le
    * message de la route est affiché tel quel.
    */
   refus?: Readonly<Record<CodeRefus | 'demande_au_cabinet' | 'autre', string>>
@@ -67,7 +67,7 @@ const TEXTES_CODE: Record<VarianteMesDonnees, TextesCode> = {
       fichiers_non_verifies: 'Your files could not be checked and no data has been erased: try again in a few minutes or contact support.',
       suppression_en_ligne_fermee: 'Online deletion is not available for this account and no data has been erased: contact support to delete your account.',
       suppression_non_confirmee: 'We could not confirm that your account was deleted: it may already have been. Contact support, who will check and complete the deletion if needed.',
-      demande_au_cabinet: 'Your AJ Signalement account is managed by your employer: send your request to the firm.',
+      demande_au_cabinet: 'Your Vitfix Signal account is managed by your employer: send your request to the firm.',
       autre: 'Error while deleting your account.',
     },
   },
@@ -91,14 +91,14 @@ const TEXTES_PT: TextesCode = {
     fichiers_non_verifies: 'Não foi possível verificar os seus ficheiros e nenhum dado foi apagado: tente novamente dentro de alguns minutos ou contacte o suporte.',
     suppression_en_ligne_fermee: 'A eliminação online não está disponível para esta conta e nenhum dado foi apagado: contacte o suporte para eliminar a sua conta.',
     suppression_non_confirmee: 'Não foi possível confirmar a eliminação da sua conta: pode já ter sido concluída. Contacte o suporte, que verifica e conclui a eliminação, se necessário.',
-    demande_au_cabinet: 'A sua conta AJ Signalement é gerida pela sua entidade empregadora: dirija o pedido ao gabinete.',
+    demande_au_cabinet: 'A sua conta Vitfix Signal é gerida pela sua entidade empregadora: dirija o pedido ao gabinete.',
     autre: 'Erro ao eliminar a conta.',
   },
 }
 
 /**
  * Message d'un refus de la route : texte de la langue de la page pour un refus reconnu (sinon son texte « autre »), ou
- * le message de la route. Compte AJ Signalement géré par son cabinet (403) : la route met son code dans « error », sans
+ * le message de la route. Compte Vitfix Signal géré par son cabinet (403) : la route met son code dans « error », sans
  * « code », et son texte (en français) dans « message » ; il est lu avant la table des refus, qui le rendrait « autre ».
  */
 function messageRefus(corps: unknown, textes: TextesCode): string {

@@ -1,7 +1,7 @@
 // tests/lib/suppression-compte-fichiers.test.ts
 //
 // lib/suppression-compte-fichiers.ts seul, devant le stockage simulé (tests/helpers/stockage-simule.ts) et la base
-// simulée (tests/helpers/aj-signalement-base.ts) : fichiers d'un compte relevés avant sa suppression, puis effacés
+// simulée (tests/helpers/vitfixsignal-base.ts) : fichiers d'un compte relevés avant sa suppression, puis effacés
 // (DELETE /api/user/delete-account, 27/11/2026, puis relectures adverses du même jour).
 // - dossiersDuCompte : les dossiers où seul le serveur écrit pour le compte, dans les trois seaux de dépôt, et son index
 //   du suivi GPS ; tout dossier que /api/upload, les routes d'inscription, /api/artisan-photos et /api/save-logo peuvent
@@ -37,7 +37,7 @@ const M = await import('@/lib/suppression-compte-fichiers')
 const { DOSSIERS_PROPRIETAIRE, DOSSIERS_RACINE, SEAUX_DEPOT } = await import('@/lib/storage/dossiers-depot')
 const { StoragePathError } = await import('@/lib/security/storage-path')
 const { appelsStockageQr, clientStockageQr, erreurTelechargementAbsentQr, objetsQr, poserObjetQr, reinitialiserStockageQr, stockageQr } = await import('../helpers/stockage-simule')
-const { baseQr } = await import('../helpers/aj-signalement-base')
+const { baseQr } = await import('../helpers/vitfixsignal-base')
 const { COLONNES_PROFILES_ARTISAN_PRODUCTION } = await import('../helpers/colonnes-profiles-artisan')
 
 const U = '0a000000-0000-4000-8000-000000000001'
@@ -125,6 +125,19 @@ describe('dossiersDuCompte', () => {
     expect(dossiers.filter((d) => d.includes(F))).toEqual([])
     // Le même compte, titulaire : ses dépôts de logo et de photo sont à lui.
     expect(cles(M.dossiersDuCompte({ userId: U, ficheId: null, sousCompteSociete: false }))).toContain(`${PP}/logos/${U}`)
+  })
+
+  it.each([
+    // Fiches de paie, contrats et documents de l'entreprise sont rangés sous l'identifiant de la société.
+    ['documents des salariés', 'documents-salaries'],
+    // Justificatifs des contas de l'équipe (talões, recibos), rangés {société}/{conta}_….
+    ['justificatifs des contas', 'contas-btp'],
+    // Documents d'obra pour l'équipe (18/12/2026), rangés {société}/{obra}_….
+    ['documents d’obra pour l’équipe', 'documents-obra'],
+  ])('%s : le dossier de la société, jamais celui d’un sous-compte', (_, seau) => {
+    expect(cles(M.dossiersDuCompte({ userId: U, ficheId: F, sousCompteSociete: false }))).toContain(`${seau}/${U}`)
+    // Un salarié qui supprime son compte n'efface pas les pièces que son employeur doit conserver.
+    expect(cles(M.dossiersDuCompte({ userId: U, ficheId: null, sousCompteSociete: true })).filter(d => d.startsWith(`${seau}/`))).toEqual([])
   })
 
   it('sous-compte qui a SA fiche : il n’écrit que sur elle, ses dépôts de logo et de photo sont les siens', () => {
@@ -285,7 +298,8 @@ describe('releverFichiersDuCompte', () => {
   })
 
   describe('suivi GPS : par l’index du compte seulement', () => {
-    const jeton = (i: number) => `TRK-MIH2K${String(i).padStart(3, '0')}-AB12`
+    // Format émis (lib/security/tracking-token.ts) : « TRK- » puis 32 caractères hexadécimaux.
+    const jeton = (i: number) => `TRK-${String(i).padStart(32, '0')}`
     const session = (proprietaire?: string) => JSON.stringify({ token: 'TRK', lat: 48.85, lng: 2.35, ...(proprietaire ? { artisan_user_id: proprietaire } : {}) })
     const ilYA = (jours: number) => new Date(Date.now() - jours * 86_400_000).toISOString()
 
@@ -329,7 +343,7 @@ describe('releverFichiersDuCompte', () => {
       const releve = await relever(ARTISAN, budget)
       expect(appelsStockageQr('download')).toHaveLength(2)
       expect(releve.suiviNonVerifie).toHaveLength(3)
-      expect(releve.suiviNonVerifie.every((c) => /^tracking\/TRK-MIH2K00\d-AB12\.json$/.test(c))).toBe(true)
+      expect(releve.suiviNonVerifie.every((c) => /^tracking\/TRK-0{31}\d\.json$/.test(c))).toBe(true)
       const lues = aEffacer(releve, SUIVI).filter((c) => c.endsWith('.json')).map((c) => c.slice(0, -'.json'.length))
       expect(lues).toHaveLength(2)
       // Seules les entrées des deux sessions lues sont relevées.

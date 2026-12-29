@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { ConfirmationNomsProvider } from '@/components/administrateur-judiciaire/ia/ConfirmationNoms'
 import { useFixy } from '@/components/administrateur-judiciaire/modules/agents-ia/fixy/useFixy'
 import { TableauDeBordModule } from '@/components/administrateur-judiciaire/modules/mandat/TableauDeBordModule'
 import { REGISTRE_ECRANS, statutEcran } from '@/components/administrateur-judiciaire/modules/registry'
@@ -21,20 +22,21 @@ import {
 import { naviguerVers, routeCourante } from '@/components/administrateur-judiciaire/shell/navigation'
 import { RoleCabinetContext } from '@/components/administrateur-judiciaire/shell/RoleCabinetContext'
 import { SelecteurCoproGlobal } from '@/components/administrateur-judiciaire/shell/SelecteurCoproGlobal'
-import { surActivationClavier } from '@/components/administrateur-judiciaire/ui/clavier'
+import { SELECTEUR_FOCUSABLES, surActivationClavier } from '@/components/administrateur-judiciaire/ui/clavier'
 import { champCoproprieteChoisie, useCoproChoisie } from '@/components/administrateur-judiciaire/ui/copro-choisie'
 import { FormModal, type ChampFormModal } from '@/components/administrateur-judiciaire/ui/FormModal'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { marquerNotificationLiaisonVue, marquerVuParAj } from '@/lib/liaison-copro-aj/stockage'
 import LienPanneauAdmin from '@/components/common/LienPanneauAdmin'
-import LienAjSignalement from '@/components/common/LienAjSignalement'
+import LienVitfixSignal from '@/components/common/LienVitfixSignal'
 import {
   useDonneesCadre,
   useNomsCoproprietesSelonMode,
   useNomsPrestatairesSelonMode,
 } from '@/lib/administrateur-judiciaire/db/hooks'
 import { useIndexRecherche } from '@/lib/administrateur-judiciaire/db/use-index-recherche'
+import { fermerSession } from '@/lib/administrateur-judiciaire/deconnexion'
 import { NOTIFICATIONS_LUES_INITIALES_DEMO } from '@/lib/administrateur-judiciaire/donnees-selon-mode'
 import {
   rechercherDansIndex,
@@ -211,6 +213,12 @@ export function scorerModule(libelle: string, section: string, requete: string):
   return trouves === requete.length ? 100 : 0
 }
 
+/** « Déconnexion » passe après tout le reste tant que son libellé n'est pas tapé en entier : « déc » puis Entrée ne ferme pas la session. */
+function scoreDansPalette(module: { id: string; label: string; section: string }, requete: string): number {
+  const score = scorerModule(module.label, module.section, requete)
+  return module.id === 'logout' && score < 1e3 ? Math.min(score, 1) : score
+}
+
 /**
  * Éléments de la palette. Avec une requête (déjà réduite et en minuscules) : modules notés et 14 entrées de l'index au
  * plus, triés par score décroissant (tri stable), 18 au plus. Sans requête : récents, favoris hors récents, puis modules
@@ -226,7 +234,7 @@ export function construireElementsPalette(
   if (requete) {
     const modules = MODULES_PALETTE.map((module) => ({
       ...module,
-      _s: scorerModule(module.label, module.section, requete),
+      _s: scoreDansPalette(module, requete),
       _group: 'modules',
     })).filter((module) => module._s > 0)
     const entreesIndex = rechercherDansIndex(index, requete, 14).map((entree) => ({
@@ -581,12 +589,22 @@ export function Shell() {
   }, [route])
 
   useEffect(() => {
-    // Menu refermé avec le focus dedans : le menu fermé est masqué (visibility:hidden, aj-correctifs.css) et le focus
-    // tomberait sur le document ; il revient au bouton ☰. Déclaré après l'effet de la palette : si elle se referme en
-    // même temps, le focus qu'elle vient de rendre à un élément du menu est repris ici. Pas de déplacement à l'ouverture.
+    // Menu ouvert : le focus va sur la première entrée de navigation visible (un groupe replié n'affiche que son
+    // titre), sinon sur le premier élément du menu qui le reçoit (décision du 27/11/2026 du référent métier, point 1
+    // de la page de #842). Menu refermé avec le focus dedans, ou déjà perdu sur la page (élément devenu masqué) : le menu
+    // fermé est masqué (visibility:hidden, aj-correctifs.css) et le focus tomberait sur le document ; il revient au bouton
+    // ☰. Déclaré après l'effet de la palette : si elle se referme en même temps, le focus qu'elle vient de rendre à un
+    // élément du menu est repris ici.
     const etaitOuvert = menuEtaitOuvertRef.current
     menuEtaitOuvertRef.current = menuMobileOuvert
-    if (etaitOuvert && !menuMobileOuvert && menuRef.current?.contains(document.activeElement)) boutonMenuRef.current?.focus()
+    const menu = menuRef.current
+    if (!etaitOuvert && menuMobileOuvert) {
+      const cible =
+        menu?.querySelector<HTMLElement>('.nav-group:not(.collapsed) .nav-item') ?? menu?.querySelector<HTMLElement>(SELECTEUR_FOCUSABLES)
+      cible?.focus()
+    } else if (etaitOuvert && !menuMobileOuvert && (menu?.contains(document.activeElement) || document.activeElement === document.body)) {
+      boutonMenuRef.current?.focus()
+    }
   }, [menuMobileOuvert])
 
   useEffect(() => {
@@ -685,17 +703,28 @@ export function Shell() {
     if (id !== 'logout') setRecents((actuels) => [id, ...actuels.filter((recent) => recent !== id)].slice(0, NB_RECENTS_MAX))
   }
 
+  /** Vrai dès le clic sur « Déconnexion » : un second clic est ignoré jusqu'à la réponse. */
+  const deconnexionEnCours = useRef(false)
+  /** Ferme la session et quitte le module ; si elle n'a pas pu être fermée, le dit et reste sur l'écran. */
+  const deconnecter = async () => {
+    if (deconnexionEnCours.current) return
+    deconnexionEnCours.current = true
+    if (await fermerSession()) return
+    deconnexionEnCours.current = false
+    push({
+      kind: 'error',
+      title: 'Déconnexion impossible',
+      desc: 'Votre session est toujours ouverte dans ce navigateur. Vérifiez la connexion au réseau, puis réessayez.',
+    })
+  }
+
   /**
-   * Ouvre un écran ; « logout » n'affiche qu'un toast (aucune session dans cette version). Une route retirée du menu
-   * (« cockpit », cible des actes pré-rédigés de l'index) ouvre sa remplaçante, mémorisée comme récente à sa place.
+   * Ouvre un écran ; « logout » (menu et palette) ferme la session. Une route retirée du menu (« cockpit », cible des
+   * actes pré-rédigés de l'index) ouvre sa remplaçante, mémorisée comme récente à sa place.
    */
   const naviguer = (cible: string) => {
     if (cible === 'logout') {
-      push({
-        kind: 'info',
-        title: 'Déconnexion',
-        desc: 'Fin de session (démonstration)',
-      })
+      void deconnecter()
       return
     }
     const routeCible = routeRedirigee(cible)
@@ -736,7 +765,12 @@ export function Shell() {
       <DemoBanner />
       <FixyLauncher route={route} fixy={fixy} />
       <div className="app">
-        <aside ref={menuRef} className={`sidebar ${menuMobileOuvert ? 'is-open' : ''}`} aria-label="Navigation principale">
+        <aside
+          ref={menuRef}
+          id="menu-principal"
+          className={`sidebar ${menuMobileOuvert ? 'is-open' : ''}`}
+          aria-label="Navigation principale"
+        >
           <div className="brand">
             <div className="mark">V</div>
             <div>
@@ -766,6 +800,11 @@ export function Shell() {
           </button>
           {groupesNavigation.map((groupe, indexGroupe) => {
             const replie = !!sectionsRepliees[groupe.title]
+            // Groupe replié qui contient la page ouverte : pastille dorée sur son titre, annoncée aux lecteurs d'écran
+            // (décision du 07/12/2026 du référent métier, #955 · c1, réponse C). « Favoris » et « Récents » repliés
+            // n'avaient déjà que leur titre : ils ne changent pas.
+            const pageOuverteDansGroupeReplie =
+              replie && !groupe.virtual && groupe.items.some((entree) => entree[0] === route)
             return (
               <div
                 className={`nav-group ${replie ? 'collapsed' : ''} ${groupe.virtual ? 'nav-group--virtual' : ''}`}
@@ -779,9 +818,17 @@ export function Shell() {
                   aria-expanded={!replie}
                 >
                   <span>{groupe.title}</span>
+                  {pageOuverteDansGroupeReplie && (
+                    <>
+                      <span className="nav-pastille-page" aria-hidden="true" />
+                      <span className="sr-only">, contient la page ouverte</span>
+                    </>
+                  )}
                   <span className="caret">▼</span>
                 </h6>
-                {groupe.items.map((entree, indexEntree) => {
+                {/* Groupe replié : seul son titre reste, sans sous-titres, entrées ni étoiles « favoris », que Tab ne
+                    parcourt donc plus (décision du 02/12/2026 du référent métier, #859 · 3). */}
+                {!replie && groupe.items.map((entree, indexEntree) => {
                   if (entree[0] === ROUTE_SOUS_TITRE)
                     return (
                       <div className="nav-subheader" role="presentation" key={indexEntree}>
@@ -851,11 +898,11 @@ export function Shell() {
               <Icon name="shield" aria-hidden="true" />
               <span>Panneau admin</span>
             </LienPanneauAdmin>
-            {/* Super_admin seulement : espace indépendant AJ Signalement (sorti de l'AJ le 10/11/2026). */}
-            <LienAjSignalement className="nav-item" style={{ marginTop: 4, textDecoration: 'none' }}>
+            {/* Super_admin seulement : espace indépendant Vitfix Signal (sorti de l'AJ le 10/11/2026). */}
+            <LienVitfixSignal className="nav-item" style={{ marginTop: 4, textDecoration: 'none' }}>
               <Icon name="qr" aria-hidden="true" />
-              <span>AJ Signalement</span>
-            </LienAjSignalement>
+              <span>Vitfix Signal</span>
+            </LienVitfixSignal>
           </div>
         </aside>
         <div
@@ -869,6 +916,7 @@ export function Shell() {
               ref={boutonMenuRef}
               className="hamburger"
               aria-label="Ouvrir le menu"
+              aria-controls="menu-principal"
               aria-expanded={menuMobileOuvert}
               onClick={() => setMenuMobileOuvert(true)}
             >
@@ -1077,7 +1125,10 @@ export function Shell() {
                   </div>
                 </div>
               )}
-              <Ecran />
+              {/* Fenêtre unique des noms douteux avant un envoi à l'IA (décision du 23/12/2026). */}
+              <ConfirmationNomsProvider>
+                <Ecran />
+              </ConfirmationNomsProvider>
             </RoleCabinetContext.Provider>
           </div>
         </main>

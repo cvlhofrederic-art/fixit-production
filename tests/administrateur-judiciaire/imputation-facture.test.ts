@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  COMPTES_CHARGE_PROPOSES,
   CORRESPONDANCES_COMPTE_RUBRIQUE,
   codeFournisseur,
   controlerFacture,
+  controlerImputationHorsPaie,
   ecritureFacture,
   lireFacture,
   proposerImputation,
@@ -135,6 +137,26 @@ describe('écriture au journal des achats', () => {
     expect(() => ecritureFacture({ id: 'x', facture: lue, imputation: { ...imputation, comptePlan: null } })).toThrow(/compte/)
     expect(() => ecritureFacture({ id: 'x', facture: { ...lue, ttcCentimes: null }, imputation })).toThrow(/TTC/)
     expect(() => ecritureFacture({ id: 'x', facture: { ...lue, date: null }, imputation })).toThrow(/date/)
+  })
+
+  it('décision du 30/11/2026 (F38) : écriture refusée pour un salaire (641), des charges sociales (642), la taxe sur les salaires (643), ou un tiers « Salarié »', () => {
+    const lue = lireFacture(FACTURE_PLOMBIER)
+    const imputation = proposerImputation(lue, CLES)
+    for (const comptePlan of ['64100', '64200', '64300'])
+      expect(() => ecritureFacture({ id: 'x', facture: lue, imputation: { ...imputation, comptePlan } })).toThrow(
+        /Écriture refusée : Compte 64\d00 \(frais de personnel\) : salaire, charges sociales et taxe sur les salaires ne passent pas par une facture/,
+      )
+    expect(() => ecritureFacture({ id: 'x', facture: lue, imputation, typeTiers: 'Salarié' })).toThrow(/Écriture refusée : Tiers « Salarié »/)
+    // Le 644 (service de santé au travail, mutuelle) reste admis en facture ; un fournisseur ordinaire aussi.
+    expect(ecritureFacture({ id: 'x', facture: lue, imputation: { ...imputation, comptePlan: '64400' }, typeTiers: 'Organisme social' }).traitement.famille).toBe(
+      'Saisie de factures',
+    )
+    expect(ecritureFacture({ id: 'x', facture: lue, imputation, typeTiers: 'Fournisseur' }).traitement.mouvements).toHaveLength(2)
+    expect(controlerImputationHorsPaie(imputation)).toEqual([])
+    expect(controlerImputationHorsPaie({ comptePlan: null }, 'Salarié').map((a) => a.code)).toEqual(['tiers_salarie_en_fournisseur'])
+    expect(controlerImputationHorsPaie({ comptePlan: '64100' }, 'Salarié').map((a) => a.code)).toEqual(['salaire_en_facture', 'tiers_salarie_en_fournisseur'])
+    // Aucune règle de mots-clés ne propose un compte de paie : rien ne change pour une facture codifiée par proposition.
+    expect(COMPTES_CHARGE_PROPOSES.filter((c) => /^64[123]/.test(c.comptePlan))).toEqual([])
   })
 
   it('code fournisseur : 5 caractères majuscules, sans accent, complété par des 0', () => {

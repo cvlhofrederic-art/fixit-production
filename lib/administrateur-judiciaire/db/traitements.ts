@@ -1,6 +1,6 @@
 import { journaliserActivite, type OptionsEcriture } from '@/lib/administrateur-judiciaire/db/repository'
 import { ajDb, type PieceTraitementEnregistree } from '@/lib/administrateur-judiciaire/db/schema'
-import { FAMILLE_ANNULATION_ENCAISSEMENT, FAMILLES_ENCAISSEMENT } from '@/lib/administrateur-judiciaire/domain/encaissements-pieces'
+import { FAMILLE_ANNULATION_ERREUR_DE_SAISIE, FAMILLES_ENCAISSEMENT } from '@/lib/administrateur-judiciaire/domain/encaissements-pieces'
 import {
   annulerPiece,
   changerStatutPiece,
@@ -34,8 +34,9 @@ import type { LigneMouvement, Traitement } from '@/lib/administrateur-judiciaire
  * refuse donc ces familles (les postes resteraient réglés, et une seconde écriture contraire resterait possible).
  * marquerPieceEncaissementsAnnulee, réservée au second circuit, est la seule autre écriture du statut « Annulé » : elle
  * ne passe aucune écriture, celle de son appelant étant déjà enregistrée dans la même transaction, et elle exige que
- * cette écriture contre-passe TOUTES les lignes de la pièce (le rejet de la banque d'un seul encaissement d'un lot, qui
- * renvoie aussi à la pièce, ne la fait pas passer « Annulé »).
+ * cette écriture soit de la famille « Annulation d'encaissement pour erreur de saisie » (décision du 30/11/2026,
+ * question 12 : le rejet de la banque d'un seul encaissement d'un lot, « Annulation d'encaissement », renvoie aussi à la
+ * pièce et ne la fait pas passer « Annulé ») et qu'elle contre-passe TOUTES les lignes de la pièce.
  */
 
 const horodater = <T extends object>(objet: T, actor: string | null) => {
@@ -163,10 +164,11 @@ function contrePasseTouteLaPiece(piece: Traitement, contraire: Traitement): bool
  * (db/encaissements.annulerPieceEncaissementsPourErreur), à appeler DANS sa transaction, après l'enregistrement de son
  * écriture contraire : la pièce d'origine passe « Annulé » et garde l'identifiant de cette écriture (annuleePar). Aucune
  * écriture n'est passée ici. Refuse une pièce introuvable, d'une autre famille que celles des encaissements, qui n'est
- * pas « Enregistré » (déjà annulée, imputée), une écriture contraire absente du journal, d'une autre famille, d'un autre
- * syndicat ou qui ne renvoie pas (annule) à la pièce, et une écriture contraire qui ne contre-passe pas TOUTES les lignes
- * de la pièce : le rejet de la banque d'un seul encaissement d'un lot renvoie aussi à la pièce, dont les autres
- * encaissements restent actifs.
+ * pas « Enregistré » (déjà annulée, imputée), une écriture contraire absente du journal, d'une autre famille que
+ * « Annulation d'encaissement pour erreur de saisie » (décision du 30/11/2026, question 12 : le rejet de la banque d'un
+ * encaissement, « Annulation d'encaissement », renvoie aussi à la pièce, dont les autres encaissements restent actifs),
+ * d'un autre syndicat ou qui ne renvoie pas (annule) à la pièce, et une écriture contraire qui ne contre-passe pas TOUTES
+ * les lignes de la pièce.
  */
 export function marquerPieceEncaissementsAnnulee(id: string, annuleePar: string, { actor = null }: OptionsEcriture = {}): Promise<PieceTraitementEnregistree> {
   return ajDb.transaction('rw', ajDb.traitements, ajDb.activityLog, async () => {
@@ -177,11 +179,11 @@ export function marquerPieceEncaissementsAnnulee(id: string, annuleePar: string,
     if (avant.statut !== CYCLES_PIECE.comptable[0])
       throw new Error(`Pièce n° ${avant.numero} au statut « ${avant.statut} » : seule une pièce « ${CYCLES_PIECE.comptable[0]} » s'annule (une pièce imputée ne s'annule plus).`)
     const contraire = await ajDb.traitements.get(annuleePar)
-    if (contraire?.famille !== FAMILLE_ANNULATION_ENCAISSEMENT || contraire.coproprieteId !== avant.coproprieteId || contraire.traitement.annule !== avant.id)
-      throw new Error(`Pièce n° ${avant.numero} : son écriture contraire ${annuleePar} (« ${FAMILLE_ANNULATION_ENCAISSEMENT} », même syndicat, renvoi à la pièce) n'est pas enregistrée ; la pièce ne passe « Annulé » qu'avec elle.`)
+    if (contraire?.famille !== FAMILLE_ANNULATION_ERREUR_DE_SAISIE || contraire.coproprieteId !== avant.coproprieteId || contraire.traitement.annule !== avant.id)
+      throw new Error(`Pièce n° ${avant.numero} : son écriture contraire ${annuleePar} (« ${FAMILLE_ANNULATION_ERREUR_DE_SAISIE} », même syndicat, renvoi à la pièce) n'est pas enregistrée ; la pièce ne passe « Annulé » qu'avec elle.`)
     if (!contrePasseTouteLaPiece(avant.traitement, contraire.traitement))
       throw new Error(
-        `Pièce n° ${avant.numero} : l'écriture contraire n° ${contraire.numero} ne contre-passe pas toutes ses lignes (rejet de la banque d'un seul encaissement ?) ; la pièce ne passe « Annulé » qu'avec l'écriture contraire de toute la pièce.`,
+        `Pièce n° ${avant.numero} : l'écriture contraire n° ${contraire.numero} ne contre-passe pas toutes ses lignes ; la pièce ne passe « Annulé » qu'avec l'écriture contraire de toute la pièce.`,
       )
     const apres: PieceTraitementEnregistree = { ...avant, statut: STATUT_PIECE_ANNULEE, annuleePar, updatedAt: new Date().toISOString(), updatedBy: actor }
     await ajDb.traitements.put(apres)

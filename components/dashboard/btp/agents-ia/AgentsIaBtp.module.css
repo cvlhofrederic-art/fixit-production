@@ -5,10 +5,10 @@
 
 .cadre {
   /* Accent : le jaune BTP (boutons « Nouvelle conversation » et « Envoyer », badge IA, bulle de l'utilisateur). */
-  --v54-gold-700: #FFA000;
-  --v54-gold-500: #FFC107;
-  --v54-gold-100: #FFE082;
-  --v54-gold-50: #FFF8E1;
+  --v54-gold-700: var(--tv-primary-fill-hover, #FFA000);
+  --v54-gold-500: var(--tv-primary-fill, #FFC107);
+  --v54-gold-100: var(--tv-primary-light, #FFE082);
+  --v54-gold-50: var(--tv-primary-bg, #FFF8E1);
   /* Texte posé sur le jaune : foncé, comme les boutons jaunes du BTP (le blanc y serait illisible). */
   --v54-texte-sur-or: #1a1a1a;
 

@@ -1,10 +1,7 @@
 import { estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
+import { FAMILLES_TRAITEMENT_CONNUES, type FamilleTraitement } from '@/lib/administrateur-judiciaire/domain/familles-traitement'
 import { controlerVerrou, planDuCompte, type VerrouSaisie } from '@/lib/administrateur-judiciaire/domain/verrou-saisie'
-import {
-  FAMILLE_TRAITEMENT,
-  TYPE_APPEL_LIE_AU_MOUVEMENT,
-  type TypeAppelLieAuMouvement,
-} from '@/lib/data/referentiels-gesteam-judiciaire'
+import { TYPE_APPEL_LIE_AU_MOUVEMENT, type TypeAppelLieAuMouvement } from '@/lib/data/referentiels-gesteam-judiciaire'
 
 /**
  * Traitements et mouvements en partie double (intégration Gestéam, T23 — règles pures). Montants en CENTIMES ENTIERS.
@@ -31,14 +28,19 @@ import {
  * pose : un mouvement neuf, contre-passation comprise, n'est jamais inclus dans une édition.
  */
 
-/** Famille de traitement : une valeur de FAMILLE_TRAITEMENT (tous blocs confondus). */
-export type FamilleTraitement = (typeof FAMILLE_TRAITEMENT)[keyof typeof FAMILLE_TRAITEMENT][number]
+/**
+ * Famille de traitement : une valeur de FAMILLE_TRAITEMENT (tous blocs confondus), ou une famille propre à VitFix
+ * (familles-traitement.ts : décision du 30/11/2026, question 12, annulation d'encaissement pour erreur de saisie).
+ */
+export type { FamilleTraitement }
 
-const FAMILLES: ReadonlySet<string> = new Set(Object.values(FAMILLE_TRAITEMENT).flat())
+const FAMILLES: ReadonlySet<string> = FAMILLES_TRAITEMENT_CONNUES
 
 /**
  * Annulations observées dans le référentiel (paires présentes dans FAMILLE_TRAITEMENT). Une famille absente de cette
- * table n'a pas d'annulation observée : son annulation est refusée plutôt qu'inventée.
+ * table n'a pas d'annulation observée : son annulation est refusée plutôt qu'inventée. L'annulation d'une pièce
+ * d'encaissement pour erreur de saisie a sa propre famille et son propre circuit (db/encaissements.ts) : elle n'est pas
+ * dans cette table.
  */
 const ANNULATION_PAR_FAMILLE: Partial<Record<FamilleTraitement, FamilleTraitement>> = {
   'Appel de fonds': "Annulation d'appel de fonds",

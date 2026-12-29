@@ -2,14 +2,17 @@
 
 /* eslint-disable @next/next/no-img-element -- fidélité DOM : mascottes en <img> simples, comme dans la maquette */
 
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import MarkdownIA from '@/components/common/MarkdownIA'
+import { useConfirmerNoms } from '@/components/administrateur-judiciaire/ia/ConfirmationNoms'
+import { ErreurIANonActivee, MESSAGE_IA_NON_ACTIVEE } from '@/components/administrateur-judiciaire/ia/niveau-ia-ouvert'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { AVATARS_AGENTS, type IdAgentAvatar } from '@/components/administrateur-judiciaire/ui/avatars'
 import { optionsAvecNom, useNomCoproSuivi } from '@/components/administrateur-judiciaire/ui/copro-choisie'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useAgentIA } from '@/components/administrateur-judiciaire/modules/agents-ia/useAgentIA'
+import { EnvoiAnnule, messageEnvoiRefuse, type ChoixNom, type Confirmer } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { AGENT_PAR_DOMAINE } from '@/lib/administrateur-judiciaire/ia/contexte-agent'
 import { MODE_ACTIF } from '@/lib/administrateur-judiciaire/mode'
 
@@ -46,6 +49,12 @@ export interface MessageAgent {
   text: string
   /** Réponse de l'agent en cours de rédaction. */
   enAttente?: boolean
+  /**
+   * Tour dont la question n'est pas partie (refus du contrôle final des noms) : affiché, jamais renvoyé avec les
+   * questions suivantes, sinon le mot refusé ferait refuser toute la suite de la conversation.
+   * De même pour une réponse simulée de la démonstration : elle peut citer un nom de la base.
+   */
+  horsHistorique?: boolean
 }
 
 export interface AgentChatPageProps {
@@ -81,45 +90,45 @@ export function repondreAgentSimule(domaine: DomaineAgent, question: string, pre
   const q = question.toLowerCase()
   if (domaine === 'compta') {
     if (q.includes('anomal'))
-      return "J'ai relevé 3 points ce mois : un prélèvement EDF de 412 € sans facture rattachée (Le Méridien), un double encaissement de 340 € à régulariser (M. Bernard) et un écart de 1 800 € sur le poste chauffage. Je propose les écritures de correction."
+      return "J'ai relevé 3 points ce mois : un prélèvement EDF de 412\u00A0€ sans facture rattachée (Le Méridien), un double encaissement de 340\u00A0€ à régulariser (M. Bernard) et un écart de 1\u00A0800\u00A0€ sur le poste chauffage. Je propose les écritures de correction."
     if (q.includes('reddition'))
       return 'Pour la reddition des Tilleuls : annexes 1 à 5 (décret du 14 mars 2005) générées depuis le compte séparé. Solde rapproché au 31/05, charges réparties par tantièmes, fonds travaux isolé. Reste 2 factures à valider.'
     if (q.includes('fonds'))
-      return 'Fonds de travaux (ALUR, 5 % du budget) : Le Méridien 14 200 €, Le Clos des Vignes 31 400 €, Les Tilleuls 2 100 € (insuffisant), Villa Montaigne 6 300 €. Total 54 000 €.'
+      return 'Fonds de travaux (ALUR, 5 % du budget) : Le Méridien 14\u00A0200\u00A0€, Le Clos des Vignes 31\u00A0400\u00A0€, Les Tilleuls 2\u00A0100\u00A0€ (insuffisant), Villa Montaigne 6\u00A0300\u00A0€. Total 54\u00A0000\u00A0€.'
     if (q.includes('rapproch') || q.includes('appel') || q.includes('encaiss'))
-      return 'Rapprochement T2 : 142 000 € appelés, 133 540 € encaissés sur le compte séparé (94 %). 4 copropriétaires en retard pour 8 460 €. Je prépare les relances.'
+      return 'Rapprochement T2 : 142\u00A0000\u00A0€ appelés, 133\u00A0540\u00A0€ encaissés sur le compte séparé (94 %). 4 copropriétaires en retard pour 8\u00A0460\u00A0€. Je prépare les relances.'
     return "Côté comptabilité, je m'appuie sur le compte bancaire séparé et le plan comptable du syndicat (décret du 14 mars 2005). Je contrôle les écritures, prépare la reddition et détecte les anomalies."
   }
   if (domaine === 'ops') {
     if (q.includes('attente') || q.includes('validation'))
-      return '3 interventions en attente de validation : étanchéité toiture des Tilleuls (Couverture ÎdF, 18 400 €), dépannage ascenseur du Méridien (OTIS), éclairage du hall de Villa Montaigne (devis ELEC92 attendu).'
+      return '3 interventions en attente de validation : étanchéité toiture des Tilleuls (Couverture ÎdF, 18\u00A0400\u00A0€), dépannage ascenseur du Méridien (OTIS), éclairage du hall de Villa Montaigne (devis ELEC92 attendu).'
     if (q.includes('ordre') || q.includes('fuite') || q.includes('service'))
       return "Je prépare l'ordre de mission : copropriété, métier, localisation (étage), gardien à contacter, code d'accès et description. Il part au prestataire référencé et l'échange est tracé dans le Canal jusqu'à validation par l'artisan."
     if (q.includes('prestataire') || q.includes('plomb') || q.includes('référenc'))
       return 'Plomberie/chauffage : Atlantic Plomberie SARL (4,8, décennale à jour). Électricité : ELEC92 Services. Ascenseur : OTIS (contrat cadre). Couverture : Couverture Île-de-France.'
     if (q.includes('point') || q.includes('clos'))
-      return 'Point opérationnel du Clos des Vignes : 48 lots, budget 198 000 €, 2 interventions en cours, fonds travaux 31 400 €. Aucune urgence technique ; AG à préparer pour juillet.'
+      return 'Point opérationnel du Clos des Vignes : 48 lots, budget 198\u00A0000\u00A0€, 2 interventions en cours, fonds travaux 31\u00A0400\u00A0€. Aucune urgence technique ; AG à préparer pour juillet.'
     return 'Assistant opérationnel, je coordonne interventions, ordres de mission et prestataires. Que souhaitez-vous lancer ?'
   }
   if (domaine === 'echeances') {
     if (q.includes('automatis') || q.includes('active') || q.includes('cours'))
-      return '7 automatisations configurées, 6 actives : sauvegarde hebdomadaire, relance des impayés (lundi 10 h), alerte échéance J-90, rapport mensuel au tribunal, notification des ordonnances, relance de taxation. La convocation AG est en pause.'
+      return '7 automatisations configurées, 6 actives : sauvegarde hebdomadaire, relance des impayés (lundi 10 h), alerte échéance J-90, rapport mensuel au tribunal, notification des ordonnances, relance de la demande de fixation des honoraires. La convocation AG est en pause.'
     if (q.includes('échou') || q.includes('echou') || q.includes('échec') || q.includes('echec'))
       return 'Une exécution a échoué cette semaine : relance des quotas du 21 mai (e-mail invalide). Je peux la rejouer après correction du contact.'
     if (q.includes('rappel') || q.includes('programme') || q.includes('mensuel'))
-      return "Je programme un rappel mensuel des échéances légales (le 1er à 8 h) : reddition, convocation AG, taxation, obligations. Confirmez-vous l'activation ?"
+      return "Je programme un rappel mensuel des échéances légales (le 1er à 8 h) : reddition, convocation AG, fixation des honoraires, obligations. Confirmez-vous l'activation ?"
     if (q.includes('pause') || q.includes('impay'))
       return "J'ai mis en pause les relances automatiques d'impayés. Les relances manuelles restent possibles depuis le module Impayés & recouvrement."
-    return 'Je surveille vos échéances : fin de mission, convocation AG, reddition, taxation, obligations. 6 automatisations actives, 90 exécutions ce mois.'
+    return 'Je surveille vos échéances : fin de mission, convocation AG, reddition, fixation des honoraires, obligations. 6 automatisations actives, 90 exécutions ce mois.'
   }
   if (q.includes('majorit'))
-    return "Pour désigner le syndic en AG, la majorité de l'article 25 s'applique ; à défaut, un second vote à la majorité de l'article 25-1 puis 24 est possible. Le syndic judiciaire (art. 46 décret 1967) intervient quand l'AG n'a pu réunir cette majorité."
+    return "Le syndic est désigné à la majorité des voix de tous les copropriétaires (art. 25 de la loi du 10 juillet 1965) ; si elle n'est pas atteinte mais que le projet recueille au moins le tiers de ces voix, la même assemblée revote aussitôt à la majorité de l'article 24 (art. 25-1). Si l'assemblée convoquée à cet effet ne nomme pas de syndic, le président du tribunal judiciaire peut en désigner un sur requête (art. 17 de la loi, art. 46 du décret du 17 mars 1967)."
   if (q.includes('notif') || q.includes('ordonnance'))
-    return "L'ordonnance de désignation doit être notifiée à tous les copropriétaires dans le mois suivant son prononcé, dans les formes de l'article 64 du décret du 17 mars 1967."
+    return "Cela dépend du mandat. Syndic désigné par le juge ou administrateur provisoire faute de syndic (art. 46 et 47 du décret du 17 mars 1967) : vous notifiez l'ordonnance à tous les copropriétaires dans le mois de son prononcé, par lettre recommandée électronique ou par le procédé d'un prestataire de services de confiance qualifié (art. 64), ou par lettre recommandée avec demande d'avis de réception à ceux qui ont demandé la voie postale (art. 64-1) ; ils peuvent en référer au président du tribunal judiciaire dans les quinze jours de la notification (art. 59). Administrateur provisoire de l'article 29-1 de la loi du 10 juillet 1965 : vous portez la décision à la connaissance des copropriétaires dans le mois de son prononcé, par remise contre émargement, par lettre recommandée avec demande d'avis de réception ou par voie électronique après accord du copropriétaire, avec la mention de recours exigée par l'art. 62-5. Mandataire ad hoc : sans délai, par remise contre émargement ou par lettre recommandée avec demande d'avis de réception, en reproduisant l'article du code de procédure civile indiqué à l'art. 61-9. Administrateur ad hoc (art. 49) : aucun texte du décret n'impose de notifier l'ordonnance à tous les copropriétaires."
   if (q.includes('honorair') || q.includes('taxation'))
-    return "En qualité d'auxiliaire de justice, vos honoraires suivent les articles 704 à 718 du CPC : un état de frais est soumis au juge taxateur (président du TJ)."
+    return "Le président du tribunal judiciaire qui vous a désigné fixe vos honoraires : pour l'art. 29-1 et le mandat ad hoc, selon le décret de 1967 (art. 61-1-5 et 61-1-4) et le barème de l'arrêté du 8 octobre 2015 sous 500 lots ; pour les autres mandats, sur justification de la mission accomplie (C. com. art. R. 814-27). Recours devant le premier président de la cour d'appel, dans le mois de la notification (CPC art. 714 à 718)."
   if (q.includes('délai') || q.includes('duree') || q.includes('durée') || q.includes('mission'))
-    return "La durée de la mission est fixée par l'ordonnance, sans excéder trois ans. Vous devez convoquer l'AG élective au plus tard deux mois avant la fin de votre mission."
+    return "La durée dépend du mandat : l'ordonnance la fixe pour le syndic désigné par le juge, avec prorogation possible (art. 46 du décret du 17 mars 1967), et pour l'administrateur ad hoc, sauf mission limitée à un ou plusieurs objets (art. 49) ; pour l'administrateur provisoire de l'article 29-1 de la loi du 10 juillet 1965, la décision fixe une durée d'au moins douze mois, et le juge peut à tout moment modifier la mission, la prolonger ou y mettre fin. L'administrateur provisoire faute de syndic agit dans les délais fixés par l'ordonnance, et ses fonctions cessent dès que le syndic élu accepte son mandat (art. 47) ; le mandataire ad hoc remet son rapport dans les trois mois, délai renouvelable une fois (art. 29-1 B de la loi). Le délai de deux mois avant la fin ne vaut que pour le syndic désigné par le juge, qui doit convoquer l'assemblée chargée de désigner un syndic (art. 46) ; l'administrateur provisoire faute de syndic la convoque dans les délais de l'ordonnance (art. 47), et pour les autres mandats aucun texte n'impose cette assemblée avant la fin."
   return "Bonne question. En tant qu'assistant " + prenom + ", je m'appuie sur la loi du 10 juillet 1965 et le décret du 17 mars 1967."
 }
 
@@ -155,28 +164,77 @@ export function AgentChatPage({
   const enAttente = messages.some((message) => message.enAttente)
   /** Requête en cours : annulée par « Nouvelle conversation », pour qu'une réponse n'arrive pas dans la suivante. */
   const requeteEnCours = useRef<AbortController | null>(null)
+  const confirmerCoquille = useConfirmerNoms()
+  /**
+   * Choix « C'est un nom » / « Mot ordinaire » de la discussion en cours (décision du 23/12/2026) : en mémoire
+   * seulement, oubliés à la nouvelle conversation ; un autre agent ou une page rechargée repart d'une discussion neuve.
+   */
+  const memoireNoms = useRef(new Map<string, ChoixNom>())
+  // Écran quitté (autre écran de la coquille) : la requête en cours est annulée ; la fenêtre des mots douteux se ferme,
+  // rien ne part (contrôle adverse du 23/12/2026).
+  useEffect(() => () => requeteEnCours.current?.abort(), [])
 
   /**
    * Question envoyée à l'agent IA. En cas d'échec : réponse simulée de la maquette en démonstration (toast
    * d'information), simple message d'indisponibilité en mode réel (pas de chiffres fictifs). Annulation : null.
+   * Question refusée par le contrôle final des noms : la discussion dit pourquoi, sans réponse type ni mention d'une
+   * panne, et la question revient dans le champ (#795 · 9 A, 28/12/2026).
+   * `horsHistorique` : tour à ne pas renvoyer avec les questions suivantes (question refusée, réponse simulée).
+   * « Revenir au message » dans la fenêtre des mots douteux : null, rien n'est parti ; la question quitte la
+   * conversation et revient dans le champ.
+   * IA non activée pour le cabinet (décision du 18/12/2026, rien n'est envoyé) : même comportement, avec un texte qui
+   * n'invite pas à réessayer (proposition à valider sur captures).
    */
-  const demanderAgent = async (texte: string, historique: MessageAgent[], signal: AbortSignal): Promise<string | null> => {
+  const demanderAgent = async (texte: string, historique: MessageAgent[], signal: AbortSignal): Promise<{ text: string; horsHistorique: boolean } | null> => {
+    // Tant que la fenêtre est ouverte, la question est de nouveau dans le champ ; elle n'en part que si l'envoi est
+    // confirmé. Sans fenêtre (hors de la coquille), le refus d'avant reste.
+    const confirmer: Confirmer | undefined =
+      confirmerCoquille &&
+      (async (doutes, signalFenetre) => {
+        setQuestion(texte)
+        const choix = await confirmerCoquille(doutes, signalFenetre, true)
+        if (choix !== null) setQuestion('')
+        return choix
+      })
     try {
-      return await appelerAgent(AGENT_PAR_DOMAINE[domain], texte, {
+      const text = await appelerAgent(AGENT_PAR_DOMAINE[domain], texte, {
         historique: historique.map((message) => ({ role: message.role === 'me' ? 'user' : 'assistant', content: message.text })),
         copropriete: contexte || contextSelector?.options?.[0] || '',
         donneesEcran,
         signal,
+        confirmer,
+        memoire: memoireNoms.current,
       })
-    } catch {
+      return { text, horsHistorique: false }
+    } catch (erreur) {
       if (signal.aborted) return null
-      if (MODE_ACTIF === 'reel') return `_${prenom} (IA) est momentanément indisponible. Réessayez dans un instant._`
+      if (erreur instanceof EnvoiAnnule) {
+        setMessages((precedents) => precedents.filter((message, rang) => !message.enAttente && !precedents[rang + 1]?.enAttente))
+        setQuestion(texte)
+        champRef.current?.focus()
+        return null
+      }
+      const messageRefus = messageEnvoiRefuse(erreur)
+      if (messageRefus) {
+        // Ce qui a été tapé pendant l'attente reste ; la question refusée se lit dans la discussion.
+        setQuestion((saisie) => (saisie.trim() === '' ? texte : saisie))
+        champRef.current?.focus()
+        // Italique en astérisques : seule forme rendue par MarkdownIA.
+        return { text: `*${messageRefus}*`, horsHistorique: true }
+      }
+      const nonActivee = erreur instanceof ErreurIANonActivee ? MESSAGE_IA_NON_ACTIVEE[erreur.niveau] : null
+      if (MODE_ACTIF === 'reel') {
+        const text = nonActivee ? `*${nonActivee}*` : `*${prenom} (IA) est momentanément indisponible. Réessayez dans un instant.*`
+        return { text, horsHistorique: false }
+      }
       push({
         kind: 'info',
         title: 'Réponse de démonstration',
-        desc: `${prenom} (IA) est momentanément indisponible : réponse type affichée.`,
+        desc: nonActivee
+          ? `${nonActivee.slice(0, -1)} : réponse type affichée.`
+          : `${prenom} (IA) est momentanément indisponible : réponse type affichée.`,
       })
-      return repondreAgentSimule(domain, texte, prenom)
+      return { text: repondreAgentSimule(domain, texte, prenom), horsHistorique: true }
     }
   }
 
@@ -189,10 +247,14 @@ export function AgentChatPage({
     setQuestion('')
     const controleur = new AbortController()
     requeteEnCours.current = controleur
-    void demanderAgent(texte, historique, controleur.signal).then((reponse) => {
+    void demanderAgent(texte, historique.filter((message) => !message.horsHistorique), controleur.signal).then((reponse) => {
       if (reponse === null || controleur.signal.aborted) return
       setMessages((precedents) =>
-        precedents.map((message) => (message.enAttente ? { role: 'bot', text: reponse } : message)),
+        precedents.map((message, rang) => {
+          if (message.enAttente) return { role: 'bot', text: reponse.text, horsHistorique: reponse.horsHistorique }
+          // La question de ce tour est le message juste avant la réponse en attente.
+          return reponse.horsHistorique && precedents[rang + 1]?.enAttente ? { ...message, horsHistorique: true } : message
+        }),
       )
     })
   }
@@ -212,6 +274,7 @@ export function AgentChatPage({
   const nouvelleConversation = () => {
     requeteEnCours.current?.abort()
     requeteEnCours.current = null
+    memoireNoms.current = new Map()
     setMessages([])
     push({
       kind: 'success',
@@ -425,6 +488,8 @@ export function AgentChatPage({
                   />
                 )}
                 <div
+                  // Présente avant la réponse : le texte qui remplace l'attente (réponse, refus) est annoncé.
+                  aria-live={message.role === 'bot' ? 'polite' : undefined}
                   style={{
                     background: message.role === 'me' ? 'var(--navy-700)' : '#fff',
                     color: message.role === 'me' ? '#fff' : 'var(--ink)',
@@ -437,7 +502,7 @@ export function AgentChatPage({
                   }}
                 >
                   {message.enAttente ? (
-                    <span aria-live="polite">{prenom} rédige sa réponse…</span>
+                    <span>{prenom} rédige sa réponse…</span>
                   ) : message.role === 'bot' ? (
                     <MarkdownIA texte={message.text} />
                   ) : (

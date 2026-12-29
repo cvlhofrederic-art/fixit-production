@@ -5,6 +5,7 @@
 
 import { isAnalyticsAllowed } from '@/lib/consentement-cookies'
 import { safeGet, safeSet } from '@/lib/safe-storage'
+import { effacerSecretsAdresse } from '@/lib/securite/secrets-adresse'
 
 export const AnalyticsEventType = {
   PAGE_VIEW: 'page_view',
@@ -117,7 +118,7 @@ export function trackEvent(type: EventType, properties: Record<string, unknown> 
     session_id: getSessionId(),
     properties: { ..._userTraits, ...properties },
     timestamp: new Date().toISOString(),
-    page_url: typeof window !== 'undefined' ? window.location.href : '',
+    page_url: typeof window !== 'undefined' ? effacerSecretsAdresse(window.location.href) : '',
     user_agent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
   }
 
@@ -132,7 +133,7 @@ export function trackEvent(type: EventType, properties: Record<string, unknown> 
  */
 export function trackPageView(extraProps: Record<string, unknown> = {}): void {
   trackEvent(AnalyticsEventType.PAGE_VIEW, {
-    referrer: typeof document !== 'undefined' ? document.referrer : '',
+    referrer: typeof document !== 'undefined' ? effacerSecretsAdresse(document.referrer) : '',
     ...extraProps,
   })
 }

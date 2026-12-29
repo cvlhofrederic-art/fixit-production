@@ -220,7 +220,7 @@ DROP TABLE IF EXISTS public.pointage_appareils_btp;
 
 ---
 
-## Migration 20261119 — AJ Signalement : bureaux des cabinets
+## Migration 20261119 — Vitfix Signal : bureaux des cabinets
 
 Script complet, relu et exécuté dans les tests (PGlite) : `supabase/retours-arriere/20261119_signalements_qr_bureaux.retour.sql`
 (hors de `supabase/migrations` : jamais appliqué par la chaîne). Il retire les triggers et les deux fonctions des bureaux,
@@ -334,6 +334,56 @@ DROP TABLE IF EXISTS public.verifications_outillage_btp;
 DROP TABLE IF EXISTS public.outillage_btp;
 ```
 
+## Migration 20261126b — Vitfix Signal : renommage (`20261126b_vitfixsignal_renommage.sql`)
+
+La migration ne fait que deux choses : elle repose les commentaires (COMMENT ON) de 13 tables et d'une colonne
+`signalements_qr_*` avec le nouveau nom du produit, et elle renomme la clé du repère de routage des comptes des
+gestionnaires dans `auth.users.raw_app_meta_data` (ancienne clé → `vitfixsignal_cabinet`, même valeur). Aucune table,
+aucune ligne des tables `signalements_qr_*`, aucune fonction, aucune policy ni aucun droit n'est touché.
+
+Aucun retour arrière n'est nécessaire tant que le code du renommage est en production : il lit la nouvelle clé et, à
+défaut, l'ancienne (`lib/vitfixsignal/ancien-nom.ts`, bloc E), et les commentaires n'ont aucun effet. Un retour n'a de
+sens que si l'on redéploie le code d'AVANT le renommage, qui ne lit que l'ancienne clé : sans lui, les gestionnaires ne
+seraient plus aiguillés vers l'espace de leur cabinet (ils ne perdent aucun droit : chaque route relit leur fiche).
+Dans ce cas seulement, rejouer l'`UPDATE` de la migration en ÉCHANGEANT les deux noms de clé (l'ancien nom est écrit
+dans le fichier de la migration), sur le modèle ci-dessous où `<ancienne_cle>` est à remplacer. Les commentaires
+peuvent rester tels quels.
+
+```sql
+-- Rollback (seulement avec le code d'avant le renommage) : nouvelle clé → ancienne clé, même valeur.
+UPDATE auth.users
+   SET raw_app_meta_data = (raw_app_meta_data - 'vitfixsignal_cabinet')
+       || jsonb_build_object('<ancienne_cle>', raw_app_meta_data -> 'vitfixsignal_cabinet')
+ WHERE raw_app_meta_data -> 'vitfixsignal_cabinet' IS NOT NULL;
+```
+
+### Retour du Worker à une version d'avant le renommage : à éviter
+
+**Corriger en avant plutôt que revenir en arrière.** La compatibilité ne joue que dans un sens : le code du renommage
+accepte tout ce qui existait sous l'ancien nom, mais le code d'AVANT ne connaît rien de ce qui porte le nouveau. Après
+un retour du Worker (rollback Cloudflare) à une version d'avant le renommage, même pour un incident sans rapport, ce
+qui a été émis ou enregistré DEPUIS le déploiement du renommage cesse de marcher jusqu'au redéploiement du code du
+renommage. Rien n'est détruit en base : tout remarche dès ce redéploiement, sauf les oppositions reçues entre-temps.
+
+| Émis ou fait depuis le déploiement du renommage | Sous le code d'avant | À faire |
+|---|---|---|
+| Invitation d'un gestionnaire (signée sous le nouveau nom d'espace) | Lien refusé | Renvoyer chaque invitation en attente depuis l'écran des gestionnaires : elle est signée par le code en ligne |
+| Accès accepté par un gestionnaire (seule la clé `vitfixsignal_cabinet` est posée) ; tous les comptes si la migration 20261126b est appliquée | Le gestionnaire n'est plus aiguillé vers l'espace de son cabinet (aucun droit perdu) | Rejouer l'`UPDATE` ci-dessus (nouvelle clé → ancienne clé) |
+| Message de diffusion : lien de la page (signé sous le nouveau contexte) | « Lien inconnu » | Rien : le lien revaut au redéploiement |
+| Message de diffusion : en-tête « un clic » (nouvelle route d'API) | 404 : **l'opposition est perdue, sans aucun signal** | Relever dans le journal des requêtes du Worker les `POST` reçus en 404 sur `/api/vitfixsignal/desinscription/un-clic/…` pendant le retour ; après le redéploiement, rejouer chacun à l'identique (même adresse, corps `List-Unsubscribe=One-Click`) : la route vérifie la signature et enregistre l'opposition. Si le journal ne les a pas gardés, le signaler au référent métier : des oppositions ont pu ne pas être enregistrées |
+| Plainte reçue par Resend sur un message envoyé depuis le déploiement (nouvelle étiquette) | Non convertie en opposition | Relever dans Resend les plaintes de la période et enregistrer chaque opposition |
+| Pages de l'espace sous `/vitfixsignal/` (favoris, liens reçus) | 404 | Rien : elles reviennent au redéploiement |
+| Filet de reprise (`vitfixsignal-diffusion-reprise.yml`) | Continue de marcher tant que le workflow appelle l'ancienne adresse | Rien |
+
+Trois précautions rendent ce retour moins coûteux :
+
+- ne supprimer les anciens secrets du Worker (`wrangler secret delete`) et l'ancienne variable de dépôt GitHub qu'une
+  fois le retour arrière exclu : le code d'avant ne lit que les anciens noms, et sans eux aucune diffusion ne part
+  (les liens de désinscription répondent 503) ;
+- ne pas faire appeler la nouvelle route par le workflow du filet de reprise avant cette même échéance ;
+- jamais de retour (ni de déploiement) pendant qu'une diffusion est en cours d'envoi : un lot à l'issue incertaine
+  serait rejoué sous une autre clé d'idempotence, donc envoyé deux fois.
+
 ---
 
 ## Migration 20261128d — Catégorie des outils BTP (`20261128d_btp_outillage_categorie.sql`)
@@ -426,4 +476,141 @@ marcher sans elle : chaque viatura s'affiche « sans responsable » et `/api/btp
 -- Rollback
 ALTER TABLE public.outillage_btp DROP CONSTRAINT IF EXISTS outillage_btp_responsavel_pour_une_viatura;
 ALTER TABLE public.outillage_btp DROP COLUMN IF EXISTS responsavel_id;
+```
+
+---
+
+## Migration 20261204 — Documents des salariés BTP : fiches de paie, contrat, justificatifs (`20261204_documents_salaries_btp.sql`)
+
+Retire la table `documents_salaries_btp` et le seau privé `documents-salaries`. ATTENTION : cela EFFACE tous les
+documents déposés pour les employés (fiches de paie, contrats, avenants, attestations, justificatifs envoyés par les
+salariés) et leur date d'ouverture. Ce sont des pièces que l'employeur doit pouvoir produire : les télécharger avant
+(Équipes › Documents de chaque employé, ou Storage › `documents-salaries` dans Supabase). Le code continue de marcher
+sans eux : « Mon espace salarié » affiche la fiche, les heures et les droits, et indique que les documents ne sont pas
+encore activés ; `/api/btp/documents-salaries` refuse tout dépôt (503 `migration_requise`). Aucune autre table n'est
+touchée.
+
+1. Vider puis supprimer le seau dans Supabase : Storage › `documents-salaries` › tout sélectionner › Delete, puis
+   « Delete bucket ». Supabase refuse la suppression directe des fichiers par SQL (`storage.objects`) : passer par
+   l'écran ou l'API Storage.
+2. Puis, dans l'éditeur SQL :
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.documents_salaries_btp;
+```
+
+---
+
+## Migration 20261204s — Seguros BTP : assurances des viaturas et de la société (`20261204s_btp_seguros.sql`)
+
+Supprime la table `seguros_btp`. ATTENTION : cela EFFACE toutes les assurances saisies dans le module Seguros (viaturas
+et entreprise : assureur, police, échéances, primes). Les viaturas du répertoire Ferramentas e viaturas
+(`outillage_btp`) ne sont pas touchées. Le code continue de marcher sans elle : l'écran Seguros affiche « Disponível após
+a atualização da base de dados » et `/api/btp/seguros` refuse toute écriture (409 `migration_requise`). Exporter d'abord
+les lignes si elles doivent être gardées (`select * from public.seguros_btp`).
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.seguros_btp;
+```
+
+---
+
+## Migration 20261204c — Contas BTP : talões, faturas et recibos de l'équipe (`20261204c_btp_contas.sql`)
+
+Retire les tables `contas_btp` et `contas_btp_fichiers` et le seau privé `contas-btp`. ATTENTION : cela EFFACE toutes les
+contas enregistrées (dates, catégories, valeurs, remboursements) et leurs justificatifs (photos des talões, faturas,
+recibos). Ce sont des pièces comptables : télécharger d'abord chaque mois (Contas › « Descarregar o mês », archive ZIP
+avec le tableau CSV), ou Storage › `contas-btp` dans Supabase. Le code continue de marcher sans elles : l'écran Contas
+indique que le module n'est pas encore activé et `/api/btp/contas` refuse toute écriture (503 `migration_requise`).
+Aucune autre table n'est touchée.
+
+1. Vider puis supprimer le seau dans Supabase : Storage › `contas-btp` › tout sélectionner › Delete, puis
+   « Delete bucket » (Supabase refuse la suppression directe des fichiers par SQL).
+2. Puis, dans l'éditeur SQL :
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.contas_btp_fichiers;
+DROP TABLE IF EXISTS public.contas_btp;
+```
+
+## Migration 20261206c — Contas BTP : fatura au NIF de la société (`20261206c_btp_contas_nif_empresa.sql`)
+
+Retire la colonne `contas_btp.nif_empresa`. ATTENTION : les marques « Sem NIF da empresa » sont perdues, et ces contas
+recomptent leur IVA comme récupérable dans la rentabilité des obras (noter d'abord les contas concernées : le CSV du mois
+en a la colonne). Le code continue de marcher sans elle : toutes les contas sont lues « avec NIF », et décocher la case
+répond 503 `nif_indisponible`. Aucune autre colonne ni table n'est touchée.
+
+```sql
+-- Rollback
+ALTER TABLE public.contas_btp DROP COLUMN IF EXISTS nif_empresa;
+```
+
+## Migration 20261207 — Vitfix Signal : e-mail de clôture au déclarant (`20261207_signalements_qr_cloture.sql`)
+
+Retire de `signalements_qr` les quatre colonnes de la clôture, leurs contraintes, l'index partiel
+`idx_signalements_qr_cloture_le` et la fonction de purge `signalements_qr_cloture_purger()`. ATTENTION : la date des clôtures, le texte des commentaires adressés aux déclarants
+et la trace des e-mails de clôture (date d'envoi, raison d'un échec) sont perdus ; les exporter d'abord s'ils doivent
+être gardés (`select id, cloture_le, cloture_commentaire, cloture_email_envoye_le, cloture_email_erreur from
+public.signalements_qr where cloture_le is not null`). Le code continue de marcher sans elles : le statut change,
+l'e-mail de clôture part (l'envoi unique repose sur l'écriture conditionnée du statut, pas sur ces colonnes), ni le
+commentaire ni l'état de l'envoi ne sont enregistrés, et la purge quotidienne ne fait rien (le job
+`vitfixsignal-purge-cloture` de `crons.yml` répond 200 « migration absente » ; replis journalisés une fois par isolat ;
+le journal `signalement.statut` garde la demande). Aucune autre colonne ni table n'est touchée ; les
+signalements, leurs statuts et le journal restent tels quels.
+
+Pour arrêter seulement la purge des 12 mois en gardant les colonnes : `DROP FUNCTION IF EXISTS
+public.signalements_qr_cloture_purger();` suffit (les commentaires ne sont alors plus effacés : à ne faire qu'en accord
+avec la durée de conservation annoncée par le cabinet).
+
+```sql
+-- Rollback
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+DROP FUNCTION IF EXISTS public.signalements_qr_cloture_purger();
+DROP INDEX IF EXISTS public.idx_signalements_qr_cloture_le;
+ALTER TABLE public.signalements_qr DROP CONSTRAINT IF EXISTS signalements_qr_cloture_datee;
+ALTER TABLE public.signalements_qr DROP CONSTRAINT IF EXISTS signalements_qr_cloture_email_etat;
+ALTER TABLE public.signalements_qr DROP CONSTRAINT IF EXISTS signalements_qr_cloture_email_erreur_longueur;
+ALTER TABLE public.signalements_qr DROP CONSTRAINT IF EXISTS signalements_qr_cloture_commentaire_longueur;
+ALTER TABLE public.signalements_qr DROP COLUMN IF EXISTS cloture_email_erreur;
+ALTER TABLE public.signalements_qr DROP COLUMN IF EXISTS cloture_email_envoye_le;
+ALTER TABLE public.signalements_qr DROP COLUMN IF EXISTS cloture_commentaire;
+ALTER TABLE public.signalements_qr DROP COLUMN IF EXISTS cloture_le;
+COMMIT;
+NOTIFY pgrst, 'reload schema';
+```
+
+## Migration 20261218 — Documents d'obra pour l'équipe : matériaux, planning, fiches techniques (`20261218_documents_obra_btp.sql`)
+
+Retire la table `documents_obra_btp` et le seau privé `documents-obra`. ATTENTION : cela EFFACE tous les documents
+déposés dans les obras pour l'équipe (listes de matériaux, plannings, fiches techniques). Les télécharger avant si
+nécessaire (Obras › « Documentos para a equipa » de chaque obra, ou Storage › `documents-obra` dans Supabase). Le code
+continue de marcher sans eux : la fiche Obra de l'appli Vitfix Equipa affiche le planning et dit qu'aucun document n'a
+encore été envoyé ; `/api/btp/documents-obra` refuse tout dépôt (503 `migration_requise`). Aucune autre table n'est
+touchée ; une obra n'est plus retenue par ses documents.
+
+1. Vider puis supprimer le seau dans Supabase : Storage › `documents-obra` › tout sélectionner › Delete, puis
+   « Delete bucket ». Supabase refuse la suppression directe des fichiers par SQL (`storage.objects`) : passer par
+   l'écran ou l'API Storage.
+2. Puis, dans l'éditeur SQL :
+
+```sql
+-- Rollback
+DROP TABLE IF EXISTS public.documents_obra_btp;
+```
+
+## Migration 20261223 — Portail copropriétaire : invitation d'un résident en attente (`20261223_invitation_portail_residents.sql`)
+
+Retire les colonnes `invitation_portail_expire_le` et `invitation_portail_locataire_expire_le` de `syndic_coproprios`.
+Le code continue de marcher sans elles : les invitations partent et s'acceptent, les liens déjà envoyés restent valables
+jusqu'à leur date, mais l'écran Extranet du syndic oublie « Invitation envoyée » dès qu'il le quitte, et un lien déjà
+utilisé rouvrirait, jusqu'à sa date, un accès fermé entre-temps. Aucun accès ouvert n'est touché.
+
+```sql
+-- Rollback
+ALTER TABLE public.syndic_coproprios DROP COLUMN IF EXISTS invitation_portail_expire_le;
+ALTER TABLE public.syndic_coproprios DROP COLUMN IF EXISTS invitation_portail_locataire_expire_le;
 ```

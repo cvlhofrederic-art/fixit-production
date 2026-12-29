@@ -91,6 +91,26 @@ describe('storage-sync — hydratation', () => {
       .toEqual(['planning', 'devis'])
   })
 
+  it('restauration qui rapporte des valeurs : la page en est prévenue (réglages affichés relus) ; rien rapporté, rien', async () => {
+    const { EVENEMENT_STOCKAGE_RESTAURE } = await import('@/lib/storage-sync-evenement')
+    const prevenue = vi.fn()
+    window.addEventListener(EVENEMENT_STOCKAGE_RESTAURE, prevenue)
+    try {
+      mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({
+        entries: { [`fixit_design_pro_${COMPTE_DE_TEST}`]: 'retro' },
+      }), { status: 200 }))
+      const { hydrateStorageFromServer } = await import('@/lib/storage-sync')
+      expect((await hydrateStorageFromServer()).count).toBe(1)
+      expect(window.localStorage.getItem(`fixit_design_pro_${COMPTE_DE_TEST}`)).toBe('retro')
+      expect(prevenue).toHaveBeenCalledTimes(1)
+      // Serveur vide : rien de rapporté, rien à relire.
+      expect((await hydrateStorageFromServer()).count).toBe(0)
+      expect(prevenue).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener(EVENEMENT_STOCKAGE_RESTAURE, prevenue)
+    }
+  })
+
   it('hydrate ne fait rien si pas de session', async () => {
     mockGetSession.mockResolvedValueOnce({ data: { session: null } })
     const { hydrateStorageFromServer } = await import('@/lib/storage-sync')

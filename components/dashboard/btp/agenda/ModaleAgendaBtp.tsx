@@ -41,7 +41,7 @@ export default function ModaleAgendaBtp({ isPt, initial, enCours, onEnregistrer,
               {COULEURS_AGENDA.map(c => (
                 <button key={c} type="button" role="radio" aria-checked={couleur === c} aria-label={c} onClick={() => setCouleur(c)}
                   style={{ width: 28, height: 28, borderRadius: '50%', background: c, cursor: 'pointer',
-                    border: couleur === c ? '3px solid #1a1a1a' : '2px solid #fff', boxShadow: '0 0 0 1px #E0E0E0' }} />
+                    border: couleur === c ? '3px solid #1a1a1a' : '2px solid #fff', boxShadow: '0 0 0 1px var(--tv-border, #E0E0E0)' }} />
               ))}
             </div>
           </div>
@@ -52,7 +52,7 @@ export default function ModaleAgendaBtp({ isPt, initial, enCours, onEnregistrer,
             {modification ? (isPt ? 'Guardar' : 'Enregistrer') : (isPt ? 'Criar' : 'Créer')}
           </button>
           {onRetirer && (
-            <button type="button" className="v5-btn" style={{ color: '#DC2626' }} disabled={enCours} onClick={onRetirer}>
+            <button type="button" className="v5-btn" style={{ color: 'var(--tv-red, #DC2626)' }} disabled={enCours} onClick={onRetirer}>
               {isPt ? 'Retirar' : 'Retirer'}
             </button>
           )}

@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { composerDateIso } from '@/lib/administrateur-judiciaire/domain/dates'
 import {
+  MENTION_RELANCES_PAR_DEFAUT,
+  RELANCES_PAR_DEFAUT,
   SEUIL_ALERTE_ASSURANCE_JOURS,
   avecTelecomPrefere,
   etatAssurance,
   etatVigilance,
   masquerIban,
   nouvelleFicheEntreprise,
+  relancesSontParDefaut,
   telecomPrefere,
+  type RelancesService,
   type TelecomEntreprise,
 } from '@/lib/administrateur-judiciaire/domain/fiche-entreprise'
 import { VALIDITE_VIGILANCE_MOIS } from '@/lib/administrateur-judiciaire/domain/vigilance-entreprises'
+import { enTeteDuModule } from './en-tete-module'
 
 const LE_4_JUIN = composerDateIso(2026, 6, 4)
 
@@ -74,6 +79,78 @@ describe('fiche entreprise — courriel et téléphone préférés', () => {
     expect(fiche.numero).toBe('00001')
     expect(fiche.reglement).toEqual({ mode: 'Virement', delaiJours: 30, unVirementPar: 'Facture', priorite: 2, iban: null, bic: null })
     expect([fiche.vigilanceLe, fiche.kbisLe, fiche.contacts.length]).toEqual([null, null, 0])
+  })
+})
+
+describe('Décision du 30/11/2026 (questions produit, F75) — réglages de relance par défaut, réglage commun du cabinet', () => {
+  const DU_CABINET: RelancesService = {
+    devis: { delaiRelanceJours: 10, maxDemandesEnCours: 6, alerteAuDela: 5 },
+    interventions: { delaiRelanceJours: 2, maxDemandesEnCours: 12, alerteAuDela: 9 },
+  }
+
+  it('sans réglage du cabinet : les valeurs gardées (devis : 8 jours, 5, 4 ; interventions : 3 jours, 10, 8)', () => {
+    const attendues: RelancesService = {
+      devis: { delaiRelanceJours: 8, maxDemandesEnCours: 5, alerteAuDela: 4 },
+      interventions: { delaiRelanceJours: 3, maxDemandesEnCours: 10, alerteAuDela: 8 },
+    }
+    expect(RELANCES_PAR_DEFAUT).toEqual(attendues)
+    expect(nouvelleFicheEntreprise().relances).toEqual(attendues)
+    expect(nouvelleFicheEntreprise({}, {}).relances).toEqual(attendues)
+    expect(nouvelleFicheEntreprise({}, { relancesParDefaut: null }).relances).toEqual(attendues)
+  })
+
+  it('réglage commun du cabinet : il vaut pour toutes les nouvelles fiches, sans toucher aux fiches déjà réglées', () => {
+    const reglages = { relancesParDefaut: DU_CABINET }
+    expect(nouvelleFicheEntreprise({ numero: '00002' }, reglages).relances).toEqual(DU_CABINET)
+    expect(nouvelleFicheEntreprise({ numero: '00003' }, reglages).relances).toEqual(DU_CABINET)
+    const propres: RelancesService = { ...DU_CABINET, devis: { delaiRelanceJours: 15, maxDemandesEnCours: 2, alerteAuDela: 1 } }
+    expect(nouvelleFicheEntreprise({ relances: propres }, reglages).relances).toEqual(propres)
+  })
+
+  it('chaque fiche reçoit sa propre copie : la modifier ne change ni les valeurs par défaut ni le réglage du cabinet', () => {
+    const fiche = nouvelleFicheEntreprise()
+    fiche.relances.devis.delaiRelanceJours = 99
+    expect(RELANCES_PAR_DEFAUT.devis.delaiRelanceJours).toBe(8)
+    expect(nouvelleFicheEntreprise().relances.devis.delaiRelanceJours).toBe(8)
+    const reglee = nouvelleFicheEntreprise({}, { relancesParDefaut: DU_CABINET })
+    reglee.relances.interventions.alerteAuDela = 1
+    expect(DU_CABINET.interventions.alerteAuDela).toBe(9)
+  })
+
+  it('réglage du cabinet invalide refusé : délai, maximum et seuil en nombres entiers, délai et maximum au moins égaux à 1', () => {
+    const avec = (devis: Partial<RelancesService['devis']>) => ({ relancesParDefaut: { ...DU_CABINET, devis: { ...DU_CABINET.devis, ...devis } } })
+    expect(() => nouvelleFicheEntreprise({}, avec({ delaiRelanceJours: 0 }))).toThrow(/Réglage du cabinet/)
+    expect(() => nouvelleFicheEntreprise({}, avec({ maxDemandesEnCours: 2.5 }))).toThrow(/Réglage du cabinet/)
+    expect(() => nouvelleFicheEntreprise({}, avec({ alerteAuDela: -1 }))).toThrow(/Réglage du cabinet/)
+    expect(nouvelleFicheEntreprise({}, avec({ alerteAuDela: 0 })).relances.devis.alerteAuDela).toBe(0)
+  })
+
+  it('mention de la fiche (libellé exporté, affichage non codé) et valeurs encore par défaut', () => {
+    expect(MENTION_RELANCES_PAR_DEFAUT).toBe('valeurs par défaut du cabinet, à ajuster')
+    expect(relancesSontParDefaut(nouvelleFicheEntreprise())).toBe(true)
+    expect(relancesSontParDefaut(nouvelleFicheEntreprise({}, { relancesParDefaut: DU_CABINET }))).toBe(false)
+    expect(relancesSontParDefaut(nouvelleFicheEntreprise({}, { relancesParDefaut: DU_CABINET }), { relancesParDefaut: DU_CABINET })).toBe(true)
+    const ajustee = nouvelleFicheEntreprise()
+    ajustee.relances.devis.maxDemandesEnCours = 6
+    expect(relancesSontParDefaut(ajustee)).toBe(false)
+  })
+
+  it('un réglage propre à un service prévaut sur « relances » : la fiche n’est plus aux valeurs par défaut, même égales', () => {
+    const neuve = nouvelleFicheEntreprise()
+    expect(relancesSontParDefaut({ ...neuve, relancesParService: {} })).toBe(true)
+    expect(relancesSontParDefaut({ ...neuve, relancesParService: { Copropriété: undefined } })).toBe(true)
+    expect(relancesSontParDefaut({ ...neuve, relancesParService: { Copropriété: DU_CABINET } })).toBe(false)
+    expect(relancesSontParDefaut({ ...neuve, relancesParService: { Copropriété: RELANCES_PAR_DEFAUT } })).toBe(false)
+    const { texte } = enTeteDuModule('fiche-entreprise')
+    expect(texte).toContain('Limite connue : la comparaison se fait avec le réglage actuel du cabinet')
+  })
+
+  it('en-tête : la décision F75 remplace la marque des valeurs par défaut', () => {
+    const { texte } = enTeteDuModule('fiche-entreprise')
+    expect(texte).toContain('Décision du 30/11/2026 (questions produit, F75) :')
+    expect(texte).toContain('« valeurs par défaut du cabinet, à ajuster »')
+    expect(texte).not.toContain('🔴 Valeurs par défaut des relances')
+    expect(texte).not.toContain('à valider par')
   })
 })
 

@@ -7,6 +7,7 @@ import {
   TITRE_COPIE_AU_CS_POUR_INFO,
   USAGES_ETAPES_CABINET_PAR_DEFAUT,
   creerEtapeDossier,
+  enchainerEtapeDeListe,
   enchainerEtapeDossier,
   rattachementsUniques,
   type EtapeDossier,
@@ -21,9 +22,11 @@ import {
   MODES_CALCUL,
   NATURES_ELEMENT,
   categorieDe,
+  courrierOrigineDeLElement,
   creerElement,
   qualificationDe,
   verifierQualificationAdmise,
+  type ElementAFacturer,
   type MissionHonoraires,
   type ModeCalcul,
   type NatureElement,
@@ -33,6 +36,10 @@ import {
 import {
   ETAPE_TYPE_COPIE_AU_CS_POUR_INFO,
   creerModeleListeControle,
+  instancierModele,
+  type EtapeModele,
+  type InstanciationListeControle,
+  type ListeControleInstanciee,
   type ModeleListeControle,
 } from '@/lib/administrateur-judiciaire/domain/modeles-etapes'
 import { ARRET_FRAIS_ET_DEBOURS, SOURCE_FRAIS_ET_DEBOURS } from '@/lib/administrateur-judiciaire/domain/ordonnances-remuneration'
@@ -82,12 +89,12 @@ import {
  * honoraires-facturation.ts (point 66 : élément rattaché à une fiche, creerElement ; point 67 : qualification,
  * categorieDe) ; texte.ts (normaliserTexteLibre) ; dates.ts (plausibiliteDate).
  *
- * Décisions de Hugo (registre des décisions juridiques) :
+ * Décisions du référent métier (registre des décisions juridiques) :
  * - J20 : « Automatique » est réservé aux étapes que le logiciel crée seul ; l'étape née d'un courrier l'est (origine
  *   « automatique », sans créateur), donc visée par la règle des N jours ; l'étape enchaînée reste « manuelle ».
  * - J24 et J41 : « Copie au CS pour info » est un usage du cabinet, INACTIF par défaut : regleCopieAuCsPourInfo n'est
  *   active que si UsagesEtapesCabinet l'active ; les règles propres au cabinet sont, comme elle, désactivées par défaut.
- * - J64 (décision de Hugo du 17/11/2026 (J64) ; notes du 17/11/2026, section « Suite » : recommandations
+ * - J64 (décision du 17/11/2026 (J64) ; notes du 17/11/2026, section « Suite » : recommandations
  *   validées en bloc, numéro de registre proposé ; suite de J24 et J41) : la Copie au CS NAÎT DU COURRIER
  *   (NAISSANCE_COPIE_AU_CS_PAR_DEFAUT), seulement pour les mises en demeure du contentieux, procédure 19-2 comprise, pas
  *   pour les simples relances (DECLENCHEUR_MISE_EN_DEMEURE, estMiseEnDemeureDuContentieux) ; réglage désactivé par
@@ -95,7 +102,7 @@ import {
  *   ci-dessous et l'ancienne question n° 6 de modeles-etapes.ts (courrier ou enchaînement). Les honoraires de la mise en
  *   demeure, que J64 ne vise pas, gardent leur déclencheur (DECLENCHEUR_HONORAIRES_MISE_EN_DEMEURE : famille
  *   Contentieux, libellé « mise en demeure »).
- * - J67, R7 (décision de Hugo du 17/11/2026 ; textes lus sur Légifrance le 17/11/2026 : L. 1965 art. 10-1, a et 29-1,
+ * - J67, R7 (décision du 17/11/2026 ; textes lus sur Légifrance le 17/11/2026 : L. 1965 art. 10-1, a et 29-1,
  *   II ; D. 1967 art. 61-1-5 et annexe 1, 9.1 ; arrêté du 08/10/2015, art. 14) : forfait de mise en demeure en deux
  *   lignes : le cabinet facture le syndicat, qui paie (repartition.payeur ; la ligne du cabinet a donc pour destinataire
  *   DESTINATAIRE_SYNDICAT, tout autre est refusé) ; le syndicat peut ensuite imputer la somme au
@@ -109,7 +116,7 @@ import {
  *   copropriétaire n'est confirmée par aucun arrêt lu. Base selon le régime : baseLigneHonorairesCourrier ; imputation
  *   selon le cas du courrier et montant non saisi : J77, ci-dessous. Le régime et la mission (J67, R9) disent le même
  *   fait : un régime donné avec une mission autre que « judiciaire » est refusé (proposerHonorairesDuCourrier).
- * - J72 (décision de Hugo du 18/11/2026 ; question Q5, conflit R5 / R6 ; textes : L. 1965 art. 10-1, a, version en
+ * - J72 (décision du 18/11/2026 ; question Q5, conflit R5 / R6 ; textes : L. 1965 art. 10-1, a, version en
  *   vigueur depuis le 01/06/2020, « frais nécessaires exposés par le syndicat, notamment les frais de mise en demeure » ;
  *   C. com. R. 814-27) : frais d'envoi, deux cas (baseLigneHonorairesCourrier, selon le cas du courrier,
  *   casDesFraisDEnvoi, et la mission). (a) mise en demeure et relances d'un copropriétaire en retard : dépense du
@@ -134,7 +141,7 @@ import {
  *   estRecouvrementContreUnCoproprietaire, « Recouvrement de charges/loyer » avec un compte débiteur). Si le dossier ne
  *   le dit pas : à confirmer, sans imputation ni refus de « Facturable » ; un frais d'envoi n'est jamais imputé au
  *   copropriétaire par défaut.
- * - J77 (réponse de Frédéric du 17/11/2026 sur sa page de validation, avec la précision de Hugo du 18/11/2026 ;
+ * - J77 (réponse de Frédéric du 17/11/2026 sur sa page de validation, avec la précision du 18/11/2026 ;
  *   registre : J77 ; suite de J67, R7, et de J72, a ; L. 1965 art. 10-1, a) : frais de la mise en demeure imputés au
  *   seul copropriétaire défaillant ; montant fixé par le cabinet ; proposition désactivée tant qu'il n'est pas saisi.
  *   (a) Imputation du forfait : même lecture du cas du courrier que pour les frais d'envoi (casDesFraisDEnvoi, J72). Le
@@ -155,7 +162,7 @@ import {
  *   désactivée. Les refus qui ne dépendent pas du montant restent levés : « Offert » en mission judiciaire (J67, R9),
  *   « Facturable » de l'envoi d'un recouvrement (J72, a). creerElement (honoraires-facturation.ts) admet toujours un
  *   prix de 0. Enregistrement de la ligne d'imputation : à brancher.
- *   Décisions de Hugo du 19/11/2026, à valider par Frédéric avant fusion : (i) le texte de Frédéric est gardé : tant que
+ *   Décisions du 19/11/2026, à valider par Frédéric avant fusion : (i) le texte de Frédéric est gardé : tant que
  *   le montant du forfait n'est pas saisi, toute la règle attend, frais d'envoi compris ; (ii) un frais d'envoi à 0 reste
  *   proposé (J77 ne parle que du forfait), y compris dans une règle dont le forfait a un montant saisi. Seul le forfait a
  *   donc un prix « non saisi » (prixDeLaLigne) ; l'écart montant_non_saisi ne cite jamais un frais d'envoi.
@@ -204,13 +211,20 @@ import {
  *    naître, procédure 19-2 comprise, pas les simples relances.
  * 3. Fermée par J67, R7 (ci-dessus).
  * 4. Fermée par J72 (ci-dessus).
- * 5. Frédéric : l'élément à facturer n'a pas de champ « courrier d'origine » : un second déclenchement propose de nouveau
- *    les lignes, sans anti-doublon. Champ et table : Frédéric.
- * 6. Frédéric ou Hugo : liste de contrôle du contentieux instanciée avec l'usage actif (modeleDuDossier) : la Copie au CS
- *    y figure et doublerait celle du courrier (seul un avertissement le signale au déclenchement). Faut-il toujours
- *    instancier le modèle sans elle (modeleSansEtapesNeesDuCourrier, à appeler par l'écran ou le repository ;
- *    modeleDuDossier reste inchangé) ? Lien avec la question n° 5 de modeles-etapes.ts.
- * 7. Hugo : autres modes de réalisation de Gestéam (⚪ seul « Courrier » est relevé) ; l'étape « réalisée par courrier »
+ * 5. Décision du 30/11/2026 (questions produit, F22) : l'élément à facturer porte un champ facultatif « courrier
+ *    d'origine » (courrierOrigineId, honoraires-facturation.ts) ; chaque ligne proposée le renseigne. Une seconde
+ *    proposition pour le même courrier, la même nature et le même tarif est refusée, et l'élément déjà créé est cité
+ *    (proposerHonorairesDuCourrier : elementsExistants, doublons) : même règle que l'étape née du courrier. Les éléments
+ *    déjà créés, sans ce champ, sont lus comme vides et ne bloquent rien. Pourquoi : le même acte ne se facture pas deux
+ *    fois, et des frais imputés deux fois au copropriétaire ne seraient pas des frais « nécessaires » (L. 1965
+ *    art. 10-1, a, lu le 17/11/2026, ci-dessous). Champ sans index ; enregistrement : à brancher.
+ * 6. Décision du 30/11/2026 (questions produit, F23) : oui, par défaut. Quand la règle « Copie au CS née du courrier »
+ *    est active (J64), la liste du contentieux est toujours créée sans l'étape « Copie au CS » :
+ *    instancierModeleSansEtapesNeesDuCourrier retire du modèle les types nés du courrier, puis instancie ; c'est par
+ *    elle que l'écran ou le repository crée une liste. Quand la règle est désactivée, la liste garde l'étape.
+ *    L'avertissement du déclenchement reste, pour les listes créées avant ce changement. modeleDuDossier reste
+ *    inchangé. Lien avec la question n° 5 de modeles-etapes.ts (F26).
+ * 7. Référent métier : autres modes de réalisation de Gestéam (⚪ seul « Courrier » est relevé) ; l'étape « réalisée par courrier »
  *    se réalise-t-elle au dépôt du courrier de copie au conseil syndical ? Non branché.
  *
  * Le droit : aucun texte lu n'impose la copie au conseil syndical d'une mise en demeure (J24 : usage du cabinet) ; ces
@@ -253,7 +267,7 @@ function sansIdentifiantEnDouble<R extends { id: string }>(regles: R[]): R[] {
 /**
  * Par modèle : les identifiants des modèles du cabinet (Courrier.modeleId) ; par famille : la famille, et au besoin un
  * libellé ; mises en demeure du contentieux : les modèles de mise en demeure de la famille Contentieux, procédure 19-2
- * comprise, hors relances (décision de Hugo du 17/11/2026, J64 : estMiseEnDemeureDuContentieux).
+ * comprise, hors relances (décision du 17/11/2026, J64 : estMiseEnDemeureDuContentieux).
  */
 export type DeclencheurEtapeCourrier =
   | { par: 'modele'; modeleIds: readonly string[] }
@@ -293,7 +307,7 @@ function controlerDeclencheur(declencheur: DeclencheurEtapeCourrier, quoi: strin
 
 /**
  * Déclencheur par défaut de la Copie au CS : les mises en demeure de la famille Contentieux, procédure 19-2 comprise, pas
- * les simples relances (décision de Hugo du 17/11/2026, J64 ; estMiseEnDemeureDuContentieux). Le cabinet peut le
+ * les simples relances (décision du 17/11/2026, J64 ; estMiseEnDemeureDuContentieux). Le cabinet peut le
  * remplacer par la liste de ses modèles. Les honoraires de la mise en demeure gardent le leur
  * (DECLENCHEUR_HONORAIRES_MISE_EN_DEMEURE) : J64 ne les vise pas.
  */
@@ -344,7 +358,7 @@ function premierePosition(libelleEncadre: string, mots: readonly string[]): numb
 }
 
 /**
- * Mise en demeure du contentieux (décision de Hugo du 17/11/2026, J64) : modèle de la famille Contentieux dont le libellé
+ * Mise en demeure du contentieux (décision du 17/11/2026, J64) : modèle de la famille Contentieux dont le libellé
  * dit « mise en demeure » ou cite la procédure « 19-2 » (mots entiers, dans l'ordre ; casse, accents et ponctuation
  * ignorés), sauf une relance : le mot « relance » placé avant (« Relance mise en demeure ») ; placé après, il ne retire
  * rien (« Mise en demeure de payer - adresse relance », tranche 22 § 3). Hors famille Contentieux (« RAR mise en demeure »
@@ -478,7 +492,7 @@ export const NAISSANCES_COPIE_AU_CS = ['courrier', 'enchainement'] as const
 export type NaissanceCopieAuCs = (typeof NAISSANCES_COPIE_AU_CS)[number]
 const NAISSANCES_ADMISES: ReadonlySet<string> = new Set(NAISSANCES_COPIE_AU_CS)
 
-/** Comme Gestéam (tranche 43 § 1) : la Copie au CS naît du courrier (décision de Hugo du 17/11/2026, J64). */
+/** Comme Gestéam (tranche 43 § 1) : la Copie au CS naît du courrier (décision du 17/11/2026, J64). */
 export const NAISSANCE_COPIE_AU_CS_PAR_DEFAUT: NaissanceCopieAuCs = 'courrier'
 
 /**
@@ -534,7 +548,8 @@ export function typesEtapesNeesDuCourrier(regles: readonly SaisieRegleEtapeCourr
  * l'usage actif, la liste du contentieux contient la Copie au CS ; instanciée telle quelle, le courrier en créerait une
  * seconde). À l'appelant de s'en servir avant instancierModele (question n° 6). Règles inactives : le modèle contrôlé, tel
  * quel. Le modèle reçu n'est pas modifié. Refus : modèle ou règles invalides ; toutes les étapes du modèle naissent d'un
- * courrier (une liste de contrôle n'est jamais vide).
+ * courrier (une liste de contrôle n'est jamais vide). Décision du 30/11/2026 (questions produit, F23) : l'instanciation
+ * passe par instancierModeleSansEtapesNeesDuCourrier, qui l'appelle toujours.
  */
 export function modeleSansEtapesNeesDuCourrier(
   modele: ModeleListeControle,
@@ -547,6 +562,71 @@ export function modeleSansEtapesNeesDuCourrier(
   if (etapes.length === 0)
     throw new Error(`Modèle « ${controle.titre} » : toutes ses étapes naissent d’un courrier (règles actives du cabinet) ; rien à instancier.`)
   return creerModeleListeControle({ ...controle, etapes })
+}
+
+/** Instanciation d'une liste selon les règles du cabinet : l'appelant ne connaît pas d'avance le nombre d'étapes gardées. */
+export interface InstanciationSelonLesRegles extends Omit<InstanciationListeControle, 'ids'> {
+  /** Identifiant de chaque étape créée, fourni par l'appelant ; `rang` : rang dans la liste créée, à partir de 1. */
+  idEtape: (etape: EtapeModele, rang: number) => string
+}
+
+export interface ResultatInstanciationSelonLesRegles {
+  liste: ListeControleInstanciee
+  /** Étapes du modèle non créées : une règle active les fait naître d'un courrier ; vide sinon. */
+  etapesNeesDuCourrier: EtapeModele[]
+  /**
+   * Une étape retirée portait un délai et une étape gardée, plus loin, a une limite : cette limite est plus proche que
+   * celle du modèle entier (délais cumulés de limite à limite, modeles-etapes.limitesDuModele). Le message le dit.
+   */
+  limitesAvancees: boolean
+  /** Ce qui a été retiré, et pourquoi ; null si la liste est celle du modèle. */
+  message: string | null
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F23) : crée la liste de contrôle sans les étapes que les règles actives
+ * font naître d'un courrier (modeleSansEtapesNeesDuCourrier, puis modeles-etapes.instancierModele, mêmes refus). Règle
+ * « Copie au CS née du courrier » active (J64) : la liste du contentieux est créée sans « Copie au CS » ; désactivée, la
+ * liste garde l'étape. Le modèle reçu n'est pas modifié (modeleDuDossier inchangé). Toute création de liste passe par
+ * ici : modeles-etapes.instancierModele, appelée directement, n'applique aucune règle et recréerait l'étape.
+ * 🔵 Délais (relecture du 02/12/2026) : les limites sont cumulées de limite à limite (F25) ; le délai d'une étape
+ * retirée n'est donc plus compté, et les limites des étapes gardées qui la suivent sont avancées d'autant
+ * (limitesAvancees, dit dans le message). Sans effet pour le modèle fourni du contentieux : « Copie au CS » y est la
+ * dernière étape, sans délai. Garder ces limites telles que le modèle entier les donne reste un choix à valider.
+ */
+export function instancierModeleSansEtapesNeesDuCourrier(
+  modele: ModeleListeControle,
+  { idEtape, ...instanciation }: InstanciationSelonLesRegles,
+  regles: readonly SaisieRegleEtapeCourrier[],
+): ResultatInstanciationSelonLesRegles {
+  const complet = creerModeleListeControle(modele)
+  const allege = modeleSansEtapesNeesDuCourrier(complet, regles)
+  const gardees = new Set(allege.etapes.map((etape) => etape.etapeType))
+  const etapesNeesDuCourrier = complet.etapes.filter((etape) => !gardees.has(etape.etapeType))
+  const ids = allege.etapes.map((etape, i) => texteRequis(idEtape(etape, i + 1), `Instanciation refusée : identifiant de l’étape « ${etape.titre} » attendu.`))
+  const titres = etapesNeesDuCourrier.map((etape) => `« ${etape.titre} »`).join(', ')
+  // Un délai retiré n'est plus compté dès qu'une étape gardée, plus loin dans le modèle, a une limite (délais cumulés).
+  const limitesAvancees = complet.etapes.some(
+    (etape, i) =>
+      !gardees.has(etape.etapeType) &&
+      (etape.delaiJours ?? 0) > 0 &&
+      complet.etapes.slice(i + 1).some((suivante) => gardees.has(suivante.etapeType) && suivante.delaiJours !== null),
+  )
+  return {
+    liste: instancierModele(allege, { ...instanciation, ids }),
+    etapesNeesDuCourrier,
+    limitesAvancees,
+    message: etapesNeesDuCourrier.length === 0 ? null : messageEtapesNeesDuCourrier(complet.titre, titres, etapesNeesDuCourrier.length === 1, limitesAvancees),
+  }
+}
+
+/** Message de la liste créée sans les étapes nées du courrier (J64) ; `une` : une seule étape retirée. */
+function messageEtapesNeesDuCourrier(titreListe: string, titres: string, une: boolean, limitesAvancees: boolean): string {
+  const naissance = une ? 'cette étape naît' : 'ces étapes naissent'
+  const debut = `Liste « ${titreListe} » créée sans ${titres} : ${naissance} du courrier (règle active du cabinet, J64), à l’envoi du courrier que la règle vise.`
+  if (!limitesAvancees) return debut
+  const delai = une ? 'de cette étape' : 'de ces étapes'
+  return `${debut} Le délai ${delai} n’est plus compté : les limites des étapes suivantes sont avancées d’autant.`
 }
 
 // ─── Lecture des deux champs de l'étape ─────────────────────────────────────────────────────
@@ -717,11 +797,14 @@ export function declencherEtapesDuCourrier(
 
 // ─── Enchaînement sans doublon ──────────────────────────────────────────────────────────────
 
-export const MOTIFS_SANS_ENCHAINEMENT = ['fin_de_processus', 'nee_du_courrier'] as const
+export const MOTIFS_SANS_ENCHAINEMENT = ['fin_de_processus', 'nee_du_courrier', 'deja_dans_la_liste'] as const
 export type MotifSansEnchainement = (typeof MOTIFS_SANS_ENCHAINEMENT)[number]
 
 export interface ResultatEnchainementSansDoublon {
-  /** L'étape enchaînée (enchainerEtapeDossier) ; null en fin de processus ou pour un type né du courrier. */
+  /**
+   * L'étape enchaînée (enchainerEtapeDossier) ; null en fin de processus, pour un type né du courrier, ou pour un type
+   * déjà présent dans la liste du dossier (F26).
+   */
   etape: EtapeDossier | null
   motif: MotifSansEnchainement | null
   message: string | null
@@ -741,13 +824,19 @@ function messageNeeDuCourrier(regle: RegleEtapeCourrier, etapesDuCourrier: reado
  * enchainerEtapeDossier (mêmes refus, J20 compris), sauf pour un type d'étape qu'une règle active fait naître d'un
  * courrier dans le dossier de l'étape (J64 : elle naît du courrier) : aucune création, que le courrier soit déjà parti
  * ou non ; les étapes déjà nées d'un courrier dans ce dossier sont citées. Règles inactives (par défaut, ou naissance
- * « enchainement ») : l'enchaînement est inchangé.
+ * « enchainement ») : l'enchaînement est inchangé. Décision du 30/11/2026 (questions produit, F26) : avec
+ * `etapesDeLaListe` (les étapes de la liste de contrôle du dossier), l'enchaînement ne crée pas non plus une étape dont
+ * le type existe déjà dans cette liste : il la cite (etapes-dossier.enchainerEtapeDeListe ; motif « deja_dans_la_liste »).
  */
 export function enchainerEtapeDossierSansDoublon(
   etape: EtapeDossier,
   processus: EtapeTypeProcessus[],
   saisie: { id: string; date: string; creeeParId: string },
-  { regles, etapesExistantes }: { regles: readonly SaisieRegleEtapeCourrier[]; etapesExistantes: readonly EtapeDossier[] },
+  {
+    regles,
+    etapesExistantes,
+    etapesDeLaListe = [],
+  }: { regles: readonly SaisieRegleEtapeCourrier[]; etapesExistantes: readonly EtapeDossier[]; etapesDeLaListe?: readonly EtapeDossier[] },
 ): ResultatEnchainementSansDoublon {
   const controlees = verifierReglesEtapesCourrier(regles)
   const suivante = enchainerEtapeDossier(etape, processus, saisie)
@@ -755,7 +844,11 @@ export function enchainerEtapeDossierSansDoublon(
   const regle = controlees.find(
     (r) => r.active && r.etapeType === suivante.etapeType && suivante.rattachements.some((dossier) => dossier.type === r.dossier),
   )
-  if (!regle) return { etape: suivante, motif: null, message: null, etapesDuCourrier: [] }
+  if (!regle) {
+    const { message } = enchainerEtapeDeListe(etape, processus, saisie, etapesDeLaListe)
+    if (message !== null) return { etape: null, motif: 'deja_dans_la_liste', message, etapesDuCourrier: [] }
+    return { etape: suivante, motif: null, message: null, etapesDuCourrier: [] }
+  }
   const dossiers = suivante.rattachements.filter((dossier) => dossier.type === regle.dossier)
   const etapesDuCourrier = etapesExistantes.filter(
     (e) => e.etapeType === regle.etapeType && courrierOrigineDe(e) !== null && dossiers.some((dossier) => dansLeDossier(e, dossier)),
@@ -970,7 +1063,7 @@ const BASES_FORFAIT: Readonly<Record<CasFraisEnvoi, Readonly<BaseLigneHonoraires
 
 /**
  * J77 : forfait sans cas du courrier (baseLigneHonorairesCourrier sans cas). Rien ne dit qui le courrier poursuit : à
- * confirmer, rien n'est imputé, et aucun motif n'est supposé (Hugo : « à confirmer » si le dossier ne le dit pas).
+ * confirmer, rien n'est imputé, et aucun motif n'est supposé (Référent métier : « à confirmer » si le dossier ne le dit pas).
  */
 const BASE_FORFAIT_CAS_NON_FOURNI: Readonly<BaseLigneHonorairesCourrier> = baseDeFrais(
   true,
@@ -1097,7 +1190,7 @@ export interface LigneHonorairesCourrier {
   /**
    * Prix unitaire HT en dix-millièmes d'euro (honoraires-facturation.ts). Forfait de mise en demeure : 0, null ou absent
    * vaut « non saisi » (J77) ; la règle ne propose aucune ligne tant qu'il n'est pas saisi. Frais d'envoi : nombre
-   * entier, positif ou nul, obligatoire ; 0 reste proposé (décision de Hugo du 19/11/2026, à valider par Frédéric).
+   * entier, positif ou nul, obligatoire ; 0 reste proposé (décision du 19/11/2026, à valider par Frédéric).
    */
   prixUnitaireHtDixMilliemes: number | null
   soumisTva: boolean
@@ -1123,7 +1216,7 @@ function controlerNatureLigne(ligne: LigneHonorairesCourrier, ou: string): void 
 
 /**
  * Prix de la ligne contrôlé. J77 : pour le forfait de mise en demeure, 0, null ou absent vaut « non saisi » (null). Un
- * frais d'envoi à 0 reste un prix saisi, proposé (décision de Hugo du 19/11/2026, à valider par Frédéric : J77 ne parle
+ * frais d'envoi à 0 reste un prix saisi, proposé (décision du 19/11/2026, à valider par Frédéric : J77 ne parle
  * que du forfait). Refus : prix non entier ou négatif ; frais d'envoi sans prix (seul le forfait est visé par J77).
  */
 function prixDeLaLigne(ligne: LigneHonorairesCourrier, ou: string): number | null {
@@ -1258,6 +1351,12 @@ export interface ContexteHonorairesCourrier {
    * une relance ; jamais d'imputation au copropriétaire par défaut). Le même fait décide de l'imputation du forfait (J77).
    */
   recouvrementContreUnCoproprietaire?: boolean | null
+  /**
+   * Décision du 30/11/2026 (questions produit, F22) : éléments déjà enregistrés (au moins ceux du mandat du courrier),
+   * pour l'anti-doublon par courrier d'origine, nature et tarif. Absent : aucun contrôle de doublon. Au branchement
+   * (écran, repository), la liste est à passer à chaque déclenchement : sans elle, la décision ne s'applique pas.
+   */
+  elementsExistants?: readonly ElementAFacturer[]
 }
 
 /** Le fait du recouvrement, contrôlé (J72) : oui, non, ou non établi (null). */
@@ -1302,10 +1401,23 @@ export interface RegleHonorairesEcartee {
   message: string
 }
 
+/** Ligne refusée parce qu'un élément existe déjà pour le même courrier, la même nature et le même tarif (F22). */
+export interface LigneHonorairesDejaCreee {
+  regleId: string
+  /** Rang de la ligne dans la règle, à partir de 1. */
+  rang: number
+  objet: ObjetLigneHonorairesCourrier
+  /** L'élément déjà créé, cité. */
+  elementId: string
+  message: string
+}
+
 export interface ResultatHonorairesCourrier {
   courrierId: string
   propositions: PropositionLigneHonoraires[]
   ecartees: RegleHonorairesEcartee[]
+  /** Lignes non proposées : déjà créées pour ce courrier (décision du 30/11/2026, F22) ; l'élément existant est cité. */
+  doublons: LigneHonorairesDejaCreee[]
 }
 
 /** Ce que portent les éléments proposés : la fiche du dossier visé (point 66), le syndicat et le mandat. */
@@ -1373,17 +1485,55 @@ function ecartMontantNonSaisi(regle: RegleHonorairesCourrier, rangs: readonly nu
 
 type LigneSaisie = LigneHonorairesCourrierControlee & { prixUnitaireHtDixMilliemes: number }
 
+/** Suivi d'un déclenchement (F22) : identifiants proposés, lignes déjà créées, éléments existants déjà appariés. */
+interface SuiviDuDeclenchement {
+  ids: Set<string>
+  doublons: LigneHonorairesDejaCreee[]
+  /** Éléments existants qui ont déjà écarté une ligne : un élément n'en écarte qu'une. */
+  apparies: Set<ElementAFacturer>
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F22) : l'élément déjà créé pour ce courrier, cette nature et ce tarif, ou
+ * rien. Un élément sans courrier d'origine (créé avant ce champ, ou saisi à la main) ne correspond jamais. Un élément
+ * existant n'écarte qu'une ligne (relecture du 02/12/2026) : avec deux lignes de même nature et de même tarif dont une
+ * seule a été créée, la ligne manquante reste proposée.
+ */
+function ligneDejaCreee(
+  courrier: CourrierEnvoye,
+  regle: RegleHonorairesCourrier,
+  ligne: LigneSaisie,
+  rang: number,
+  existants: readonly ElementAFacturer[],
+  apparies: Set<ElementAFacturer>,
+): LigneHonorairesDejaCreee | null {
+  const deja = existants.find(
+    (e) => !apparies.has(e) && courrierOrigineDeLElement(e) === courrier.id && e.nature === ligne.nature && e.tarif === ligne.tarif,
+  )
+  if (!deja) return null
+  apparies.add(deja)
+  return {
+    regleId: regle.id,
+    rang,
+    objet: ligne.objet,
+    elementId: deja.id,
+    message: `Règle « ${regle.libelle} », ligne ${rang} (${ligne.nature}, « ${ligne.tarif} ») : déjà créée pour le courrier ${courrier.id} (élément ${deja.id}, du ${dateIsoVersFr(deja.date)}) ; aucune nouvelle ligne proposée.`,
+  }
+}
+
 /**
  * Lignes proposées par la règle, ou l'écart montant_non_saisi (J77) : tant que le montant d'un forfait n'est pas saisi,
  * la règle ne propose aucune ligne. Les refus qui ne dépendent pas du montant restent levés d'abord : « Facturable » de
  * l'envoi d'un recouvrement (J72, a), « Offert » en mission judiciaire (J67, R9, la règle que creerElement applique).
+ * F22 : une ligne déjà créée pour ce courrier (même nature, même tarif) n'est pas proposée de nouveau ; elle est rangée
+ * dans `doublons`, avec l'élément existant, sans demander d'identifiant ; un élément existant n'écarte qu'une ligne.
  */
 function propositionsDeLaRegle(
   courrier: CourrierEnvoye,
   regle: RegleHonorairesCourrier,
   { dossier, coproprieteId, mandatId }: CibleHonoraires,
   contexte: ContexteHonorairesCourrier,
-  ids: Set<string>,
+  { ids, doublons, apparies }: SuiviDuDeclenchement,
 ): PropositionLigneHonoraires[] | RegleHonorairesEcartee {
   const cas = casDesFraisDEnvoi(courrier.modele, contexte.recouvrementContreUnCoproprietaire ?? null)
   const regime = contexte.regime ?? null
@@ -1399,8 +1549,13 @@ function propositionsDeLaRegle(
       regle.lignes.flatMap((ligne, i) => (ligne.prixUnitaireHtDixMilliemes === null ? [i + 1] : [])),
     )
   }
-  return saisies.map((ligne, i) => {
+  return saisies.flatMap((ligne, i) => {
     const rang = i + 1
+    const deja = ligneDejaCreee(courrier, regle, ligne, rang, contexte.elementsExistants ?? [], apparies)
+    if (deja) {
+      doublons.push(deja)
+      return []
+    }
     const id = texteRequis(
       contexte.idElement({ regle, ligne, rang, dossier }),
       `Règle « ${regle.libelle} », ligne ${rang} : identifiant d’élément attendu.`,
@@ -1424,10 +1579,12 @@ function propositionsDeLaRegle(
       tauxTvaPct: ligne.tauxTvaPct,
       destinataire: ligne.destinataire,
       ...(qualification === undefined ? {} : { qualification }),
+      // F22 : le courrier qui fait naître la ligne.
+      courrierOrigineId: courrier.id,
     }
     // Contrôle seul : la saisie passe les règles de l'élément (point 66 ; J67, R9 pour la mission), rien n'est écrit.
     creerElement(saisie, contexte.mission)
-    return { regleId: regle.id, objet: ligne.objet, saisie, ...baseLigneHonorairesCourrier(ligne.objet, { regime, mission: contexte.mission, cas }) }
+    return [{ regleId: regle.id, objet: ligne.objet, saisie, ...baseLigneHonorairesCourrier(ligne.objet, { regime, mission: contexte.mission, cas }) }]
   })
 }
 
@@ -1441,6 +1598,9 @@ function propositionsDeLaRegle(
  * à présenter au juge pour les autres envois ; à confirmer si le dossier ne dit pas qui il poursuit). Rien n'est écrit.
  * Règles écartées : inactive, dossier absent ou ambigu, copropriété ou mandat manquants, montant d'un forfait non saisi
  * (J77 : montant_non_saisi, avec ce qu'il faut saisir ; aucune ligne de la règle proposée, frais d'envoi compris).
+ * Décision du 30/11/2026 (questions produit, F22) : chaque saisie proposée porte le courrier d'origine ; une ligne déjà
+ * créée pour ce courrier, cette nature et ce tarif (contexte.elementsExistants) n'est pas proposée de nouveau : elle est
+ * rendue dans `doublons`, avec l'élément déjà créé ; un élément existant n'écarte qu'une ligne du déclenchement.
  * Refus : courrier invalide ou non déposé, dépôt postérieur à aujourd'hui, régime hors liste, régime de justice avec une
  * mission autre que « judiciaire », fait du recouvrement qui n'est ni oui, ni non, ni non établi, règles invalides ou en
  * double, identifiant d'élément vide ou en double, ligne d'envoi du recouvrement « Facturable » en mission judiciaire
@@ -1455,11 +1615,11 @@ export function proposerHonorairesDuCourrier(
   controlerAccordRegimeMission(controlerRegime(contexte.regime ?? null), contexte.mission)
   controlerRecouvrement(contexte.recouvrementContreUnCoproprietaire)
   const controlees = sansIdentifiantEnDouble(regles.map((regle) => creerRegleHonorairesCourrier(regle)))
-  const resultat: ResultatHonorairesCourrier = { courrierId: envoye.id, propositions: [], ecartees: [] }
-  const ids = new Set<string>()
+  const resultat: ResultatHonorairesCourrier = { courrierId: envoye.id, propositions: [], ecartees: [], doublons: [] }
+  const suivi: SuiviDuDeclenchement = { ids: new Set(), doublons: resultat.doublons, apparies: new Set() }
   for (const regle of controlees.filter((r) => declenche(envoye, r.declencheur))) {
     const cible = cibleDesHonoraires(envoye, regle)
-    const issue = 'motif' in cible ? cible : propositionsDeLaRegle(envoye, regle, cible, contexte, ids)
+    const issue = 'motif' in cible ? cible : propositionsDeLaRegle(envoye, regle, cible, contexte, suivi)
     if (Array.isArray(issue)) resultat.propositions.push(...issue)
     else resultat.ecartees.push(issue)
   }

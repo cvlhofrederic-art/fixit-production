@@ -293,9 +293,9 @@ async function principal() {
       const liens = new Set(hub.liens_internes_distincts || [])
       const m = hub.metier === 'picheleiro' ? 'canalizador' : hub.metier
       const villesLiees = VILLES.filter((v) => liens.has('/pt/servicos/' + m + '-' + v + '/') || liens.has('/pt/perto-de-mim/' + hub.metier + '-' + v + '/'))
-      if (villesLiees.length < 22) details.push(hub.chemin + ' : ' + villesLiees.length + '/22 villes liées')
+      if (villesLiees.length < VILLES.length) details.push(hub.chemin + ' : ' + villesLiees.length + '/' + VILLES.length + ' villes liées')
     }
-    R.ajouter('T7', 'Graphe : profondeur ≤ 3, 0 orpheline, pages ville -> pages métier, hubs métier -> 22 villes', details.length, { details })
+    R.ajouter('T7', 'Graphe : profondeur ≤ 3, 0 orpheline, pages ville -> pages métier, hubs métier -> ' + VILLES.length + ' villes', details.length, { details })
   }
 
   // T8

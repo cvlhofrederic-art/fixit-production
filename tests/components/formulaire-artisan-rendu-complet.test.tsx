@@ -209,4 +209,28 @@ describe('« Télécharger » du formulaire et téléchargement depuis la liste 
       .toEqual(['Remplacement chauffe-eau', 'Chauffe-eau 200 L', 'Trajet chantier'])
     expect(formulaire.tvaBreakdown).toEqual([{ rate: 20, base: 345, amount: 69 }, { rate: 10, base: 1000, amount: 100 }])
   })
+
+  it('artisan en SARL avec acomptes (04/12/2026) : même mention de la société, acomptes sur le TTC avec leur pourcentage', async () => {
+    monter({
+      ...NOUVEAU, companyStatus: 'sarl', companyCapital: '5 000 €', companyRCS: 'Marseille 123 456 789',
+      acomptesEnabled: true, acomptes: [
+        { id: 'a1', ordre: 1, label: 'Acompte 1', pourcentage: 30, declencheur: 'À la signature' },
+        { id: 'a2', ordre: 2, label: 'Acompte 2', pourcentage: 70, declencheur: 'À la livraison' },
+      ],
+    })
+    const brouillon = await enregistre()
+    fireEvent.click(screen.getByText('devis.downloadPdf'))
+    await waitFor(() => expect(entreesPdfV2).toHaveLength(1), { timeout: 5000 })
+    await produireFichierDocument(brouillon as never, { locale: 'fr', t: (k: string) => k, artisan: ARTISAN as never })
+    expect(entreesPdfV2).toHaveLength(2)
+    for (const entree of entreesPdfV2) {
+      expect((entree.artisan as { mention_societe?: string }).mention_societe)
+        .toBe('Plomberie Test EI, SARL au capital de 5 000 €, RCS Marseille 123 456 789.')
+      // 1 345 € HT + 169 € de TVA = 1 514 € TTC, comme le formulaire et le total du PDF.
+      expect(entree.acomptes).toEqual([
+        { label: 'Acompte 1', montant: 454.2, pourcentage: 30, declencheur: 'À la signature', statut: 'en attente' },
+        { label: 'Acompte 2', montant: 1059.8, pourcentage: 70, declencheur: 'À la livraison', statut: 'en attente' },
+      ])
+    }
+  })
 })

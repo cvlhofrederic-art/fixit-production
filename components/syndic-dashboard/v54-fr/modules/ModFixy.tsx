@@ -16,6 +16,8 @@ import { agentReply } from '../lib/agent-replies'
 /** Textes UI FR d'AgentChatPage — partagés par les 5 agents IA du lot A. */
 export const FR_LABELS = {
   asideAria: 'Historique des conversations', heading: 'CONVERSATIONS', hidePanel: 'Masquer le panneau',
+  // Bouton qui réaffiche le panneau masqué, et recherche sans résultat (actifs depuis le 06/12/2026).
+  showPanel: 'Afficher le panneau', noMatch: 'Aucune conversation ne correspond à la recherche.',
   newConversation: '+ Nouvelle conversation', searchPlaceholder: 'Rechercher une conversation…',
   searchAria: 'Rechercher une conversation', empty: 'Aucune conversation. Lancez-en une pour commencer.',
   bucketLabels: { ontem: 'HIER', 'esta-semana': 'CETTE SEMAINE', 'mais-antigas': 'PLUS ANCIENNES' },

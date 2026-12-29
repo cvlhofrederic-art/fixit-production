@@ -1,7 +1,9 @@
 import * as Sentry from '@sentry/nextjs'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
+import type { LangueMessages } from '@/lib/btp/erreurs-base-btp'
 import { dedupeDocsByIdentity, type OptionsFusionDocuments } from '@/lib/devis-utils'
+import { refusEnregistrementEnPortugais } from '@/lib/documents/messages-refus'
 
 // Sync a saved document (devis or facture) to Supabase via server-side API.
 // Pattern Pro SaaS 2026 : POST vers /api/devis/sync (Cloudflare Worker)
@@ -77,6 +79,7 @@ function classifyStatus(status: number): SyncErrorKind {
 export async function syncDocumentToSupabase(
   doc: Record<string, unknown>,
   artisanId: string,
+  options: { creationSeulement?: boolean } = {},
 ): Promise<SyncResult> {
   const docType: 'devis' | 'facture' = doc.docType === 'facture' ? 'facture' : 'devis'
   // Identité : id UUID stable (brouillon / nouveau modèle) OU numero (legacy
@@ -93,7 +96,8 @@ export async function syncDocumentToSupabase(
     return { ok: false, status: 401, body: 'no active session', kind: 'no-session' }
   }
 
-  const payload = { docType, artisanId, doc }
+  // `creationSeulement` : renvoi d'un document resté dans le navigateur, jamais réécrit s'il est déjà enregistré.
+  const payload = options.creationSeulement ? { docType, artisanId, doc, creationSeulement: true } : { docType, artisanId, doc }
 
   // Tentative 1
   let res: { status: number; text: string }
@@ -188,61 +192,99 @@ function shouldToast(kind: SyncErrorKind): boolean {
   return true
 }
 
-function toastForKind(kind: SyncErrorKind, status: number, body: string): void {
-  // Le toast.action permet à l'utilisateur de réagir directement (reconnexion).
-  switch (kind) {
-    case 'no-session':
-    case 'auth':
-      toast.error('Session expirée — reconnecte-toi pour synchroniser', {
-        description: 'Tes données restent en sécurité localement.',
-        action: {
-          label: 'Se reconnecter',
-          onClick: () => {
-            const locale = typeof window !== 'undefined'
-              ? (window.location.pathname.split('/')[1] || 'fr')
-              : 'fr'
-            window.location.href = `/${locale}/auth/login`
-          },
-        },
-      })
-      return
-    case 'conflict':
-      toast.error('Conflit de statut sur ce document', {
-        description: 'Rafraîchis la page pour récupérer la dernière version.',
-      })
-      return
-    case 'numero-collision':
-      // Un AUTRE document du compte porte déjà ce numéro (réponse réservée aux sociétés BTP) : le document refusé
-      // reste tel quel dans ce navigateur, jamais renuméroté ; celui qui porte le numéro n'est pas modifié.
-      toast.error('Numéro déjà utilisé par un autre document de votre compte', {
-        description: 'Ce document n\'a pas été enregistré sur le serveur : il reste dans ce navigateur, avec son numéro. Le document qui porte déjà ce numéro n\'a pas été modifié.',
-      })
-      return
-    case 'forbidden':
-      toast.error('Accès refusé pour la synchronisation', {
-        description: 'Vérifie que ton compte est actif (ou contacte le gérant).',
-      })
-      return
-    case 'validation':
-      toast.error('Document invalide — sync refusée', {
-        description: body.slice(0, 120) || 'Vérifie les champs obligatoires.',
-      })
-      return
-    case 'network':
-      toast.error('Réseau indisponible — document sauvé localement', {
-        description: 'Réessai automatique au prochain login.',
-      })
-      return
-    case 'server':
-    default:
-      toast.error('Sync DB échouée — document sauvé localement', {
-        description: `Code ${status || '?'}. Réessai au prochain login.`,
-      })
-      return
+/**
+ * Texte d'un refus du serveur pour l'utilisateur : le champ `error` de la réponse JSON (par exemple la facture
+ * introuvable d'un avoir), sinon le début du corps brut, comme avant.
+ */
+export function messageDuRefus(body: string): string {
+  let erreur: unknown
+  try {
+    erreur = (JSON.parse(body) as { error?: unknown } | null)?.error
+  } catch {
+    return body.slice(0, 120)
   }
+  return typeof erreur === 'string' && erreur.trim() ? erreur.slice(0, 200) : body.slice(0, 120)
 }
 
-export async function syncDocumentSafe(doc: Record<string, unknown>, artisanId: string): Promise<void> {
+interface TexteDEchec { titre: string; detail: string }
+
+/**
+ * Échec annoncé dans la langue de l'écran pour une société BTP (27/12/2026 : il restait en français sur /pt). En
+ * français, et pour l'artisan, les textes d'origine. Le portugais ne promet aucun nouvel essai : seul un avoir émis est
+ * renvoyé, au chargement suivant (renvoyerAvoirsHorsBase).
+ */
+const ECHECS: Readonly<Record<Exclude<SyncErrorKind, 'no-session'>, Readonly<Record<LangueMessages, TexteDEchec>>>> = {
+  auth: {
+    fr: { titre: 'Session expirée — reconnecte-toi pour synchroniser', detail: 'Tes données restent en sécurité localement.' },
+    pt: { titre: 'Sessão expirada: o documento não foi guardado no servidor', detail: 'Os seus dados continuam guardados neste navegador. Inicie sessão novamente.' },
+  },
+  conflict: {
+    fr: { titre: 'Conflit de statut sur ce document', detail: 'Rafraîchis la page pour récupérer la dernière version.' },
+    pt: { titre: 'Conflito de estado neste documento', detail: 'Recarregue a página para ver a versão mais recente.' },
+  },
+  // Un AUTRE document du compte porte déjà ce numéro (réponse réservée aux sociétés BTP) : le document refusé
+  // reste tel quel dans ce navigateur, jamais renuméroté ; celui qui porte le numéro n'est pas modifié.
+  'numero-collision': {
+    fr: {
+      titre: 'Numéro déjà utilisé par un autre document de votre compte',
+      detail: 'Ce document n\'a pas été enregistré sur le serveur : il reste dans ce navigateur, avec son numéro. Le document qui porte déjà ce numéro n\'a pas été modifié.',
+    },
+    pt: {
+      titre: 'Número já utilizado por outro documento da sua conta',
+      detail: 'Este documento não foi guardado no servidor: continua neste navegador, com o mesmo número. O documento que já tem esse número não foi alterado.',
+    },
+  },
+  forbidden: {
+    fr: { titre: 'Accès refusé pour la synchronisation', detail: 'Vérifie que ton compte est actif (ou contacte le gérant).' },
+    pt: { titre: 'Acesso recusado: o documento não foi guardado no servidor', detail: 'Verifique se a sua conta está ativa ou contacte o gerente.' },
+  },
+  validation: {
+    fr: { titre: 'Document invalide — sync refusée', detail: 'Vérifie les champs obligatoires.' },
+    pt: { titre: 'Documento recusado pelo servidor', detail: 'Verifique os campos obrigatórios.' },
+  },
+  network: {
+    fr: { titre: 'Réseau indisponible — document sauvé localement', detail: 'Réessai automatique au prochain login.' },
+    pt: { titre: 'Sem ligação: o documento pode não ter chegado ao servidor', detail: 'Continua guardado neste navegador.' },
+  },
+  server: {
+    fr: { titre: 'Sync DB échouée — document sauvé localement', detail: 'Réessai au prochain login.' },
+    pt: { titre: 'O servidor não guardou o documento', detail: 'Continua guardado neste navegador.' },
+  },
+}
+
+function toastForKind(kind: SyncErrorKind, status: number, body: string, langue: LangueMessages): void {
+  const { titre, detail } = ECHECS[kind === 'no-session' ? 'auth' : kind][langue]
+  if (kind === 'no-session' || kind === 'auth') {
+    // Le toast.action permet à l'utilisateur de réagir directement (reconnexion).
+    toast.error(titre, {
+      description: detail,
+      action: {
+        label: langue === 'pt' ? 'Iniciar sessão' : 'Se reconnecter',
+        onClick: () => {
+          const locale = typeof window !== 'undefined'
+            ? (window.location.pathname.split('/')[1] || 'fr')
+            : 'fr'
+          window.location.href = `/${locale}/auth/login`
+        },
+      },
+    })
+    return
+  }
+  let description = detail
+  if (kind === 'validation') {
+    const raison = messageDuRefus(body)
+    description = (langue === 'pt' ? refusEnregistrementEnPortugais(raison) : raison) || detail
+  } else if (kind === 'server') {
+    description = `${langue === 'pt' ? 'Código' : 'Code'} ${status || '?'}. ${detail}`
+  }
+  toast.error(titre, { description })
+}
+
+/**
+ * `langue` : celle de l'écran, donnée par une société BTP pour lire un échec dans cette langue ; l'artisan ne la donne pas.
+ * Rend vrai quand la base a reçu le document.
+ */
+export async function syncDocumentSafe(doc: Record<string, unknown>, artisanId: string, langue: LangueMessages = 'fr'): Promise<boolean> {
   try {
     // Collision de numéro (numero-collision, réponse réservée aux sociétés BTP) : un AUTRE document du compte porte
     // déjà ce numéro. Le document refusé n'est JAMAIS renuméroté (il a pu être remis au client avec ce numéro) : il
@@ -251,7 +293,7 @@ export async function syncDocumentSafe(doc: Record<string, unknown>, artisanId: 
     // numero_collision.
     const result = await syncDocumentToSupabase(doc, artisanId)
 
-    if (result.ok) return
+    if (result.ok) return true
 
     const numero = (doc.docNumber as string) || '(sans numero)'
     const docType = (doc.docType as string) || 'devis'
@@ -268,7 +310,7 @@ export async function syncDocumentSafe(doc: Record<string, unknown>, artisanId: 
     })
 
     if (shouldToast(result.kind)) {
-      toastForKind(result.kind, result.status, result.body)
+      toastForKind(result.kind, result.status, result.body, langue)
     }
   } catch (err: unknown) {
     // Ne devrait pas arriver — syncDocumentToSupabase ne throw plus, mais
@@ -277,6 +319,7 @@ export async function syncDocumentSafe(doc: Record<string, unknown>, artisanId: 
       tags: { feature: 'devis-sync', stage: 'client-fetch-unexpected' },
     })
   }
+  return false
 }
 
 // Fetch documents from Supabase factures + devis tables for the authenticated user.
@@ -290,11 +333,16 @@ export async function syncDocumentSafe(doc: Record<string, unknown>, artisanId: 
 // navigateur. Sert aux sous-comptes d'une société BTP, dont la RLS de `devis` et `factures` ne laisse rien
 // passer : leurs lignes arrivent par GET /api/pro/documents (lib/documents/societe-client.ts). La mise en forme
 // reste celle-ci, et une seule, pour que la fusion du tableau de bord reconnaisse un même document d'où qu'il vienne.
+// `surEchec` : appelé quand une table n'a pas pu être lue. La liste rendue est alors vide ou incomplète.
 export async function fetchDocumentsFromSupabase(
   lignesFournies?: { devis: Array<Record<string, unknown>>; factures: Array<Record<string, unknown>> },
+  surEchec?: () => void,
 ): Promise<Record<string, unknown>[]> {
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return []
+  if (!user) {
+    surEchec?.()
+    return []
+  }
 
   const SELECT_FIELDS_FULL = 'id,numero,client_name,status,chantier_id,created_at,total_ht_cents,raw_data'
   const SELECT_FIELDS_LEGACY = 'id,numero,client_name,status,chantier_id,created_at,total_ht_cents'
@@ -312,6 +360,7 @@ export async function fetchDocumentsFromSupabase(
     }
     if (result.error) {
       console.error(`[document-sync] Failed to fetch ${table}:`, result.error.message)
+      surEchec?.()
       return []
     }
     return (result.data as Array<Record<string, unknown>>) || []
@@ -411,7 +460,8 @@ export function persistEmittedDocsToCache(
  * Fusion des documents de la base dans la liste du tableau de bord (la base prime à identité égale), puis
  * réécriture du cache des documents émis du navigateur avec la même fusion. Options : optionsFusionPourRole (sociétés
  * BTP : deux documents distincts au même numéro restent tous les deux, dans la liste et dans le cache, au lieu que
- * l'un efface l'autre — audit des fondations BTP du 11/11/2026, constat documents-cycle-1). Sans option : inchangé.
+ * l'un efface l'autre — audit des fondations BTP du 11/11/2026, constat documents-cycle-1 ; et le brouillon plus récent
+ * de ce navigateur passe devant la base). Sans option : inchangé.
  */
 export function fusionnerDocumentsDeLaBase<T>(
   artisanId: string,
@@ -443,4 +493,86 @@ export async function importLocalStorageDocsToSupabase(artisanId: string): Promi
     }
   }
   return count
+}
+
+/**
+ * Avoirs émis restés dans ce navigateur et absents de la base. Jusqu'au 09/12/2026, le serveur ne recevait pas le lien
+ * d'un avoir vers sa facture et la base refusait tout avoir de montant négatif sans ce lien : chaque avoir BTP échouait
+ * (erreur 500) et ne vivait que dans le navigateur, alors que le message d'échec promettait un réessai au prochain
+ * login, qui n'existait pas. Le serveur retrouve désormais la facture par son numéro ; le tableau de bord d'une société
+ * BTP (seule à émettre des avoirs, par « → Avoir ») rattrape ces avoirs avec `renvoyerAvoirsHorsBase`.
+ *
+ * Lu dans `fixit_documents_<artisanId>` AVANT la fusion avec la base, qui réécrit ce cache (la base y l'emporte à
+ * identité égale). Retenus : avoirs émis, non annulés, dont le numéro manque dans la liste lue, un par numéro. Une liste
+ * lue incomplète (table en erreur, plafond de lignes) ne fait rien réécrire : le renvoi est en « création seulement ».
+ */
+export function avoirsEmisHorsBase(
+  artisanId: string,
+  documentsBase: Array<Record<string, unknown>>,
+): Array<Record<string, unknown>> {
+  if (typeof localStorage === 'undefined' || !artisanId) return []
+  let locaux: unknown
+  try {
+    locaux = JSON.parse(localStorage.getItem(`fixit_documents_${artisanId}`) || '[]')
+  } catch (err) {
+    console.warn('[document-sync] avoirs du navigateur illisibles : aucun renvoi', err)
+    return []
+  }
+  if (!Array.isArray(locaux)) return []
+  const numerosEnBase = new Set(
+    documentsBase.map((d) => d.docNumber).filter((n): n is string => typeof n === 'string' && n !== ''),
+  )
+  const dejaPris = new Set<string>()
+  const avoirs: Array<Record<string, unknown>> = []
+  for (const doc of locaux.filter(estAvoirEmis)) {
+    const numero = doc.docNumber
+    if (numerosEnBase.has(numero) || dejaPris.has(numero)) continue
+    dejaPris.add(numero)
+    avoirs.push(doc)
+  }
+  return avoirs
+}
+
+/** Avoir émis (numéro légal, statut émis), non annulé. */
+function estAvoirEmis(element: unknown): element is Record<string, unknown> & { docNumber: string } {
+  if (!element || typeof element !== 'object') return false
+  const doc = element as Record<string, unknown>
+  return doc.docType === 'facture' && doc.factureSubType === 'avoir'
+    && typeof doc.docNumber === 'string' && doc.docNumber !== ''
+    && isEmittedDoc(doc) && !/annul|cancel/i.test(String(doc.status))
+}
+
+/**
+ * Renvoie au serveur les avoirs relevés par `avoirsEmisHorsBase`, en « création seulement » (un document déjà
+ * enregistré n'est jamais réécrit), sous la fiche de la société (`ficheId`). Un refus ne gêne pas l'utilisateur
+ * (l'avoir reste dans son navigateur, comme avant) : il est signalé à Sentry, et le renvoi se refait au chargement
+ * suivant. Renvoie le nombre d'avoirs acceptés par le serveur.
+ */
+export async function renvoyerAvoirsHorsBase(
+  avoirs: Array<Record<string, unknown>>,
+  ficheId: string,
+  envoyer: (doc: Record<string, unknown>, ficheId: string) => Promise<SyncResult> =
+    (doc, fiche) => syncDocumentToSupabase(doc, fiche, { creationSeulement: true }),
+): Promise<number> {
+  let acceptes = 0
+  for (const doc of avoirs) {
+    let resultat: SyncResult
+    try {
+      resultat = await envoyer(doc, ficheId)
+    } catch (err) {
+      // Session illisible (verrou d'authentification abandonné, réseau) : avoir suivant ; nouvel essai au chargement suivant.
+      Sentry.captureException(err, { tags: { feature: 'devis-sync', stage: 'renvoi-avoirs' }, extra: { numero: doc.docNumber } })
+      continue
+    }
+    if (resultat.ok) {
+      acceptes++
+      continue
+    }
+    Sentry.captureMessage(`devis-sync avoir hors base non renvoyé : ${resultat.kind} ${resultat.status}`, {
+      level: 'warning',
+      tags: { feature: 'devis-sync', stage: 'renvoi-avoirs', sync_kind: resultat.kind },
+      extra: { numero: doc.docNumber, body: resultat.body.slice(0, 300) },
+    })
+  }
+  return acceptes
 }

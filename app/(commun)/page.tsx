@@ -31,9 +31,11 @@ const hrefServicePt = (slug: string, searchPath: string, isPt: boolean) =>
 interface HomePageProps {
   /** Villes PT couvertes (passées par app/pt/page.tsx depuis lib/data/seo-pages-data.ts). */
   cidadesPt?: { name: string; slug: string; population: number }[]
+  /** Phrase de zone de la grille PT (lib/seo/pt-meta.ts, concelhosDaGrelha), calculée côté serveur. */
+  zonaPt?: string
 }
 
-export default function HomePage({ cidadesPt = [] }: HomePageProps) {
+export default function HomePage({ cidadesPt = [], zonaPt = '' }: HomePageProps) {
   const router = useRouter()
   const { t } = useTranslation()
   const locale = useLocale()
@@ -291,7 +293,7 @@ export default function HomePage({ cidadesPt = [] }: HomePageProps) {
                 <div ref={serviceBoxRef} style={{ position: 'relative' }}>
                   <input
                     type="text"
-                    placeholder={isPt ? 'ex: canalização, piscina, chapa de betão…' : 'ex : fuite, chape béton, piscine…'}
+                    placeholder={isPt ? 'ex.: canalização, piscina, betonilha…' : 'ex : fuite, chape béton, piscine…'}
                     value={serviceQuery}
                     onChange={e => { setServiceQuery(e.target.value); setServiceOpen(true); setServiceCursor(0); if (!e.target.value) setSelectedCategory('') }}
                     onFocus={() => setServiceOpen(true)}
@@ -406,7 +408,7 @@ export default function HomePage({ cidadesPt = [] }: HomePageProps) {
               <div key={group} className={s.marqueeGroup} aria-hidden={group === 1 ? true : undefined}>
                 {[0, 1, 2, 3].map(i => (
                   <span key={i} className={s.marqueeItem}>
-                    <span>Fale com um conselheiro VITFIX :</span>
+                    <span>Fale com um conselheiro VITFIX:</span>
                     <a href="tel:+351912014971" className={s.marqueePhone}>
                       +351 912 014 971
                     </a>
@@ -419,23 +421,9 @@ export default function HomePage({ cidadesPt = [] }: HomePageProps) {
         </div>
       ) : (
         <div className={`${s.statsBar} ${revealClass('stats')}`} data-reveal-id="stats">
-          <div className={s.statsBarInner}>
-            <div className={s.statItem}>
-              <div className={s.statNumber}>2 800+</div>
-              <div className={s.statLabel}>Artisans certifiés</div>
-            </div>
-            <div className={s.statItem}>
-              <div className={s.statNumber}>48 000+</div>
-              <div className={s.statLabel}>Interventions réalisées</div>
-            </div>
-            <div className={s.statItem}>
-              <div className={s.statNumber}>4.9 / 5</div>
-              <div className={s.statLabel}>Note moyenne clients</div>
-            </div>
-            <div className={s.statItem}>
-              <div className={s.statNumber}>&lt; 2h</div>
-              <div className={s.statLabel}>Délai de réponse moyen</div>
-            </div>
+          <div className={s.statItem}>
+            <div className={s.statNumber}>&lt; 2h</div>
+            <div className={s.statLabel}>Délai de réponse moyen</div>
           </div>
         </div>
       )}
@@ -509,49 +497,23 @@ export default function HomePage({ cidadesPt = [] }: HomePageProps) {
       </section>
 
       {/* ══════ REVIEWS ══════ */}
+      {/* Aucun avis affiché tant qu'il n'y en a pas de réel (PT : audit SEO de décembre 2026, règle 0.2) ; les trois témoignages
+          « vérifiés » et la ligne « 12 000 avis · 4.9 / 5 » étaient inventés. Même discours que /pt/avaliacoes/ et /fr/avis/. */}
       <section className={s.reviews}>
         <div className={`${s.sectionCenter} ${revealClass('reviews-header')}`} data-reveal-id="reviews-header">
-          <span className={s.sectionEyebrow}>{isPt ? 'O QUE DIZEM' : "CE QU'ILS EN DISENT"}</span>
-          <h2 className={s.sectionTitle}>{isPt ? 'Avaliações dos nossos utilizadores' : 'Avis de nos utilisateurs'}</h2>
-          <p className={s.reviewsSubtitle}>{isPt ? 'Mais de 2 300 avaliações verificadas · Nota média ' : 'Plus de 12 000 avis vérifiés · Note moyenne '}<strong>4.9 / 5</strong></p>
-        </div>
-        <div className={`${s.reviewsGrid} ${revealClass('reviews-grid')}`} data-reveal-id="reviews-grid">
-          <div className={s.reviewCard}>
-            <div className={s.reviewStars}>★★★★★</div>
-            <p className={s.reviewText}>{`« ${t('home.review1Text') || "Super rapide, j'ai trouvé un plombier en 30 minutes pour une fuite urgente. L'artisan était ponctuel, professionnel et le prix correspondait exactement au devis."} »`}</p>
-            <div className={s.reviewAuthor}>
-              <div className={s.reviewAvatar} style={{ background: '#FFCC80' }}>{isPt ? 'TC' : 'CM'}</div>
-              <div>
-                <div className={s.reviewName}>{isPt ? 'Telmo C.' : 'Claire M.'}</div>
-                <div className={s.reviewMeta}>📍 {isPt ? 'Porto' : 'Marseille 13006'}</div>
-                <div className={s.reviewVerified}>✔ {isPt ? 'Avaliação verificada' : 'Avis vérifié'}</div>
-              </div>
-            </div>
-          </div>
-          <div className={s.reviewCard}>
-            <div className={s.reviewStars}>★★★★★</div>
-            <p className={s.reviewText}>{`« ${t('home.review2Text') || "J'utilise Vitfix depuis 6 mois pour tous mes travaux. La réservation en ligne c'est vraiment pratique, plus besoin de courir après les artisans par téléphone."} »`}</p>
-            <div className={s.reviewAuthor}>
-              <div className={s.reviewAvatar} style={{ background: '#80DEEA' }}>{isPt ? 'LM' : 'JP'}</div>
-              <div>
-                <div className={s.reviewName}>{isPt ? 'Léo M.' : 'Julien P.'}</div>
-                <div className={s.reviewMeta}>📍 {isPt ? 'Marco de Canaveses' : 'Aubagne'}</div>
-                <div className={s.reviewVerified}>✔ {isPt ? 'Avaliação verificada' : 'Avis vérifié'}</div>
-              </div>
-            </div>
-          </div>
-          <div className={`${s.reviewCard} ${s.highlighted}`}>
-            <div className={s.reviewStars}>★★★★★</div>
-            <p className={s.reviewText}>{`« ${t('home.review3Text') || "Depuis Vitfix, je rédige mes devis en quelques minutes au lieu d'une heure. J'ai gagné 15 nouveaux clients ce trimestre sans prospecter."} »`}</p>
-            <div className={s.reviewAuthor}>
-              <div className={s.reviewAvatar} style={{ background: '#FFCC80' }}>{isPt ? 'FM' : 'SL'}</div>
-              <div>
-                <div className={s.reviewName}>{isPt ? 'Fátima M.' : 'Sébastien L.'}</div>
-                <div className={s.reviewMeta}>📍 {isPt ? 'Lousada' : 'La Ciotat'}</div>
-                <div className={s.reviewVerified}>✔ {isPt ? 'Avaliação verificada' : 'Avis vérifié'}</div>
-              </div>
-            </div>
-          </div>
+          <span className={s.sectionEyebrow}>{isPt ? 'AVALIAÇÕES' : 'AVIS'}</span>
+          <h2 className={s.sectionTitle}>{isPt ? 'Avaliações dos nossos clientes' : 'Avis de nos utilisateurs'}</h2>
+          {isPt ? (
+            <p className={s.reviewsSubtitle}>
+              Plataforma em fase de lançamento: as primeiras avaliações verificadas serão publicadas após cada intervenção. Não publicamos avaliações fabricadas.{' '}
+              <Link href="/pt/avaliacoes/" style={{ textDecoration: 'underline', fontWeight: 600 }}>Como funcionam as avaliações</Link>
+            </p>
+          ) : (
+            <p className={s.reviewsSubtitle}>
+              Plateforme jeune en phase de lancement : les premiers avis vérifiés de nos clients seront publiés au fil des interventions. Nous ne publions aucun avis fabriqué.{' '}
+              <Link href="/fr/avis/" style={{ textDecoration: 'underline', fontWeight: 600 }}>Comment fonctionnent les avis</Link>
+            </p>
+          )}
         </div>
       </section>
 
@@ -561,7 +523,7 @@ export default function HomePage({ cidadesPt = [] }: HomePageProps) {
           <div className={`${s.proLeft} ${revealClass('pro-left')}`} data-reveal-id="pro-left">
             <div className={s.proEyebrow}>{isPt ? 'ESPAÇO PROFISSIONAL' : 'ESPACE PROFESSIONNEL'}</div>
             <h2 className={s.proTitle}>{t('home.proTitle') || 'Développez votre activité avec Vitfix'}</h2>
-            <p className={s.proDesc}>{t('home.proDesc') || 'Rejoignez les 2 800 artisans qui gèrent leur agenda, leurs devis et leur comptabilité depuis une seule application.'}</p>
+            <p className={s.proDesc}>{t('home.proDesc') || 'Gérez votre agenda, vos devis et votre comptabilité depuis une seule application.'}</p>
             <ul className={s.proFeatures}>
               {[
                 isPt ? 'Agenda online com confirmações automáticas por SMS' : 'Agenda en ligne avec confirmations automatiques par SMS',
@@ -569,7 +531,7 @@ export default function HomePage({ cidadesPt = [] }: HomePageProps) {
                 isPt ? 'Secretariado dedicado, criação dos seus orçamentos e faturas' : 'Secrétariat dédié, création de vos devis & factures',
                 isPt ? 'Contabilidade IA com declarações de IVA e balanço automatizado' : 'Comptabilité IA avec déclarations TVA et bilan automatisé',
                 isPt ? 'Negociação dos seus orçamentos de materiais com os nossos fornecedores' : 'Négociation de vos devis matériaux avec nos fournisseurs',
-                isPt ? 'Visibilidade junto de milhares de clientes verificados' : 'Visibilité auprès de milliers de clients vérifiés',
+                isPt ? 'Visibilidade junto de clientes da sua zona' : 'Visibilité auprès des clients de votre zone',
               ].map((feat, i) => (
                 <li key={i}><span className={s.proCheck}>✓</span> {feat}</li>
               ))}
@@ -592,8 +554,8 @@ export default function HomePage({ cidadesPt = [] }: HomePageProps) {
                   <div className={s.artisanJob}>{isPt ? 'Eletricista, Marco de Canaveses' : 'Serrurier, Marseille 13008'}</div>
                 </div>
                 <div className={s.artisanRating}>
-                  <div className={s.artisanStars}>★★★★★</div>
-                  <div className={s.artisanRatingSub}>4.9 · 127 {isPt ? 'avaliações' : 'avis'}</div>
+                  {/* Carte d'exemple du tableau de bord, dite comme telle ; ni note ni nombre d'avis (PT : audit de décembre 2026). */}
+                  <div className={s.artisanRatingSub}>{isPt ? 'Exemplo ilustrativo' : 'Exemple illustratif'}</div>
                 </div>
               </div>
               <div className={s.artisanStats}>
@@ -629,7 +591,7 @@ export default function HomePage({ cidadesPt = [] }: HomePageProps) {
         <div className={`${s.sectionCenter} ${revealClass('pricing-header')}`} data-reveal-id="pricing-header">
           <span className={s.sectionEyebrow}>{isPt ? 'PREÇOS TRANSPARENTES' : 'TARIFS TRANSPARENTS'}</span>
           <h2 className={s.sectionTitle}>{isPt ? 'Escolha a sua oferta' : 'Choisissez votre offre'}</h2>
-          <p className={s.sectionDesc}>{isPt ? 'Sem compromisso · Sem taxas ocultas · 14 dias de teste gratuito' : 'Sans engagement · Sans frais cachés · 14 jours d\'essai gratuit'}</p>
+          <p className={s.sectionDesc}>{isPt ? 'Sem compromisso · Sem taxas ocultas · 30 dias de teste gratuito' : 'Sans engagement · Sans frais cachés · 30 jours d\'essai gratuit'}</p>
         </div>
         <div className={`${s.pricingGrid} ${revealClass('pricing-grid')}`} data-reveal-id="pricing-grid">
           <div className={s.pricingCard}>
@@ -650,22 +612,22 @@ export default function HomePage({ cidadesPt = [] }: HomePageProps) {
           </div>
 
           <div className={`${s.pricingCard} ${s.featured}`}>
-            <div className={s.pricingBadge}>⭐ {isPt ? 'O mais popular' : 'Le plus populaire'}</div>
+            <div className={s.pricingBadge}>⭐ {isPt ? 'Recomendado' : 'Le plus populaire'}</div>
             <div className={s.pricingTier}>PRO</div>
             <div className={s.pricingPrice}>49€ <span className={s.per}>{isPt ? '/mês' : '/mois'}</span></div>
-            <div className={s.pricingDesc}>{isPt ? 'Para profissionais que querem aumentar o seu faturamento' : 'Pour les artisans qui veulent développer leur CA'}</div>
+            <div className={s.pricingDesc}>{isPt ? 'Para profissionais que querem aumentar a sua faturação' : 'Pour les artisans qui veulent développer leur CA'}</div>
             <ul className={s.pricingFeatures}>
               {[
                 isPt ? 'Reservas ilimitadas' : 'RDV illimités',
                 isPt ? 'Orçamentos & faturas PDF' : 'Devis & factures PDF',
-                'Proof of Work',
+                isPt ? 'Comprovativo de trabalhos' : 'Proof of Work',
                 isPt ? 'Contabilidade IA' : 'Comptabilité IA',
                 isPt ? 'App móvel iOS & Android' : 'App mobile iOS & Android',
                 isPt ? 'Suporte prioritário' : 'Support prioritaire',
               ].map((f, i) => <li key={i}><span className={s.pfCheck}>✓</span> {f}</li>)}
             </ul>
             <Link href={registerPath} className={s.btnPricingFilled}>
-              {isPt ? 'Experimentar 14 dias grátis' : 'Essayer 14 jours gratuit'}
+              {isPt ? 'Experimentar 30 dias grátis' : 'Essayer 30 jours gratuitement'}
             </Link>
           </div>
 
@@ -694,15 +656,17 @@ export default function HomePage({ cidadesPt = [] }: HomePageProps) {
 
       {/* ══════ CERTIFICATIONS ══════ */}
       <section className={s.certs}>
-        <div className={s.certsLabel}>{isPt ? 'CERTIFICAÇÕES & PARCEIROS' : 'CERTIFICATIONS & PARTENAIRES'}</div>
+        <div className={s.certsLabel}>{isPt ? 'SEGUROS E CONFORMIDADE' : 'CERTIFICATIONS & PARTENAIRES'}</div>
         <div className={`${s.certsRow} ${revealClass('certs')}`} data-reveal-id="certs">
+          {/* PT : ni « Qualidade Certificada » ni « Profissionais de Excelência », marques de qualité sans certificação réelle
+              (audit SEO de décembre 2026) ; restent l'assurance, le registre commercial et le RGPD. */}
           {[
-            { icon: '🏛️', name: isPt ? 'Qualidade Certificada' : 'Qualibat' },
-            { icon: '🛡️', name: isPt ? 'Seguros & RCPro' : 'RGE Certifié' },
-            { icon: '🥇', name: isPt ? 'Profissionais de Excelência' : "Artisan du Goût" },
+            { icon: '🏛️', name: isPt ? '' : 'Qualibat' },
+            { icon: '🛡️', name: isPt ? 'Seguros & RC Profissional' : 'RGE Certifié' },
+            { icon: '🥇', name: isPt ? '' : "Artisan du Goût" },
             { icon: '📋', name: isPt ? 'Registo Comercial' : 'Registre des Métiers' },
-            { icon: '🔒', name: 'RGPD Conforme' },
-          ].map((cert, i) => (
+            { icon: '🔒', name: isPt ? 'Conformidade com o RGPD' : 'RGPD Conforme' },
+          ].filter((cert) => cert.name).map((cert, i) => (
             <div key={i} className={s.certItem}>
               <span className={s.certIcon}>{cert.icon}</span>
               <span className={s.certName}>{cert.name}</span>
@@ -719,7 +683,7 @@ export default function HomePage({ cidadesPt = [] }: HomePageProps) {
               Disponível nestas cidades
             </h2>
             <p style={{ color: '#6b7280', textAlign: 'center', marginBottom: '2rem' }}>
-              Profissionais verificados em {cidadesPt.length} concelhos dos distritos do Porto, Braga e Aveiro
+              {zonaPt}
             </p>
             {/* Phase 1 SEO PT (point 1.8) : les 22 villes couvertes viennent de lib/data/seo-pages-data.ts
                 (plus 12 villes codées en dur) et l'accueil lie le hub /pt/cidade/. */}
@@ -752,7 +716,7 @@ export default function HomePage({ cidadesPt = [] }: HomePageProps) {
           {t('home.ctaTitle') || 'Prêt à réserver votre artisan ?'}
         </h2>
         <p>
-          {t('home.ctaSubtitle') || "Rejoignez des milliers d'utilisateurs qui ont simplifié leurs dépannages"}
+          {t('home.ctaSubtitle') || "Trouvez le professionnel qu'il vous faut : devis gratuit et sans engagement."}
         </p>
         <div className={s.ctaButtons}>
           <Link href={searchPath} className={s.btnCtaWhite}>

@@ -16,7 +16,9 @@ import {
   repoSinistres,
   repoTaches,
 } from '@/lib/administrateur-judiciaire/db/repositories'
+import { enregistrerImport, type ImportAGarder } from '@/lib/administrateur-judiciaire/db/releves-importes'
 import type { DonneesCreation, DonneesModification } from '@/lib/administrateur-judiciaire/db/repository'
+import { convertirStatutsMandatsEnregistres } from '@/lib/administrateur-judiciaire/db/conversion-statut-mandat'
 import { refuserImportSurPeriodeArretee } from '@/lib/administrateur-judiciaire/db/rapprochements'
 import { banqueDuCompte, COMPTE_BANQUE_NON_RATTACHE, estCompteBanque } from '@/lib/administrateur-judiciaire/db/sous-comptes-banque'
 import {
@@ -46,8 +48,11 @@ import type { LigneListeCoproprietaires } from '@/lib/administrateur-judiciaire/
 import type { LigneReleve } from '@/lib/administrateur-judiciaire/domain/import/releve-bancaire'
 import { ecrireStatutRecouvrement } from '@/lib/administrateur-judiciaire/domain/recouvrement'
 import { piecesRepriseRecues } from '@/lib/administrateur-judiciaire/domain/reprise'
+import { normaliserNumeroLot } from '@/lib/administrateur-judiciaire/domain/saisie-lots'
+import { STATUT_MANDAT_A_LA_CREATION } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
 import { AUJOURDHUI } from '@/lib/administrateur-judiciaire/mode'
 import { creerStore } from '@/lib/administrateur-judiciaire/store'
+import { logger } from '@/lib/logger'
 
 /**
  * Données de la base locale chargées en mémoire (une seule lecture de toutes les tables utiles), et actions
@@ -72,9 +77,17 @@ export interface SaisieCopropriete {
   source?: { nom: string } | null
 }
 
-/** Champs modifiables d'une copropriété (copropriété et mandat) ; la fiche détaillée n'est écrite que si elle est fournie. */
+/**
+ * Champs modifiables d'une copropriété (copropriété et mandat) ; la fiche détaillée n'est écrite que si elle est fournie.
+ * Décision du 02/12/2026 (#927 · 5 A) : la date de la demande de prorogation et l'état de la notification de l'ordonnance
+ * se modifient aussi (domain/saisie-mandat.ts) ; absents, ils restent inchangés.
+ */
 export type SaisieModificationCopropriete = Pick<SaisieCopropriete, 'nom' | 'adresse' | 'nbLots' | 'rg' | 'fondement'> & {
   fiche?: Copropriete['fiche']
+  /** Date locale de la demande de prorogation ; null : demande retirée ; absente : inchangée. */
+  prorogationDemandeeLe?: Date | null
+  /** État de la notification de l'ordonnance ; absent : inchangé. */
+  notifOrdonnance?: string
 }
 
 export interface ResultatImportCoproprietaires {
@@ -108,11 +121,15 @@ export interface EtatDonneesStore {
   /**
    * Écritures 512 (renvoyées) et, pour chaque sortie, une écriture 471 « À ventiler ». Dates reçues en ISO. `compte` :
    * sous-compte 512 du compte bancaire choisi (db/releves-bancaires.ts) ; absent, « 512 » non rattaché, comme avant.
+   * `releves` : relevés CFONB 120 ou camt.053 dont viennent ces lignes, gardés dans la même transaction avec les
+   * informations de chaque mouvement sur sa ligne (db/releves-importes.ts) ; ou, pour un CSV importé depuis l'écran,
+   * l'import CSV à garder, cité par chacune de ses lignes (décision du 02/12/2026, point #913 · 5 A). Absent, rien n'est
+   * gardé, comme avant.
    * Sur le sous-compte d'un compte bancaire : refusé en entier si une ligne est datée au plus tard du dernier arrêté
    * clôturé de ce compte (période arrêtée protégée, décision du 26/11/2026, rb-04 A), ou tant qu'un arrêté illisible
-   * reste sur ce compte. Un refus ne laisse ni écriture ni journal ouvert pour l'occasion.
+   * reste sur ce compte. Un refus ne laisse ni écriture, ni relevé gardé, ni journal ouvert pour l'occasion.
    */
-  importerReleve: (coproprieteId: string, lignes: LigneReleve[], compte?: string) => Promise<Ecriture[]>
+  importerReleve: (coproprieteId: string, lignes: LigneReleve[], compte?: string, releves?: ImportAGarder) => Promise<Ecriture[]>
   imputerEncaissement: (ecritureId: string, coproprietaireId: string, dateIso: string) => Promise<void>
   avancerRecouvrement: (coproprietaireId: string, etape: string, dateIso: string) => Promise<Impaye>
   importerCoproprietaires: (
@@ -156,6 +173,21 @@ function enFileImportCoproprietaires<T>(executer: () => Promise<T>): Promise<T> 
   return execution
 }
 
+/**
+ * Décision du 30/11/2026 (questions produit, F30) : les « En cours » enregistrés deviennent « En gestion », une seule
+ * fois, avec une trace au journal d'activité (sans version de base). Si la base refuse l'écriture (disque plein, quota du
+ * navigateur), le chargement continue avec les mandats lus : un « En cours » reste suivi, et la conversion est retentée au
+ * chargement suivant.
+ */
+async function convertirStatutsSiPossible(mandats: Mandat[]): Promise<Mandat[]> {
+  try {
+    return await convertirStatutsMandatsEnregistres(mandats)
+  } catch (erreur) {
+    logger.warn('VitFix · conversion des statuts de mandat non enregistrée, retentée au prochain chargement', erreur)
+    return mandats
+  }
+}
+
 export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
   coproprietes: [],
   mandats: [],
@@ -182,7 +214,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
       try {
         const [
           coproprietes,
-          mandats,
+          mandatsLus,
           prestataires,
           lots,
           coproprietaires,
@@ -211,6 +243,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
           repoJournaux.list(),
           repoDocuments.list(),
         ])
+        const mandats = await convertirStatutsSiPossible(mandatsLus)
         set({
           coproprietes,
           mandats,
@@ -266,7 +299,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
         ordonnance,
         dureeMois,
         echeance,
-        statut: 'En cours',
+        statut: STATUT_MANDAT_A_LA_CREATION,
         pill: 'sage',
         notifOrdonnance: 'À notifier',
       }),
@@ -301,6 +334,8 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
         ? await repoMandats.update(mandatExistant.id, {
             fondement: saisie.fondement,
             rg: saisie.rg,
+            ...(saisie.prorogationDemandeeLe !== undefined ? { prorogationDemandeeLe: saisie.prorogationDemandeeLe } : {}),
+            ...(saisie.notifOrdonnance !== undefined ? { notifOrdonnance: saisie.notifOrdonnance } : {}),
           })
         : undefined
     set((etat) => ({
@@ -316,7 +351,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
     }))
     return prestataire
   },
-  importerReleve: async (coproprieteId, lignes, compte = COMPTE_BANQUE_NON_RATTACHE) => {
+  importerReleve: async (coproprieteId, lignes, compte = COMPTE_BANQUE_NON_RATTACHE, releves) => {
     if (!estCompteBanque(compte)) throw new Error(`Compte « ${compte} » : sous-compte 512 attendu pour un relevé bancaire.`)
     const journalExistant = get().journaux.find((existant) => existant.coproprieteId === coproprieteId),
       journauxCrees: Journal[] = [],
@@ -331,13 +366,18 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
     // Le journal d'une copropriété qui n'en a pas est ouvert dans la même transaction, après ce contrôle (retour de
     // relecture de la suite rb-04) : un refus, ou une erreur en cours de boucle, ne laisse pas de journal vide en base.
     // L'état n'est mis à jour qu'une fois la transaction validée.
+    // Relevés CFONB 120 ou camt.053 (décision du 26/11/2026, PR 799, points 10 B et 11 B) : gardés dans la même
+    // transaction que leurs lignes, tout ou rien ; un relevé déjà gardé pour la copropriété annule l'import. Ils sont
+    // gardés après le contrôle de la période arrêtée : un import refusé pour cette raison ne garde aucun relevé. Un import
+    // CSV fait depuis l'écran est gardé de même (décision du 02/12/2026, point #913 · 5 A), chacune de ses lignes le citant.
     const banqueId = banqueDuCompte(compte),
       dateEcriture = (ligne: LigneReleve): Date => {
         const [annee, mois, jour] = ligne.date.split('-').map(Number)
         return new Date(annee, mois - 1, jour)
       }
-    await ajDb.transaction('rw', [ajDb.ecritures, ajDb.activityLog, ajDb.rapprochements, ajDb.journaux], async () => {
+    await ajDb.transaction('rw', [ajDb.ecritures, ajDb.activityLog, ajDb.rapprochements, ajDb.journaux, ajDb.relevesImportes], async () => {
       if (banqueId !== null) await refuserImportSurPeriodeArretee(banqueId, lignes.map((ligne) => dateVersIso(dateEcriture(ligne)) ?? ''))
+      const origines = releves ? await enregistrerImport(coproprieteId, compte, releves, lignes) : null
       let journalId = journalExistant?.id
       if (journalId === undefined) {
         const cree = await repoJournaux.create({
@@ -348,6 +388,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
       }
       for (const ligne of lignes) {
         const date = dateEcriture(ligne),
+          origine = origines?.get(ligne),
           ecriture = await repoEcritures.create({
             journalId,
             date,
@@ -355,6 +396,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
             libelle: ligne.libelle,
             montant: Math.abs(ligne.montant),
             sens: ligne.montant >= 0 ? 'debit' : 'credit',
+            ...(origine ? { releve: origine } : {}),
           })
         ecrituresBanque.push(ecriture)
         if (ligne.montant < 0)
@@ -453,7 +495,7 @@ export const useDonneesStore = creerStore<EtatDonneesStore>()((set, get) => ({
       const lotsDeLaCopro = () => get().lots.filter((lot) => lot.coproprieteId === coproprieteId)
       for (const ligne of lignes) {
         let lot = lotsDeLaCopro().find(
-          (existant) => existant.numero.trim().toLowerCase() === ligne.lot.trim().toLowerCase(),
+          (existant) => normaliserNumeroLot(existant.numero) === normaliserNumeroLot(ligne.lot),
         )
         if (!lot) {
           const cree = await repoLots.create({

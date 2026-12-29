@@ -107,6 +107,22 @@ describe('useBTPData — écriture refusée par le serveur', () => {
     expect(messagesErreur()).toEqual(['Trop d\'enregistrements en peu de temps : patientez une minute, puis réessayez.'])
   })
 
+  it('raison rendue à l’écran qui la demande : refus du serveur, ou réponse jamais arrivée', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const hook = await monter()
+    const surEchec = vi.fn()
+    const creer = async (reponse: () => Response) => {
+      reponseEcriture = reponse
+      await act(async () => { await hook.current.add({ titre: 'Toiture' }, { surEchec }) })
+    }
+    await creer(() => json({ error: 'Budget refusé.' }, 400))
+    await creer(() => json({}, 502))
+    await creer(() => { throw new TypeError('Failed to fetch') })
+    const general = 'L\'enregistrement n\'a pas abouti. Réessayez dans un instant.'
+    expect(surEchec.mock.calls).toEqual([['Budget refusé.', true], [general, false], [general, false]])
+    expect(messagesErreur()).toEqual(['Budget refusé.', general, general])
+  })
+
   it('témoin : écritures réussies, aucun message d’erreur', async () => {
     const hook = await monter()
 
@@ -117,6 +133,39 @@ describe('useBTPData — écriture refusée par le serveur', () => {
     })
 
     expect(messagesErreur()).toEqual([])
+  })
+})
+
+// Écran /pt (19/12/2026) : les messages que le hook écrit lui-même suivent la langue de l'écran, comme les refus de
+// /api/btp ; le chemin de la page n'a pas de langue ici, le cookie locale (posé par le middleware) décide. Avant, une
+// société portugaise les lisait en français.
+describe('useBTPData — écran /pt : messages du hook en portugais', () => {
+  beforeEach(() => { document.cookie = 'locale=pt;path=/' })
+  afterEach(() => { document.cookie = 'locale=;path=/;max-age=0' })
+
+  it('trop d’écritures d’affilée (429) : message en portugais au lieu du texte anglais de la limite de débit', async () => {
+    reponseEcriture = () => json({ error: 'Too many requests. Please wait before retrying.' }, 429)
+    const hook = await monter()
+
+    await act(async () => { await hook.current.add({ titre: 'Telhado' }) })
+
+    expect(messagesErreur()).toEqual(['Demasiadas alterações em pouco tempo: aguarde um minuto e tente novamente.'])
+  })
+
+  it('réponse sans message lisible : message général en portugais, pour chaque opération', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    reponseEcriture = () => new Response('<html>Bad gateway</html>', { status: 502 })
+    const hook = await monter()
+
+    await act(async () => { await hook.current.add({ titre: 'Telhado' }) })
+    await act(async () => { await hook.current.update('c-1', { statut: 'Terminé' }) })
+    await act(async () => { await hook.current.remove('c-1') })
+
+    expect(messagesErreur()).toEqual([
+      'Não foi possível guardar. Tente novamente dentro de instantes.',
+      'A alteração não foi guardada. Tente novamente dentro de instantes.',
+      'Não foi possível eliminar. Tente novamente dentro de instantes.',
+    ])
   })
 })
 

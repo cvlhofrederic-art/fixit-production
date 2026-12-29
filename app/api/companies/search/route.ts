@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-server'
+import { echapperLike } from '@/lib/crm/serveur'
 
 // Seules colonnes lues puis renvoyées au client : la réponse est publique, sans authentification, et mise en cache.
 // Toutes existent en production (tests/helpers/colonnes-profiles-artisan.ts) : une colonne absente d'un select
@@ -77,7 +78,8 @@ export async function GET(req: NextRequest) {
     .eq('active', true)
 
   if (city) {
-    artisanQuery = artisanQuery.ilike('company_city', `%${city}%`)
+    // Ville cherchée telle quelle : % et _ échappés, * retirée (PostgREST la lit comme %), comme la recherche du CRM.
+    artisanQuery = artisanQuery.ilike('company_city', `%${echapperLike(city)}%`)
   }
 
   const { data: artisans, error: artisanError } = await artisanQuery.limit(limit)

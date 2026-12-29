@@ -15,6 +15,7 @@ import type {
   ValeursFicheSinistre,
 } from '@/components/administrateur-judiciaire/modules/technique/sinistres/formulaire-sinistre'
 import { Field, FieldRow } from '@/components/administrateur-judiciaire/ui/Field'
+import { DELAIS_ASSURANCE_SINISTRE, TYPE_CATASTROPHE_NATURELLE } from '@/lib/administrateur-judiciaire/domain/sinistres'
 import { PHASE_SINISTRE, STATUT_SINISTRE, TYPE_SINISTRE } from '@/lib/data/referentiels-gesteam-judiciaire'
 
 /**
@@ -23,7 +24,13 @@ import { PHASE_SINISTRE, STATUT_SINISTRE, TYPE_SINISTRE } from '@/lib/data/refer
  * repris de Gestéam (« Origine, cause », « Lieu, situation », « Clos le »…). Champs obligatoires (survenance,
  * copropriété, type) marqués `required` (aria-required, astérisque) ; après un enregistrement refusé, chaque champ en
  * erreur porte son message (aria-invalid), convention de l'interface AJ (Field).
+ * Hors Gestéam : la date de publication au Journal officiel de l'arrêté de catastrophe naturelle (décision du
+ * 30/11/2026, partie C, F54 ; #759, point 9), champ facultatif du bloc « Qualification », montré sous le type et
+ * seulement pour le type « Catastrophes naturelles ».
  */
+
+/** Indication du champ de la date de l'arrêté : facultatif, et ce que la date donne (repère de la synthèse et du suivi). */
+const INDICATION_DATE_ARRETE = `Facultatif. VitFix, hors Gestéam : remplie, elle donne le repère de déclaration « publication + ${DELAIS_ASSURANCE_SINISTRE.declarationCatastropheNaturelleJours} jours » (C. assur. art. L. 125-2 et D. 125-6).`
 
 /** Modifie un champ du formulaire. */
 export type ChangerValeur = <K extends keyof ValeursFicheSinistre>(cle: K, valeur: ValeursFicheSinistre[K]) => void
@@ -84,7 +91,7 @@ export function BlocEnTete({ valeurs, changer, erreurs }: PropsBloc) {
         libelle="Connaissance (si postérieure)"
         cle="dateConnaissance"
         type="date"
-        hint="VitFix, hors Gestéam : connaissance du sinistre par l’assuré, si elle suit la survenance (C. assur. L. 113-2)."
+        hint="VitFix, hors Gestéam : connaissance du sinistre par l’assuré, si elle suit la survenance (C. assur. art. L. 113-2)."
       />
       <Field label="Phase" name="sinistre-phase" hint="Où en est le traitement : saisie, jamais déduite des dates.">
         <select
@@ -259,6 +266,15 @@ export function BlocQualification({ valeurs, changer, erreurs }: PropsBloc) {
           ))}
         </select>
       </Field>
+      {valeurs.type === TYPE_CATASTROPHE_NATURELLE && (
+        <ChampTexte
+          {...props}
+          libelle="Date de publication au Journal officiel de l’arrêté de catastrophe naturelle"
+          cle="datePublicationArreteCatNat"
+          type="date"
+          hint={INDICATION_DATE_ARRETE}
+        />
+      )}
       <RangeeCases>
         <CaseModifiable
           libelle="Parties communes lésées"

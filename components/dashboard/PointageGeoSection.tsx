@@ -1,10 +1,12 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
 import type { Artisan } from '@/lib/types'
-import { useContextePointage } from './btp/pointage/useContextePointage'
+import type { PaysObra } from '@/lib/btp/jours-feries'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
+import { useEcranPointage, type DemandeDeSaisie, type OngletPointage } from './btp/pointage/useEcranPointage'
 import { OngletPointer } from './btp/pointage/OngletPointer'
 import { OngletAffectations } from './btp/pointage/OngletAffectations'
 import { OngletHistorique } from './btp/pointage/OngletHistorique'
@@ -19,15 +21,19 @@ import { OngletHistorique } from './btp/pointage/OngletHistorique'
 // Données : /api/btp/pointage (société résolue côté serveur) et /api/btp pour le gérant.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-type Onglet = 'pointer' | 'affectations' | 'historique'
-
-export function PointageGeoSection({ artisan }: { artisan: Artisan; orgRole?: string }) {
+export function PointageGeoSection({ artisan, pays, saisieDemandee, saisieServie }: DemandeDeSaisie & {
+  artisan: Artisan
+  orgRole?: string
+  /** Pays de la fiche de la société (onglet Affectations). */
+  pays?: PaysObra
+}) {
   const isPt = useLocale() === 'pt'
-  const { contexte, chargement, erreur, recharger, envoyer } = useContextePointage()
-  const [onglet, setOnglet] = useState<Onglet>('pointer')
-  const gerant = contexte?.gerant === true
+  const {
+    contexte, chargement, erreur, recharger, envoyer, gerant, onglet, setOnglet, saisieHistorique, saisieHistoriqueServie,
+    setAffectationsNonEnregistrees,
+  } = useEcranPointage({ saisieDemandee, saisieServie })
 
-  const onglets: Array<[Onglet, string]> = [
+  const onglets: Array<[OngletPointage, string]> = [
     ['pointer', isPt ? 'Registar ponto' : 'Pointer'],
     ['affectations', isPt ? 'Atribuições' : 'Affectations'],
     ['historique', isPt ? 'Histórico' : 'Historique'],
@@ -79,15 +85,19 @@ export function PointageGeoSection({ artisan }: { artisan: Artisan; orgRole?: st
           <OngletAffectations
             artisan={artisan}
             isPt={isPt}
+            pays={paysOuLangue(pays, isPt)}
             comptes={contexte.comptesIncertains ? null : (contexte.comptes ?? {})}
             affectationIndividuelle={contexte.affectationIndividuelle !== false}
             pointageAutoActive={contexte.pointageAutoActive}
             reglageDisponible={contexte.reglageDisponible}
             envoyer={envoyer}
             onModifie={recharger}
+            signalerNonEnregistre={setAffectationsNonEnregistrees}
           />
         )}
-        {gerant && onglet === 'historique' && <OngletHistorique artisan={artisan} isPt={isPt} />}
+        {gerant && onglet === 'historique' && (
+          <OngletHistorique artisan={artisan} isPt={isPt} saisieDemandee={saisieHistorique} saisieServie={saisieHistoriqueServie} />
+        )}
       </>
     )
   }

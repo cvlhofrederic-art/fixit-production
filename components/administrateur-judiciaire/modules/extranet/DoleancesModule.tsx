@@ -233,11 +233,13 @@ export function DoleancesModule() {
         {doleances.length === 0 && (
           <EmptyState icon="clipboard" title={titreListeVide('Aucune doléance', nom)} />
         )}
+        {/* Classe vfx-ligne-demande-portail : les détails (quatre pastilles, puis la copropriété) passent à la ligne au
+            lieu de pousser le statut et la date hors du panneau (aj-correctifs.css ; décision du 02/12/2026, #908 · 3 A). */}
         {demandesPortail.map((demande) => {
           const doleance = doleanceDepuisDemande(demande)
           return (
             <div
-              className="list-row"
+              className="list-row vfx-ligne-demande-portail"
               onClick={() => setDemandePortailOuverte(demande.id)}
               onKeyDown={surActivationClavier(() => setDemandePortailOuverte(demande.id))}
               role="button"
@@ -289,9 +291,11 @@ export function DoleancesModule() {
             </div>
           )
         })}
+        {/* Classe vfx-ligne-doleance-demo : sous 340 px, les détails (priorité, statut, copropriété) passent à la ligne et la
+            date reste entière, à droite (aj-correctifs.css ; décision du 09/12/2026, #989 · c1 B). */}
         {doleancesDemo.map((doleance, index) => (
           <div
-            className="list-row"
+            className="list-row vfx-ligne-doleance-demo"
             onClick={() => setDoleanceOuverte(doleance)}
             onKeyDown={surActivationClavier(() => setDoleanceOuverte(doleance))}
             role="button"

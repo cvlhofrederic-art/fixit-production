@@ -252,15 +252,15 @@ describe('sinistres — repères de délais (indicatifs)', () => {
   it('relecture : chaque date donne sa justification (départ, durée, texte, résultat)', () => {
     expect(reperesDelaisSinistre(creerSinistre(saisie()))).toMatchObject({
       justificationDeclaration:
-        'Connaissance du 27/10/2026 + 5 jours ouvrés, comptés du lendemain hors samedis, dimanches et jours fériés (minimum légal, C. assur. L. 113-2, 4°) : au plus tard le 03/11/2026.',
-      justificationPrescription: 'Survenance du 27/10/2026 + 24 mois (C. assur. L. 114-1) : au plus tôt le 27/10/2028.',
+        'Connaissance du 27/10/2026 + 5 jours ouvrés, comptés du lendemain hors samedis, dimanches et jours fériés (minimum légal, C. assur. art. L. 113-2, 4°) : repère au 03/11/2026.',
+      justificationPrescription: 'Survenance du 27/10/2026 + 24 mois (C. assur. art. L. 114-1) : au plus tôt le 27/10/2028.',
     })
     const sinistre = creerSinistre(saisie())
     expect(reperesDelaisSinistre(sinistre, { delaiContratJoursOuvres: 10 })?.justificationDeclaration).toBe(
-      'Connaissance du 27/10/2026 + 10 jours ouvrés, comptés du lendemain hors samedis, dimanches et jours fériés (délai du contrat ; C. assur. L. 113-2, 4°) : au plus tard le 10/11/2026.',
+      'Connaissance du 27/10/2026 + 10 jours ouvrés, comptés du lendemain hors samedis, dimanches et jours fériés (délai du contrat ; C. assur. art. L. 113-2, 4°) : repère au 10/11/2026.',
     )
     expect(reperesDelaisSinistre(sinistre, { delaiContratJoursOuvres: 3 })?.justificationDeclaration).toContain(
-      '(minimum légal, C. assur. L. 113-2, 4°, retenu au lieu des 3 jours ouvrés du contrat)',
+      '(minimum légal, C. assur. art. L. 113-2, 4°, retenu au lieu des 3 jours ouvrés du contrat)',
     )
   })
 
@@ -271,20 +271,21 @@ describe('sinistres — repères de délais (indicatifs)', () => {
     }
     for (const type of TYPES_SINISTRE_IMPAYES)
       expect(regimes(type)).toEqual({
-        declarationAConfirmer: 'assurance-crédit possible : seule la police fixe alors le délai (C. assur. L. 111-1)',
-        prescriptionAConfirmer: "assurance-crédit possible : L. 114-1 ne s'applique alors pas, voir la police (C. assur. L. 111-1)",
+        declarationAConfirmer: 'assurance-crédit possible : seule la police fixe alors le délai (C. assur. art. L. 111-1)',
+        prescriptionAConfirmer: "assurance-crédit possible : L. 114-1 ne s'applique alors pas, voir la police (C. assur. art. L. 111-1)",
       })
     // Empilement sur contentieux-sinistres : la règle propre attendue par la relecture est J67, R52 (aucun minimum, à
     // déclarer dès la connaissance) ; plus de repère à confirmer pour ce type.
     expect(regimes('Dommages Ouvrage')).toEqual({ declarationAConfirmer: null, prescriptionAConfirmer: null })
     expect(reperesDelaisSinistre(creerSinistre(saisie({ type: 'Dommages Ouvrage' })))?.justificationDeclaration).toBe(
-      "Connaissance du 27/10/2026, sans délai (clauses types, C. assur. annexe II à l'art. A. 243-1 ; J67, R52) : à déclarer dès la connaissance (C. assur. L. 113-2, 4°).",
+      "Connaissance du 27/10/2026, sans délai (clauses types, C. assur. annexe II à l'art. A. 243-1 ; J67, R52) : à déclarer dès la connaissance (C. assur. art. L. 113-2, 4°).",
     )
     expect(reperesDelaisSinistre(creerSinistre(saisie({ type: 'Dommages Ouvrage' })), { delaiContratJoursOuvres: 3 })?.justificationDeclaration).toBe(
-      'Connaissance du 27/10/2026 + 3 jours ouvrés, comptés du lendemain hors samedis, dimanches et jours fériés (délai du contrat ; C. assur. L. 113-2, 4°) : au plus tard le 30/10/2026.',
+      'Connaissance du 27/10/2026 + 3 jours ouvrés, comptés du lendemain hors samedis, dimanches et jours fériés (délai du contrat ; C. assur. art. L. 113-2, 4°) : repère au 30/10/2026.',
     )
     expect(regimes('Catastrophes naturelles')).toEqual({
-      declarationAConfirmer: "catastrophe naturelle : délai compté de la publication de l'arrêté (C. assur. L. 125-2)",
+      // Décision du 30/11/2026 (partie C, F54) : sans la date de publication de l'arrêté, repli sur la connaissance.
+      declarationAConfirmer: "catastrophe naturelle : déclarer dès la connaissance (D. 125-6) ; date de l'arrêté à saisir",
       prescriptionAConfirmer: null,
     })
     for (const type of ['Dégât des eaux', 'Vol', 'Vandalisme', 'Tempête, Grêles, Neiges', 'Perte de Loyer'] as const)
@@ -292,7 +293,13 @@ describe('sinistres — repères de délais (indicatifs)', () => {
   })
 
   it('J67, R49 : délais du code des assurances en paramètres, avec leur article', () => {
-    expect(DELAIS_ASSURANCE_SINISTRE).toEqual({ declarationMinimumJoursOuvres: 5, declarationVolJoursOuvres: 2, prescriptionMois: 24 })
+    expect(DELAIS_ASSURANCE_SINISTRE).toEqual({
+      declarationMinimumJoursOuvres: 5,
+      declarationVolJoursOuvres: 2,
+      // C. assur. art. L. 125-2 et D. 125-6 (décision du 30/11/2026, partie C, F54).
+      declarationCatastropheNaturelleJours: 30,
+      prescriptionMois: 24,
+    })
   })
 
   it('J67, R49 : minimum légal ou délai du contrat ; « Vandalisme » et « Bris de glace » signalés (un vol a pu y être rangé)', () => {

@@ -33,7 +33,7 @@ export const JOURNAL_ACTIVITE_DEMO: Record<string, EntreeJournalActivite[]> = {
     {
       dt: '01/06/2026 11:05',
       who: 'C. Noël',
-      act: 'Dépôt de la requête en taxation des honoraires',
+      act: 'Dépôt de la demande de fixation des honoraires',
     },
     {
       dt: '24/05/2026 10:22',
@@ -119,7 +119,7 @@ export function JournalActiviteModule() {
                     },
                     {
                       k: 'Total débit',
-                      v: '307 600 €',
+                      v: '307\u00A0600\u00A0€',
                     },
                     {
                       k: 'Format',

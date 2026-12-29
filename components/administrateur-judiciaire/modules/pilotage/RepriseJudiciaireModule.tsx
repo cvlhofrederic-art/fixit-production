@@ -12,13 +12,14 @@ import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { SelecteurCopropriete } from '@/components/administrateur-judiciaire/ui/SelecteurCopropriete'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useDonneesLocales } from '@/lib/administrateur-judiciaire/db/hooks'
+import { lireEcartsCleGenerale } from '@/lib/administrateur-judiciaire/db/lots'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import {
   calculerEcheancesCopropriete,
   MESSAGES_ETAT_ECHEANCES,
 } from '@/lib/administrateur-judiciaire/domain/echeances-mandat'
 import { listerCoproprietairesCopropriete } from '@/lib/administrateur-judiciaire/domain/fiche-360'
-import { formatEuros } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatEuros, formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
 import {
   controlerListeCoproprietaires,
   parserListeCoproprietaires,
@@ -27,11 +28,13 @@ import {
   type ResultatListeCoproprietaires,
 } from '@/lib/administrateur-judiciaire/domain/import/liste-coproprietaires'
 import {
+  LIBELLE_DELAI_APUREMENT,
   PIECES_REPRISE,
   piecesRepriseRecues,
   REGLE_MOTEUR_PAR_DELAI_PIECE,
   type PieceReprise,
 } from '@/lib/administrateur-judiciaire/domain/reprise'
+import { phraseEcartsApresImport } from '@/lib/administrateur-judiciaire/domain/saisie-cles'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 import { useCodeCoproCourant, useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 
@@ -50,7 +53,7 @@ const libelleDelaiPiece = (delai: string): string =>
   delai === 'pratique'
     ? 'sans délai légal'
     : delai === 'apurement'
-      ? "deux mois après le délai d'un mois"
+      ? LIBELLE_DELAI_APUREMENT
       : `sous ${delai}`
 
 /**
@@ -124,6 +127,19 @@ export function RepriseJudiciaireModule() {
 
   // Pas d'indicateur « import en cours » : le bouton reste actif pendant l'import (comme la maquette), mais un clic
   // pendant l'import en cours est ignoré (verrou importEnCoursRef).
+  /**
+   * L'import corrige la quote-part des lots, jamais une clé de répartition : un écart avec la clé 001 est signalé
+   * (décision du 18/12/2026). Une lecture impossible est dite, jamais avalée.
+   */
+  const signalerEcartsCleGenerale = async (coproprieteId: string) => {
+    try {
+      const { ecarts } = await lireEcartsCleGenerale(coproprieteId)
+      if (ecarts.length > 0) push({ kind: 'warn', title: 'Écart avec la clé 001', desc: phraseEcartsApresImport(ecarts) })
+    } catch (erreur) {
+      push({ kind: 'warn', title: 'Écarts avec la clé 001 non vérifiés', desc: erreur instanceof Error ? erreur.message : String(erreur) })
+    }
+  }
+
   const importer = async () => {
     if (!copro || !analyse) return
     if (importEnCoursRef.current) return
@@ -137,6 +153,8 @@ export function RepriseJudiciaireModule() {
       })
       setTexteListe('')
       setAnalyse(null)
+      // Hors du verrou de l'import, déjà confirmé : la lecture des écarts ne retarde pas un nouvel import.
+      void signalerEcartsCleGenerale(copro.id)
     } catch (erreur) {
       push({
         kind: 'warn',
@@ -192,12 +210,12 @@ export function RepriseJudiciaireModule() {
           },
           {
             icon: 'home',
-            num: `${Math.round(sommeQuotesParts * 1e4)}/10000`,
+            num: `${formatNombre(Math.round(sommeQuotesParts * 1e4))}/${formatNombre(10_000)}`,
             lbl: 'Tantièmes enregistrés',
             sub:
               Math.abs(sommeQuotesParts - 1) < 5e-4 || personnes.length === 0
                 ? 'complet'
-                : 'écart avec 10 000 : liste incomplète ou en double',
+                : 'écart avec 10\u00A0000 : liste incomplète ou en double',
             accent: personnes.length && Math.abs(sommeQuotesParts - 1) >= 5e-4 ? 'amber' : 'sage',
           },
           {
@@ -222,7 +240,7 @@ export function RepriseJudiciaireModule() {
       />
       <Panel
         title="Importer la liste des copropriétaires"
-        sub="CSV avec en-tête : nom, lot, tantièmes (fraction ou nombre sur 10 000), puis solde, téléphone, e-mail"
+        sub="CSV avec en-tête : nom, lot, tantièmes (fraction ou nombre sur 10 000), puis solde, téléphone, e-mail"
         icon="upload"
       >
         <div
@@ -293,11 +311,11 @@ export function RepriseJudiciaireModule() {
                   icon="check"
                   title="Contrôle de la liste"
                 >
-                  {analyse.controle.sommeTantiemes}
+                  {formatNombre(analyse.controle.sommeTantiemes)}
                   {' tantièmes sur '}
-                  {analyse.controle.denominateur}
+                  {formatNombre(analyse.controle.denominateur)}
                   {analyse.controle.ecartTantiemes !== 0
-                    ? ` (écart ${analyse.controle.ecartTantiemes > 0 ? '+' : ''}${analyse.controle.ecartTantiemes})`
+                    ? ` (écart ${analyse.controle.ecartTantiemes > 0 ? '+' : ''}${formatNombre(analyse.controle.ecartTantiemes)})`
                     : ''}
                   {' · '}
                   {analyse.controle.debiteurs}
@@ -333,7 +351,7 @@ export function RepriseJudiciaireModule() {
                       h: 'Tantièmes',
                       render: (ligne) => (
                         <span className="mono">
-                          {ligne.tantiemes.numerateur}/{ligne.tantiemes.denominateur}
+                          {formatNombre(ligne.tantiemes.numerateur)}/{formatNombre(ligne.tantiemes.denominateur)}
                         </span>
                       ),
                     },

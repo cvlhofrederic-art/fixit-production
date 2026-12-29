@@ -1,6 +1,6 @@
 import { repartirAuxPlusFortsRestes } from '@/lib/administrateur-judiciaire/domain/arrondis'
 import { ajouterJours, ajouterMois, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
-import type { Budget, Exercice, StatutExercice } from '@/lib/administrateur-judiciaire/domain/exercices-budgets'
+import { estBudgetVote, type Budget, type Exercice } from '@/lib/administrateur-judiciaire/domain/exercices-budgets'
 import type { CleRepartition, EcheanceAppel } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
 
 /**
@@ -10,7 +10,8 @@ import type { CleRepartition, EcheanceAppel } from '@/lib/administrateur-judicia
  * Le droit — 🟢 L. 1965 art. 14-1, I, relu sur Légifrance le 29/10/2026 : « Les copropriétaires versent au syndicat des
  * provisions égales au quart du budget voté. Toutefois, l'assemblée générale peut fixer des modalités différentes. La
  * provision est exigible le premier jour de chaque trimestre ou le premier jour de la période fixée par l'assemblée
- * générale. » D'où : pas de provisions sans budget VOTÉ ; des modalités différentes exigent la décision qui les fixe.
+ * générale. » D'où : pas de provisions sans budget VOTÉ (exercices-budgets.estBudgetVote, la seule définition du domaine) ;
+ * des modalités différentes exigent la décision qui les fixe.
  *
  * Gestéam — fiche exercice, onglet Dépenses, « Échéancier des appels » : quatre appels trimestriels égaux au quart du
  * budget, sur la clé de chaque ligne (tranche 43 § 9). VitFix répartit le budget de chaque clé sans centime perdu ni créé
@@ -37,9 +38,6 @@ export interface ModalitesProvisions {
   /** Référence de la décision qui fixe ces modalités (AG, ou administrateur provisoire) ; absente pour le défaut légal. */
   decision?: string | null
 }
-
-/** Statuts d'un exercice dont le budget est voté (exercices-budgets.ts). */
-const STATUTS_BUDGET_VOTE: readonly StatutExercice[] = ['Voté', 'Répart. en cours', 'Réparti']
 
 const estExerciceDeDouzeMois = (exercice: Exercice) => ajouterMois(exercice.ouverture, 12) === ajouterJours(exercice.cloture, 1)
 
@@ -69,7 +67,7 @@ export function echeancesBudget({
   cles: CleRepartition[]
   modalites?: ModalitesProvisions
 }): EcheanceAppel[] {
-  if (!STATUTS_BUDGET_VOTE.includes(exercice.statut) || !exercice.resolutions.budget?.trim())
+  if (!estBudgetVote(exercice))
     throw new Error(
       `Budget de l'exercice ${exercice.nom} non voté (statut « ${exercice.statut} ») : pas de provisions de l'art. 14-1 sans vote du budget.`,
     )

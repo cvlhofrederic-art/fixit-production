@@ -140,15 +140,16 @@ describe('T31 — délai accroché à la notification (R9)', () => {
     expect(
       controlerPreuveNotificationAg([ligne({ courrierId: 'k1' })], [courrier({ datePremierePresentation: null })], 'ag-1'),
     ).toEqual({ code: 'notification_non_prouvee', motif: "La date de première présentation du pli n'est pas saisie." })
-    // J1 : présenté mais non retiré, le pli vaut notification.
-    expect(controlerPreuveNotificationAg([ligne({ courrierId: 'k1' })], [courrier({ dateAccuseReception: null })], 'ag-1')).toBeNull()
+    // J1 : présenté mais non retiré, le pli vaut notification (« Notifiée » seule dans l'historique : la date de
+    // l'assemblée sert de borne, décision du 30/11/2026, F18).
+    expect(controlerPreuveNotificationAg([ligne({ courrierId: 'k1' })], [courrier({ dateAccuseReception: null })], 'ag-1', '2026-02-10')).toBeNull()
     expect(controlerPreuveNotificationAg([ligne({ courrierId: 'absent' })], [courrier({})], 'ag-1')?.motif).toMatch(
       /introuvable/,
     )
   })
 
   it('AG notifiée avec un AR reçu : notification prouvée (aucune alerte) ; AG non notifiée : rien à contrôler', () => {
-    expect(controlerPreuveNotificationAg([ligne({ courrierId: 'k1' })], [courrier({})], 'ag-1')).toBeNull()
+    expect(controlerPreuveNotificationAg([ligne({ courrierId: 'k1' })], [courrier({})], 'ag-1', '2026-02-10')).toBeNull()
     expect(controlerPreuveNotificationAg([ligne({ statutNouveau: 'PV signé' })], [], 'ag-1')).toBeNull()
   })
 

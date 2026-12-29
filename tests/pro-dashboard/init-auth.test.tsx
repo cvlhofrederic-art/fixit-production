@@ -44,17 +44,19 @@ vi.mock('next/navigation', async () => (await import('../helpers/simulations-das
 vi.mock('next/dynamic', () => ({ default: () => () => null }))
 vi.mock('@/lib/i18n/context', async () => (await import('../helpers/simulations-dashboard')).moduleI18nSimule())
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
-// Hooks, sections et utilitaires du tableau de bord : hors du chargement de session, on les neutralise.
+// Hooks, sections et utilitaires du tableau de bord : hors du chargement de session, on les neutralise. Le menu du
+// nouveau design (06/12/2026) est calculé dès le premier rendu : il lit les réservations en attente et les modules
+// allumés, d'où ces deux valeurs neutres.
 vi.mock('@/hooks/dashboard', () => ({
   useServices: () => ({}),
   useAbsences: () => ({}),
   useAvailability: () => ({}),
   useCalendar: () => ({}),
   useSettings: () => ({}),
-  useBookings: () => ({}),
+  useBookings: () => ({ pendingBookings: [] }),
 }))
 vi.mock('@/hooks/useDashboardMessaging', () => ({ useDashboardMessaging: () => ({}) }))
-vi.mock('@/hooks/useModulesConfig', () => ({ useModulesConfig: () => ({}) }))
+vi.mock('@/hooks/useModulesConfig', () => ({ useModulesConfig: () => ({ isModuleEnabled: () => true }) }))
 vi.mock('@/hooks/useModuleCategories', () => ({ useModuleCategories: () => ({}) }))
 vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => ({}) }))
 vi.mock('@/hooks/useNotifications', () => ({ useNotifications: () => ({}) }))
@@ -70,6 +72,8 @@ vi.mock('@/lib/bookings-fetch', () => ({ fetchAllBookings: vi.fn() }))
 // fonctions sont simulées, pour qu'un cas qui rend des documents ne bute pas sur un export absent de la simulation.
 vi.mock('@/lib/document-sync', () => ({
   fetchDocumentsFromSupabase: vi.fn(async () => []),
+  avoirsEmisHorsBase: vi.fn(() => []),
+  renvoyerAvoirsHorsBase: vi.fn(async () => 0),
   persistEmittedDocsToCache: vi.fn(),
   fusionnerDocumentsDeLaBase: vi.fn((_id: string, liste: unknown[]) => liste),
 }))

@@ -1,0 +1,3 @@
+/* Textes système de Vitfix Equipa : nom sous l’icône et demande d’autorisation de localisation. */
+"CFBundleDisplayName" = "Vitfix Equipa";
+"NSLocationWhenInUseUsageDescription" = "Vitfix Equipa utilise votre position, appli ouverte uniquement, pour afficher le chantier le plus proche et sa distance. Votre position ne quitte pas le téléphone : seuls le chantier et l’heure du pointage sont envoyés.";

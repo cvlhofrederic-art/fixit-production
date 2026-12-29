@@ -189,6 +189,63 @@ describe('Modal — focus pendant la saisie (constat 0)', () => {
     expect(typeof apiInitiale.dismiss).toBe('function')
   })
 
+  describe('toast permanent (duration 0 ; q858b-02 A, décision du 02/12/2026 : affiché jusqu’au clic sur « × »)', () => {
+    /** Un bouton par toast : « p… » permanent, les autres de durée ordinaire. */
+    function Declencheurs() {
+      const { push } = useToast()
+      return ['p1', 'p2', 't1', 't2', 't3', 't4'].map((titre) => (
+        <button key={titre} type="button" onClick={() => push({ kind: 'warn', title: `Toast ${titre}`, ...(titre.startsWith('p') ? { duration: 0 } : {}) })}>
+          {titre}
+        </button>
+      ))
+    }
+    const notifier = (...titres: string[]) => titres.forEach((titre) => fireEvent.click(screen.getByRole('button', { name: titre })))
+    const affiches = () => Array.from(document.querySelectorAll('.vfx-toast__title')).map((titre) => titre.textContent)
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      render(
+        <ToastProvider>
+          <Declencheurs />
+        </ToastProvider>,
+      )
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('ne part pas seul ; « × » le retire', () => {
+      notifier('p1')
+      act(() => {
+        vi.advanceTimersByTime(600_000)
+      })
+      expect(affiches()).toEqual(['Toast p1'])
+      fireEvent.click(screen.getByRole('button', { name: 'Fermer' }))
+      expect(affiches()).toEqual([])
+    })
+
+    it('n’est pas poussé dehors par les toasts suivants, qui se partagent les places restantes (trois au plus)', () => {
+      notifier('p1', 't1', 't2', 't3')
+      expect(affiches()).toEqual(['Toast p1', 'Toast t2', 'Toast t3'])
+      notifier('t4')
+      expect(affiches()).toEqual(['Toast p1', 'Toast t3', 'Toast t4'])
+      act(() => {
+        vi.advanceTimersByTime(6000)
+      })
+      expect(affiches()).toEqual(['Toast p1'])
+    })
+
+    it('deux toasts permanents : aucun n’est retiré, une seule place pour les autres', () => {
+      notifier('p1', 't1', 'p2', 't2', 't3')
+      expect(affiches()).toEqual(['Toast p1', 'Toast p2', 'Toast t3'])
+    })
+
+    it('sans toast permanent : trois au plus, les plus anciens partent, comme avant', () => {
+      notifier('t1', 't2', 't3', 't4')
+      expect(affiches()).toEqual(['Toast t2', 'Toast t3', 'Toast t4'])
+    })
+  })
+
   it('piège de focus : la liste des éléments focusables est recalculée quand le contenu change', () => {
     // onClose stable : aucun rendu du parent ne relance l'installation de la modale.
     const fermer = vi.fn()

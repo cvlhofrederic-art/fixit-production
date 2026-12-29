@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import { getServerTranslation } from '@/lib/i18n/server'
+import { CITIES } from '@/lib/data/seo-pages-data'
+import { concelhosDaGrelha } from '@/lib/seo/pt-meta'
 
 export async function generateMetadata(): Promise<Metadata> {
   const { locale } = await getServerTranslation()
@@ -9,10 +11,10 @@ export async function generateMetadata(): Promise<Metadata> {
   // image sociale PT, x-default sur la page FR (200) et non sur / (302).
   return isPt ? {
     title: 'Contacte a VITFIX em Marco de Canaveses',
-    description: 'Contacte a equipa VITFIX: sede em Marco de Canaveses, telefone e WhatsApp +351 912 014 971, e-mail contact@vitfix.io. Profissionais em 22 concelhos.',
+    description: `Contacte a equipa VITFIX: sede em Marco de Canaveses, telefone e WhatsApp +351 912 014 971, e-mail contact@vitfix.io. Profissionais em ${CITIES.length} concelhos.`,
     openGraph: {
       title: 'Contacte-nos | VITFIX',
-      description: 'Contacte a equipa VITFIX. Profissionais verificados em 22 concelhos dos distritos do Porto, Braga e Aveiro.',
+      description: `Contacte a equipa VITFIX. Profissionais verificados em ${concelhosDaGrelha()}.`,
       type: 'website',
       siteName: 'VITFIX',
       locale: 'pt_PT',

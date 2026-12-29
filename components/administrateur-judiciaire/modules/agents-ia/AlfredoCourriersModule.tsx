@@ -14,8 +14,10 @@ import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 import { useAgentIA } from '@/components/administrateur-judiciaire/modules/agents-ia/useAgentIA'
+import { ErreurIANonActivee, MESSAGE_IA_NON_ACTIVEE, niveauIAOuvert } from '@/components/administrateur-judiciaire/ia/niveau-ia-ouvert'
 import { useCoproprietesAffichees } from '@/lib/administrateur-judiciaire/db/hooks'
 import { codeDeNomCopro, filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
+import { EnvoiAnnule, messageEnvoiRefuse } from '@/lib/administrateur-judiciaire/ia/envoi-ia'
 import { useCodeCoproCourant } from '@/lib/administrateur-judiciaire/selection'
 
 /**
@@ -42,7 +44,8 @@ export function AlfredoCourriersModule() {
     if (regeneration || !courriel) return
     const cible = courriel
     setRegeneration(true)
-    push({ kind: 'info', title: 'Nouveau brouillon', desc: 'Alfredo rédige une nouvelle proposition…' })
+    // Niveau « texte » fermé : aucune rédaction n'aura lieu, seul le toast « Brouillon inchangé » s'affiche (via le rejet).
+    if (niveauIAOuvert('texte')) push({ kind: 'info', title: 'Nouveau brouillon', desc: 'Alfredo rédige une nouvelle proposition…' })
     const fil = cible.thread
       .map((message) => `${message.who === 'me' ? 'Cabinet' : cible.from} (${message.when}) : ${message.text}`)
       .join('\n')
@@ -50,12 +53,19 @@ export function AlfredoCourriersModule() {
       const brouillon = await appelerAgent(
         'alfredo',
         `Rédige un nouveau brouillon de réponse au courriel de ${cible.from} (copropriété : ${cible.copro}), objet « ${cible.subject} ».\n\nFil de l'échange :\n${fil}`.slice(0, 4000),
-        { copropriete: cible.copro },
+        // L'expéditeur n'est pas toujours dans la base : son nom est remplacé avant l'envoi, comme ceux de la base.
+        // Un expéditeur collectif (« Conseil syndical ») n'est pas une personne : ses mots restent des mots courants.
+        { copropriete: cible.copro, nomsEcran: cible.collectif ? [] : [cible.from] },
       )
       setCourriels((liste) => liste.map((element) => (element.id === cible.id ? { ...element, draft: brouillon } : element)))
       push({ kind: 'success', title: 'Brouillon régénéré', desc: 'Proposition d’Alfredo à relire avant envoi' })
-    } catch {
-      push({ kind: 'info', title: 'Brouillon inchangé', desc: 'Alfredo (IA) est momentanément indisponible.' })
+    } catch (erreur) {
+      // « Annuler » dans la fenêtre des mots douteux : rien n'est parti, le brouillon reste tel quel.
+      if (erreur instanceof EnvoiAnnule) return
+      // IA non activée pour le cabinet (décision du 18/12/2026) : rien n'a été envoyé ; texte proposé, à valider. Envoi
+      // refusé par le contrôle final : le message dit le nom en cause (#795 · 9 A, 28/12/2026).
+      const desc = erreur instanceof ErreurIANonActivee ? MESSAGE_IA_NON_ACTIVEE[erreur.niveau] : messageEnvoiRefuse(erreur) || 'Alfredo (IA) est momentanément indisponible.'
+      push({ kind: 'info', title: 'Brouillon inchangé', desc })
     } finally {
       setRegeneration(false)
     }

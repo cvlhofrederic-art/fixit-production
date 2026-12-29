@@ -29,8 +29,10 @@ import {
   resoudreTitulaireDocuments,
   societeNonResolue,
 } from '@/lib/btp/titulaire-documents'
-import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
+import { estFicheEnTeteSeulement, estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { getDefaultPermissionsForRole, type ProTeamRole } from '@/lib/permissions'
+import type { Artisan } from '@/lib/types'
+import { FICHIERS_EDITEUR_BTP } from '../helpers/sources-editeur-btp'
 
 const SOCIETE = 'c09f69e3-c8ad-4ef4-bdd9-f24c1210c0fa'
 const FICHE = '7cfb1e10-0000-4000-8000-000000000001'
@@ -319,6 +321,23 @@ describe('un compte sans droit sur les documents garde son application', () => {
     ])
   })
 
+  // Le tableau de bord reconnaît à la lecture la fiche réduite, pour que Mon profil ne montre pas vide ce qui n'a pas été
+  // envoyé : la reconnaissance suit ce que le serveur envoie, colonne pour colonne.
+  it('le tableau de bord reconnaît la fiche réduite à l’en-tête, et elle seule', () => {
+    const fiche = {
+      id: FICHE, user_id: SOCIETE, company_name: 'X', logo_url: null, language: 'pt', legal_form: 'Lda.',
+      email: 'x@y.test', phone: '+351', intervention_zones: null, iban: 'PT50',
+    }
+    // Ce qu'en fait le tableau de bord d'un salarié : son compte, la fiche de sa société (app/(commun)/pro/dashboard/page.tsx).
+    const vueDuSalarie = (recue: Record<string, unknown>) =>
+      ({ ...recue, id: 'compte-du-salarie', user_id: SOCIETE, fiche_societe_id: FICHE }) as unknown as Artisan
+    expect(estFicheEnTeteSeulement(vueDuSalarie(ficheEnTeteSeulement(fiche)))).toBe(true)
+    expect(estFicheEnTeteSeulement(vueDuSalarie(ficheSansSecrets(fiche)))).toBe(false)
+    // Sa propre fiche, même réduite, n'est jamais celle d'un salarié.
+    expect(estFicheEnTeteSeulement(ficheEnTeteSeulement(fiche) as unknown as Artisan)).toBe(false)
+    expect(estFicheEnTeteSeulement(null)).toBe(false)
+  })
+
   it('un gérant invité dans l’équipe d’un autre compte est résolu sur SA société', async () => {
     // isProGerant ne lit pas company_id : sans le correctif, ce compte se déclarait titulaire de lui-même et
     // recevait des listes vides partout, puis un refus sec après l'arrivée de ce lot.
@@ -358,7 +377,7 @@ describe('proprietairePourEcriture', () => {
     if (acces.ok) expect(acces.proprietaire).toBe(SOCIETE)
   })
 
-  it('refuse un ouvrier en 403', async () => {
+  it('refuse un ouvrier en 403, avec le code que l’écran traduit', async () => {
     const ouvrier = compte('88888888-8888-4888-8888-888888888888', {
       role: 'pro_societe', pro_team_role: 'OUVRIER', company_id: SOCIETE,
     })
@@ -367,7 +386,11 @@ describe('proprietairePourEcriture', () => {
       pro_role_permissions: { data: [], error: null },
     }), 'devis')
     expect(acces.ok).toBe(false)
-    if (!acces.ok) expect(acces.status).toBe(403)
+    if (acces.ok) return
+    expect(acces.status).toBe(403)
+    // Sans code, « ✓ Aceite » refusé s'affichait en français sur /pt (19/12/2026). Même texte français qu'avant.
+    expect(acces.code).toBe('aucun_droit_modification')
+    expect(acces.message).toBe("Votre rôle dans l'entreprise ne permet pas de modifier ce document.")
   })
 })
 
@@ -449,8 +472,9 @@ describe('les routes des documents visent la société, plus le compte qui appel
   it('le formulaire BTP enregistre sous la fiche de la société, pas sous le compte du salarié', () => {
     // Sans cela, chaque enregistrement répondait 403 APRÈS avoir consommé un numéro légal : un trou définitif
     // dans la série du gérant, et un écran qui disait « enregistré ».
-    const form = lireCode('components/DevisFactureFormBTP.tsx')
-    expect(form).not.toContain('syncDocumentSafe(payload as Record<string, unknown>, artisan.id)')
+    const form = FICHIERS_EDITEUR_BTP.map(lireCode).join('\n')
+    expect(form).not.toContain('syncDocumentSafe(payload as Record<string, unknown>, artisan.id')
+    expect(form).not.toContain('syncDocumentSafe(payload, artisan.id')
     expect(form).toContain('idFicheDocuments(artisan) || artisan.id')
     // Le repli RPC ne doit jamais servir un sous-compte : la fonction SQL n'inspecte aucun rôle.
     expect(form).toContain("artisan?.user_id && !estSousCompteSociete(artisan)")

@@ -29,12 +29,14 @@ vi.mock('@/lib/document-sync', async () => (await import('../helpers/mocks-formu
 vi.mock('@/components/dashboard/btp/RentabiliteDevisModal', () => ({ default: () => null }))
 // PDF : le générateur de l'écran et celui du document enregistré, observés.
 vi.mock('@/lib/pdf/devis-pdf-v3', () => ({ generateDevisPdfV3: vi.fn().mockResolvedValue({ filename: 'x.pdf' }) }))
-vi.mock('@/lib/pdf/download-saved-devis', () => ({ rendreDocumentEnregistreV3: vi.fn().mockResolvedValue(undefined) }))
+vi.mock('@/lib/pdf/download-saved-devis', () => ({
+  downloadSavedDevis: vi.fn().mockResolvedValue(undefined), apercuSavedDevis: vi.fn().mockResolvedValue(undefined),
+}))
 
 import DevisFactureFormBTP from '@/components/DevisFactureFormBTP'
 import { toast } from 'sonner'
 import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
-import { rendreDocumentEnregistreV3 } from '@/lib/pdf/download-saved-devis'
+import { downloadSavedDevis } from '@/lib/pdf/download-saved-devis'
 
 const VITFIX: ArtisanBasic = { id: VITFIX_SOCIETE_PROFIL_ID, user_id: 'uid-vitfix', company_name: 'VITFIX CONSTRUÇÕES, LDA', email: 'geral@exemplo.invalid' }
 const CLE_DOCS = `fixit_documents_${VITFIX.id}`
@@ -167,38 +169,20 @@ describe('VITFIX CONSTRUÇÕES — « Validar e guardar » émet la fatura par I
 
     fireEvent.click(screen.getByRole('button', { name: 'Descarregar PDF' }))
 
-    await waitFor(() => expect(rendreDocumentEnregistreV3).toHaveBeenCalledTimes(1))
-    const [doc, ctx, action] = vi.mocked(rendreDocumentEnregistreV3).mock.calls[0]
+    await waitFor(() => expect(downloadSavedDevis).toHaveBeenCalledTimes(1))
+    const [doc, ctx] = vi.mocked(downloadSavedDevis).mock.calls[0]
     expect(doc).toBe(emise)
     expect(ctx).toMatchObject({ useBtpDesign: true, artisan: { id: VITFIX_SOCIETE_PROFIL_ID } })
-    expect(action).toBe('download')
     expect(generateDevisPdfV3).not.toHaveBeenCalled()
   })
 
-  it('orçamento émis basculé en fatura : refusé (il garderait son numéro ORC- sans InvoiceXpress)', async () => {
+  it('orçamento émis : l’onglet Fatura est grisé, aucune fatura ne peut naître de son numéro ORC-', async () => {
     const orcamento = { ...BROUILLON, docType: 'devis', docNumber: 'ORC-2026-010', status: 'envoye' }
     localStorage.setItem(CLE_DOCS, JSON.stringify([orcamento]))
     const f = reseau(() => Promise.resolve(new Response(JSON.stringify({ fatura: FATURA }), { status: 200 })))
     monter(orcamento)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Fatura pró-forma' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Validar e guardar' }))
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Para faturar este orçamento, use «Faturar» na lista de orçamentos: a fatura será emitida pelo InvoiceXpress.'))
+    expect(screen.getByRole('button', { name: 'Fatura pró-forma' })).toBeDisabled()
     expect(appels(f, '/api/btp/invoicexpress/faturas')).toEqual([])
-    expect(lire(CLE_DOCS)).toEqual([orcamento])
-  })
-
-  it('orçamento émis basculé en fatura puis « Guardar rascunho » : refusé aussi, rien d’enregistré', async () => {
-    const orcamento = { ...BROUILLON, docType: 'devis', docNumber: 'ORC-2026-010', status: 'envoye' }
-    localStorage.setItem(CLE_DOCS, JSON.stringify([orcamento]))
-    reseau(() => Promise.resolve(new Response(JSON.stringify({ fatura: FATURA }), { status: 200 })))
-    monter(orcamento)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Fatura pró-forma' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar rascunho' }))
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Para faturar este orçamento, use «Faturar» na lista de orçamentos: a fatura será emitida pelo InvoiceXpress.'))
-    expect(lire(CLE_DOCS)).toEqual([orcamento])
   })
 })

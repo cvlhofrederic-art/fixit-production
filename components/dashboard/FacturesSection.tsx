@@ -1,43 +1,25 @@
 'use client'
 
 import { useCallback, useState } from 'react'
-import { toast } from 'sonner'
-import { useTranslation, useLocale, traducteurPour } from '@/lib/i18n/context'
+import { useTranslation, useLocale } from '@/lib/i18n/context'
 import DevisFactureForm from '@/components/DevisFactureForm'
 import DevisFactureFormBTP from '@/components/DevisFactureFormBTP'
 import DocumentCancelModal from '@/components/DocumentCancelModal'
 import ConfirmDraftDeleteDialog from '@/components/ConfirmDraftDeleteDialog'
+import { estFactureBrouillon, useFactures, type Factures } from '@/hooks/dashboard/useFactures'
+import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { Artisan, Service, Booking } from '@/lib/types'
 import { DevisFactureData, DevisAcompte } from '@/lib/devis-types'
-import { downloadSavedDevis } from '@/lib/pdf/download-saved-devis'
-import { buildDocumentLines, computeDocumentTotalHT, negateDocumentLines, remisesEnPourcentage } from '@/lib/devis-totals'
-import {
-  getDocSeq, compareDocsForList, docIdentityKey, dedupeDocsByIdentity, isStableDocId, optionsFusionPourRole,
-  memeDocument, numeroPorteParUnAutreDocument,
-} from '@/lib/devis-utils'
-import { supabase } from '@/lib/supabase'
-import { emitDocument } from '@/lib/emit-document'
-import { fetchNextDocNumber } from '@/lib/doc-number'
-import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
-import { faturaInvoiceXpressDoDocumento, faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
-import { ErroFaturaCertificada, opcaoEmissaoInvoiceXpress } from '@/lib/invoicexpress/navegador'
-import { changerEtatDocumentSociete } from '@/lib/documents/societe-client'
-import { fichePortugaise } from '@/lib/numerotation-prefixes'
+import { computeDocumentTotalHT } from '@/lib/devis-totals'
+import { getDocSeq, compareDocsForList, dedupeDocsByIdentity, optionsFusionPourRole } from '@/lib/devis-utils'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { traducteurDevisBtp, type TraducteurDevisBtp } from '@/lib/devis-btp-traduction'
-import { messageRefusDocuments } from '@/lib/documents/messages-refus'
-import { messageEmissionArretee } from '@/lib/emission-hors-serveur'
-import { syncDocumentSafe } from '@/lib/document-sync'
-import { buildAcomptePrefill } from '@/lib/acompte-prefill'
-import { buildAcompteParTauxPrefill } from '@/lib/acompte-par-taux'
+import { dateDuJourLocale } from '@/lib/documents/date-paiement'
+import { STATUTS_APRES_ENVOI, totalTtcListe, type PersistedDocument } from '@/lib/documents/liste-factures'
+import { acomptesDeLaFacture, clePaiement, sousTypeFacture } from '@/lib/documents/paiement-facture'
+import PaiementFactureModal, { libellePayeeLe } from '@/components/dashboard/PaiementFactureModal'
 import { aNumeroDefinitif } from '@/lib/facture-depuis-devis'
-import { appliquerRibCourant, chargerRibProfil } from '@/lib/rib-profil'
-import { appliquerFormeProfil } from '@/lib/statut-juridique-btp'
-import { computeTva, type TvaRegime } from '@/lib/tva-calculator'
-import { renduComplet } from '@/lib/version-rendu'
-import { totauxDocumentComplet } from '@/lib/totaux-artisan'
 import { useThemeVars, ThemeVars } from './useThemeVars'
-import { useDocumentCancel, isDocDraftStatus } from './useDocumentCancel'
 import { useOrgRoleContext, type OrgRole } from '@/lib/hooks/useOrgRoleContext'
 import type { ChampRecherche } from '@/lib/documents/recherche-documents'
 import {
@@ -49,69 +31,13 @@ import {
 const CHAMPS_VISIBLES_FACTURES: ReadonlySet<ChampRecherche> = new Set<ChampRecherche>(['numero', 'client', 'montant'])
 
 /**
- * Titre et notes d'un avoir, dans la langue des documents de la société (lib/btp/langue-documents.ts), jamais dans
- * celle de l'écran : société portugaise → nota de crédito en portugais, sans les références au CGI français ;
- * société française → texte d'origine, à l'identique. Le motif saisi est repris tel quel.
+ * Textes de la liste et de ses fenêtres encore écrits en français : portugais sur /pt
+ * (lib/devis-btp-traduction-pt.json), français tel quel sinon. Société BTP depuis le 28/11/2026, artisan aussi depuis
+ * le 02/12/2026 (« fais au mieux méthode pro » : un écran, une langue). Seul l'écran change : le contenu des documents
+ * de l'artisan (échéance d'un acompte, PDF V2) reste tel qu'il était.
  */
-function redactionAvoir(
-  langue: 'fr' | 'pt',
-  numeroFacture: string,
-  p: { motif: string; type: 'totale' | 'partielle' },
-): { docTitle: string; notes: string } {
-  const tx = traducteurDevisBtp(langue)
-  const valeurs = { numero: numeroFacture, motif: p.motif }
-  if (p.type === 'partielle') {
-    return {
-      docTitle: tx('AVOIR sur facture {numero} (annulation partielle)', valeurs),
-      notes: tx("Avoir (note de crédit) émis en annulation partielle de la facture {numero}. Motif : {motif}. Conformément à l'art. 272 CGI + BOI-TVA-DECLA-30-20-20-30 §70 (rectification TVA collectée par l'émetteur / déductible par le preneur).", valeurs),
-    }
-  }
-  return {
-    docTitle: tx('AVOIR sur facture {numero}', valeurs),
-    notes: tx("Avoir (note de crédit) émis en annulation totale de la facture {numero}. Motif : {motif}. Conformément à l'art. 272 CGI + BOI-TVA-DECLA-30-20-20-30 §70 (rectification TVA collectée par l'émetteur / déductible par le preneur).", valeurs),
-  }
-}
-
-// A persisted document extends DevisFactureData with storage metadata
-interface PersistedDocument extends Omit<Partial<DevisFactureData>, 'docType' | 'lines'> {
-  docType: 'devis' | 'facture' | 'avoir'
-  docNumber: string
-  savedAt?: string
-  status?: string
-  sentAt?: string
-  clientName?: string
-  clientEmail?: string
-  docDate?: string
-  paymentDue?: string
-  lines?: Array<{ totalHT?: number; [key: string]: unknown }>
-}
-
-/**
- * Brouillon supprimable ? Côté BTP, une facture émise en un clic garde le statut local 'envoye'
- * jusqu'au rechargement du tableau de bord : elle porte un numéro définitif, elle s'annule
- * (fenêtre d'annulation) et ne se supprime pas. Un brouillon passé à « envoyé » sans numéro
- * définitif (aucun, ou provisoire « BR- ») reste supprimable. Côté artisan : règle historique.
- */
-function estFactureBrouillon(doc: { status?: string; docNumber?: string }, orgRole: OrgRole | undefined): boolean {
-  if (orgRole === 'pro_societe' && doc.status === 'envoye' && aNumeroDefinitif(doc)) return false
-  return isDocDraftStatus(doc.status, 'facture')
-}
-
-/**
- * Société BTP : refus d'annuler une facture dont le numéro est porté par une autre facture de la liste. L'annulation
- * est envoyée au serveur avec le seul numéro : c'est l'autre facture qui serait annulée en base (relecture adverse du
- * lot numérotation, 16/11/2026).
- */
-const messageAnnulationNumeroEnDouble = (numero: string, tx: TraducteurDevisBtp): string =>
-  tx("Deux factures portent le numéro {numero} : l'annulation est bloquée tant que ce numéro est en double, pour ne pas annuler la mauvaise.", { numero })
-
-/**
- * Textes de la liste et de ses fenêtres encore écrits en français : portugais pour une société BTP sur /pt
- * (lib/devis-btp-traduction-pt.json), français tel quel sinon. L'artisan garde son écran d'origine (règle n° 1,
- * .claude/rules/artisan-vs-btp.md : la demande du 28/11/2026 portait sur le BTP).
- */
-function traducteurListe(orgRole: OrgRole | undefined, locale: string): TraducteurDevisBtp {
-  return traducteurDevisBtp(orgRole === 'pro_societe' ? locale : 'fr')
+function traducteurListe(locale: string): TraducteurDevisBtp {
+  return traducteurDevisBtp(locale)
 }
 
 interface FacturesSectionProps {
@@ -148,59 +74,16 @@ export default function FacturesSection({
     // Fusion par identité stable (id ; brouillons sans numéro inclus) : le
     // localStorage fraîchement écrit prime sur le state, l'ordre est préservé,
     // les entrées DB-only sont conservées (cf. dedupeDocsByIdentity). Société BTP :
-    // deux factures distinctes au même numéro restent toutes les deux (optionsFusionPourRole).
+    // deux factures distinctes au même numéro restent toutes les deux, et un brouillon
+    // plus récent dans la liste y reste (optionsFusionPourRole).
     setSavedDocuments(prev => dedupeDocsByIdentity(prev, [...localDocs, ...localDrafts], optionsFusionPourRole(orgRole)))
   }
 
-  const [pendingDraftDelete, setPendingDraftDelete] = useState<PersistedDocument | null>(null)
-
-  // Société BTP : deux factures distinctes peuvent porter le même numéro (optionsFusionPourRole) ; la suppression d'un
-  // brouillon et le marquage « annulée » ne touchent que la facture visée. Artisan : identité d'origine (numéro).
-  const optionsIdentite = optionsFusionPourRole(orgRole)
-  const { cancellingDoc, setCancellingDoc, handleRemoveDoc: _handleRemoveDocRaw, handleCancelled } =
-    useDocumentCancel<PersistedDocument>({
-      artisanId: artisan?.id,
-      docType: 'facture',
-      isSameDoc: optionsIdentite ? (a, b) => memeDocument(a, b, optionsIdentite) : undefined,
-      setSavedDocuments,
-      // Salarié invité : la suppression en base passe par le serveur (la RLS filtrerait sans erreur).
-      sousCompte: estSousCompteSociete(artisan),
-      // Pré-validé : le modal stylé en amont fait office de confirm() humain.
-      confirmDraftDelete: () => true,
-    })
-
-  // Wrapper : pour les brouillons on ouvre un modal stylé (vs `confirm()` natif
-  // moche). Pour les docs émis, le hook gère déjà son propre DocumentCancelModal.
-  const handleRemoveDoc = (doc: PersistedDocument) => {
-    if (estFactureBrouillon(doc, orgRole)) {
-      setPendingDraftDelete(doc)
-      return
-    }
-    // Fatura certifiée par InvoiceXpress : l'annuler ici seulement laisserait la fatura finalisée dans InvoiceXpress et
-    // déclarée à l'AT. Elle s'annule dans InvoiceXpress (ou par une nota de crédito).
-    if (orgRole === 'pro_societe' && faturaInvoiceXpressDoDocumento(doc as { docNumber?: unknown; invoicexpress?: unknown })) {
-      const tx = traducteurListe(orgRole, locale)
-      toast.error(tx('Facture certifiée (InvoiceXpress) : annulez-la dans InvoiceXpress ou émettez une note de crédit. Elle reste émise dans Vitfix Pro.'))
-      return
-    }
-    // BTP : annulation refusée tant qu'une autre facture porte le même numéro (le serveur annule par numéro).
-    if (orgRole === 'pro_societe' && numeroPorteParUnAutreDocument(doc, savedDocuments)) {
-      toast.error(messageAnnulationNumeroEnDouble(doc.docNumber, traducteurListe(orgRole, locale)))
-      return
-    }
-    // BTP : facture émise au statut local 'envoye' — le hook la supprimerait comme un brouillon.
-    if (isDocDraftStatus(doc.status, 'facture')) {
-      setCancellingDoc(doc)
-      return
-    }
-    _handleRemoveDocRaw(doc)
-  }
-
-  const confirmPendingDraftDelete = () => {
-    if (!pendingDraftDelete) return
-    _handleRemoveDocRaw(pendingDraftDelete)
-    setPendingDraftDelete(null)
-  }
+  const factures = useFactures({ artisan, savedDocuments, setSavedDocuments, openFactureForm, orgRole, useBtpDesign })
+  const {
+    factureDocs, cancellingDoc, setCancellingDoc, handleCancelled, handleRemoveDoc,
+    pendingDraftDelete, setPendingDraftDelete, confirmPendingDraftDelete,
+  } = factures
 
   if (showFactureForm) {
     // Garde docType : si convertingDevis arrive avec docType='devis' (bug
@@ -246,16 +129,10 @@ export default function FacturesSection({
     )
   }
 
-  // Filtre les factures annulées de la liste active (statut 'cancelled' DB EN
-   // ou 'annule' localStorage FR). Le record reste en DB pour audit légal
-   // (art. L123-22 C. com., conservation 10 ans) mais disparaît du flux actif.
-  const factureDocs = savedDocuments.filter(d =>
-    d.docType === 'facture' && d.status !== 'cancelled' && d.status !== 'annule'
-  )
-
   const getStatusTag = (doc: PersistedDocument, isOverdue: boolean) => {
     if (isOverdue && doc.status !== 'envoye') return { cls: 'v22-tag v22-tag-red', label: t('proDash.factures.echue') }
-    if (doc.status === 'envoye') return { cls: 'v22-tag v22-tag-green', label: t('proDash.factures.envoyee') }
+    // « pending » : facture émise relue de la base (la base prime au chargement), même état que « envoye ».
+    if (doc.status === 'envoye' || doc.status === 'pending') return { cls: 'v22-tag v22-tag-green', label: t('proDash.factures.envoyee') }
     return { cls: 'v22-tag v22-tag-amber', label: t('proDash.factures.nonEnvoyee') }
   }
 
@@ -266,24 +143,23 @@ export default function FacturesSection({
     return (
       <>
         <FacturesSectionV5
-          factureDocs={factureDocs}
+          factures={factures}
           setShowFactureForm={setShowFactureForm}
           setConvertingDevis={setConvertingDevis}
           openFactureForm={openFactureForm}
           artisan={artisan}
-          setSavedDocuments={setSavedDocuments}
           dateLocale={dateLocale}
           locale={locale}
           t={t}
           tv={tv}
           orgRole={orgRole}
-          onRemoveDoc={handleRemoveDoc}
         />
         {cancellingDoc && (
           <DocumentCancelModal
             open={!!cancellingDoc}
             docType="facture"
             docNumber={cancellingDoc.docNumber}
+            docId={cancellingDoc.id}
             onCancelled={handleCancelled}
             onClose={() => setCancellingDoc(null)}
           />
@@ -334,7 +210,7 @@ export default function FacturesSection({
           </div>
           <div className="v22-stat">
             <div className="v22-stat-label">{t('proDash.factures.envoyees')}</div>
-            <div className="v22-stat-val">{factureDocs.filter(d => d.status === 'envoye').length}</div>
+            <div className="v22-stat-val">{factureDocs.filter(d => d.status === 'envoye' || d.status === 'pending').length}</div>
           </div>
         </div>
       )}
@@ -374,60 +250,24 @@ export default function FacturesSection({
                       <td><span className={status.cls}>{status.label}</span></td>
                       <td style={{ textAlign: 'right' }}>
                         <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                          {doc.status !== 'envoye' && (
+                          {doc.status !== 'envoye' && doc.status !== 'pending' && !STATUTS_APRES_ENVOI.has(doc.status ?? '') && (
                             <button className="v22-btn v22-btn-sm" onClick={(e) => {
                               e.stopPropagation()
-                              const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-                              const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-                              const now = new Date().toISOString()
-                              const updDocs = (docs as PersistedDocument[]).map(d => docIdentityKey(d) === docIdentityKey(doc) ? { ...d, status: 'envoye', sentAt: now } : d)
-                              const updDrafts = (drafts as PersistedDocument[]).map(d => docIdentityKey(d) === docIdentityKey(doc) ? { ...d, status: 'envoye', sentAt: now } : d)
-                              localStorage.setItem(`fixit_documents_${artisan?.id}`, JSON.stringify(updDocs))
-                              localStorage.setItem(`fixit_drafts_${artisan?.id}`, JSON.stringify(updDrafts))
-                              // FR-V1.2 — functional update preserves DB-only entries (cf. incident Sud travaux 2026-05-26)
-                              setSavedDocuments(prev => prev.map(d => docIdentityKey(d) === docIdentityKey(doc) ? { ...d, status: 'envoye', sentAt: now } : d))
+                              factures.marquerEnvoyee(doc)
                             }}>
                               {t('proDash.factures.marquerEnvoyee')}
                             </button>
                           )}
-                          <button className="v22-btn v22-btn-sm" title={t('proDash.factures.telechargerPDF')} onClick={async (e) => {
+                          <button className="v22-btn v22-btn-sm" title={t('proDash.factures.telechargerPDF')} onClick={(e) => {
                             e.stopPropagation()
-                            try {
-                              await downloadSavedDevis(doc as Parameters<typeof downloadSavedDevis>[0], {
-                                locale: locale as 'fr' | 'pt' | 'en',
-                                t,
-                                artisan: artisan ? {
-                                  // Fiche de la SOCIÉTÉ pour un salarié invité (lib/documents/identite-documents.ts).
-                                  id: idFicheDocuments(artisan),
-                                  company_name: artisan.company_name,
-                                  logo_url: (artisan as { logo_url?: string | null }).logo_url ?? null,
-                                  rm: (artisan as { rm?: string | null }).rm ?? null,
-                                  rc_pro: (artisan as { rc_pro?: string | null }).rc_pro ?? null,
-                                } : null,
-                                useBtpDesign: false,
-                              })
-                            } catch (err) {
-                              console.error('[Facture] download failed', err)
-                              toast.error(t('proDash.factures.erreurPDF'))
-                            }
+                            void factures.telechargerFacture(doc)
                           }}>
                             {'⬇️'}
                           </button>
                           {doc.clientEmail && (
                             <button className="v22-btn v22-btn-sm" onClick={(e) => {
                               e.stopPropagation()
-                              const subject = encodeURIComponent(`${t('proDash.factures.title')} ${doc.docNumber} — ${artisan?.company_name || 'Fixit'}`)
-                              const body = encodeURIComponent(`${t('proDash.factures.emailSalutation')} ${doc.clientName || ''},\n\n${t('proDash.factures.emailCorps').replace('{docNumber}', doc.docNumber).replace('{montant}', totalHT.toFixed(2))}\n\n${t('proDash.factures.emailFormule')},\n${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`)
-                              window.open(`mailto:${encodeURIComponent(doc.clientEmail ?? '')}?subject=${subject}&body=${body}`)
-                              const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-                              const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-                              const now = new Date().toISOString()
-                              const updDocs = (docs as PersistedDocument[]).map(d => docIdentityKey(d) === docIdentityKey(doc) ? { ...d, status: 'envoye', sentAt: now } : d)
-                              const updDrafts = (drafts as PersistedDocument[]).map(d => docIdentityKey(d) === docIdentityKey(doc) ? { ...d, status: 'envoye', sentAt: now } : d)
-                              localStorage.setItem(`fixit_documents_${artisan?.id}`, JSON.stringify(updDocs))
-                              localStorage.setItem(`fixit_drafts_${artisan?.id}`, JSON.stringify(updDrafts))
-                              // FR-V1.2 — functional update preserves DB-only entries (cf. incident Sud travaux 2026-05-26)
-                              setSavedDocuments(prev => prev.map(d => docIdentityKey(d) === docIdentityKey(doc) ? { ...d, status: 'envoye', sentAt: now } : d))
+                              factures.envoyerEmail(doc)
                             }}>
                               {t('proDash.factures.envoyerEmail')}
                             </button>
@@ -464,6 +304,7 @@ export default function FacturesSection({
           open={!!cancellingDoc}
           docType="facture"
           docNumber={cancellingDoc.docNumber}
+          docId={cancellingDoc.id}
           onCancelled={handleCancelled}
           onClose={() => setCancellingDoc(null)}
         />
@@ -496,85 +337,25 @@ const FILTRES_STATUT_FACTURES: ReadonlyArray<[DocStatusFilter, string]> = [
   ['all', 'toutes'], ['horsBrouillons', 'horsBrouillons'], ['sent', 'emises'], ['paid', 'payees'], ['draft', 'brouillons'],
 ]
 
-/**
- * Montant TTC de la colonne « Montant TTC » de la liste V5 (aussi cherchable dans la recherche).
- * Respecte les 3 régimes TVA (cf. lib/tva-calculator.ts) :
- *   - classique           : TTC = HT + TVA par taux
- *   - franchise_293b      : TTC = HT (pas de TVA, art. 293 B CGI)
- *   - autoliquidation_btp : TTC = HT (TVA due par le preneur, art. 283-2 nonies)
- * Fallback rétro-compat : si regimeTva absent, dérive depuis
- * autoliquidationBTP (legacy flag) ou tvaEnabled (franchise quand false).
- * filter(Boolean) protège contre les lignes null/undefined (localStorage
- * corrompu après flow Facturer interrompu, cf. plan Phase 3).
- */
-function totalTtcListe(doc: PersistedDocument, orgRole: OrgRole | undefined): number {
-  // Document artisan au rendu complet (lib/version-rendu.ts) : toutes ses lignes, matériaux et frais
-  // annexes compris (TVA des frais à leur taux), comme le formulaire et le PDF. Document d'avant la
-  // correction : calcul d'origine ci-dessous, inchangé.
-  if (orgRole !== 'pro_societe' && renduComplet(doc)) {
-    return totauxDocumentComplet(doc as unknown as Record<string, unknown>).totalTTC
-  }
-  const docRec = doc as {
-    regimeTva?: TvaRegime
-    regime_tva?: TvaRegime
-    autoliquidationBTP?: boolean
-    tvaEnabled?: boolean
-  }
-  const tvaEnabled = docRec.tvaEnabled !== false
-  const regimeSansDrapeau: TvaRegime = tvaEnabled ? 'classique' : 'franchise_293b'
-  const effectiveRegime: TvaRegime =
-    docRec.regimeTva
-    ?? docRec.regime_tva
-    ?? (docRec.autoliquidationBTP ? 'autoliquidation_btp' : regimeSansDrapeau)
-  // Collect lines from both flat lines[] and BTP customTables[].lines[]
-  const flatLines = Array.isArray(doc.lines) ? doc.lines.filter(Boolean) : []
-  const customTables = (doc as unknown as Record<string, unknown>).customTables as Array<{ lines?: Array<Record<string, unknown>> }> | undefined
-  const tableLines = Array.isArray(customTables)
-    ? customTables.flatMap(t => Array.isArray(t.lines) ? t.lines.filter(Boolean) : [])
-    : []
-  // Combine flat lines and customTables lines (BTP docs use both)
-  // BTP : même périmètre que le PDF et la base (Matériaux et Frais compris). Sans cela,
-  // une facture de solde — dont la déduction des acomptes est une table — s'afficherait
-  // sans ces sections, jusqu'à un montant négatif. Artisan : calcul historique inchangé.
-  const allLines: unknown[] = orgRole === 'pro_societe'
-    ? buildDocumentLines(doc as unknown as Parameters<typeof buildDocumentLines>[0])
-    : [...flatLines, ...tableLines]
-  const tva = computeTva({
-    regime: effectiveRegime,
-    lines: allLines
-      .filter((l): l is { totalHT?: number; tvaRate?: number; horsRemise?: boolean } => l !== null && typeof l === 'object')
-      .map(l => ({
-        totalHT: (l.totalHT as number) || 0,
-        tvaRate: ((l as { tvaRate?: number }).tvaRate as number) ?? 20,
-        horsRemise: l.horsRemise === true,
-      })),
-    // Remise globale (lib/remise-commerciale.ts) : absente → total inchangé.
-    remiseGlobale: (doc as unknown as Record<string, unknown>).remiseGlobale,
-  })
-  return tva.totalTTC
-}
-
 function FacturesSectionV5({
-  factureDocs, setShowFactureForm, setConvertingDevis, openFactureForm,
-  artisan, setSavedDocuments, dateLocale, locale, t, tv, orgRole,
-  onRemoveDoc,
+  factures, setShowFactureForm, setConvertingDevis, openFactureForm,
+  artisan, dateLocale, locale, t, tv, orgRole,
 }: {
-  factureDocs: PersistedDocument[]
+  factures: Factures
   setShowFactureForm: (v: boolean) => void
   setConvertingDevis: (v: PersistedDocument | null) => void
   openFactureForm: (doc?: PersistedDocument | null) => void
   artisan: Artisan
-  setSavedDocuments: (docs: PersistedDocument[] | ((prev: PersistedDocument[]) => PersistedDocument[])) => void
   dateLocale: string
   locale: string
   t: (k: string) => string
   tv: ThemeVars
   orgRole?: OrgRole
-  onRemoveDoc: (doc: PersistedDocument) => void
 }) {
   const { useBtpDesign } = useOrgRoleContext()
-  // Boutons et messages écrits en français : portugais pour une société BTP sur /pt (traducteurListe).
-  const tx = traducteurListe(orgRole, locale)
+  const { factureDocs } = factures
+  // Boutons et messages écrits en français : portugais sur /pt (traducteurListe), société BTP et artisan.
+  const tx = traducteurListe(locale)
   const [search, setSearch] = useState('')
   // Filtre d'affichage par type (méthode pro 2026) : tous / factures / acomptes / avoirs.
   const [typeFilter, setTypeFilter] = useState<DocTypeFilter>('all')
@@ -603,73 +384,10 @@ function FacturesSectionV5({
     return brouillon
   }
 
-  // Même facture, pour les actions d'une ligne. Société BTP : identifiant stable d'abord (deux factures distinctes
-  // peuvent porter le même numéro, optionsFusionPourRole). Artisan : comparaison d'origine (docIdentityKey).
-  const optionsIdentite = optionsFusionPourRole(orgRole)
-  const estLeDocument = (d: PersistedDocument, cible: PersistedDocument): boolean =>
-    optionsIdentite ? memeDocument(d, cible, optionsIdentite) : docIdentityKey(d) === docIdentityKey(cible)
-
-  // « Marquer payée » : passe la facture en statut payé (localStorage + state +
-  // sync DB). RLS `factures_owner_update` autorise l'UPDATE ; le statut 'paid'
-  // est valide (CHECK factures_status_check). Statut local 'paid' aligné sur la DB.
-  // Salarié invité d'une société : l'UPDATE depuis le navigateur ne touche AUCUNE ligne — la RLS de `factures`
-  // filtre sans renvoyer d'erreur — et l'écran annonçait « payée » avant que la facture ne redevienne impayée au
-  // rechargement. Le serveur le fait, borné au propriétaire. Rend le message d'échec à afficher, ou null.
-  const payeeParLeServeur = async (id: string | undefined, docNumber: string | undefined): Promise<string | null> => {
-    if (!id || !isStableDocId(id)) {
-      return tx("Impossible d'enregistrer « payée » pour {numero} : rouvrez-le depuis la liste.", { numero: docNumber || tx('ce document') })
-    }
-    const resultat = await changerEtatDocumentSociete('marquer_payee', 'facture', id)
-    // Refus du serveur dans la langue de l'écran (seul un salarié d'une société passe ici).
-    return resultat.ok ? null : messageRefusDocuments(resultat, locale === 'pt')
-  }
-
-  const markPaid = async (doc: PersistedDocument) => {
-    const key = docIdentityKey(doc)
-    if (!key) return
-    // DB d'abord (si le doc y est, id UUID) : on ne confirme « payée » à l'UI
-    // qu'après succès, sinon le toast mentait quand l'UPDATE échouait (le statut
-    // régressait au rechargement). RLS factures_owner_update (WITH CHECK).
-    const id = (doc as { id?: string }).id
-    if (estSousCompteSociete(artisan)) {
-      const echec = await payeeParLeServeur(id, doc.docNumber)
-      if (echec) {
-        toast.error(echec)
-        return
-      }
-    } else if (id && isStableDocId(id)) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase.from('factures') as any).update({ status: 'paid' }).eq('id', id)
-      if (error) {
-        console.warn('[markPaid] sync DB échoué', error)
-        toast.error(tx("Échec de l'enregistrement « payée » pour {numero}. Réessayez.", { numero: doc.docNumber }))
-        return
-      }
-    } else if (doc.docNumber) {
-      // Doc LEGACY (id horodaté non-UUID, créé avant stableDocId) : pas de clé `id`
-      // exploitable → on cible par `numero`. La RLS factures_owner_update borne déjà
-      // l'UPDATE au propriétaire (auth.uid()), donc seule la facture du propriétaire
-      // portant ce numéro est touchée — 0 ligne (sans erreur) si le doc n'est qu'en
-      // localStorage. Mirror de la clé d'upsert legacy de /api/devis/sync.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase.from('factures') as any).update({ status: 'paid' }).eq('numero', doc.docNumber)
-      if (error) {
-        console.warn('[markPaid] sync DB (legacy/numéro) échoué', error)
-        toast.error(tx("Échec de l'enregistrement « payée » pour {numero}. Réessayez.", { numero: doc.docNumber }))
-        return
-      }
-    }
-    const apply = (d: PersistedDocument): PersistedDocument =>
-      estLeDocument(d, doc) ? ({ ...d, status: 'paid' } as PersistedDocument) : d
-    if (artisan?.id) {
-      try {
-        const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan.id}`) || '[]') as PersistedDocument[]
-        localStorage.setItem(`fixit_documents_${artisan.id}`, JSON.stringify(docs.map(apply)))
-      } catch { /* quota localStorage */ }
-    }
-    setSavedDocuments(prev => prev.map(apply))
-    toast.success(tx('Facture {numero} marquée payée', { numero: doc.docNumber }))
-  }
+  // « Marquer payée » ouvre la fenêtre de paiement (acomptes ou facture finale, avec le jour du paiement), demande de
+  // Frédéric du 01/12/2026 pour la société BTP, étendue à l'artisan à sa demande (même jour). L'ancien passage direct
+  // en « payée » (statut seul, sans jour) n'existe plus.
+  const [paiementCible, setPaiementCible] = useState<PersistedDocument | null>(null)
   // Quick Actions « → Acompte » et « → Avoir » (méthode pro BTP 2026).
   // Cf. art. 289 CGI (acompte) + art. 272 CGI / BOI-TVA-DECLA-30-20-20-30 §70 (avoir).
   const [acompteParent, setAcompteParent] = useState<PersistedDocument | null>(null)
@@ -715,7 +433,9 @@ function FacturesSectionV5({
       return { cls: 'v5-badge v5-badge-blue', label: t('proDash.factures.emise') }
     }
     if (status === 'payee' || status === 'paid') {
-      return { cls: 'v5-badge v5-badge-green', label: t('proDash.factures.payee') }
+      // Jour du paiement noté dans la fenêtre « Payée » (« Payée le 01/12/2026 »), société BTP et artisan.
+      const payeeLe = libellePayeeLe(doc, t)
+      return { cls: 'v5-badge v5-badge-green', label: payeeLe ?? t('proDash.factures.payee') }
     }
     // En retard / remboursée (statuts DB) : sinon elles tombaient en « Brouillon ».
     if (status === 'overdue' || status === 'en_retard') {
@@ -743,76 +463,6 @@ function FacturesSectionV5({
     if (num.includes('aco') || title.includes('acompte')) return t('proDash.factures.typeAcompte')
     if (num.includes('sol') || title.includes('solde')) return t('proDash.factures.typeSolde')
     return t('proDash.factures.title')
-  }
-
-  // Quick Action helpers — méthode pro BTP 2026.
-  const subTypeOf = (doc: PersistedDocument): string =>
-    ((doc as unknown as Record<string, unknown>).factureSubType as string | undefined) || 'standard'
-  // Compte les acomptes déjà émis pointant vers cette facture parente (pour
-  // proposer le bon N° d'acompte par défaut dans la modale).
-  const countAcomptesFor = (parentNumber: string): number =>
-    factureDocs.filter(d =>
-      subTypeOf(d) === 'acompte' &&
-      ((d as unknown as Record<string, unknown>).parentInvoiceNumber as string | undefined) === parentNumber,
-    ).length
-  // Ordres d'acomptes déjà émis pour cette facture (échéancier du devis) —
-  // pour désactiver les étapes déjà facturées et empêcher une double émission.
-  const emittedOrdresFor = (parentNumber: string): number[] =>
-    factureDocs
-      .filter(d =>
-        subTypeOf(d) === 'acompte' &&
-        ((d as unknown as Record<string, unknown>).parentInvoiceNumber as string | undefined) === parentNumber,
-      )
-      .map(d => Number((d as unknown as Record<string, unknown>).acompteOrdre))
-      .filter(n => Number.isFinite(n))
-  // Vérifie qu'un avoir n'a pas déjà été émis pour cette facture (1 seul avoir
-  // par facture, sinon comptabilité ambiguë — cf. BOI-TVA-DECLA-30-20-20-30 §70).
-  const hasAvoirFor = (parentNumber: string): boolean =>
-    factureDocs.some(d =>
-      (subTypeOf(d) === 'avoir' || d.docType === 'avoir') &&
-      ((d as unknown as Record<string, unknown>).parentInvoiceNumber as string | undefined) === parentNumber,
-    )
-
-  const buildAvoirPrefill = (
-    parent: PersistedDocument,
-    p: { motif: string; type: 'totale' | 'partielle' },
-  ): PersistedDocument => {
-    // Négation complète (× -1) de TOUTES les collections monétaires via la
-    // source unique. Avant : seuls lines+materialLines étaient négativés ;
-    // customTables (corps d'état) et fraisLines restaient positifs → l'avoir
-    // ne soldait pas la facture BTP (total faux, voire positif). Même faille
-    // que l'acompte, même remède (cf. scaleDocumentLines, PR #396).
-    // Remises en euros passées en pourcentages équivalents : un avoir partiel (lignes retirées,
-    // quantités réduites) reste juste ; l'avoir total reste l'opposé exact (lib/devis-totals.ts).
-    const negated = remisesEnPourcentage(negateDocumentLines(parent as unknown as Parameters<typeof negateDocumentLines>[0]))
-    const parentAny = parent as unknown as Record<string, unknown>
-    // Titre et notes imprimés : langue des documents de la société (seule une société BTP a le bouton « → Avoir »).
-    const redaction = redactionAvoir(langueDocumentsBtp(artisan, locale), parent.docNumber, p)
-    return {
-      ...negated,
-      id: undefined,
-      // docType 'facture' + factureSubType 'avoir' (même schéma que l'acompte).
-      // L'avoir vit dans la table `factures` (il n'y a pas de table `avoirs`).
-      // Avec docType 'avoir', syncDocumentToSupabase le routait vers la table
-      // `devis` → perte du lien légal avoir↔facture (avoir_de_facture_id) et
-      // pollution des agrégats devis. Audit 2026-06-05.
-      docType: 'facture',
-      docNumber: '',
-      status: 'brouillon',
-      savedAt: undefined,
-      sentAt: undefined,
-      docDate: new Date().toISOString().slice(0, 10),
-      docTitle: redaction.docTitle,
-      factureSubType: 'avoir',
-      parentInvoiceNumber: parent.docNumber,
-      avoirDeFactureId: (parentAny.id as string | undefined) ?? parent.docNumber,
-      avoirMotif: p.motif,
-      // Escompte du PDF artisan (lib/escompte-pdf.ts) : l'avoir imprime ce que sa facture imprimait.
-      escompteSurPdf: parentAny.escompteSurPdf === true,
-      acomptesEnabled: false,
-      acomptes: [],
-      notes: redaction.notes,
-    } as unknown as PersistedDocument
   }
 
   return (
@@ -843,7 +493,7 @@ function FacturesSectionV5({
       </div>
 
       {/* Filtre par type (méthode pro 2026) : afficher Tous / Factures / Acomptes / Avoirs. */}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+      <div className="puces-choix" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
         {FILTRES_TYPE_FACTURES.map(([key, nom]) => {
           const label = t(`proDash.documentsListe.filtresTypeFactures.${nom}`)
           const active = typeFilter === key
@@ -856,8 +506,8 @@ function FacturesSectionV5({
               aria-pressed={active}
               style={{
                 padding: '6px 14px', borderRadius: 6, fontSize: 13, cursor: 'pointer', fontWeight: active ? 700 : 500,
-                border: `1px solid ${active ? 'var(--primary-yellow, #FFC107)' : '#ddd'}`,
-                background: active ? 'rgba(255, 193, 7, 0.15)' : '#fff',
+                border: `1px solid ${active ? 'var(--tv-primary, var(--primary-yellow, #FFC107))' : '#ddd'}`,
+                background: active ? 'var(--tv-primary-bg, rgba(255, 193, 7, 0.15))' : '#fff',
                 color: active ? '#7A5900' : '#444',
               }}
             >
@@ -894,7 +544,6 @@ function FacturesSectionV5({
           </thead>
           <tbody>
             {filtered.length > 0 ? filtered.map((doc, i) => {
-              const totalHT = computeDocumentTotalHT(doc)
               // FR-V1.3 — Affiche le total brut des lignes, identique au PDF generator V3
               // et à `total_ttc_cents` en DB (source de vérité légale, art. L441-9 C. com.).
               // L'ancienne multiplication `totalTTC * firstAcompte.pourcentage / 100`
@@ -922,24 +571,10 @@ function FacturesSectionV5({
                   <td><span className={badge.cls}>{badge.label}</span></td>
                   <td style={{ textAlign: 'right' }}>
                     <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                      {doc.status !== 'envoye' && doc.status !== 'pending' && (
+                      {doc.status !== 'envoye' && doc.status !== 'pending' && !STATUTS_APRES_ENVOI.has(doc.status ?? '') && (
                         <button className="v5-btn v5-btn-sm" onClick={e => {
                           e.stopPropagation()
-                          // BTP : un brouillon sans numéro ne passe pas « envoyé » : il s'émet par « Valider et
-                          // enregistrer », qui lui donne son numéro.
-                          if (orgRole === 'pro_societe' && !aNumeroDefinitif({ docNumber: doc.docNumber })) {
-                            toast.error(tx("Ce brouillon n'a pas encore de numéro : ouvrez-le et cliquez sur « Valider et enregistrer » pour l'émettre."))
-                            return
-                          }
-                          const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-                          const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-                          const now = new Date().toISOString()
-                          const updDocs = (docs as PersistedDocument[]).map(d => estLeDocument(d, doc) ? { ...d, status: 'envoye', sentAt: now } : d)
-                          const updDrafts = (drafts as PersistedDocument[]).map(d => estLeDocument(d, doc) ? { ...d, status: 'envoye', sentAt: now } : d)
-                          localStorage.setItem(`fixit_documents_${artisan?.id}`, JSON.stringify(updDocs))
-                          localStorage.setItem(`fixit_drafts_${artisan?.id}`, JSON.stringify(updDrafts))
-                          // FR-V1.2 — functional update preserves DB-only entries (cf. incident Sud travaux 2026-05-26)
-                          setSavedDocuments(prev => prev.map(d => estLeDocument(d, doc) ? { ...d, status: 'envoye', sentAt: now } : d))
+                          factures.marquerEnvoyee(doc)
                         }}>
                           {t('proDash.factures.marquerEnvoyee')}
                         </button>
@@ -947,60 +582,46 @@ function FacturesSectionV5({
                       {doc.clientEmail && (
                         <button className="v5-btn v5-btn-sm" onClick={e => {
                           e.stopPropagation()
-                          // Société BTP : dans la langue de ses documents, comme la facture jointe. Artisan : inchangé.
-                          const langueMail = langueDocumentsBtp(artisan, locale)
-                          const tm: (cle: string) => string = orgRole === 'pro_societe' && langueMail !== locale ? traducteurPour(langueMail) : t
-                          const subject = encodeURIComponent(`${tm('proDash.factures.title')} ${doc.docNumber} — ${artisan?.company_name || 'Fixit'}`)
-                          const body = encodeURIComponent(`${tm('proDash.factures.emailSalutation')} ${doc.clientName || ''},\n\n${tm('proDash.factures.emailCorps').replace('{docNumber}', doc.docNumber).replace('{montant}', totalHT.toFixed(2))}\n\n${tm('proDash.factures.emailFormule')},\n${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`)
-                          window.open(`mailto:${encodeURIComponent(doc.clientEmail ?? '')}?subject=${subject}&body=${body}`)
-                          // BTP : un brouillon sans numéro reste un brouillon (il s'émet par « Valider et enregistrer »).
-                          if (orgRole === 'pro_societe' && !aNumeroDefinitif({ docNumber: doc.docNumber })) return
-                          const allDocs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-                          const allDrafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-                          const now = new Date().toISOString()
-                          const uDocs = (allDocs as PersistedDocument[]).map(d => estLeDocument(d, doc) ? { ...d, status: 'envoye', sentAt: now } : d)
-                          const uDrafts = (allDrafts as PersistedDocument[]).map(d => estLeDocument(d, doc) ? { ...d, status: 'envoye', sentAt: now } : d)
-                          localStorage.setItem(`fixit_documents_${artisan?.id}`, JSON.stringify(uDocs))
-                          localStorage.setItem(`fixit_drafts_${artisan?.id}`, JSON.stringify(uDrafts))
-                          // FR-V1.2 — functional update preserves DB-only entries (cf. incident Sud travaux 2026-05-26)
-                          setSavedDocuments(prev => prev.map(d => estLeDocument(d, doc) ? { ...d, status: 'envoye', sentAt: now } : d))
+                          factures.envoyerEmail(doc)
                         }}>
                           {t('proDash.factures.envoyerEmail')}
                         </button>
                       )}
                       {(orgRole === 'artisan' || orgRole === 'pro_societe') && (
-                        <button className="v5-btn v5-btn-sm" title={t('proDash.factures.telechargerPDF')} onClick={async e => {
+                        <button className="v5-btn v5-btn-sm" title={t('proDash.factures.telechargerPDF')} onClick={e => {
                           e.stopPropagation()
-                          try {
-                            await downloadSavedDevis(doc as Parameters<typeof downloadSavedDevis>[0], {
-                              locale: locale as 'fr' | 'pt' | 'en',
-                              t,
-                              artisan: artisan ? {
-                                id: idFicheDocuments(artisan),
-                                company_name: artisan.company_name,
-                                logo_url: (artisan as { logo_url?: string | null }).logo_url ?? null,
-                                rm: (artisan as { rm?: string | null }).rm ?? null,
-                                rc_pro: (artisan as { rc_pro?: string | null }).rc_pro ?? null,
-                              } : null,
-                              useBtpDesign,
-                            })
-                          } catch (err) {
-                            console.error('[Facture] download failed', err)
-                            toast.error(t('proDash.factures.erreurPDF'))
-                          }
+                          void factures.telechargerFacture(doc)
                         }}>
                           {t('proDash.factures.telecharger')}
                         </button>
                       )}
-                      {/* « Marquer payée » : factures/acomptes émis non encore payés. */}
-                      {(doc.status === 'envoye' || doc.status === 'pending') && subTypeOf(doc) !== 'avoir' && doc.docType !== 'avoir' && (
+                      {/* « Marquer payée » : factures/acomptes émis non encore payés, en retard compris (le serveur l'accepte ;
+                          « Marquer envoyée » n'y ramène plus, STATUTS_APRES_ENVOI). */}
+                      {['envoye', 'pending', 'overdue', 'en_retard'].includes(doc.status ?? '') && sousTypeFacture(doc) !== 'avoir' && doc.docType !== 'avoir' && (
                         <button
                           className="v5-btn v5-btn-sm"
                           title={tx('Marquer cette facture comme payée')}
-                          onClick={e => { e.stopPropagation(); markPaid(doc) }}
+                          onClick={e => {
+                            e.stopPropagation()
+                            setPaiementCible(doc)
+                          }}
                           style={{ borderColor: '#16a34a', color: '#15803d' }}
                         >
                           {tx('Marquer payée')}
+                        </button>
+                      )}
+                      {/* Document payé : sa date de paiement se note ou se corrige (fenêtre « Payée », date seule). */}
+                      {(doc.status === 'paid' || doc.status === 'payee') && sousTypeFacture(doc) !== 'avoir' && doc.docType !== 'avoir' && (
+                        <button
+                          className="v5-btn v5-btn-sm"
+                          title={t('proDash.factures.paiement.boutonDateTitre')}
+                          onClick={e => {
+                            e.stopPropagation()
+                            setPaiementCible(doc)
+                          }}
+                          style={{ borderColor: '#16a34a', color: '#15803d' }}
+                        >
+                          {t('proDash.factures.paiement.datePaiement')}
                         </button>
                       )}
                       {/* Quick Actions BTP pro — méthode pro 2026 :
@@ -1011,31 +632,31 @@ function FacturesSectionV5({
                           non nul. « → Avoir » désactivé si un avoir existe déjà. */}
                       {/* « → Acompte » : BTP ET artisan (franchise 293 B gérée par le modèle V2). */}
                       {(orgRole === 'pro_societe' || orgRole === 'artisan') && (doc.status === 'envoye' || doc.status === 'pending') &&
-                        subTypeOf(doc) === 'standard' && doc.docType !== 'avoir' && totalTTC > 0 && (
+                        sousTypeFacture(doc) === 'standard' && doc.docType !== 'avoir' && totalTTC > 0 && (
                           <button
                             className="v5-btn v5-btn-sm"
                             title={t('proDash.factures.toAcompteTitle')}
                             onClick={e => { e.stopPropagation(); setAcompteParent(doc) }}
-                            style={{ borderColor: 'var(--primary-yellow, #FFC107)', color: '#7A5900' }}
+                            style={{ borderColor: 'var(--tv-primary-border, var(--primary-yellow, #FFC107))', color: '#7A5900' }}
                           >
                             {t('proDash.factures.toAcompte')}
                           </button>
                       )}
                       {orgRole === 'pro_societe' && (doc.status === 'envoye' || doc.status === 'pending') &&
-                        subTypeOf(doc) !== 'avoir' && doc.docType !== 'avoir' && (
+                        sousTypeFacture(doc) !== 'avoir' && doc.docType !== 'avoir' && (
                           <button
                             className="v5-btn v5-btn-sm"
-                            title={hasAvoirFor(doc.docNumber) ? t('proDash.factures.toAvoirAlreadyTitle') : t('proDash.factures.toAvoirTitle')}
+                            title={factures.avoirDe(doc.docNumber) ? t('proDash.factures.toAvoirAlreadyTitle') : t('proDash.factures.toAvoirTitle')}
                             onClick={e => { e.stopPropagation(); setAvoirParent(doc) }}
-                            disabled={hasAvoirFor(doc.docNumber)}
-                            style={{ borderColor: '#D32F2F', color: '#7A1F1F', opacity: hasAvoirFor(doc.docNumber) ? 0.5 : 1 }}
+                            disabled={factures.avoirDe(doc.docNumber) !== undefined}
+                            style={{ borderColor: 'var(--tv-red, #D32F2F)', color: 'var(--tv-red, #7A1F1F)', opacity: factures.avoirDe(doc.docNumber) ? 0.5 : 1 }}
                           >
                             {t('proDash.factures.toAvoir')}
                           </button>
                       )}
                       <button className="v5-btn v5-btn-sm v5-btn-d" onClick={e => {
                         e.stopPropagation()
-                        onRemoveDoc(doc)
+                        factures.handleRemoveDoc(doc)
                       }}>
                         {estFactureBrouillon(doc, orgRole)
                           ? t('proDash.factures.supprimer')
@@ -1060,57 +681,29 @@ function FacturesSectionV5({
       {acompteParent && (
         <AcompteQuickModal
           parent={acompteParent}
-          existingCount={countAcomptesFor(acompteParent.docNumber)}
-          emittedOrdres={emittedOrdresFor(acompteParent.docNumber)}
+          existingCount={factures.acomptesEmisSur(acompteParent.docNumber).length}
+          emittedOrdres={factures.emittedOrdresFor(acompteParent.docNumber)}
           langueDocument={orgRole === 'pro_societe' ? langueDocumentsBtp(artisan, locale) : undefined}
+          langueEcran={locale === 'pt' ? 'pt' : 'fr'}
           onClose={() => setAcompteParent(null)}
-          onConfirm={async (params) => {
-            // Émission DIRECTE (méthode pro 2026) : le % est appliqué à TOUTES
-            // les lignes (TVA conservées), puis l'acompte est émis en un clic —
-            // numéro AC- définitif, statut émis, persistance + sync DB, modèle V3.
-            const parent = acompteParent
-            // BTP : une ligne par taux de TVA, dans la langue de la société et non dans celle de l'écran
-            // (lib/btp/langue-documents.ts). Artisan : lignes de la facture au pourcentage, inchangé.
-            const prefilled = orgRole === 'pro_societe'
-              ? buildAcompteParTauxPrefill(parent as unknown as Record<string, unknown>, params, { locale: langueDocumentsBtp(artisan, locale) })
-              : buildAcomptePrefill(parent as unknown as Record<string, unknown>, params)
+          onConfirm={(params) => {
             setAcompteParent(null)
-            const estBtp = orgRole === 'pro_societe'
-            const tid = toast.loading(tx("Émission de l'acompte…"))
-            try {
-              const emitted = await emitDocument({
-                // BTP : RIB et forme juridique du profil au jour de l'émission, pas ceux figés dans la facture parente.
-                payload: estBtp
-                  ? appliquerFormeProfil(appliquerRibCourant(prefilled, await chargerRibProfil()), (artisan as { legal_form?: string } | null)?.legal_form)
-                  : prefilled,
-                artisanId: artisan.id,
-                ficheId: idFicheDocuments(artisan),
-                // BTP : numéro du serveur seulement, place du navigateur vérifiée avant de le tirer
-                // (lib/emission-hors-serveur.ts). Artisan : repli local d'origine, préfixes selon la langue de sa fiche.
-                getNumber: estBtp
-                  ? () => fetchNextDocNumber('acompte', artisan.id, { repliLocal: false, uidSerie: artisan.user_id })
-                  : () => fetchNextDocNumber('acompte', artisan.id, { portugais: fichePortugaise(artisan) }),
-                sync: syncDocumentSafe,
-                ...(estBtp ? { verifierPlaceAvantNumero: true } : {}),
-                // Faturas certifiées (lib/invoicexpress/societes.ts) : émise par InvoiceXpress, jamais numérotée ici.
-                ...opcaoEmissaoInvoiceXpress(estBtp && faturacaoInvoiceXpress(idFicheDocuments(artisan))),
-              })
-              setSavedDocuments(prev => [...prev.filter(d => d.id !== emitted.id), emitted as unknown as PersistedDocument])
-              // Échéance enregistrée en français (« À la signature »), affichée traduite.
-              toast.success(
-                tx('Acompte {pourcentage}% émis : {numero} — {declencheur}', {
-                  pourcentage: params.percentage, numero: String(emitted.docNumber), declencheur: tx(params.declencheur),
-                }),
-                { id: tid },
-              )
-            } catch (err) {
-              console.warn('[AcompteEmit] émission échouée', err)
-              // Sur /pt, message portugais général : messageEmissionArretee n'existe qu'en français (comme DevisSection).
-              const message = err instanceof ErroFaturaCertificada ? err.message
-                : estBtp && locale !== 'pt' ? messageEmissionArretee(err, 'acompte', 'emission') : null
-              toast.error(message ?? tx("Impossible d'émettre l'acompte. Réessayez."), { id: tid })
-            }
+            void factures.emettreAcompte(acompteParent, params)
           }}
+        />
+      )}
+      {paiementCible && (
+        <PaiementFactureModal
+          // Un document, une fenêtre neuve : sans clé, ouvrir un autre document gardait l'état (dates) du précédent.
+          key={clePaiement(paiementCible)}
+          facture={paiementCible}
+          acomptes={acomptesDeLaFacture(paiementCible, factureDocs)}
+          montantTtc={montantTtc}
+          locale={locale}
+          t={t}
+          aujourdHui={dateDuJourLocale()}
+          onClose={() => setPaiementCible(null)}
+          onConfirm={async paiements => { if (await factures.enregistrerPaiements(paiements)) setPaiementCible(null) }}
         />
       )}
       {avoirParent && (
@@ -1118,10 +711,8 @@ function FacturesSectionV5({
           parent={avoirParent}
           onClose={() => setAvoirParent(null)}
           onConfirm={(params) => {
-            const prefilled = buildAvoirPrefill(avoirParent, params)
             setAvoirParent(null)
-            openFactureForm(prefilled)
-            toast.success(tx("Avoir préparé sur {numero}. Numéro attribué à l'enregistrement.", { numero: avoirParent.docNumber }))
+            factures.preparerAvoir(avoirParent, params)
           }}
         />
       )}
@@ -1138,6 +729,7 @@ export function AcompteQuickModal({
   existingCount,
   emittedOrdres = [],
   langueDocument,
+  langueEcran,
   onClose,
   onConfirm,
 }: {
@@ -1146,14 +738,21 @@ export function AcompteQuickModal({
   emittedOrdres?: number[]
   /** Société BTP : langue de ses documents (lib/btp/langue-documents.ts), où l'échéance saisie sera imprimée. */
   langueDocument?: 'fr' | 'pt'
+  /**
+   * Langue de l'écran qui ouvre la fenêtre. La liste des factures la passe (portugais sur /pt pour la société et
+   * l'artisan, 02/12/2026) ; sans elle (liste des devis), règle d'avant : portugais pour une société BTP sur /pt,
+   * français pour l'artisan, comme le reste de son écran Devis.
+   */
+  langueEcran?: 'fr' | 'pt'
   onClose: () => void
   onConfirm: (p: { percentage: number; ordre: number; total: number; declencheur: string }) => void
 }) {
-  // Textes : portugais pour une société BTP sur /pt, français tel quel sinon (artisan inchangé, traducteurListe).
+  useFermetureParEchap(true, onClose)
   const { orgRole } = useOrgRoleContext()
   const locale = useLocale()
-  const isPt = orgRole === 'pro_societe' && locale === 'pt'
-  const tx = traducteurListe(orgRole, locale)
+  const langue = langueEcran ?? (orgRole === 'pro_societe' && locale === 'pt' ? 'pt' : 'fr')
+  const isPt = langue === 'pt'
+  const tx = traducteurListe(langue)
   const formatMontant = (n: number) =>
     n.toLocaleString(isPt ? 'pt-PT' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   // L'échéance est un texte du DOCUMENT : enregistrée telle quelle (« À la signature » par défaut, que
@@ -1193,6 +792,7 @@ export function AcompteQuickModal({
       aria-modal="true"
       aria-labelledby="acompte-modal-title"
       onClick={onClose}
+      className="fen-rapide-voile"
       style={{
         position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
@@ -1205,16 +805,16 @@ export function AcompteQuickModal({
           boxShadow: '0 20px 40px rgba(0,0,0,0.25)',
         }}
       >
-        <h3 id="acompte-modal-title" style={{ margin: '0 0 4px', fontSize: 18 }}>
+        <h3 id="acompte-modal-title" className="fen-rapide-titre" style={{ margin: '0 0 4px', fontSize: 18 }}>
           {tx('→ Acompte sur facture {numero}', { numero: parent.docNumber })}
         </h3>
-        <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>
+        <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--tv-text-secondary, #666)' }}>
           {tx("Méthode pro 2026 — facturation d'un versement avant prestation (art. 289 CGI).")}{' '}
           {isFranchise
             ? tx('TVA non applicable (art. 293 B du CGI).')
             : tx("TVA exigible à l'encaissement (BOFIP-TVA-DECLA-30-10-20).")}
         </p>
-        <div style={{ background: 'rgba(255, 193, 7, 0.06)', border: '1px solid rgba(255, 193, 7, 0.4)', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
+        <div className="fen-rapide-bloc" style={{ background: 'var(--tv-primary-bg, rgba(255, 193, 7, 0.06))', border: '1px solid var(--tv-primary-border, rgba(255, 193, 7, 0.4))', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
           {/* Séparateur : tiret long en français (inchangé), point médian en portugais. */}
           <div><strong>{tx('Base facturée :')}</strong> {parent.docNumber} {isPt ? '·' : '—'} {formatMontant(parentTotal)} €</div>
           <div><strong>{tx('Acomptes déjà émis :')}</strong> {existingCount}</div>
@@ -1234,6 +834,7 @@ export function AcompteQuickModal({
                   <button
                     key={ac.id || ac.ordre}
                     type="button"
+                    className="fen-rapide-bloc"
                     // Toujours cliquable : la ré-émission reste possible (avoir +
                     // nouvel acompte, correction…). Un acompte déjà émis est juste
                     // marqué visuellement « déjà émis » (vert), pas désactivé.
@@ -1247,8 +848,8 @@ export function AcompteQuickModal({
                     style={{
                       display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
                       padding: '10px 12px', borderRadius: 6, fontSize: 13, textAlign: 'left',
-                      border: `1px solid ${done ? '#16a34a' : 'var(--primary-yellow, #FFC107)'}`,
-                      background: done ? 'rgba(22, 163, 74, 0.06)' : 'rgba(255, 193, 7, 0.08)',
+                      border: `1px solid ${done ? 'var(--tv-green, #16a34a)' : 'var(--tv-primary-border, var(--primary-yellow, #FFC107))'}`,
+                      background: done ? 'var(--tv-green-light, rgba(22, 163, 74, 0.06))' : 'var(--tv-primary-bg, rgba(255, 193, 7, 0.08))',
                       color: '#111', fontWeight: 600, cursor: 'pointer', opacity: 1,
                     }}
                   >
@@ -1257,14 +858,14 @@ export function AcompteQuickModal({
                       {ac.declencheur ? ` · ${tx(ac.declencheur)}` : ''}
                       {done ? ` · ${tx('✓ déjà émis')}` : ''}
                     </span>
-                    <span style={{ fontWeight: 700, whiteSpace: 'nowrap', color: done ? '#16a34a' : '#111' }}>
+                    <span style={{ fontWeight: 700, whiteSpace: 'nowrap', color: done ? 'var(--tv-green, #16a34a)' : '#111' }}>
                       {formatMontant(montant)} €
                     </span>
                   </button>
                 )
               })}
             </div>
-            <div style={{ fontSize: 11, color: '#888', marginTop: 12 }}>{tx('ou montant personnalisé :')}</div>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', marginTop: 12 }}>{tx('ou montant personnalisé :')}</div>
           </div>
         )}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
@@ -1273,7 +874,7 @@ export function AcompteQuickModal({
             <input
               type="number" min={1} max={100} step="0.01" value={percentage}
               onChange={(e) => setPercentage(parseFloat(e.target.value) || 0)}
-              style={{ width: '100%', padding: 6, border: '1px solid #ddd', borderRadius: 4 }}
+              style={{ width: '100%', padding: 6, border: '1px solid var(--tv-border, #ddd)', borderRadius: 4 }}
             />
           </label>
           <label style={{ display: 'block', fontSize: 12 }}>
@@ -1281,7 +882,7 @@ export function AcompteQuickModal({
             <input
               type="number" min={1} value={ordre}
               onChange={(e) => setOrdre(parseInt(e.target.value, 10) || 1)}
-              style={{ width: '100%', padding: 6, border: '1px solid #ddd', borderRadius: 4 }}
+              style={{ width: '100%', padding: 6, border: '1px solid var(--tv-border, #ddd)', borderRadius: 4 }}
             />
           </label>
           <label style={{ display: 'block', fontSize: 12 }}>
@@ -1289,7 +890,7 @@ export function AcompteQuickModal({
             <input
               type="number" min={1} value={total}
               onChange={(e) => setTotal(parseInt(e.target.value, 10) || 1)}
-              style={{ width: '100%', padding: 6, border: '1px solid #ddd', borderRadius: 4 }}
+              style={{ width: '100%', padding: 6, border: '1px solid var(--tv-border, #ddd)', borderRadius: 4 }}
             />
           </label>
         </div>
@@ -1299,11 +900,12 @@ export function AcompteQuickModal({
               <button
                 key={preset}
                 type="button"
+                className="pastille-ronde"
                 onClick={() => setPercentage(preset)}
                 style={{
                   padding: '4px 10px', fontSize: 11, borderRadius: 4,
-                  border: `1px solid ${percentage === preset ? 'var(--primary-yellow, #FFC107)' : '#ddd'}`,
-                  background: percentage === preset ? 'rgba(255, 193, 7, 0.15)' : '#fff',
+                  border: `1px solid ${percentage === preset ? 'var(--tv-primary, var(--primary-yellow, #FFC107))' : 'var(--tv-border, #ddd)'}`,
+                  background: percentage === preset ? 'var(--tv-primary-bg, rgba(255, 193, 7, 0.15))' : '#fff',
                   cursor: 'pointer', fontWeight: percentage === preset ? 700 : 500,
                 }}
               >
@@ -1322,18 +924,19 @@ export function AcompteQuickModal({
             placeholder={echeanceEnPortugais
               ? tx('À la signature / Mi-chantier / Livraison / …')
               : 'À la signature / Mi-chantier / Livraison / …'}
-            style={{ width: '100%', padding: 6, border: '1px solid #ddd', borderRadius: 4 }}
+            style={{ width: '100%', padding: 6, border: '1px solid var(--tv-border, #ddd)', borderRadius: 4 }}
           />
         </label>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" onClick={onClose} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
+        <div className="fen-rapide-pied" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button type="button" onClick={onClose} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid var(--tv-border, #ddd)', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
           <button
             type="button"
             disabled={!valid}
             onClick={() => onConfirm({ percentage, ordre, total, declencheur: declencheur.trim() })}
+            className="factures-valider"
             style={{
               padding: '8px 16px', borderRadius: 4, border: 'none',
-              background: valid ? 'var(--primary-yellow, #FFC107)' : '#ddd',
+              background: valid ? 'var(--tv-primary-fill, var(--primary-yellow, #FFC107))' : 'var(--tv-primary-fill, #ddd)',
               color: '#111', fontWeight: 700, cursor: valid ? 'pointer' : 'not-allowed',
             }}
           >
@@ -1354,11 +957,11 @@ function AvoirQuickModal({
   onClose: () => void
   onConfirm: (p: { motif: string; type: 'totale' | 'partielle' }) => void
 }) {
+  useFermetureParEchap(true, onClose)
   // Textes : portugais pour une société BTP sur /pt (seule à avoir « → Avoir »), français tel quel sinon.
-  const { orgRole } = useOrgRoleContext()
   const locale = useLocale()
-  const isPt = orgRole === 'pro_societe' && locale === 'pt'
-  const tx = traducteurListe(orgRole, locale)
+  const isPt = locale === 'pt'
+  const tx = traducteurListe(locale)
   const formatMontant = (n: number) =>
     n.toLocaleString(isPt ? 'pt-PT' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const [motif, setMotif] = useState<string>('')
@@ -1377,6 +980,7 @@ function AvoirQuickModal({
       aria-modal="true"
       aria-labelledby="avoir-modal-title"
       onClick={onClose}
+      className="fen-rapide-voile"
       style={{
         position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
@@ -1389,19 +993,19 @@ function AvoirQuickModal({
           boxShadow: '0 20px 40px rgba(0,0,0,0.25)',
         }}
       >
-        <h3 id="avoir-modal-title" style={{ margin: '0 0 4px', fontSize: 18, color: '#7A1F1F' }}>
+        <h3 id="avoir-modal-title" className="fen-rapide-titre" style={{ margin: '0 0 4px', fontSize: 18, color: 'var(--tv-red, #7A1F1F)' }}>
           {tx('→ Avoir (note de crédit) sur {numero}', { numero: parent.docNumber })}
         </h3>
-        <p style={{ margin: '0 0 16px', fontSize: 13, color: '#666' }}>
+        <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--tv-text-secondary, #666)' }}>
           {tx("Méthode pro BTP 2026 — annulation totale ou partielle d'une facture émise. Rectification TVA collectée par l'émetteur / déductible par le preneur (art. 272 CGI + BOI-TVA-DECLA-30-20-20-30 §70).")}
         </p>
-        <div style={{ background: 'rgba(211, 47, 47, 0.05)', border: '1px solid rgba(211, 47, 47, 0.3)', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
+        <div className="fen-rapide-bloc" style={{ background: 'var(--tv-red-bg, rgba(211, 47, 47, 0.05))', border: '1px solid var(--tv-red-bg, rgba(211, 47, 47, 0.3))', borderRadius: 6, padding: 12, marginBottom: 16, fontSize: 12 }}>
           <div><strong>{tx('Facture annulée :')}</strong> {parent.docNumber} {isPt ? '·' : '—'} {formatMontant(parentTotal)} €</div>
-          <div style={{ marginTop: 4, color: '#7A1F1F' }}><strong>{tx('Total avoir :')}</strong> {formatMontant(-parentTotal)} € {tx('(montants négatifs)')}</div>
+          <div style={{ marginTop: 4, color: 'var(--tv-red, #7A1F1F)' }}><strong>{tx('Total avoir :')}</strong> {formatMontant(-parentTotal)} € {tx('(montants négatifs)')}</div>
         </div>
         <div style={{ display: 'flex', gap: 12, marginBottom: 16 }}>
           {(['totale', 'partielle'] as const).map(opt => (
-            <label key={opt} style={{ flex: 1, padding: 10, border: `1.5px solid ${type === opt ? '#D32F2F' : '#ddd'}`, borderRadius: 6, cursor: 'pointer', background: type === opt ? 'rgba(211, 47, 47, 0.05)' : '#fff' }}>
+            <label key={opt} className="fen-rapide-bloc" style={{ flex: 1, padding: 10, border: `1.5px solid ${type === opt ? 'var(--tv-red, #D32F2F)' : 'var(--tv-border, #ddd)'}`, borderRadius: 6, cursor: 'pointer', background: type === opt ? 'var(--tv-red-bg, rgba(211, 47, 47, 0.05))' : '#fff' }}>
               <input
                 type="radio"
                 name="avoir-type"
@@ -1411,7 +1015,7 @@ function AvoirQuickModal({
                 style={{ marginRight: 8 }}
               />
               <strong style={{ fontSize: 13 }}>{opt === 'totale' ? tx('Annulation totale') : tx('Annulation partielle')}</strong>
-              <div style={{ fontSize: 11, color: '#666', marginTop: 3 }}>
+              <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #666)', marginTop: 3 }}>
                 {opt === 'totale' ? tx('Reprend toutes les lignes en négatif') : tx('Sélectionne les lignes à annuler dans le formulaire')}
               </div>
             </label>
@@ -1420,25 +1024,26 @@ function AvoirQuickModal({
         <label style={{ display: 'block', fontSize: 12, marginBottom: 16 }}>
           <span style={{ display: 'block', marginBottom: 4, color: '#444' }}>
             {tx("Motif d'annulation *")}{' '}
-            <span style={{ color: '#999', fontWeight: 400 }}>{tx('(5–500 caractères, preuve fiscale L123-22) — {nombre}/500', { nombre: motifLen })}</span>
+            <span style={{ color: 'var(--tv-text-mid, #999)', fontWeight: 400 }}>{tx('(5–500 caractères, preuve fiscale L123-22) — {nombre}/500', { nombre: motifLen })}</span>
           </span>
           <textarea
             rows={3}
             value={motif}
             onChange={(e) => setMotif(e.target.value)}
             placeholder={tx('Ex : erreur de facturation client, retour matériel défectueux, sortie comptable annulée…')}
-            style={{ width: '100%', padding: 8, border: `1px solid ${valid || motifLen === 0 ? '#ddd' : '#D32F2F'}`, borderRadius: 4, resize: 'vertical', fontFamily: 'inherit', fontSize: 13 }}
+            style={{ width: '100%', padding: 8, border: `1px solid ${valid || motifLen === 0 ? 'var(--tv-border, #ddd)' : 'var(--tv-red, #D32F2F)'}`, borderRadius: 4, resize: 'vertical', fontFamily: 'inherit', fontSize: 13 }}
           />
         </label>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" onClick={onClose} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
+        <div className="fen-rapide-pied" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button type="button" onClick={onClose} style={{ padding: '8px 16px', borderRadius: 4, border: '1px solid var(--tv-border, #ddd)', background: '#fff', cursor: 'pointer' }}>{tx('Annuler')}</button>
           <button
             type="button"
             disabled={!valid}
             onClick={() => onConfirm({ motif: motif.trim(), type })}
+            className="factures-valider"
             style={{
               padding: '8px 16px', borderRadius: 4, border: 'none',
-              background: valid ? '#D32F2F' : '#ddd',
+              background: valid ? 'var(--tv-red, #D32F2F)' : 'var(--tv-red, #ddd)',
               color: '#fff', fontWeight: 700, cursor: valid ? 'pointer' : 'not-allowed',
             }}
           >

@@ -1,4 +1,5 @@
 import type { CityData } from '@/lib/data/seo-pages-data'
+import { emConcelho } from '@/lib/seo/pt-meta'
 
 interface Props {
   city: CityData
@@ -11,7 +12,7 @@ export function CityLandmarksSection({ city }: Props) {
     <section className="py-12 md:py-16 bg-warm-gray/30">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <h2 className="font-display text-[clamp(1.4rem,2.6vw,1.9rem)] font-bold tracking-tight text-dark mb-2">
-          Pontos de referência em {city.name}
+          Pontos de referência {emConcelho(city.name)}
         </h2>
         <p className="text-text-muted text-sm mb-6 max-w-2xl">
           Trabalhamos perto destes locais, com tempos de resposta otimizados para toda a área urbana.

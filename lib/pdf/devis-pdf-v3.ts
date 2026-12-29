@@ -14,6 +14,7 @@ import { computeFrTvaIntra } from '@/lib/tva-intra'
 import { computeAcomptesAmounts, mulMoney } from '@/lib/money'
 import { aUneRemiseDeLigne, texteRemiseLigne } from '@/lib/remise-commerciale'
 import { formatPaymentDueDate as sharedFormatPaymentDueDate } from '@/lib/pdf/payment-due'
+import { lireDateLocale } from '@/lib/agenda/dates'
 import { DELAI_REVOCATION_TELECHARGEMENT_MS, ouvrirApercuOuTelecharger, telechargerParLien } from '@/lib/pdf/apercu-pdf'
 import { COMPRESSION_PNG, fondBlancAvantJpeg } from '@/lib/pdf/images-pdf'
 import type { ModeleDocument } from '@/lib/pdf/modeles-societes'
@@ -373,6 +374,20 @@ export function penalidadesAtrasoPt(entreEmpresas: boolean): string {
     : 'Penalidades por atraso: juros de mora à taxa legal em vigor (art. 806.º do Código Civil).'
 }
 
+/**
+ * Garanties légales d'un document portugais. La garantia de defeitos de construção (art. 1225.º CC) ne vise que les
+ * empreitadas d'ouvrages, comme l'art. 1792 du code civil français.
+ */
+export function garantiasLegaisPt(eligibilidade: PdfV3Input['decennaleEligibility']): string {
+  if (eligibilidade === 'never') {
+    return 'Prestação de serviços fora do âmbito do art. 1225.º do Código Civil. Responsabilidade contratual de direito comum (art. 798.º do Código Civil). Garantia de vícios ocultos (art. 913.º do Código Civil) aplicável aos bens fornecidos.'
+  }
+  if (eligibilidade === 'conditional') {
+    return 'Garantia de defeitos de construção (art. 1225.º do Código Civil, 5 anos) aplicável apenas em caso de execução de obra. Para prestações de manutenção corrente : responsabilidade contratual de direito comum (art. 798.º do Código Civil). Garantia de vícios ocultos (art. 913.º do Código Civil).'
+  }
+  return 'Garantia de defeitos de construção : 5 anos (art. 1225.º do Código Civil). Garantia de vícios ocultos (art. 913.º do Código Civil).'
+}
+
 /** Typographie portugaise : pas d'espace avant les deux-points (« Morada: », « NIF: »). */
 export function typographiePt(texte: string): string {
   // Le lookbehind ancre la suite d'espaces à son début : linéaire (sans lui, une longue suite d'espaces
@@ -429,20 +444,22 @@ export async function generateDevisPdfV3(
   // Dynamic imports (browser-only)
   let jsPDFMod: typeof import('jspdf'), autoTableModule: typeof import('jspdf-autotable')
   // Gabarits Method Soluções et Vitfix : leur module se charge avec jsPDF (même reprise en cas d'échec de chargement).
-  // Le gabarit Vitfix ne couvre que l'orçamento : les factures de cette société gardent le modèle par défaut.
+  // Le gabarit Vitfix a un module pour l'orçamento et un pour les factures (fatura, adiantamento, nota de crédito).
   // Document portugais au modèle par défaut : traduction des valeurs enregistrées en français
   // (lib/pdf/textes-pdf-v3-pt.ts) ; les deux gabarits les traduisent eux-mêmes.
   const avecMethod = input.modele === 'method-solucoes'
-  const avecVitfix = input.modele === 'vitfix-orcamento' && input.docType === 'devis'
+  const avecVitfix = input.modele === 'vitfix-orcamento'
   let moduleMethod: typeof import('@/lib/pdf/modele-method-solucoes') | null = null
   let moduleVitfix: typeof import('@/lib/pdf/modele-vitfix-orcamento') | null = null
+  let moduleFaturaVitfix: typeof import('@/lib/pdf/modele-vitfix-fatura') | null = null
   let moduleTextesPt: typeof import('@/lib/pdf/textes-pdf-v3-pt') | null = null
   try {
-    [jsPDFMod, autoTableModule, moduleMethod, moduleVitfix, moduleTextesPt] = await Promise.all([
+    [jsPDFMod, autoTableModule, moduleMethod, moduleVitfix, moduleFaturaVitfix, moduleTextesPt] = await Promise.all([
       import('jspdf'),
       import('jspdf-autotable'),
       avecMethod ? import('@/lib/pdf/modele-method-solucoes') : Promise.resolve(null),
-      avecVitfix ? import('@/lib/pdf/modele-vitfix-orcamento') : Promise.resolve(null),
+      avecVitfix && input.docType === 'devis' ? import('@/lib/pdf/modele-vitfix-orcamento') : Promise.resolve(null),
+      avecVitfix && input.docType === 'facture' ? import('@/lib/pdf/modele-vitfix-fatura') : Promise.resolve(null),
       input.locale === 'pt' && !avecMethod && !avecVitfix ? import('@/lib/pdf/textes-pdf-v3-pt') : Promise.resolve(null),
     ])
   } catch (chunkErr) {
@@ -606,6 +623,16 @@ export async function generateDevisPdfV3(
   if (moduleVitfix) {
     const pdfVitfix = await moduleVitfix.rendreOrcamentoVitfix(jsPDF, sanitizedInput)
     return livrerPdf(pdfVitfix, moduleVitfix.nomeFicheiroVitfix(sanitizedInput), null, input.action)
+  }
+
+  // ─── Factures au gabarit Vitfix (lib/pdf/modele-vitfix-fatura.ts) ───
+  if (moduleFaturaVitfix) {
+    const pdfFatura = await moduleFaturaVitfix.rendreFaturaVitfix(jsPDF, sanitizedInput)
+    // Numéro d'InvoiceXpress (« FT 2026/12 ») : ni espace ni barre oblique dans un nom de fichier.
+    const nome = moduleFaturaVitfix.nomeFicheiroFaturaVitfix(certificacao
+      ? { ...sanitizedInput, docNumber: sanitizedInput.docNumber.replace(/\s+/g, '_').replace(/\//g, '-') }
+      : sanitizedInput)
+    return livrerPdf(pdfFatura, nome, null, input.action)
   }
 
   // ════════════════════════════════════════════════════════════════
@@ -1043,16 +1070,17 @@ export async function generateDevisPdfV3(
 
   const dateCols = docType === 'devis'
     ? [
-        { label: locale === 'pt' ? 'DATA DE EMISSÃO' : 'DATE D\'ÉMISSION', value: docDate ? new Date(docDate).toLocaleDateString(dateLocaleStr) : '---' },
+        { label: locale === 'pt' ? 'DATA DE EMISSÃO' : 'DATE D\'ÉMISSION', value: docDate ? lireDateLocale(docDate).toLocaleDateString(dateLocaleStr) : '---' },
         { label: locale === 'pt' ? 'VALIDADE' : 'VALIDITÉ', value: docValidity ? `${docValidity} ${locale === 'pt' ? 'dias' : 'jours'}` : '---' },
-        // Délai d'exécution + Date prestation : « À convenir » si vide
+        // Délai d'exécution + début du chantier : « À convenir » si vide
         // (cohérent : tant que rien n'est saisi, le devis ne fixe pas de date).
+        // Sur un devis, prestationDate est la date de début du chantier saisie dans le formulaire (01/12/2026).
         { label: locale === 'pt' ? 'PRAZO DE EXECUÇÃO' : 'DÉLAI D\'EXÉCUTION', value: executionDelay || (locale === 'pt' ? 'A combinar' : 'À convenir') },
-        { label: locale === 'pt' ? 'DATA PRESTAÇÃO' : 'DATE PRESTATION', value: prestationDate ? new Date(prestationDate).toLocaleDateString(dateLocaleStr) : (locale === 'pt' ? 'A combinar' : 'À convenir') },
+        { label: locale === 'pt' ? 'INÍCIO DA OBRA' : 'DÉBUT DES TRAVAUX', value: prestationDate ? lireDateLocale(prestationDate).toLocaleDateString(dateLocaleStr) : (locale === 'pt' ? 'A combinar' : 'À convenir') },
       ]
     : [
-        { label: locale === 'pt' ? 'DATA DE EMISSÃO' : 'DATE D\'ÉMISSION', value: docDate ? new Date(docDate).toLocaleDateString(dateLocaleStr) : '---' },
-        { label: locale === 'pt' ? 'DATA PRESTAÇÃO' : 'DATE PRESTATION', value: prestationDate ? new Date(prestationDate).toLocaleDateString(dateLocaleStr) : (locale === 'pt' ? 'A combinar' : 'À convenir') },
+        { label: locale === 'pt' ? 'DATA DE EMISSÃO' : 'DATE D\'ÉMISSION', value: docDate ? lireDateLocale(docDate).toLocaleDateString(dateLocaleStr) : '---' },
+        { label: locale === 'pt' ? 'DATA PRESTAÇÃO' : 'DATE PRESTATION', value: prestationDate ? lireDateLocale(prestationDate).toLocaleDateString(dateLocaleStr) : (locale === 'pt' ? 'A combinar' : 'À convenir') },
         { label: locale === 'pt' ? 'VENCIMENTO' : 'ÉCHÉANCE', value: formatPaymentDueDate(paymentDue) },
         { label: locale === 'pt' ? 'MODO PAGAMENTO' : 'MODE RÈGLEMENT', value: paymentMode || '---' },
       ]
@@ -1803,7 +1831,7 @@ export async function generateDevisPdfV3(
     if (discount) payLines.push(t('devis.pdf.earlyDiscountYes').replace('{discount}', discount))
     else if (escompteListe !== 'accorde') payLines.push(t('devis.pdf.earlyDiscountNo'))
     if (sourceDevisRef) {
-      const datePart = prestationDate ? ` ${locale === 'pt' ? 'com data de' : 'en date du'} ${new Date(prestationDate).toLocaleDateString(dateLocaleStr)}` : ''
+      const datePart = prestationDate ? ` ${locale === 'pt' ? 'com data de' : 'en date du'} ${lireDateLocale(prestationDate).toLocaleDateString(dateLocaleStr)}` : ''
       payLines.push(t('devis.pdf.invoiceFromDevis').replace('{ref}', sourceDevisRef).replace('{date}', datePart))
     } else if (notes && (notes.includes('Réf. devis') || notes.includes('Ref. orçamento'))) {
       const devisRef = notes.match(/(?:Réf\. devis|Ref\. orçamento)\s*:\s*([^\n]+)/)?.[1]?.trim()
@@ -1852,7 +1880,7 @@ export async function generateDevisPdfV3(
     pdf.setFillColor(COLOR_BG_GRAY); pdf.setDrawColor(COLOR_BORDER); pdf.setLineWidth(0.18)
     const rapportTextLines: string[] = []
     rapportTextLines.push(t('devis.pdf.attachedReport').replace('{number}', attachedRapport.rapportNumber))
-    if (attachedRapport.interventionDate) rapportTextLines.push(t('devis.pdf.reportDate').replace('{date}', new Date(attachedRapport.interventionDate).toLocaleDateString(dateLocaleStr)) + (attachedRapport.startTime ? ` ${locale === 'pt' ? 'das' : 'de'} ${attachedRapport.startTime}` : '') + (attachedRapport.endTime ? ` ${locale === 'pt' ? 'às' : 'à'} ${attachedRapport.endTime}` : ''))
+    if (attachedRapport.interventionDate) rapportTextLines.push(t('devis.pdf.reportDate').replace('{date}', lireDateLocale(attachedRapport.interventionDate).toLocaleDateString(dateLocaleStr)) + (attachedRapport.startTime ? ` ${locale === 'pt' ? 'das' : 'de'} ${attachedRapport.startTime}` : '') + (attachedRapport.endTime ? ` ${locale === 'pt' ? 'às' : 'à'} ${attachedRapport.endTime}` : ''))
     if (attachedRapport.motif) rapportTextLines.push(t('devis.pdf.reportMotif').replace('{motif}', attachedRapport.motif))
     if (attachedRapport.siteAddress) rapportTextLines.push(t('devis.pdf.reportLocation').replace('{location}', attachedRapport.siteAddress))
     const rapH = rapportTextLines.length * 4 + 4
@@ -2051,15 +2079,7 @@ export async function generateDevisPdfV3(
   // contractuelle de droit commun (art. 1231-1 C. civ.).
   let legal3 = ''
   if (locale === 'pt') {
-    // PT : la garantia de defeitos de construção (art. 1225.º CC) ne vise
-    // que les empreitadas d'ouvrages — même logique qu'en FR.
-    if (decennaleEligibility === 'never') {
-      legal3 += 'Prestação de serviços fora do âmbito do art. 1225.º do Código Civil. Responsabilidade contratual de direito comum (art. 798.º do Código Civil). Garantia de vícios ocultos (art. 913.º do Código Civil) aplicável aos bens fornecidos.'
-    } else if (decennaleEligibility === 'conditional') {
-      legal3 += 'Garantia de defeitos de construção (art. 1225.º do Código Civil, 5 anos) aplicável apenas em caso de execução de obra. Para prestações de manutenção corrente : responsabilidade contratual de direito comum (art. 798.º do Código Civil). Garantia de vícios ocultos (art. 913.º do Código Civil).'
-    } else {
-      legal3 += 'Garantia de defeitos de construção : 5 anos (art. 1225.º do Código Civil). Garantia de vícios ocultos (art. 913.º do Código Civil).'
-    }
+    legal3 += garantiasLegaisPt(decennaleEligibility)
   } else {
     if (decennaleEligibility === 'never') {
       legal3 += "Prestation de service hors champ d'application de l'art. 1792 C. civ. (garanties de parfait achèvement, biennale et décennale réservées aux ouvrages de construction). Responsabilité contractuelle de droit commun (art. 1231-1 C. civ.). Garantie des vices cachés (art. 1641 C. civ.) applicable aux biens fournis."

@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
+import { secretCronValide } from '@/lib/cron/autorisation'
+import { secretBrutValide } from '@/lib/cron/secret-brut'
 import {
   type SyncedMarche, upsertMarches, startSyncJob, finishSyncJob, failSyncJob, fetchWithRetry,
 } from '@/lib/marches-sync'
@@ -15,7 +17,8 @@ const TED_ENDPOINT = 'https://ted.europa.eu/api/v3.0/notices/search'
 export async function POST(request: NextRequest) {
   const cronSecret = request.headers.get('x-cron-secret')
   const authHeader = request.headers.get('authorization')
-  if (cronSecret !== process.env.CRON_SECRET && !authHeader?.includes(process.env.SUPABASE_SERVICE_ROLE_KEY || '___')) {
+  // À temps constant : x-cron-secret = CRON_SECRET, ou « Authorization: Bearer <clé service> » ; secret absent : refus
+  if (!secretBrutValide(cronSecret, process.env.CRON_SECRET) && !secretCronValide(authHeader, process.env.SUPABASE_SERVICE_ROLE_KEY)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
@@ -68,8 +71,9 @@ export async function POST(request: NextRequest) {
           if (marche) marches.push(marche)
         }
       }
-    } catch {
+    } catch (err) {
       // Non-blocking alternative query
+      logger.warn('[sync:ted-porto] requête TED alternative en échec (facultative) :', err)
     }
 
     // Deduplicate

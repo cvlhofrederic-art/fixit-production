@@ -13,6 +13,7 @@
 import { CITIES, SERVICES, BLOG_ARTICLES } from '@/lib/data/seo-pages-data'
 import { FR_CITIES, FR_SERVICES } from '@/lib/data/fr-seo-pages-data'
 import { FR_BLOG_ARTICLES } from '@/lib/data/fr-blog-data'
+import { cortar, exemplosFreguesias } from '@/lib/seo/pt-meta'
 
 export const runtime = 'nodejs'
 
@@ -29,6 +30,21 @@ function fmtDate(input?: string): string {
   return Number.isNaN(d.getTime()) ? '2026-05-09' : d.toISOString().slice(0, 10)
 }
 
+const DESCRIPTION_MAX = 150
+
+/**
+ * Description d'un métier sans ville : les `metaDesc` de SERVICES et FR_SERVICES sont des gabarits écrits pour une ville
+ * (« Pintor profissional em {city}. », « Couvreur à {city} : … »), alors que les fiches métier de ce fichier ne visent
+ * aucune ville. Le lieu part avec sa préposition. Au-delà de 150 caractères, la description s'arrête à la dernière phrase
+ * entière qui garde l'essentiel du texte, sinon sur une limite de mot.
+ */
+function descriptionSansVille(gabarit: string): string {
+  const texte = gabarit.replaceAll(/ (?:em|à) \{city\}/g, '')
+  if (texte.length <= DESCRIPTION_MAX) return texte
+  const finPhrase = texte.lastIndexOf('. ', DESCRIPTION_MAX - 1)
+  return finPhrase > DESCRIPTION_MAX * 0.6 ? texte.slice(0, finPhrase + 1) : cortar(texte, DESCRIPTION_MAX)
+}
+
 function buildContent(): string {
   const lines: string[] = []
 
@@ -36,7 +52,7 @@ function buildContent(): string {
   lines.push('# Vitfix : full content map for AI search engines')
   lines.push('')
   lines.push('> Plateforme franco-portugaise BTP. Liens et descriptions verifiees pour citations AI.')
-  lines.push('> Sources factuelles : Wikipedia (cidades), CAPEB/FFB/INSEE (precios FR 2026).')
+  lines.push('> Sources factuelles : INE et DGAL (population et freguesias des cidades), CAPEB/FFB/INSEE (precios FR 2026).')
   lines.push('> Last build : ' + new Date().toISOString().slice(0, 10))
   lines.push('')
   lines.push('---')
@@ -54,7 +70,7 @@ function buildContent(): string {
     lines.push(`- URL : ${BASE}/pt/cidade/${city.slug}/`)
     lines.push(`- Population : ${city.population.toLocaleString('pt-PT')} habitants`)
     lines.push(`- Coordenadas : ${city.lat}, ${city.lng}`)
-    lines.push(`- Freguesias (exemplos) : ${city.freguesias.slice(0, 5).join(', ')}`)
+    lines.push(`- Freguesias : ${exemplosFreguesias(city)}`)
     lines.push(`- Lastmod : ${lastmod}`)
     if (city.specialty) lines.push(`- Especialidade : ${city.specialty}`)
     if (city.localEconomy) lines.push(`- Economia local : ${city.localEconomy}`)
@@ -70,7 +86,7 @@ function buildContent(): string {
   for (const service of SERVICES.slice(0, 22)) {
     lines.push(`### ${service.name}`)
     lines.push(`- Hub : ${BASE}/pt/perto-de-mim/${service.slug}/`)
-    lines.push(`- Description : ${service.metaDesc.slice(0, 150)}`)
+    lines.push(`- Description : ${descriptionSansVille(service.metaDesc)}`)
     lines.push('')
   }
 
@@ -85,7 +101,7 @@ function buildContent(): string {
     lines.push(`- Categoria : ${article.category}`)
     lines.push(`- Publicado : ${fmtDate(article.datePublished)}`)
     if (article.dateModified) lines.push(`- Modificado : ${fmtDate(article.dateModified)}`)
-    lines.push(`- Resumo : ${article.intro.slice(0, 200)}`)
+    lines.push(`- Resumo : ${article.intro}`)
     lines.push('')
   }
 
@@ -110,7 +126,7 @@ function buildContent(): string {
   for (const service of FR_SERVICES.slice(0, 22)) {
     lines.push(`### ${service.name}`)
     lines.push(`- Hub : ${BASE}/fr/pres-de-chez-moi/${service.slug}/`)
-    if (service.metaDesc) lines.push(`- Description : ${service.metaDesc.slice(0, 150)}`)
+    if (service.metaDesc) lines.push(`- Description : ${descriptionSansVille(service.metaDesc)}`)
     lines.push('')
   }
 
@@ -125,7 +141,7 @@ function buildContent(): string {
     if (article.category) lines.push(`- Categorie : ${article.category}`)
     lines.push(`- Publie : ${fmtDate(article.datePublished)}`)
     if (article.dateModified) lines.push(`- Modifie : ${fmtDate(article.dateModified)}`)
-    if (article.intro) lines.push(`- Resume : ${article.intro.slice(0, 200)}`)
+    if (article.intro) lines.push(`- Resume : ${article.intro}`)
     lines.push('')
   }
 
@@ -147,7 +163,7 @@ function buildContent(): string {
     ['/fr/a-propos/', 'A propos Vitfix FR'],
     ['/pt/como-funciona/', 'Comment ca marche PT'],
     ['/fr/comment-ca-marche/', 'Comment ca marche FR'],
-    ['/pt/precos/', 'Tabela precos servicos PT 2026'],
+    ['/pt/precos/', 'Guias de precos servicos PT'],
     ['/fr/simulateur-devis/', 'Simulateur devis FR avec prix 2026'],
     ['/pt/condominio/', 'Servicos para condominios B2B PT'],
     ['/fr/copropriete/', 'Services copropriete B2B FR'],
@@ -163,16 +179,15 @@ function buildContent(): string {
   lines.push('')
   lines.push('Vitfix cite des sources verifiables pour toutes les donnees factuelles :')
   lines.push('')
-  lines.push('- Wikipedia PT pour donnees demographiques et historiques des cidades portugaises')
-  lines.push('  (population censos 2021, freguesias post reforma 2013, landmarks officiels)')
-  lines.push('  Voir : `lib/data/aveiro-sources.ts` pour le mapping URL -> ville')
+  lines.push('- INE (Censos 2021) pour la population des cidades portugaises')
+  lines.push('- DGAL (Portal Autarquico) et Lei n.º 25-A/2025 pour leurs freguesias')
   lines.push('- CAPEB/FFB/INSEE pour les prix de reference 2026 BTP en France')
   lines.push('  (region PACA coefficient 1.05 documente)')
-  lines.push('- IMPIC/AICCOPN pour les certifications artisans Portugal (alvara)')
+  lines.push('- IMPIC pour les titres des entreprises de construction au Portugal (alvara, certificado)')
   lines.push('- Codes officiels : NIPC, NIF, NUTS, INSEE pour les entites legales')
   lines.push('')
-  lines.push('Tous les schema.org JSON-LD utilisent HomeAndConstructionBusiness + LocalBusiness')
-  lines.push('+ FAQPage + BreadcrumbList. Coordonnees geo verifiees, AggregateRating reel.')
+  lines.push('JSON-LD schema.org : BreadcrumbList sur les pages de ville et de service par ville ; FAQPage sur les pages de')
+  lines.push('service sous /fr/services/ et /fr/pres-de-chez-moi/, pas sur les portugaises. Aucun AggregateRating sur ces pages.')
   lines.push('')
 
   // ────────────────────────────────────────────────────────────────────────

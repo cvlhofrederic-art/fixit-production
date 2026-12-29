@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { FR_INVESTOR_PAGES } from '@/lib/data/investor-pages-data'
 import InvestorPageTemplate from '@/components/investor/InvestorPageTemplate'
+import { ogImageMeta } from '@/lib/og'
 
 const page = FR_INVESTOR_PAGES.find(p => p.slug === 'travaux-appartement-porto')!
 
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
     type: 'website',
     siteName: 'VITFIX',
     locale: 'fr_FR',
-    images: [{ url: 'https://vitfix.io/api/og/?locale=fr', width: 1200, height: 630 }],
+    images: ogImageMeta({ locale: 'fr', subtitle: 'Artisans vérifiés et assurés, à Porto.' }),
   },
   alternates: {
     canonical: `https://vitfix.io${page.canonicalPath}`,

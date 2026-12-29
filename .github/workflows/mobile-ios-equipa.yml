@@ -1,0 +1,186 @@
+# ── App iPhone Vitfix Equipa — envoi sur App Store Connect ─────────────────────
+# Fabrique l'archive signée de « Vitfix Equipa » (apps/equipe : l'application des salariés des sociétés BTP,
+# écrans embarqués, vitfix.io ne servant que d'API) sur un Mac prêté par GitHub, et la dépose sur App Store
+# Connect. Le même build sert à l'essai par TestFlight et à la soumission pour la revue d'Apple.
+#
+# Fichier distinct de mobile-ios.yml (Vitfix Pro), dont il reprend la chaîne éprouvée le 23/11/2026 : archive
+# NON signée, puis une seule signature, à l'export, par la clé d'API App Store Connect (rôle Admin). La chaîne de
+# Vitfix Pro reste ainsi intacte.
+#
+# Secrets (déjà créés pour Vitfix Pro, mêmes noms) : APPSTORE_KEY_ID, APPSTORE_ISSUER_ID, APPSTORE_PRIVATE_KEY,
+# APPLE_TEAM_ID, et NEXT_PUBLIC_SUPABASE_ANON_KEY (la clé publique de Supabase, lue par les écrans au build).
+# L'adresse de Supabase est celle de la production, lue dans wrangler.toml ([vars]) : l'appli parle à la même
+# base que le site, jamais à une autre.
+#
+# Préalables côté Apple (MOBILE_GUIDE.md, « Vitfix Equipa ») : identifiant de lot io.vitfix.equipe enregistré, et
+# fiche « Vitfix Equipa » créée dans App Store Connect — sans elle, le dépôt échoue (« No suitable application
+# records were found »).
+#
+# Numéro de build : par défaut le numéro du run, qui ne recule jamais. Apple refuse deux envois portant le même
+# CFBundleVersion pour une même version commerciale.
+
+name: "App iPhone Vitfix Equipa — envoi App Store Connect"
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Numéro de build (CFBundleVersion). Vide = numéro du run."
+        required: false
+        type: string
+
+permissions: {}
+
+# Pas d'annulation en cours de route : une archive à moitié déposée laisserait un numéro de build consommé.
+concurrency:
+  group: mobile-ios-equipa
+  cancel-in-progress: false
+
+jobs:
+  envoi:
+    name: "Écrans, archive non signée, export signé et dépôt"
+    # Image épinglée, comme pour Vitfix Pro : une archive signée ne doit pas changer d'Xcode sans qu'on le décide.
+    runs-on: macos-26
+    timeout-minutes: 60
+    # Mêmes valeurs que le déploiement du site (deploy-cloudflare.yml) : si des secrets d'environnement surchargent
+    # ceux du dépôt, l'appli reçoit ceux de la production.
+    environment: production
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout du code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      # Échouer ici, avec un message lisible, plutôt qu'au milieu de xcodebuild.
+      - name: Vérifier les secrets
+        env:
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          APPSTORE_PRIVATE_KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          manquants=""
+          [ -n "$APPSTORE_KEY_ID" ] || manquants="$manquants APPSTORE_KEY_ID"
+          [ -n "$APPSTORE_ISSUER_ID" ] || manquants="$manquants APPSTORE_ISSUER_ID"
+          [ -n "$APPSTORE_PRIVATE_KEY" ] || manquants="$manquants APPSTORE_PRIVATE_KEY"
+          [ -n "$APPLE_TEAM_ID" ] || manquants="$manquants APPLE_TEAM_ID"
+          [ -n "$NEXT_PUBLIC_SUPABASE_ANON_KEY" ] || manquants="$manquants NEXT_PUBLIC_SUPABASE_ANON_KEY"
+          if [ -n "$manquants" ]; then
+            echo "::error::Secrets absents :$manquants — voir MOBILE_GUIDE.md, « Vitfix Equipa »."
+            exit 1
+          fi
+
+      # Adresse de production de Supabase, publique, lue dans wrangler.toml : une seule source pour le site et l'appli.
+      - name: Lire l'adresse de Supabase (production)
+        run: |
+          adresse=$(sed -n 's/^NEXT_PUBLIC_SUPABASE_URL = "\(https:\/\/[a-z0-9]*\.supabase\.co\)"$/\1/p' wrangler.toml)
+          if [ -z "$adresse" ]; then
+            echo "::error::NEXT_PUBLIC_SUPABASE_URL introuvable dans wrangler.toml ([vars])."
+            exit 1
+          fi
+          echo "NEXT_PUBLIC_SUPABASE_URL=$adresse" >> "$GITHUB_ENV"
+
+      - name: Configurer Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Installer les dépendances
+        run: npm ci --ignore-scripts
+
+      # Les écrans de l'appli : construits ici, embarqués dans le binaire (aucun server.url).
+      # Le build échoue de lui-même si l'adresse ou la clé manque (apps/equipe/vite.config.ts).
+      - name: Construire les écrans (Vite)
+        working-directory: apps/equipe
+        env:
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_APP_URL: https://vitfix.io
+        run: |
+          ../../node_modules/.bin/vite build
+          test -f dist/index.html
+          grep -rqF -- "$NEXT_PUBLIC_SUPABASE_URL" dist/assets || { echo "::error::Adresse Supabase absente du bundle."; exit 1; }
+
+      # Copie les écrans, la configuration et la liste des plugins dans le projet iOS d'Equipa.
+      # Binaire local du lockfile, pas npx (qui pourrait télécharger un paquet hors lockfile).
+      - name: Synchroniser Capacitor (iOS)
+        working-directory: apps/equipe
+        run: |
+          ../../node_modules/.bin/cap sync ios
+          test -f ios/App/App/public/index.html
+
+      # La clé est écrite hors du dépôt, lisible par son seul propriétaire, et effacée en fin de job.
+      - name: Déposer la clé d'API App Store Connect
+        env:
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_PRIVATE_KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/private_keys"
+          chmod 700 "$RUNNER_TEMP/private_keys"
+          umask 077
+          printf '%s\n' "$APPSTORE_PRIVATE_KEY" > "$RUNNER_TEMP/private_keys/AuthKey_$APPSTORE_KEY_ID.p8"
+
+      # Archive NON SIGNÉE, volontairement (leçon du 23/11/2026 sur Vitfix Pro) : en signature automatique,
+      # `xcodebuild archive` réclame un profil de développement, qu'Apple refuse à une équipe sans appareil
+      # enregistré — ce qu'un runner n'a jamais. La signature se fait une seule fois, à l'export.
+      - name: Archiver l'application (sans signature)
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          NUMERO_BUILD: ${{ inputs.build || github.run_number }}
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project apps/equipe/ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/VitfixEquipa.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CURRENT_PROJECT_VERSION="$NUMERO_BUILD"
+
+      # Seule étape signée : -allowProvisioningUpdates et la clé d'API font créer par Apple le certificat de
+      # distribution et le profil App Store, puis exportArchive signe et dépose l'archive (destination upload).
+      # Jamais de testFlightInternalTestingOnly : un build ainsi marqué ne peut pas être soumis à la revue.
+      - name: Exporter et envoyer sur App Store Connect
+        env:
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>uploadSymbols</key><true/>
+            <key>signingStyle</key><string>automatic</string>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/VitfixEquipa.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/private_keys/AuthKey_$APPSTORE_KEY_ID.p8" \
+            -authenticationKeyID "$APPSTORE_KEY_ID" \
+            -authenticationKeyIssuerID "$APPSTORE_ISSUER_ID"
+
+      - name: Effacer la clé d'API
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/private_keys"
+
+      - name: Rappel
+        run: |
+          echo "Archive déposée sur App Store Connect. Le traitement par Apple prend de quelques minutes à une"
+          echo "heure ; le build apparaît ensuite dans la fiche « Vitfix Equipa », prêt pour l'essai et la revue."

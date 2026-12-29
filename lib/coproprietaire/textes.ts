@@ -16,7 +16,7 @@ export function langueCopro(locale: string | null | undefined): LangueCopro {
   return (locale || '').toLowerCase().startsWith('pt') ? 'pt' : 'fr'
 }
 
-/** Écrans du portail (« AJ Signalement » est un espace indépendant depuis le 10/11/2026 : le menu n'en garde qu'un lien). */
+/** Écrans du portail (« Vitfix Signal » est un espace indépendant depuis le 10/11/2026 : le menu n'en garde qu'un lien). */
 export type EcranCopro = 'accueil' | 'demandes' | 'charges' | 'documents' | 'assemblees' | 'annonces' | 'informations' | 'question'
 
 export const TEXTES = {
@@ -34,8 +34,8 @@ export const TEXTES = {
       /** Libellés courts de la barre du bas (téléphone). */
       court: { accueil: 'Accueil', demandes: 'Demandes', charges: 'Charges', documents: 'Documents' },
       panneauAdmin: 'Panneau admin',
-      /** Lien vers l'espace indépendant /fr/aj-signalement/ (super admin seulement). */
-      ajSignalement: 'AJ Signalement',
+      /** Lien vers l'espace indépendant /fr/vitfixsignal/ (super admin seulement). */
+      vitfixSignal: 'Vitfix Signal',
       deconnexion: 'Déconnexion',
       menu: 'Menu',
       fermerMenu: 'Fermer le menu',
@@ -87,7 +87,7 @@ export const TEXTES = {
       meReconnecter: 'Me reconnecter',
       tropDeDemandes: 'Trop de demandes en peu de temps : patientez une minute, puis réessayez.',
       espaceNonActiveTitre: 'Votre espace n’est pas encore activé',
-      espaceNonActive: 'Votre syndic doit d’abord enregistrer votre lot avec l’adresse {email}. Vous pouvez déjà lui signaler un problème.',
+      espaceNonActive: 'Si votre syndic vous a invité par e-mail, ouvrez le lien de cette invitation. Sinon, il doit d’abord enregistrer votre lot avec l’adresse {email}. Pour lui signaler un problème, ouvrez le lien qu’il vous a donné, ou contactez-le directement.',
       roleInterdit: 'Cet espace est réservé aux copropriétaires et aux locataires.',
       coordonneesSyndic: 'Coordonnées de votre syndic',
     },
@@ -186,6 +186,32 @@ export const TEXTES = {
       erreurTropDeDemandes: 'Trop d’envois en peu de temps : réessayez dans une minute.',
       erreurServeur: 'Le signalement n’a pas pu être envoyé. Réessayez dans un instant.',
       erreurReseau: 'Connexion impossible : vérifiez votre réseau puis réessayez.',
+      erreurSession: 'Votre session a expiré : le signalement n’a pas été envoyé. Copiez votre description, rechargez la page, puis renvoyez-le.',
+      erreurImmeubleInconnu: 'Nous ne trouvons pas d’immeuble de ce nom chez votre syndic : votre demande n’a pas été envoyée. Vérifiez le nom exact (appel de charges, convocation d’assemblée) ou contactez directement votre syndic.',
+    },
+    // Page publique, sans compte (/coproprietaire/portail)
+    portail: {
+      titre: 'Signaler un problème à votre syndic',
+      intro: 'Sans compte à créer : votre demande arrive dans l’espace de gestion de votre syndic, avec vos coordonnées.',
+      adresseIncomplete: 'L’adresse de cette page est incomplète : elle n’indique pas à quel syndic envoyer votre demande. Ouvrez le lien complet que votre syndic vous a donné, ou contactez-le directement.',
+      secours: 'En cas de danger immédiat (incendie, odeur de gaz, fumée, personne blessée ou en danger), appelez d’abord le 112 : cette page n’alerte pas les secours.',
+      nom: 'Votre nom',
+      immeuble: 'Nom de votre immeuble',
+      immeubleAide: 'Tel qu’il est écrit sur votre appel de charges ou votre convocation d’assemblée.',
+      telephone: 'Téléphone',
+      email: 'E-mail',
+      contactAide: 'Un téléphone ou un e-mail suffit, pour que votre syndic puisse vous répondre.',
+      contactManquant: 'Indiquez un téléphone ou un e-mail : sinon, votre syndic ne pourra pas vous répondre.',
+      telephoneInvalide: 'Ce numéro de téléphone est incomplet ou mal écrit.',
+      emailInvalide: 'Cette adresse e-mail est incomplète ou mal écrite.',
+      saisieInvalide: 'Votre demande n’a pas été envoyée : vérifiez votre nom, vos coordonnées et la description, puis renvoyez-la.',
+      batiment: 'Bâtiment',
+      etage: 'Étage',
+      lot: 'Lot ou porte',
+      facultatif: 'Facultatif',
+      donnees: 'Votre nom et vos coordonnées sont transmis au syndic de cet immeuble, pour traiter votre demande.',
+      confidentialite: 'Politique de confidentialité',
+      suite: 'Votre syndic la trouvera dans son espace de gestion, avec vos coordonnées. Si c’est urgent, appelez-le aussi.',
     },
     charges: {
       ceQueVousDevez: 'Ce que vous devez',
@@ -387,7 +413,7 @@ export const TEXTES = {
       plus: 'Mais',
       court: { accueil: 'Início', demandes: 'Pedidos', charges: 'Quotas', documents: 'Documentos' },
       panneauAdmin: 'Painel de administração',
-      ajSignalement: 'AJ Signalement',
+      vitfixSignal: 'Vitfix Signal',
       deconnexion: 'Terminar sessão',
       menu: 'Menu',
       fermerMenu: 'Fechar o menu',
@@ -439,7 +465,7 @@ export const TEXTES = {
       meReconnecter: 'Voltar a iniciar sessão',
       tropDeDemandes: 'Demasiados pedidos em pouco tempo: aguarde um minuto e tente novamente.',
       espaceNonActiveTitre: 'O seu espaço ainda não está ativado',
-      espaceNonActive: 'O seu administrador tem primeiro de registar a sua fração com o endereço {email}. Já pode reportar-lhe um problema.',
+      espaceNonActive: 'Se o seu administrador lhe enviou um convite por e-mail, abra a ligação desse convite. Caso contrário, ele tem primeiro de registar a sua fração com o endereço {email}. Para lhe reportar um problema, abra a ligação que ele lhe deu, ou contacte-o diretamente.',
       roleInterdit: 'Este espaço é reservado aos condóminos e aos inquilinos.',
       coordonneesSyndic: 'Contactos do seu administrador',
     },
@@ -537,6 +563,31 @@ export const TEXTES = {
       erreurTropDeDemandes: 'Demasiados envios em pouco tempo: tente novamente dentro de um minuto.',
       erreurServeur: 'Não foi possível enviar a ocorrência. Tente novamente dentro de instantes.',
       erreurReseau: 'Sem ligação: verifique a sua rede e tente novamente.',
+      erreurSession: 'A sua sessão expirou: a ocorrência não foi enviada. Copie a descrição, recarregue a página e volte a enviá-la.',
+      erreurImmeubleInconnu: 'Não encontramos nenhum edifício com este nome junto do seu administrador: o seu pedido não foi enviado. Verifique o nome exato (aviso de quotas, convocatória da assembleia) ou contacte diretamente o seu administrador.',
+    },
+    portail: {
+      titre: 'Reportar um problema ao seu administrador',
+      intro: 'Sem criar conta: o seu pedido chega ao espaço de gestão do seu administrador, com os seus contactos.',
+      adresseIncomplete: 'O endereço desta página está incompleto: não indica a que administrador enviar o seu pedido. Abra a ligação completa que o seu administrador lhe deu, ou contacte-o diretamente.',
+      secours: 'Em caso de perigo imediato (incêndio, cheiro a gás, fumo, pessoa ferida ou em perigo), ligue primeiro para o 112: esta página não alerta os serviços de emergência.',
+      nom: 'O seu nome',
+      immeuble: 'Nome do seu edifício',
+      immeubleAide: 'Tal como consta no aviso de quotas ou na convocatória da assembleia.',
+      telephone: 'Telefone',
+      email: 'E-mail',
+      contactAide: 'Basta um telefone ou um e-mail, para que o seu administrador lhe possa responder.',
+      contactManquant: 'Indique um telefone ou um e-mail: caso contrário, o seu administrador não lhe poderá responder.',
+      telephoneInvalide: 'Este número de telefone está incompleto ou mal escrito.',
+      emailInvalide: 'Este endereço de e-mail está incompleto ou mal escrito.',
+      saisieInvalide: 'O seu pedido não foi enviado: verifique o seu nome, os seus contactos e a descrição, e volte a enviá-lo.',
+      batiment: 'Bloco',
+      etage: 'Piso',
+      lot: 'Fração ou porta',
+      facultatif: 'Facultativo',
+      donnees: 'O seu nome e os seus contactos são transmitidos ao administrador deste edifício, para tratar o seu pedido.',
+      confidentialite: 'Política de privacidade',
+      suite: 'O seu administrador vai encontrá-lo no espaço de gestão dele, com os seus contactos. Se for urgente, telefone-lhe também.',
     },
     charges: {
       ceQueVousDevez: 'O que deve',
@@ -859,7 +910,12 @@ export function libelleCategorieAnnonce(categorie: CategorieAnnonce, t: TextesCo
 
 // ── Formulaire de signalement ─────────────────────────────────────────────────
 
-/** Types de problème proposés (sans pictogramme : c'est ce que le syndic reçoit). */
+/**
+ * Types de problème proposés (sans pictogramme : c'est ce que le syndic reçoit). Listes française et portugaise de même
+ * longueur, au même rang : Vitfix Signal passe de l'une à l'autre (lib/vitfixsignal/semblables.ts). Demande du
+ * 09/12/2026 : le dégât des eaux est séparé des autres sinistres (incendie, bris de glace…), pour qui le constat amiable
+ * dégât des eaux ne convient pas.
+ */
 export const TYPES_PROBLEME: Record<LangueCopro, readonly string[]> = {
   fr: [
     'Plomberie (fuite, colonne, robinetterie)',
@@ -870,7 +926,8 @@ export const TYPES_PROBLEME: Record<LangueCopro, readonly string[]> = {
     'Interphone / digicode',
     'Éclairage des parties communes',
     'Gros œuvre (fissure, infiltration)',
-    'Sinistre (dégât des eaux, incendie)',
+    'Dégât des eaux (fuite, inondation)',
+    'Incendie ou autre sinistre (bris de glace, tempête…)',
     'Nettoyage / entretien',
     'Espaces verts',
     'Peinture / revêtement',
@@ -886,13 +943,23 @@ export const TYPES_PROBLEME: Record<LangueCopro, readonly string[]> = {
     'Intercomunicador / código',
     'Iluminação das partes comuns',
     'Obra pesada (fissura, infiltração)',
-    'Sinistro (inundação, incêndio)',
+    'Danos por água (fuga, inundação)',
+    'Incêndio ou outro sinistro (quebra de vidros, tempestade…)',
     'Limpeza / manutenção',
     'Espaços verdes',
     'Pintura / revestimento',
     'Urgência de segurança',
     'Outro',
   ],
+}
+
+/**
+ * Types retirés de la liste, encore présents dans les signalements déjà enregistrés : même alignement français /
+ * portugais, pour qu'ils restent affichés tels quels (et non « Autre ») là où la liste sert à traduire.
+ */
+export const TYPES_PROBLEME_RETIRES: Record<LangueCopro, readonly string[]> = {
+  fr: ['Sinistre (dégât des eaux, incendie)'],
+  pt: ['Sinistro (inundação, incêndio)'],
 }
 
 export const ZONES_COMMUNES: Record<LangueCopro, readonly string[]> = {

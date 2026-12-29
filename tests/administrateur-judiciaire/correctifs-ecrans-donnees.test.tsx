@@ -281,7 +281,7 @@ describe('Banque et recouvrement — imputations concurrentes (constat 24)', () 
       '09/06/2026;VIR IMPORT 4;40,00',
     ].join('\n')
     // L'import de l'écran se fait sur un compte bancaire de la copropriété (choisi d'office : le seul actif).
-    await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', iban: null, bic: null, etablissement: null })
+    await enregistrerCompteBancaire('C2', { nature: 'courant', libelle: 'Compte principal', intitule: null, iban: null, bic: null, etablissement: null })
     const { push } = rendre(<TresorerieModule />)
     await waitFor(() => expect(screen.getByLabelText('Compte bancaire du relevé')).toHaveDisplayValue('Compte principal'))
     fireEvent.change(screen.getByLabelText('Relevé bancaire'), { target: { value: releve } })

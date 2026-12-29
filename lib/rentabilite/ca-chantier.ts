@@ -42,8 +42,13 @@ export interface DocumentDeChantier {
   docNumber?: string
   docType?: string
   type?: string
-  /** Numéro de la facture qu'un avoir solde. Sert à ne pas laisser un avoir orphelin dans le chiffre d'affaires. */
+  /**
+   * Numéro de la facture qu'un avoir solde, ou sur laquelle un acompte a été émis. Sert à ne pas laisser un avoir
+   * orphelin dans le chiffre d'affaires, et à ne pas compter deux fois une facture et ses acomptes.
+   */
   parentInvoiceNumber?: string | null
+  /** 'acompte', 'avoir', 'situation' ou 'standard'. */
+  factureSubType?: string | null
   /** Rattachement explicite (colonne `chantier_id` en base, `chantierId` dans le navigateur). Souvent absent. */
   chantierId?: string | null
 }
@@ -62,9 +67,54 @@ export interface CaParChantier {
    * chantier, faute de savoir lequel. De quoi le dire à l'écran plutôt que d'afficher un zéro muet.
    */
   clientsAmbigus: ReadonlySet<string>
+  /** Nombre de ces documents : le rattachement de chacun à un chantier les ferait compter. */
+  facturesAmbigues: number
 }
 
-const nomNormalise = (valeur: string | null | undefined): string => (valeur || '').toLowerCase().trim()
+/** Nom de client sous sa forme comparable : c'est par lui qu'un document sans `chantierId` se rattache. */
+export const nomNormalise = (valeur: string | null | undefined): string => (valeur || '').toLowerCase().trim()
+
+/** Où va un document : l'identifiant de son chantier, ou null ; et le client qui en a plusieurs, quand c'est la raison. */
+export interface Rattachement {
+  chantierId: string | null
+  clientAmbigu: string | null
+}
+
+/** Chantiers de chaque client : c'est ce décompte qui interdit d'imputer deux fois le même document. */
+function chantiersParClient(chantiers: readonly ChantierCible[]): Map<string, string[]> {
+  const parClient = new Map<string, string[]>()
+  for (const ch of chantiers) {
+    const client = nomNormalise(ch.client)
+    if (client === '') continue
+    const deja = parClient.get(client)
+    if (deja) deja.push(ch.id)
+    else parClient.set(client, [ch.id])
+  }
+  return parClient
+}
+
+/**
+ * Règle de rattachement d'un document à UN chantier (choix 2 en tête de ce module), pour une liste de chantiers donnée :
+ * son `chantierId` s'il en porte un, sinon le chantier de son client quand ce client n'en a qu'un.
+ */
+export function rattachementAuxChantiers(
+  chantiers: readonly ChantierCible[],
+): (doc: Pick<DocumentDeChantier, 'chantierId' | 'clientName'>) => Rattachement {
+  const identifiants = new Set(chantiers.map((ch) => ch.id))
+  const chantiersDuClient = chantiersParClient(chantiers)
+  return (doc) => {
+    const rattachement = typeof doc.chantierId === 'string' ? doc.chantierId.trim() : ''
+    // Rattaché explicitement : à ce chantier et à aucun autre, même si le client en a d'autres. Un rattachement
+    // vers un chantier absent de la liste (chargée depuis une autre source) n'est imputé nulle part.
+    if (rattachement !== '') return { chantierId: identifiants.has(rattachement) ? rattachement : null, clientAmbigu: null }
+    const client = nomNormalise(doc.clientName)
+    const candidats = chantiersDuClient.get(client) ?? []
+    return {
+      chantierId: candidats.length === 1 ? candidats[0] : null,
+      clientAmbigu: candidats.length > 1 ? client : null,
+    }
+  }
+}
 
 /**
  * CA facturé de chaque chantier.
@@ -84,42 +134,24 @@ export function caParChantier(
 ): CaParChantier {
   const parChantier = new Map<string, number>()
   const clientsAmbigus = new Set<string>()
+  let facturesAmbigues = 0
   const listeChantiers = chantiers || []
-  if (listeChantiers.length === 0) return { parChantier, clientsAmbigus }
+  if (listeChantiers.length === 0) return { parChantier, clientsAmbigus, facturesAmbigues }
 
-  const identifiants = new Set(listeChantiers.map((ch) => ch.id))
-  // Chantiers par client : c'est ce décompte qui interdit d'imputer deux fois le même document.
-  const chantiersDuClient = new Map<string, string[]>()
-  for (const ch of listeChantiers) {
-    const client = nomNormalise(ch.client)
-    if (client === '') continue
-    const deja = chantiersDuClient.get(client)
-    if (deja) deja.push(ch.id)
-    else chantiersDuClient.set(client, [ch.id])
-  }
-
+  const rattacher = rattachementAuxChantiers(listeChantiers)
   // `facturesDuChiffreAffaires` écarte les annulées ET les avoirs qu'elles laissaient orphelins : sans cela,
   // une facture annulée que son avoir avait soldée laissait ici la seule ligne négative, et le CA du chantier
-  // pouvait devenir négatif.
+  // pouvait devenir négatif. Elle écarte aussi les acomptes émis sur une facture (« → Acompte ») : ils recopient le
+  // rattachement de leur facture, qui porte déjà le montant entier — le chantier recevait la facture deux fois.
   for (const doc of facturesDuChiffreAffaires(documents)) {
     if (!estDocumentEmis(doc)) continue
-
-    const rattachement = typeof doc.chantierId === 'string' ? doc.chantierId.trim() : ''
-    let cible: string | null = null
-    if (rattachement !== '') {
-      // Rattaché explicitement : à ce chantier et à aucun autre, même si le client en a d'autres. Un rattachement
-      // vers un chantier absent de la liste (chargée depuis une autre source) n'est imputé nulle part.
-      cible = identifiants.has(rattachement) ? rattachement : null
-    } else {
-      const client = nomNormalise(doc.clientName)
-      const candidats = client === '' ? undefined : chantiersDuClient.get(client)
-      if (candidats && candidats.length === 1) cible = candidats[0]
-      else if (candidats && candidats.length > 1) clientsAmbigus.add(client)
+    const { chantierId, clientAmbigu } = rattacher(doc)
+    if (clientAmbigu !== null) {
+      clientsAmbigus.add(clientAmbigu)
+      facturesAmbigues += 1
     }
-    if (cible === null) continue
-
-    parChantier.set(cible, (parChantier.get(cible) || 0) + docRevenueHT(doc))
+    if (chantierId !== null) parChantier.set(chantierId, (parChantier.get(chantierId) || 0) + docRevenueHT(doc))
   }
 
-  return { parChantier, clientsAmbigus }
+  return { parChantier, clientsAmbigus, facturesAmbigues }
 }

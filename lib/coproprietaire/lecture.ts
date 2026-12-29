@@ -1,3 +1,4 @@
+// décision du 18/12/2026 : ordres du module judiciaire écartés
 // ── Lecture de l'espace d'un copropriétaire dans la base du syndic ───────────
 //
 // Tout l'espace du copropriétaire résolu (lib/coproprietaire/acces.ts) en un appel : profil et lot,
@@ -14,6 +15,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
 import { echapperMotifLike, emailNormalise, type AccesCopro } from '@/lib/coproprietaire/acces'
+import { FILTRE_MISSIONS_HORS_MODULE } from '@/lib/syndic/ordres-module-judiciaire'
 import {
   TYPES_DOCUMENTS_VISIBLES, construireAnnonces, construireAppels, construireAssemblees, construireAssurances,
   construireAutresLots, construireContrats, construireDemandes, construireDocuments, construireFactures,
@@ -104,7 +106,7 @@ export async function lireEspaceCopro(acces: AccesCopro, admin: SupabaseClient =
         : vide<{ tantieme: number | string | null; immeuble: string | null }>(),
       email ? signalementsDuCompte(admin, cabinetId, email) : vide<LigneSignalement>(),
       nomImmeuble
-        ? lignes<LigneMission>('missions', admin.from('syndic_missions').select(COLONNES_MISSION).eq('cabinet_id', cabinetId).ilike('immeuble', motifImmeuble).is('deleted_at', null).order('created_at', { ascending: false }).limit(200))
+        ? lignes<LigneMission>('missions', admin.from('syndic_missions').select(COLONNES_MISSION).eq('cabinet_id', cabinetId).ilike('immeuble', motifImmeuble).or(FILTRE_MISSIONS_HORS_MODULE).is('deleted_at', null).order('created_at', { ascending: false }).limit(200))
         : vide<LigneMission>(),
       proprietaire
         ? lignes<LigneAppel>('appels de charges', admin.from('syndic_appels_charges').select('id, exercice, periode_debut, periode_fin, montant_total, montant_paye, statut, echeance, iban, reference_paiement').eq('cabinet_id', cabinetId).eq('coproprio_id', fiche.id).order('periode_debut', { ascending: false }).limit(100))
@@ -158,7 +160,8 @@ export async function lireEspaceCopro(acces: AccesCopro, admin: SupabaseClient =
   const idsSurs = conversationsDuCabinet.map(c => c.id)
   // Tous les ordres de ces conversations (pas seulement ceux de mes missions) : chaque document est
   // rattaché au dernier ordre qui le précède, et un document d'une mission d'un autre immeuble ne
-  // doit pas être attribué à la mienne.
+  // doit pas être attribué à la mienne. Les ordres du module judiciaire restent lus ICI, à dessein :
+  // sans eux, le devis qui suit un ordre du module serait attribué à la mission du syndic qui précède.
   const [tousLesOrdres, documentsPro] = idsSurs.length > 0
     ? await Promise.all([
       lignes<LigneMessagePro>('ordres des conversations', admin.from('conversation_messages').select(COLONNES_MESSAGE_PRO).in('conversation_id', idsSurs).eq('type', 'ordre_mission').is('deleted_at', null).order('created_at', { ascending: true }).limit(500)),

@@ -34,6 +34,7 @@ vi.mock('@/lib/pdf/download-saved-devis', () => ({ downloadSavedDevis: vi.fn() }
 vi.mock('@/components/dashboard/useDocumentCancel', () => ({
   useDocumentCancel: () => ({ cancellingDoc: null, setCancellingDoc: vi.fn(), handleRemoveDoc: vi.fn(), handleCancelled: vi.fn() }),
   isDocDraftStatus: () => false,
+  estDevisTerminal: () => false,
 }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), loading: vi.fn(() => 'tid') } }))
 vi.mock('@/lib/doc-number', () => ({
@@ -103,7 +104,7 @@ describe('Artisan — Factures « → Acompte »', () => {
     expect(fetchNextDocNumber).toHaveBeenLastCalledWith('acompte', 'art-1', { portugais: false })
   })
 
-  it('fiche en portugais : le numéro est demandé avec les préfixes portugais pour le repli local (FA-)', async () => {
+  it('fiche en portugais : le numéro est demandé avec les préfixes portugais pour le repli local (AD-)', async () => {
     const setSavedDocuments = vi.fn()
     const artisanPt = { ...ARTISAN, language: 'pt' } as Parameters<typeof FacturesSection>[0]['artisan']
     render(
@@ -174,6 +175,8 @@ describe('Artisan — Devis « Facturer » propose Totale ou Acompte', () => {
     )
     await waitFor(() => expect(screen.getByText('DEV-2026-100')).toBeInTheDocument())
     fireEvent.click(screen.getByText('proDash.devis.facturer'))
+    // Règle n° 1 : le champ « Travaux terminés le » (03/12/2026) est réservé à la société BTP.
+    expect(screen.queryByLabelText(/Travaux terminés le/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /Facture totale/i }))
     expect(convert).toHaveBeenCalledTimes(1)
     expect((convert.mock.calls[0][0] as { docNumber: string }).docNumber).toBe('DEV-2026-100')
@@ -181,7 +184,8 @@ describe('Artisan — Devis « Facturer » propose Totale ou Acompte', () => {
     expect(localStorage.getItem('fixit_documents_art-1')).toBeNull()
   })
 
-  it('« Dupliquer » (artisan) → identifiant historique inchangé', async () => {
+  // Identifiant horodaté jusqu'au 19/12/2026 : la synchronisation cherchait alors le duplicata par son numéro.
+  it('« Dupliquer » (artisan) → identifiant stable (UUID), comme la société BTP', async () => {
     const setConvertingDevis = vi.fn()
     render(
       <DevisSection
@@ -195,6 +199,6 @@ describe('Artisan — Devis « Facturer » propose Totale ou Acompte', () => {
     )
     await waitFor(() => expect(screen.getByText('DEV-2026-100')).toBeInTheDocument())
     fireEvent.click(screen.getByText('proDash.devis.dupliquer'))
-    expect((setConvertingDevis.mock.calls[0][0] as { id: string }).id).toMatch(/^\d+$/)
+    expect((setConvertingDevis.mock.calls[0][0] as { id: string }).id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
   })
 })

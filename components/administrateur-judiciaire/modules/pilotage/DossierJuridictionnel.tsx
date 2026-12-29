@@ -13,7 +13,13 @@ import { useCoproParCode } from '@/lib/administrateur-judiciaire/db/hooks'
 import { useEcheancesMandat } from '@/lib/administrateur-judiciaire/db/use-echeances'
 import { dateFrVersIso, dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import { MESSAGES_ETAT_ECHEANCES } from '@/lib/administrateur-judiciaire/domain/echeances-mandat'
-import { ficheRegimeCopro, LIBELLES_REGIMES, type Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
+import {
+  ficheRegimeCopro,
+  LIBELLES_REGIMES,
+  regimeDepuisFondement,
+  type Regime,
+} from '@/lib/administrateur-judiciaire/domain/fondements'
+import { dateDemandeProrogationFr } from '@/lib/administrateur-judiciaire/domain/saisie-mandat'
 import { codeLigneDemo } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
 import { AUJOURDHUI_ISO } from '@/lib/administrateur-judiciaire/mode'
 import { useCodeCoproCourant, useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
@@ -42,6 +48,21 @@ export interface RequeteTribunal {
 const pvDerniereAg = (dossierDemoTL: boolean): Omit<PieceDossierJuridictionnel, 'nom'> =>
   dossierDemoTL ? { date: '18/05/2026', statut: 'Versé', pill: 'sage' } : { date: '—', statut: 'À verser', pill: 'gold' }
 
+/**
+ * Requête en prorogation du dossier de démonstration des Tilleuls, d'après la demande datée du mandat (décision du
+ * 02/12/2026, #927 · 5 A) : déposée à cette date, ordonnance attendue ; sans demande datée, « À déposer » comme avant.
+ */
+const requeteProrogationDemo = (copro: { prorogationDemandeeLe?: Date | string | null }): RequeteTribunal => {
+  const deposeeLe = dateDemandeProrogationFr(copro)
+  return {
+    objet: 'Requête en prorogation de la mission',
+    ...(deposeeLe
+      ? { date: deposeeLe, statut: 'Déposée', pill: 'amber' }
+      : { date: 'À déposer', statut: 'À préparer', pill: 'rust' }),
+    ord: '—',
+  }
+}
+
 /** Événement de la chronologie de la mission (date « JJ/MM/AAAA », texte, couleur de la pastille). */
 export interface EvenementChronologieMission {
   d: string
@@ -53,7 +74,8 @@ export interface EvenementChronologieMission {
  * Dossier juridictionnel du mandat (statut partiel) : pièces du dossier, requêtes au tribunal, échéances légales
  * calculées par le moteur de délais et chronologie. Les lignes datées avant l'ordonnance sont masquées ; les dates
  * non analysables (« — », « À déposer ») restent affichées. Contenu propre à certaines copropriétés (maquette) :
- * TL a la requête en prorogation et une taxation « En délibéré », VM une notification « En cours ».
+ * TL a la requête en prorogation (déposée à la date de la demande enregistrée sur le mandat, décision du 02/12/2026) et
+ * une taxation « En délibéré », VM une notification « En cours ».
  */
 export function DossierJuridictionnelModule() {
   const { push } = useToast()
@@ -61,7 +83,14 @@ export function DossierJuridictionnelModule() {
   const choisirCopro = useSelectionDossier((etat) => etat.choisirCopro)
   const copro = useCoproParCode(code)
   const regime = ficheRegimeCopro(copro)
-  const estAp291 = regime.code === 'ap291'
+  // Régime non reconnu par regimeDepuisFondement (fondement vide, mandat ad hoc, dont celui des art. 29-1 A à 29-1 C,
+  // administrateur ad hoc de l'art. 49) : la fiche de régime (« 29-1 » n'importe où → art. 29-1, sinon art. 46) ne
+  // s'applique pas ; le bandeau et la chronologie reprennent le fondement saisi, la notification ne cite aucun article
+  // (réponses du référent métier du 14/12/2026, #918 · d4 A)
+  const regimeNonReconnu = regimeDepuisFondement(copro.fondement) === null
+  const fondementSaisi = (copro.fondement || '').trim()
+  const libelleRegime = regimeNonReconnu ? fondementSaisi || 'Fondement à compléter' : regime.label
+  const estAp291 = !regimeNonReconnu && regime.code === 'ap291'
   const echeancesMandat = useEcheancesMandat(code)
   const trouverEcheance = (regleId: string) =>
     echeancesMandat.echeances.find((echeance) => echeance.regleId === regleId)
@@ -94,7 +123,9 @@ export function DossierJuridictionnelModule() {
       pill: 'sage',
     },
     {
-      nom: `Notification aux copropriétaires (art. ${estAp291 ? '62-5' : '59'} décret)`,
+      nom: regimeNonReconnu
+        ? 'Notification aux copropriétaires'
+        : `Notification aux copropriétaires (art. ${estAp291 ? '62-5' : '59'} décret)`,
       date:
         notificationEnCours && notification && notification.dateRetenue
           ? `à notifier au plus tard le ${dateIsoVersFr(notification.dateRetenue)}`
@@ -129,13 +160,7 @@ export function DossierJuridictionnelModule() {
   const requetes: RequeteTribunal[] = [
     ...(dossierDemoTL
       ? [
-          {
-            objet: 'Requête en prorogation de la mission',
-            date: 'À déposer',
-            statut: 'À préparer',
-            pill: 'rust',
-            ord: '—',
-          },
+          requeteProrogationDemo(copro),
           {
             objet: 'Requête en autorisation de travaux urgents',
             date: '02/04/2026',
@@ -146,7 +171,7 @@ export function DossierJuridictionnelModule() {
         ]
       : []),
     {
-      objet: 'Requête en taxation des honoraires',
+      objet: 'Demande de fixation des honoraires',
       date: dossierDemoTL ? '05/03/2026' : '—',
       statut: dossierDemoTL ? 'En délibéré' : 'Non déposée',
       pill: dossierDemoTL ? 'amber' : 'gold',
@@ -156,7 +181,7 @@ export function DossierJuridictionnelModule() {
   const chronologie: EvenementChronologieMission[] = [
     {
       d: copro.ordonnance,
-      t: `Ordonnance de désignation — ${regime.label}`,
+      t: `Ordonnance de désignation — ${libelleRegime}`,
       k: 'sage',
     },
     {
@@ -224,9 +249,9 @@ export function DossierJuridictionnelModule() {
           </>
         }
       />
-      <Alert kind="sage" icon="scale" title={`${regime.label} — ${copro.tribunal}`}>
+      <Alert kind="sage" icon="scale" title={`${libelleRegime} — ${copro.tribunal}`}>
         {'Désignation sur le fondement : '}
-        {LIBELLES_REGIMES[regimeFondement].fondement}
+        {regimeNonReconnu ? fondementSaisi || 'à compléter' : LIBELLES_REGIMES[regimeFondement].fondement}
         {'. RG '}
         {copro.rg}
         {' · ordonnance du '}

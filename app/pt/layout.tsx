@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import CoquilleRacine from '@/components/common/CoquilleRacine'
 import { metadonneesRacine } from '@/lib/seo/metadonnees-racine'
+import { concelhosDaGrelha } from '@/lib/seo/pt-meta'
 
 // Layout racine des pages /pt/ (il n'y a plus de app/layout.tsx) : <html lang="pt-PT">, <head> et entité unique
 // #business viennent de la coquille commune (components/common/CoquilleRacine.tsx), avec la locale fixée par le
@@ -17,7 +18,7 @@ export const metadata: Metadata = {
     default: 'Profissionais de construção verificados em Portugal',
     template: '%s | VITFIX',
   },
-  description: 'Profissionais verificados em 22 concelhos do Porto, Braga e Aveiro: canalizador, eletricista, pintor, faz-tudo. Orçamento grátis pelo site ou WhatsApp.',
+  description: `Profissionais verificados em ${concelhosDaGrelha('curta')}: canalizador, eletricista, pintor. Orçamento grátis por WhatsApp.`,
   // hreflang BCP 47 — codes régionaux pour cibler explicitement Portugal
   // (vs Brésil) et France (vs Canada). x-default sur /fr/ (locale par défaut du
   // middleware, répond 200) et non sur /, qui redirige en 302 (phase 1 SEO PT, point 1.5).
@@ -35,8 +36,9 @@ export const metadata: Metadata = {
   // start_url: '/pt/'. PWA installée depuis vitfix.io/pt/* reste en PT.
   manifest: '/pt/manifest.webmanifest',
   openGraph: {
-    title: 'VITFIX Portugal : Profissionais Verificados',
-    description: 'Canalizador, eletricista, pintor e faz-tudo na região do Tâmega e Sousa. Orçamento grátis.',
+    title: 'VITFIX Portugal: profissionais verificados',
+    // Même zone que la description (audit SEO de décembre 2026 : « Tâmega e Sousa » seul ne disait plus la zone servie).
+    description: `Profissionais verificados em ${concelhosDaGrelha('curta')}: canalizador, eletricista, pintor. Orçamento grátis por WhatsApp.`,
     siteName: 'VITFIX',
     locale: 'pt_PT',
     type: 'website',

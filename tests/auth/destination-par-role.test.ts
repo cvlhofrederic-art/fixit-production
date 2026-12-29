@@ -1,5 +1,5 @@
 // @vitest-environment node
-// tests/auth/destination-par-role.test.ts — table des destinations après connexion (inchangée depuis la page de connexion).
+// tests/auth/destination-par-role.test.ts — table des destinations après connexion.
 
 import { describe, it, expect } from 'vitest'
 import { destinationApresConnexion, pageAppliSocieteBtp } from '@/lib/auth/destination-par-role'
@@ -25,6 +25,13 @@ describe('destinationApresConnexion', () => {
     expect(destinationApresConnexion('syndic_gestionnaire', 'fr')).toBe('/fr/syndic/dashboard')
   })
 
+  // Portail copropriétaire : la table envoyait le résident sur l'espace client, sans aucun lien vers le sien (23/12/2026).
+  it.each(['coproprio', 'locataire'])('%s → espace copropriétaire, dans sa langue, dans l’appli comme dans un navigateur', (role) => {
+    expect(destinationApresConnexion(role, 'fr')).toBe('/fr/coproprietaire/dashboard')
+    expect(destinationApresConnexion(role, 'pt')).toBe('/pt/coproprietaire/dashboard')
+    expect(destinationApresConnexion(role, 'fr', { appMobile: true })).toBe('/fr/coproprietaire/dashboard')
+  })
+
   it('rôle absent, inconnu ou non textuel → tableau de bord client', () => {
     expect(destinationApresConnexion(undefined, 'fr')).toBe('/fr/client/dashboard')
     expect(destinationApresConnexion('client', 'fr')).toBe('/fr/client/dashboard')
@@ -33,12 +40,12 @@ describe('destinationApresConnexion', () => {
     expect(destinationApresConnexion({ role: 'artisan' }, 'fr')).toBe('/fr/client/dashboard')
   })
 
-  // AJ Signalement (PR 2, lot 4) : un gestionnaire d'un cabinet client n'a pas de tableau de bord VitFix. La page de
-  // connexion générale l'envoie vers l'espace AJ Signalement (en français pour tout cabinet), où le middleware l'aiguille
+  // Vitfix Signal (PR 2, lot 4) : un gestionnaire d'un cabinet client n'a pas de tableau de bord VitFix. La page de
+  // connexion générale l'envoie vers l'espace Vitfix Signal (en français pour tout cabinet), où le middleware l'aiguille
   // vers l'espace de SON cabinet (repère de routage), ou vers la connexion de l'espace (message neutre) sans repère.
-  it.each(['fr', 'pt', 'en', 'nl', 'es'])('gestionnaire_signalement (%s) → /fr/aj-signalement/', async (locale) => {
-    expect(destinationApresConnexion('gestionnaire_signalement', locale)).toBe('/fr/aj-signalement/')
-    const { CHEMIN_ESPACE_QR, ROLE_GESTIONNAIRE_QR } = await import('@/lib/aj-signalement/acces-espace')
+  it.each(['fr', 'pt', 'en', 'nl', 'es'])('gestionnaire_signalement (%s) → /fr/vitfixsignal/', async (locale) => {
+    expect(destinationApresConnexion('gestionnaire_signalement', locale)).toBe('/fr/vitfixsignal/')
+    const { CHEMIN_ESPACE_QR, ROLE_GESTIONNAIRE_QR } = await import('@/lib/vitfixsignal/acces-espace')
     expect(destinationApresConnexion(ROLE_GESTIONNAIRE_QR, locale)).toBe(CHEMIN_ESPACE_QR)
   })
 
@@ -56,6 +63,8 @@ describe('destinationApresConnexion', () => {
     expect(destinationApresConnexion('gestionnaire', 'fr')).toBe('/fr/client/dashboard')
     expect(destinationApresConnexion('gestionnaire_signalement_x', 'fr')).toBe('/fr/client/dashboard')
     expect(destinationApresConnexion('Gestionnaire_Signalement', 'fr')).toBe('/fr/client/dashboard')
+    expect(destinationApresConnexion('coproprio_x', 'fr')).toBe('/fr/client/dashboard')
+    expect(destinationApresConnexion('Locataire', 'fr')).toBe('/fr/client/dashboard')
   })
 
   describe('dans l’appli Vitfix Pro', () => {
@@ -69,7 +78,7 @@ describe('destinationApresConnexion', () => {
         expect(destinationApresConnexion(role, 'pt', { appMobile: true })).toBe('/pt/pro/dashboard')
       }
       expect(destinationApresConnexion('syndic', 'fr', { appMobile: true })).toBe('/fr/syndic/dashboard')
-      expect(destinationApresConnexion('gestionnaire_signalement', 'pt', { appMobile: true })).toBe('/fr/aj-signalement/')
+      expect(destinationApresConnexion('gestionnaire_signalement', 'pt', { appMobile: true })).toBe('/fr/vitfixsignal/')
       expect(destinationApresConnexion('client', 'fr', { appMobile: true })).toBe('/fr/client/dashboard')
       expect(destinationApresConnexion(undefined, 'fr', { appMobile: true })).toBe('/fr/client/dashboard')
       expect(destinationApresConnexion({ role: 'artisan' }, 'fr', { appMobile: true })).toBe('/fr/client/dashboard')

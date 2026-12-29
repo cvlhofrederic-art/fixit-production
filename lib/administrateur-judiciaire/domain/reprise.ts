@@ -1,4 +1,14 @@
-/** Reprise des pièces auprès de l'ancien syndic (écran Reprise judiciaire, veille de Fixy). */
+/**
+ * Reprise des pièces auprès de l'ancien syndic (écran Reprise judiciaire, veille de Fixy).
+ *
+ * Bases et délais cités, J67, R29 (décision du 17/11/2026 ; reste « après la PR #741 », fait le 01/12/2026 ; textes
+ * relus sur Légifrance le 01/12/2026) : 🟢 L. 1965 art. 18-2 (en vigueur depuis le 11/04/2024) : quinze jours
+ * (trésorerie, références des comptes), un mois (documents et archives), puis l'état des comptes « dans le délai de deux
+ * mois suivant l'expiration du délai mentionné ci-dessus ». Le registre des procès-verbaux (D. 1967 art. 17, en vigueur
+ * depuis le 04/07/2020) et le carnet d'entretien (L. 1965 art. 18, I) font partie des archives : leur délai d'un mois
+ * vient de l'art. 18-2, la base le dit. 🔵 Le « délai mentionné ci-dessus » est lu comme le délai d'un mois (cessation +
+ * 3 mois), comme la règle ancien-syndic-etat-comptes du moteur (delais-legaux.ts) : lecture à confirmer.
+ */
 
 export type ClePieceReprise =
   | 'tresorerie'
@@ -44,7 +54,7 @@ export const PIECES_REPRISE: PieceReprise[] = [
   {
     cle: 'registre_pv',
     libelle: "Registre des procès-verbaux d'assemblée et feuilles de présence",
-    base: 'D. 1967 art. 17',
+    base: 'L. 1965 art. 18-2 (délai) ; D. 1967 art. 17 (registre)',
     delai: '1 mois',
   },
   {
@@ -62,7 +72,7 @@ export const PIECES_REPRISE: PieceReprise[] = [
   {
     cle: 'carnet',
     libelle: "Carnet d'entretien, diagnostics (DTA amiante, DPE, DTG), fiche synthétique",
-    base: 'L. 1965 art. 8-2 et 18',
+    base: 'L. 1965 art. 18-2 (délai) ; art. 8-2 et 18 (carnet, fiche synthétique)',
     delai: '1 mois',
   },
   {
@@ -96,6 +106,14 @@ export const PIECES_REPRISE: PieceReprise[] = [
     delai: 'pratique',
   },
 ]
+
+/**
+ * Délai affiché pour la pièce « apurement » (état des comptes après apurement et clôture ; J67, R29) : L. 1965 art. 18-2,
+ * « deux mois suivant l'expiration du délai mentionné ci-dessus », lu comme le délai d'un mois par le moteur. La mention
+ * « à confirmer » est écrite en dur : une garde de test la lie à la certitude de la règle ancien-syndic-etat-comptes du
+ * moteur (restes-apres-741-prise-fonction-reprise.test.tsx) ; si la règle passe en certitude TEXTE, revoir ce libellé.
+ */
+export const LIBELLE_DELAI_APUREMENT = "2 mois après l'expiration du délai d'un mois (cessation + 3 mois, lecture du moteur, à confirmer)"
 
 /** Document du journal des pièces (entiteType « reprise », type = clé de pièce ou « retrait:clé »). */
 export interface DocumentPieceReprise {

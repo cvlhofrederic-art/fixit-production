@@ -13,7 +13,7 @@ import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
 
 /**
  * Copropriétés : fiche détaillée sur le modèle de la fiche Mandat de Gestéam (mandat et ordonnance, syndicat, lots,
- * équipe, entreprises de l'immeuble, clés, exercices, conseil syndical, finances, notes), demande de Hugo du
+ * équipe, entreprises de l'immeuble, clés, exercices, conseil syndical, finances, notes), demande du
  * 29/10/2026. Données de démonstration fictives.
  */
 
@@ -134,6 +134,8 @@ describe('Copropriétés — fiche détaillée', () => {
     const fiche = ouvrirFiche('Résidence Nouvelle')
     expect(within(fiche).getByText('Aucune clé enregistrée.')).toBeInTheDocument()
     expect(within(fiche).getByText('Aucun exercice enregistré.')).toBeInTheDocument()
-    expect(valeurSous(fiche, 'Lots principaux')).toBe('10')
+    // Tous les lots, caves et parkings compris : même libellé que le formulaire (décision du 22/12/2026).
+    expect(valeurSous(fiche, 'Nombre de lots')).toBe('10')
+    expect(within(fiche).queryByText('Lots principaux')).toBeNull()
   })
 })

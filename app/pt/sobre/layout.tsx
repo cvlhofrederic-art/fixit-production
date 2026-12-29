@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
 import { buildAboutPageSchema } from '@/lib/schemas'
+import { concelhosDaGrelha } from '@/lib/seo/pt-meta'
 
 export const metadata: Metadata = {
   title: 'Sobre nós: profissionais de confiança em Portugal',
-  description: 'Conheça a VITFIX, a plataforma que liga particulares e profissionais de construção verificados em 22 concelhos dos distritos do Porto, Braga e Aveiro.',
+  description: `Conheça a VITFIX, a plataforma que liga particulares a profissionais de construção verificados em ${concelhosDaGrelha('curta')}.`,
   alternates: {
     canonical: 'https://vitfix.io/pt/sobre/',
     languages: {

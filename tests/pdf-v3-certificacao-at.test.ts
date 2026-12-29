@@ -103,3 +103,34 @@ describe('données certifiées refusées', () => {
     expect(textes.join(' ')).toMatch(/gerado por Vitfix Pro/)
   })
 })
+
+// La société garde son gabarit Vitfix (lib/pdf/modele-vitfix-fatura.ts) : mêmes données certifiées, même règle.
+describe('fatura certifiée au gabarit Vitfix', () => {
+  const vitfix = (surcharge: Partial<PdfV3Input> = {}) => fatura({ modele: 'vitfix-orcamento', ...surcharge })
+
+  it('une page : ATCUD une fois (au-dessus du QR), mention du programme certifié, QR en image de 30 mm', async () => {
+    const textes = await textesPdfV3(vitfix())
+    expect(textes.filter(t => t === 'ATCUD:ABCD1234-7')).toHaveLength(1)
+    expect(textes[textes.indexOf('ATCUD:ABCD1234-7') + 1]).toBe(MENCAO)
+    expect(textes.join(' ')).not.toMatch(/\(Vitfix Pro\)/)
+    const { pdfArrayBuffer, filename } = await generateDevisPdfV3(vitfix())
+    const brut = Buffer.from(pdfArrayBuffer).toString('latin1')
+    // 30 mm = 85,04 points.
+    expect(brut).toMatch(/85\.0[34]\d* 0 0 85\.0[34]\d* [\d.]+ [\d.]+ cm/)
+    expect(filename).toBe('Fatura_FT_2026-7_Carlos_Pinto.pdf')
+  })
+
+  it('plusieurs pages : ATCUD au pied de chaque page, bloc QR sur la dernière', async () => {
+    const lignes = Array.from({ length: 70 }, (_, k) => ({ ...LIGNE, id: k + 1, description: `Trabalho ${k + 1}`, qty: 1, priceHT: 10, totalHT: 10 }))
+    const textes = await textesPdfV3(vitfix({ lines: lignes, laborLines: lignes, subtotalHT: 700, totalTTC: 861, tvaBreakdown: [{ rate: 23, base: 700, amount: 161 }], certificacaoAt: certificacao({ total: 861 }) }))
+    const total = textes.filter(t => /Página \d+ de \d+$/.test(t)).length
+    expect(total).toBeGreaterThan(1)
+    expect(textes.filter(t => t === 'ATCUD:ABCD1234-7')).toHaveLength(total)
+    expect(textes.filter(t => t === MENCAO)).toHaveLength(1)
+  })
+
+  it('sans données certifiées : ni ATCUD ni mention, comme avant', async () => {
+    const textes = await textesPdfV3(vitfix({ docNumber: 'FT-2026-003', certificacaoAt: null }))
+    expect(textes.some(t => t.startsWith('ATCUD') || t.includes('programa certificado'))).toBe(false)
+  })
+})

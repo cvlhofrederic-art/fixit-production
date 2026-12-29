@@ -171,6 +171,7 @@ export default function DetailModalView({
               {/* Lightbox */}
               {selectedPhotoIdx !== null && (
                 <div
+                  className="dn-sombre"
                   style={{ position: 'fixed', inset: 0, zIndex: 300, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
                   onClick={() => setSelectedPhotoIdx(null)}
                 >

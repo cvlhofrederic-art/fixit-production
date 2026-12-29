@@ -40,7 +40,7 @@ export default function CarteDocumentPro({ document, isV5 = false }: { document:
       {document.description && (
         <div style={{ fontSize: 12, lineHeight: 1.45, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{document.description}</div>
       )}
-      {dateLisible && <div style={{ fontSize: 10, opacity: 0.7 }}>{dateLisible}</div>}
+      {dateLisible && <div className="msg-doc-date" style={{ fontSize: 10, opacity: 0.7 }}>{dateLisible}</div>}
     </div>
   )
 }

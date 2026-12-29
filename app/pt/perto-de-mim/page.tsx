@@ -3,16 +3,17 @@ import Link from 'next/link'
 import { SERVICES, CITIES } from '@/lib/data/seo-pages-data'
 import { PHONE_PT } from '@/lib/constants'
 import { grafo, noFilAriane, noWebPage } from '@/lib/seo/pt-schemas'
+import { concelhosDaGrelha } from '@/lib/seo/pt-meta'
 
 // Phase 1 SEO PT : marque une fois (template du layout), faits réels (21 serviços, 22 concelhos).
 // Phase 2 (point 3.5) : hub des 21 hubs métier ; plus de liens vers les pages métier x ville du
 // modèle perto-de-mim (308 vers servicos) ni vers « picheleiro » (308 vers canalizador).
 export const metadata: Metadata = {
   title: `Profissionais perto de mim: ${SERVICES.length} serviços em ${CITIES.length} concelhos`,
-  description: `Eletricista, canalizador, pintor ou faz-tudo perto de si: ${SERVICES.length} serviços em ${CITIES.length} concelhos do Porto, Braga e Aveiro. Orçamento grátis pelo site ou WhatsApp.`,
+  description: `Eletricista, canalizador, pintor ou faz-tudo perto de si: ${SERVICES.length} serviços em ${concelhosDaGrelha('curta')}. Orçamento grátis.`,
   openGraph: {
-    title: 'Profissionais Perto de Mim : VITFIX',
-    description: 'Encontre um profissional verificado perto de si em 22 concelhos do Porto, Braga e Aveiro.',
+    title: 'Profissionais Perto de Mim: VITFIX',
+    description: `Encontre um profissional verificado perto de si em ${concelhosDaGrelha('curta')}.`,
     siteName: 'VITFIX',
     locale: 'pt_PT',
     type: 'website',
@@ -24,7 +25,7 @@ export const metadata: Metadata = {
 }
 
 const jsonLd = grafo(
-  noWebPage({ url: 'https://vitfix.io/pt/perto-de-mim/', nome: 'Profissionais perto de mim', descricao: `${SERVICES.length} serviços em ${CITIES.length} concelhos do Porto, Braga e Aveiro.` }),
+  noWebPage({ url: 'https://vitfix.io/pt/perto-de-mim/', nome: 'Profissionais perto de mim', descricao: `${SERVICES.length} serviços em ${concelhosDaGrelha('curta')}.` }),
   noFilAriane([
     { name: 'VITFIX', url: 'https://vitfix.io/pt/' },
     { name: 'Perto de mim', url: 'https://vitfix.io/pt/perto-de-mim/' },
@@ -39,7 +40,7 @@ export default function PertoMimHubPage() {
       {/* ── HERO ── */}
       <section className="pt-16 pb-12 md:pt-20 md:pb-16" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-text-muted">
+          <nav aria-label="Trilho de navegação" className="mb-6 text-sm text-text-muted">
             <Link href="/pt/" className="hover:text-yellow transition">VITFIX</Link>
             <span className="mx-2">/</span>
             <span className="text-dark font-medium">Perto de mim</span>
@@ -54,7 +55,7 @@ export default function PertoMimHubPage() {
             Encontre um profissional perto de si
           </h1>
           <p className="text-lg text-text-muted max-w-2xl leading-relaxed">
-            Escolha o serviço, depois o seu concelho, para encontrar profissionais verificados na sua zona: {CITIES.length} concelhos dos distritos do Porto, Braga e Aveiro. Orçamento grátis, sem compromisso.
+            Escolha o serviço, depois o seu concelho, para encontrar profissionais verificados na sua zona, em {concelhosDaGrelha()}. Orçamento grátis, sem compromisso.
           </p>
         </div>
       </section>

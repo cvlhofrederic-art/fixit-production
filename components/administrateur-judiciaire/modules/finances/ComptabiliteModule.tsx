@@ -169,7 +169,7 @@ export function ComptabiliteModule() {
                   },
                   {
                     label: 'Montant',
-                    placeholder: 'ex. 620 €',
+                    placeholder: 'ex. 620\u00A0€',
                     full: true,
                   },
                   {

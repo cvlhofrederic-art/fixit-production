@@ -52,43 +52,57 @@ const FACTURE_STD = {
   ] }],
 }
 
+/**
+ * Monte la liste avec une facture, prépare son avoir par « → Avoir » (motif obligatoire, 5 à 500 caractères, pour
+ * activer « Préparer l'avoir ») et rend le document prérempli transmis à openFactureForm.
+ */
+async function preparerAvoir(artisan: typeof ARTISAN, facture: typeof FACTURE_STD & Record<string, unknown>, motif: string) {
+  const openFactureForm = vi.fn()
+  render(
+    <FacturesSection
+      artisan={artisan}
+      services={[]}
+      bookings={[]}
+      savedDocuments={[facture] as unknown as Parameters<typeof FacturesSection>[0]['savedDocuments']}
+      setSavedDocuments={vi.fn()}
+      showFactureForm={false}
+      setShowFactureForm={vi.fn()}
+      convertingDevis={null}
+      setConvertingDevis={vi.fn()}
+      openFactureForm={openFactureForm}
+    />
+  )
+  await waitFor(() => expect(screen.getByText(facture.docNumber)).toBeInTheDocument())
+  fireEvent.click(screen.getByTitle('proDash.factures.toAvoirTitle'))
+  fireEvent.change(screen.getByPlaceholderText(/erreur de facturation/i), { target: { value: motif } })
+  fireEvent.click(screen.getByText("Préparer l'avoir"))
+  expect(openFactureForm).toHaveBeenCalledTimes(1)
+  return openFactureForm.mock.calls[0][0]
+}
+
 describe('FacturesSection — « → Avoir » négative tout le document', () => {
   beforeEach(() => { localStorage.clear() })
   afterEach(() => { cleanup() })
 
   it('openFactureForm reçoit un avoir = -45 687 € (pas +35 187 €)', async () => {
-    const openFactureForm = vi.fn()
-    render(
-      <FacturesSection
-        artisan={ARTISAN}
-        services={[]}
-        bookings={[]}
-        savedDocuments={[FACTURE_STD] as unknown as Parameters<typeof FacturesSection>[0]['savedDocuments']}
-        setSavedDocuments={vi.fn()}
-        showFactureForm={false}
-        setShowFactureForm={vi.fn()}
-        convertingDevis={null}
-        setConvertingDevis={vi.fn()}
-        openFactureForm={openFactureForm}
-      />
-    )
-
-    await waitFor(() => expect(screen.getByText('FACT-2026-009')).toBeInTheDocument())
-
-    fireEvent.click(screen.getByTitle('proDash.factures.toAvoirTitle'))
-    // Motif obligatoire (5–500 car.) pour activer « Préparer l'avoir »
-    fireEvent.change(screen.getByPlaceholderText(/erreur de facturation/i), {
-      target: { value: 'Annulation totale de la commande, erreur de facturation client.' },
-    })
-    fireEvent.click(screen.getByText("Préparer l'avoir"))
-
-    expect(openFactureForm).toHaveBeenCalledTimes(1)
-    const prefilled = openFactureForm.mock.calls[0][0]
+    const prefilled = await preparerAvoir(ARTISAN, FACTURE_STD, 'Annulation totale de la commande, erreur de facturation client.')
     expect(prefilled.factureSubType).toBe('avoir')
     // docType 'facture' (pas 'avoir') → l'avoir va dans la table `factures`,
     // pas `devis` (sinon perte du lien légal avoir↔facture).
     expect(prefilled.docType).toBe('facture')
     expect(computeDocumentTotalHT(prefilled)).toBeCloseTo(-45687, 1)
     expect(computeDocumentTotalHT(prefilled)).not.toBeCloseTo(35187, 0)
+  })
+
+  it("adresse du siège : celle du profil au jour de l'avoir, pas celle figée dans la facture (siège transféré)", async () => {
+    const prefilled = await preparerAvoir(
+      { ...ARTISAN, company_address: '12 Rue Exemple 00000 Villefictive' } as typeof ARTISAN,
+      { ...FACTURE_STD, docNumber: 'FACT-2026-901', companyAddress: '3 Chemin Imaginaire 00000 Ancienneville' },
+      'Annulation totale de la facture, erreur de facturation.',
+    )
+    expect(prefilled).toMatchObject({
+      parentInvoiceNumber: 'FACT-2026-901',
+      companyAddress: '12 Rue Exemple 00000 Villefictive',
+    })
   })
 })

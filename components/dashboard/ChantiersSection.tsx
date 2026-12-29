@@ -70,7 +70,7 @@ export default function ChantiersSection({ artisan, navigateTo, orgRole }: Chant
         {/* Back + header */}
         <div className={isV5 ? 'v5-pg-t' : 'flex items-center gap-3'}>
           <button onClick={() => setSelectedId(null)} className={isV5 ? 'v5-btn' : 'p-1.5 rounded-md hover:bg-gray-100'} style={isV5 ? undefined : { border: `1px solid ${tv.border}` }}>
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 12L6 8l4-4" stroke={tv.text} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 12L6 8l4-4" style={{ stroke: tv.text }} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
           </button>
           <div className={isV5 ? '' : 'flex-1'}>
             <div className={isV5 ? '' : 'flex items-center gap-2'}>

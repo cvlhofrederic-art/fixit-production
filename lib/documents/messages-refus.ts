@@ -25,6 +25,18 @@ export type CodeRefusDocuments =
   | 'reseau_indisponible'
   | 'session_expiree'
   | 'trop_de_requetes'
+  | 'date_paiement_invalide'
+  | 'facture_non_payable'
+  | 'paiement_non_enregistre'
+  | 'aucun_droit_modification'
+  | 'document_introuvable'
+  | 'document_non_enregistre'
+  | 'document_deja_annule'
+  | 'annulation_statut_refuse'
+  | 'annulation_impossible'
+  | 'numero_autre_document'
+  | 'brouillon_deja_emis'
+  | 'suppression_impossible'
 
 export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; pt: string }> = {
   societe_non_resolue: {
@@ -33,7 +45,7 @@ export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; 
   },
   fiche_societe_absente: {
     fr: 'La fiche de la société est introuvable. Le gérant doit la compléter avant que vous puissiez accéder aux documents.',
-    pt: 'A ficha da empresa não foi encontrada. O gerente tem de a preencher antes de poder acessar os documentos.',
+    pt: 'A ficha da empresa não foi encontrada. O gerente tem de a preencher antes de poder aceder aos documentos.',
   },
   fiche_societe_multiple: {
     fr: "Plusieurs fiches existent pour cette société. Le gérant doit n'en garder qu'une avant que les documents soient accessibles.",
@@ -113,6 +125,69 @@ export const MESSAGES_REFUS_DOCUMENTS: Record<CodeRefusDocuments, { fr: string; 
     fr: 'Trop de demandes en peu de temps. Patientez une minute, puis réessayez.',
     pt: 'Demasiados pedidos em pouco tempo. Aguarde um minuto e tente novamente.',
   },
+  // Fenêtre « Payée » de la liste des factures BTP (01/12/2026) : jour de paiement refusé par /api/pro/documents/etat.
+  date_paiement_invalide: {
+    fr: "Date de paiement invalide : choisissez aujourd'hui ou un jour passé.",
+    pt: 'Data de pagamento inválida: escolha hoje ou um dia anterior.',
+  },
+  // Facture annulée, remboursée ou encore en brouillon : elle ne peut pas passer « payée ».
+  facture_non_payable: {
+    fr: 'Ce document est annulé, remboursé ou encore en brouillon : il ne peut pas être marqué payé.',
+    pt: 'Este documento está anulado, reembolsado ou ainda em rascunho: não pode ser marcado como pago.',
+  },
+  paiement_non_enregistre: {
+    fr: "Le paiement n'a pas été enregistré. Réessayez.",
+    pt: 'O pagamento não foi registado. Tente novamente.',
+  },
+  // proprietairePourEcriture : rôle sans droit d'écriture sur le document (statut, annulation, conservation, paiement).
+  aucun_droit_modification: {
+    fr: "Votre rôle dans l'entreprise ne permet pas de modifier ce document.",
+    pt: 'A sua função na empresa não permite alterar este documento.',
+  },
+  // /api/pro/documents/etat : aucune ligne de la société sous cet identifiant (document resté dans le navigateur).
+  document_introuvable: {
+    fr: 'Document introuvable dans votre entreprise.',
+    pt: 'Documento não encontrado na sua empresa.',
+  },
+  // Annulation d'un devis ou d'une facture (/api/document-cancel, fenêtre DocumentCancelModal) : ces refus
+  // s'affichaient en anglais (« Document not found », « Document already cancelled »…), sur /fr comme sur /pt.
+  // Aucune ligne en base sous ce numéro : le document est resté dans le navigateur, ou son envoi au serveur, fait
+  // sans attendre juste après l'émission, n'est pas encore arrivé.
+  document_non_enregistre: {
+    fr: "Ce document n'est pas encore enregistré en ligne : rien n'a été annulé. Réessayez dans un instant ; si le message revient, contactez le support.",
+    pt: 'Este documento ainda não está registado online: nada foi anulado. Tente novamente dentro de instantes; se a mensagem voltar, contacte o suporte.',
+  },
+  document_deja_annule: {
+    fr: 'Ce document est déjà annulé. Rechargez la page pour voir son état à jour.',
+    pt: 'Este documento já está anulado. Recarregue a página para ver o estado atualizado.',
+  },
+  // Statut sans annulation possible : devis refusé ou expiré, facture remboursée (canTransition, lib/validation.ts).
+  annulation_statut_refuse: {
+    fr: 'Ce document ne peut plus être annulé dans son état actuel.',
+    pt: 'Este documento já não pode ser anulado no estado atual.',
+  },
+  annulation_impossible: {
+    fr: "L'annulation n'a pas pu être enregistrée. Réessayez dans un instant.",
+    pt: 'Não foi possível registar a anulação. Tente novamente dentro de instantes.',
+  },
+  // La ligne trouvée en base sous ce numéro est un AUTRE document que celui de la liste (identifiant différent) :
+  // numéro en double, rien n'est annulé.
+  numero_autre_document: {
+    fr: "Un autre document enregistré en ligne porte ce numéro : rien n'a été annulé. Contactez le support.",
+    pt: 'Outro documento registado online tem este número: nada foi anulado. Contacte o suporte.',
+  },
+  // Corbeille d'un brouillon de la liste que la base garde émis (devis « envoyé » sans numéro écrit « sent » par
+  // « Enregistrer brouillon », liste restée ouverte pendant son émission ailleurs) : rien n'est supprimé.
+  // /api/pro/documents/etat pour un salarié invité, useDocumentCancel pour le titulaire.
+  brouillon_deja_emis: {
+    fr: "Ce document n'est plus un brouillon en ligne : il n'a pas été supprimé. Rechargez la page pour voir son état à jour.",
+    pt: 'Este documento já não é um rascunho online: não foi eliminado. Recarregue a página para ver o estado atualizado.',
+  },
+  // Suppression d'un brouillon qui a échoué en base (/api/pro/documents/etat) : rien n'est supprimé.
+  suppression_impossible: {
+    fr: 'La suppression a échoué. Réessayez.',
+    pt: 'A eliminação falhou. Tente novamente.',
+  },
 }
 
 /** Texte français d'un refus : ce que les routes renvoient à côté du code. */
@@ -128,6 +203,31 @@ export function messageRefusDocuments(refus: { message: string; code?: string },
   const connu = refus.code ? MESSAGES_REFUS_DOCUMENTS[refus.code as CodeRefusDocuments] : undefined
   if (!connu) return refus.message
   return estPt ? connu.pt : connu.fr
+}
+
+/** Ce que la phrase écrit entre `debut`, placé en tête, et `fin` ; '' si elle n'a pas cette forme. */
+const entre = (phrase: string, debut: string, fin: string): string =>
+  phrase.startsWith(debut) && phrase.includes(fin) ? phrase.slice(debut.length, phrase.indexOf(fin)) : ''
+
+const REFUS_ENREGISTREMENT_PT = {
+  email: 'Indique um e-mail válido para o cliente.',
+  factureAIndiquer: 'Indique o número da fatura anulada por esta nota de crédito: a nota de crédito não foi guardada no servidor.',
+  pasUneFacture: (document: string) => `${document} é uma nota de crédito, não uma fatura: a nota de crédito não foi guardada no servidor.`,
+  factureAbsente: (numero: string) => `A fatura ${numero}, anulada por esta nota de crédito, não está guardada no servidor: a nota de crédito não foi guardada.`,
+}
+
+/**
+ * Raison d'un devis ou d'une facture refusés par /api/devis/sync, dite en portugais avec le numéro qu'elle cite : la
+ * route l'écrit en français, sans code. '' pour une raison inconnue (anglais, nom de champ technique) : l'écran garde
+ * sa propre consigne.
+ */
+export function refusEnregistrementEnPortugais(raison: string): string {
+  if (raison.includes('clientEmail')) return REFUS_ENREGISTREMENT_PT.email
+  if (raison.startsWith('Renseignez la facture annulée par cet avoir')) return REFUS_ENREGISTREMENT_PT.factureAIndiquer
+  const avoir = entre(raison, '', ' est un avoir, pas une facture')
+  if (avoir) return REFUS_ENREGISTREMENT_PT.pasUneFacture(avoir === 'Ce document' ? 'Este documento' : avoir)
+  const absente = entre(raison, 'La facture ', " annulée par cet avoir n'est pas enregistrée")
+  return absente && REFUS_ENREGISTREMENT_PT.factureAbsente(absente)
 }
 
 /**

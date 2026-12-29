@@ -12,10 +12,11 @@ import {
   porteeRoute,
   rappelFinMission,
 } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
+import { estStatutArchive } from '@/lib/administrateur-judiciaire/domain/statut-mandat'
 import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
 
 /**
- * Sélecteur de copropriété du haut de page (demande de Hugo du 29/10/2026). Combobox ARIA : le champ garde le focus,
+ * Sélecteur de copropriété du haut de page (demande du 29/10/2026). Combobox ARIA : le champ garde le focus,
  * l'option active est désignée par aria-activedescendant et ramenée dans la zone visible de la liste ; ↑ ↓ Entrée
  * Échap au clavier, clic extérieur pour refermer ; tout le cadre est cliquable. Au repos : nom, code, fondement et
  * rappel de fin de mission de la copropriété choisie. Sur une page générale (tableau de bord, page d'accueil ; pages
@@ -51,10 +52,13 @@ export function texteAuReposSelecteur(
   return courante ? `Tous les mandats (${nbCopros}) · dossier : ${courante.nom}` : `Tous les mandats (${nbCopros})`
 }
 
-/** Code, fondement et rappel de fin de mission de la copropriété affichée. */
+/**
+ * Code, fondement et rappel de fin de mission de la copropriété affichée. Mandat « Archivé » : plus de rappel, le code et
+ * le fondement restent (réponses du référent métier du 14/12/2026, #998 · c1 A).
+ */
 function DetailCopro({ copro }: { copro: CoproprieteAffichee }) {
   const fondement = fondementCourt(copro.fondement),
-    rappel = rappelFinMission(copro.echeance)
+    rappel = estStatutArchive(copro.statut) ? null : rappelFinMission(copro.echeance)
   return (
     <span className="vfx-selecteur-copro__detail">
       <span className="mono">{copro.code}</span>
@@ -64,7 +68,7 @@ function DetailCopro({ copro }: { copro: CoproprieteAffichee }) {
           <Pill noDot>{fondement}</Pill>
         </span>
       )}
-      {rappel.texte && (
+      {rappel?.texte && (
         <Pill kind={rappel.retard ? 'rust' : 'gold'} noDot>
           <span className="sr-only">Fin de mission : </span>
           {rappel.texte}

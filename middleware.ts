@@ -8,9 +8,10 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import {
   aiguillageGestionnaireQr, redirectionEspaceCabinetQr, redirectionEspaceQr, viseEspaceQr,
-} from '@/lib/aj-signalement/acces-espace'
-import { cheminEspaceCabinetQr, cheminPublicCabinetQr, cheminSuiviCabinetQr } from '@/lib/aj-signalement/chemin-cabinet'
-import { estPostUnClicDesinscriptionQr } from '@/lib/aj-signalement/chemin-desinscription'
+} from '@/lib/vitfixsignal/acces-espace'
+import { redirectionAncienneAdresseQr } from '@/lib/vitfixsignal/ancien-nom'
+import { cheminEspaceCabinetQr, cheminPublicCabinetQr, cheminSuiviCabinetQr } from '@/lib/vitfixsignal/chemin-cabinet'
+import { estPostUnClicDesinscriptionQr } from '@/lib/vitfixsignal/chemin-desinscription'
 import { pageAppliSocieteBtp } from '@/lib/auth/destination-par-role'
 import { CHEMIN_CRM, ROLE_SECRETARIAT } from '@/lib/crm/types'
 import { POLITIQUE_CSP } from '@/lib/securite/csp'
@@ -21,8 +22,12 @@ import { isSeoPublicRoute } from '@/lib/seo/routes-publiques'
 const SUPPORTED_LOCALES = ['fr', 'pt', 'en', 'nl', 'es']
 const DEFAULT_LOCALE = 'fr'
 // Langues sous lesquelles next.config.ts réécrit les pages communes de app/(commun)/ (connexion, tableaux de bord,
-// espaces syndic et copropriétaire). EN, NL et ES n'en ont pas : leurs redirections vers ces pages visent /pt/.
+// espaces syndic et copropriétaire). EN, NL et ES n'en ont pas : leurs redirections vers ces pages visent /pt/, comme
+// une adresse sans langue (invitation d'une équipe, bouton d'un e-mail, lien de gestion d'une annonce de travaux :
+// /marches/, en FR et PT aussi), qui répondait 404 sous /en/, /nl/ et /es/.
 const LANGUES_PAGES_COMMUNES = ['fr', 'pt']
+const PAGE_COMMUNE = /^\/(?:auth|pro|client|syndic|coproprietaire|administrateur-judiciaire|vitfixsignal|confirmation|marches)(?:\/|$)/
+const langueDePageCommune = (locale: string) => (LANGUES_PAGES_COMMUNES.includes(locale) ? locale : 'pt')
 
 function getLocaleFromPath(pathname: string): string | null {
   for (const locale of SUPPORTED_LOCALES) {
@@ -123,11 +128,11 @@ const CHEMINS_SUPPRIMES_PT = new Set([
   '/pt/blog/preparar-paredes-pintura',
 ])
 
-// ── Espaces privés (succursale Administrateur Judiciaire, espace AJ Signalement) : outils métier, jamais indexables ──
+// ── Espaces privés (succursale Administrateur Judiciaire, espace Vitfix Signal) : outils métier, jamais indexables ──
 // next.config.ts headers() pose X-Robots-Tag sur leurs pages rendues, mais OpenNext renvoie les réponses 3xx du middleware
 // sans y ajouter les en-têtes de la config (@opennextjs/aws core/routingHandler.js). Les redirections qui en partent le
-// portent donc ici (page de connexion de l'espace AJ Signalement comprise). Même critère que le contrôle d'accès plus bas
-// (chemin sans préfixe de langue) ; l'espace AJ Signalement est comparé au segment exact (jamais la page publique
+// portent donc ici (page de connexion de l'espace Vitfix Signal comprise). Même critère que le contrôle d'accès plus bas
+// (chemin sans préfixe de langue) ; l'espace Vitfix Signal est comparé au segment exact (jamais la page publique
 // /signalement/<jeton>/). Les chemins d'un cabinet client (pages publiques et espace du cabinet, PR 2) sont traités avant
 // la langue et portent l'en-tête eux-mêmes (enTetesEspacePrive) ; ils sont nommés ici aussi, par prudence.
 const X_ROBOTS_ESPACE_PRIVE = 'noindex, nofollow, noarchive'
@@ -184,15 +189,16 @@ async function compteDeLaSessionQr(supabase: ReturnType<typeof clientSupabaseMid
     const { data } = await supabase.auth.getUser()
     return data.user
   } catch (erreur) {
-    console.warn('[middleware] AJ Signalement : session non vérifiée (Supabase injoignable)', erreur instanceof Error ? erreur.name : 'erreur inconnue')
+    console.warn('[middleware] Vitfix Signal : session non vérifiée (Supabase injoignable)', erreur instanceof Error ? erreur.name : 'erreur inconnue')
     return null
   }
 }
 
 /**
- * Redirection temporaire (307) vers une adresse SANS préfixe de langue (espace d'un cabinet, aiguillage d'un
- * gestionnaire) : requête d'origine vidée, cookies de session rafraîchis recopiés avec leurs options, en-têtes d'un
- * espace privé (OpenNext n'ajoute pas les headers() de next.config.ts aux 3xx du middleware).
+ * Redirection temporaire (307) vers une adresse prise telle quelle, SANS ajout de langue (espace d'un cabinet, aiguillage
+ * d'un gestionnaire, connexion du module judiciaire toujours en français) : requête d'origine vidée, cookies de session
+ * rafraîchis recopiés avec leurs options, en-têtes d'un espace privé (OpenNext n'ajoute pas les headers() de
+ * next.config.ts aux 3xx du middleware).
  */
 /** Tableaux de bord des comptes (chemins sans langue) : un compte « secretariat » y est renvoyé vers le CRM. */
 const TABLEAUX_DE_BORD = ['/client/dashboard', '/pro/dashboard', '/pro/mobile', '/artisan/dashboard', '/syndic/dashboard', '/coproprietaire/dashboard']
@@ -230,27 +236,46 @@ export async function middleware(request: NextRequest) {
     return response
   }
 
-  // ── AJ Signalement : chemin public d'un cabinet client (vitfix.io/<identifiant>/signalement/<jeton>/,
-  // /<identifiant>/confirmation-adresse/, /<identifiant>/invitation/ depuis la PR 2, et /<identifiant>/desinscription/
-  // depuis la PR 3 : publique SANS session, même si l'espace du cabinet est sous session ; choix de Hugo du 10/11/2026).
-  // Reconnu AVANT la langue (sinon 302 vers
-  // /fr/<identifiant>/… puis 404) par un motif FIGÉ, sans liste ni base (lib/aj-signalement/chemin-cabinet.ts) ; la
-  // réécriture de next.config.ts mène ensuite à la page interne, qui vérifie que le jeton appartient au cabinet du chemin.
-  // Ni Supabase, ni cookie de langue, ni redirection ; jamais indexé ni mis en cache partagé.
-  if (cheminPublicCabinetQr(pathname)) {
-    const entetesCabinet = new Headers(request.headers)
-    entetesCabinet.set('x-locale', DEFAULT_LOCALE)
-    return enTetesEspacePrive(NextResponse.next({ request: { headers: entetesCabinet } }))
+  // ── Vitfix Signal : anciennes adresses des pages de l'espace (avant le renommage du produit, décision du 26/11/2026) ──
+  // Redirection PERMANENTE (308) vers la même page sous le nouveau segment, avec ou sans langue, requête gardée (favoris,
+  // liens des e-mails déjà reçus). Décidée ici, avant la langue, le cabinet et la session : une seule redirection
+  // permanente, puis la nouvelle adresse suit son parcours habituel (302 de langue, contrôle d'accès). Dans le middleware
+  // et non dans redirects() de next.config.ts : OpenNext renvoie les redirections de la configuration avec le seul
+  // en-tête Location (@opennextjs/aws core/routing/matcher.js, handleRedirects), sans X-Robots-Tag ni Cache-Control ;
+  // ici la réponse reste non indexable et n'est gardée par aucun cache (un 308 sans Cache-Control reste dans le
+  // navigateur). Les anciennes routes d'API ne passent PAS ici : next.config.ts les réécrit (jamais de redirection).
+  // Transition et condition de retrait : lib/vitfixsignal/ancien-nom.ts, bloc A.
+  const nouvelleAdresse = redirectionAncienneAdresseQr(pathname)
+  if (nouvelleAdresse) {
+    return enTetesEspacePrive(NextResponse.redirect(new URL(nouvelleAdresse + request.nextUrl.search, request.url), 308))
   }
 
-  // ── AJ Signalement : espace d'un cabinet client (vitfix.io/<identifiant>/, /connexion/, /suivi/ ; PR 2, lot 4) ──
-  // Reconnu AVANT la langue, seulement pour un identifiant valable (jamais un nom réservé : /aj-signalement/connexion/ et
+  // ── Vitfix Signal : chemin public d'un cabinet client (vitfix.io/<identifiant>/signalement/<jeton>/,
+  // /<identifiant>/confirmation-adresse/, /<identifiant>/invitation/ depuis la PR 2, et /<identifiant>/desinscription/
+  // depuis la PR 3 : publique SANS session, même si l'espace du cabinet est sous session ; choix du 10/11/2026).
+  // Reconnu AVANT la langue (sinon 302 vers
+  // /fr/<identifiant>/… puis 404) par un motif FIGÉ, sans liste ni base (lib/vitfixsignal/chemin-cabinet.ts) ; la
+  // réécriture de next.config.ts mène ensuite à la page interne, qui vérifie que le jeton appartient au cabinet du chemin.
+  // Ni Supabase, ni cookie de langue, ni redirection ; jamais indexé ni mis en cache partagé.
+  const cheminCabinet = cheminPublicCabinetQr(pathname)
+  if (cheminCabinet) {
+    const entetesCabinet = new Headers(request.headers)
+    entetesCabinet.set('x-locale', DEFAULT_LOCALE)
+    const reponseCabinet = enTetesEspacePrive(NextResponse.next({ request: { headers: entetesCabinet } }))
+    // Partie invitée d'un constat (audit du lot 2, décision 55) : le script de la page lit le jeton du fragment ; aucun
+    // intermédiaire ne doit réécrire la page. Cet en-tête prime sur celui de next.config.ts, qui porte la même consigne.
+    if (cheminCabinet.page === 'constat') reponseCabinet.headers.set('Cache-Control', `${CACHE_CONTROL_PRIVE}, no-transform`)
+    return reponseCabinet
+  }
+
+  // ── Vitfix Signal : espace d'un cabinet client (vitfix.io/<identifiant>/, /connexion/, /suivi/ ; PR 2, lot 4) ──
+  // Reconnu AVANT la langue, seulement pour un identifiant valable (jamais un nom réservé : /vitfixsignal/connexion/ et
   // les pages du site suivent leur parcours). Adresses sans langue, espace en français (x-locale: fr).
   // - /<identifiant>/ : 307 vers /<identifiant>/suivi/, sans Supabase ;
   // - connexion et suivi : session lue (patron officiel, rien entre createServerClient et getUser), puis décision pure
   //   (redirectionEspaceCabinetQr, plan § 1.5) ; chaque réponse, servie ou redirigée, recopie les cookies rafraîchis et
   //   porte noindex, CSP et cache privé. Ni cookie de langue ni requête reprise. Le middleware aiguille seulement : chaque
-  //   route /api/aj-signalement/* relit la fiche du gestionnaire.
+  //   route /api/vitfixsignal/* relit la fiche du gestionnaire.
   const espaceCabinet = cheminEspaceCabinetQr(pathname)
   if (espaceCabinet) {
     if (espaceCabinet.page === 'accueil') return redirectionSansLangue(request, cheminSuiviCabinetQr(espaceCabinet.identifiant), null)
@@ -267,9 +292,11 @@ export async function middleware(request: NextRequest) {
   const isInternalRoute = pathname.startsWith('/api/') || pathname.startsWith('/_next/') || pathname.startsWith('/admin/')
 
   // ── CSRF Protection : vérifier Origin pour les requêtes mutantes sur /api/ ──
-  // Seule exception (AJ Signalement, PR 3, décision F3) : le POST « un clic » de désinscription (RFC 8058), envoyé par la
+  // Seule exception (Vitfix Signal, PR 3, décision F3) : le POST « un clic » de désinscription (RFC 8058), envoyé par la
   // messagerie de la personne, qui peut porter un Origin étranger ou « null ». Effet borné par le jeton signé (une
-  // opposition, idempotente), signature vérifiée par la route avant tout (lib/aj-signalement/chemin-desinscription.ts).
+  // opposition, idempotente), signature vérifiée par la route avant tout (lib/vitfixsignal/chemin-desinscription.ts).
+  // Reconnu sous son adresse actuelle ET sous celle des messages envoyés avant le renommage du produit : le middleware
+  // voit le chemin d'origine, la réécriture de next.config.ts vers la nouvelle route vient après lui.
   if (pathname.startsWith('/api/') && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(request.method)
     && !estPostUnClicDesinscriptionQr(request.method, pathname)) {
     const origin = request.headers.get('origin')
@@ -322,7 +349,7 @@ export async function middleware(request: NextRequest) {
       //   developers.google.com/search/blog/2013/04/x-default-hreflang-for-international-pages
       locale = detectPreferredLocale(request)
       const url = request.nextUrl.clone()
-      url.pathname = `/${locale}${pathname}`
+      url.pathname = `/${PAGE_COMMUNE.test(pathname) ? langueDePageCommune(locale) : locale}${pathname}`
       const response = NextResponse.redirect(url, 302)
       response.headers.set('Vary', 'Accept-Language')
       poserCookieLangue(request, response, locale)
@@ -426,7 +453,7 @@ export async function middleware(request: NextRequest) {
   // page visée est sous /pt/, comme « My space » (lib/i18n/liens-entete-pied.ts) : /en/artisan/dashboard/… répondait 404.
   // Requête de la redirection, dans cet ordre : celle écrite dans le chemin (« /pro/dashboard/?p=pointage ») si elle
   // y est — elle prime, `viderRequete` compris, car l'appelant l'a écrite exprès ; sinon aucune si `viderRequete` ;
-  // sinon celle de l'adresse visitée, gardée telle quelle (`viderRequete` sert à l'espace AJ Signalement, qui ne
+  // sinon celle de l'adresse visitée, gardée telle quelle (`viderRequete` sert à l'espace Vitfix Signal, qui ne
   // reprend pas la requête d'origine). Aucun appelant ne combine les deux aujourd'hui : l'ordre
   // est écrit ici pour que le prochain n'ait pas à le deviner.
   const localeRedirect = (path: string, viderRequete = false) => {
@@ -434,8 +461,7 @@ export async function middleware(request: NextRequest) {
     const separateur = path.indexOf('?')
     const chemin = separateur === -1 ? path : path.slice(0, separateur)
     const requete = separateur === -1 ? null : path.slice(separateur + 1)
-    const langueCible = LANGUES_PAGES_COMMUNES.includes(locale) ? locale : 'pt'
-    url.pathname = isInternalRoute ? chemin : `/${langueCible}${chemin}`
+    url.pathname = isInternalRoute ? chemin : `/${langueDePageCommune(locale)}${chemin}`
     if (requete !== null) url.search = requete
     else if (viderRequete) url.search = ''
     const resp = NextResponse.redirect(url)
@@ -451,15 +477,15 @@ export async function middleware(request: NextRequest) {
     return resp
   }
 
-  // AJ Signalement (PR 2, lot 4) : un gestionnaire d'un cabinet client n'a qu'un espace, celui de SON cabinet (repère de
-  // routage app_metadata.aj_signalement_cabinet, posé par le serveur à l'acceptation, sans aucun droit). Il y est aiguillé
+  // Vitfix Signal (PR 2, lot 4) : un gestionnaire d'un cabinet client n'a qu'un espace, celui de SON cabinet (repère de
+  // routage app_metadata.vitfixsignal_cabinet, posé par le serveur à l'acceptation, sans aucun droit). Il y est aiguillé
   // depuis l'accueil, la connexion générale, les tableaux de bord et l'espace global (connexion comprise), AVANT la
   // décision de l'espace global, la sortie du super admin et les redirections par rôle ; adresse sans langue (jamais
   // /pt/<identifiant>/). Sans repère : accueil et connexion générale → connexion de l'espace global (message neutre).
   const versEspaceCabinet = aiguillageGestionnaireQr(strippedPathname, user?.app_metadata)
   if (versEspaceCabinet) return redirectionSansLangue(request, versEspaceCabinet, supabaseResponse)
 
-  // Espace AJ Signalement : la fonction pure (lib/aj-signalement/acces-espace.ts) est seule juge, avant la sortie du
+  // Espace Vitfix Signal : la fonction pure (lib/vitfixsignal/acces-espace.ts) est seule juge, avant la sortie du
   // super_admin ci-dessous, pour que la « vue en tant que » (_original_role) suive la même règle que l'API et le client.
   // Sans compte ou sans accès → page de connexion professionnelle de l'espace (message neutre pour un compte sans accès ;
   // elle-même servie, jamais redirigée vers elle-même) ; compte admis sur cette page → l'espace ; depuis /en/, /nl/ ou
@@ -487,14 +513,15 @@ export async function middleware(request: NextRequest) {
     if (role === 'artisan') return localeRedirect('/artisan/dashboard')
     if (['pro_societe', 'pro_conciergerie', 'pro_gestionnaire'].includes(role || '')) return localeRedirect('/pro/dashboard')
     if (isSyndicRole(role)) return localeRedirect('/syndic/dashboard')
-    if (role === 'coproprio') return localeRedirect('/coproprietaire/dashboard')
+    if (role === 'coproprio' || role === 'locataire') return localeRedirect('/coproprietaire/dashboard')
     return localeRedirect('/client/dashboard')
   }
 
   // Succursale Administrateur Judiciaire : réservée aux comptes syndic (super_admin déjà servi plus haut).
-  // Non connecté → connexion syndic ; autre rôle → /auth/login, qui renvoie vers son propre espace.
+  // Non connecté → connexion syndic, en français depuis toute langue et sans requête, comme le layout du module (module en
+  // France seulement, décision du 28/11/2026) ; autre rôle → /auth/login, qui renvoie vers son propre espace.
   if (strippedPathname.startsWith('/administrateur-judiciaire')) {
-    if (!user) return localeRedirect('/syndic/login')
+    if (!user) return redirectionSansLangue(request, '/fr/syndic/login/', supabaseResponse)
     if (!isSyndicRole(role)) return localeRedirect('/auth/login')
   }
 
@@ -514,8 +541,6 @@ export async function middleware(request: NextRequest) {
       return localeRedirect('/syndic/login')
     } else if (strippedPathname.startsWith('/admin/')) {
       return localeRedirect('/admin/login')
-    } else if (strippedPathname.startsWith('/coproprietaire/')) {
-      return localeRedirect('/coproprietaire/portail')
     } else {
       return localeRedirect('/auth/login')
     }
@@ -619,7 +644,10 @@ export const config = {
      * - favicon.ico (favicon file)
      * - public files (images, etc.)
      * - robots.txt, sitemap.xml, manifest, .well-known (static metadata)
+     * - modeles/ (fichiers statiques de public/modeles/, ex. le modèle du constat dégât des eaux : sans cette
+     *   exclusion, next dev et next start répondaient 302 vers /fr/modeles/…, qui n'existe pas ; le dossier seul,
+     *   pas l'extension .pdf : la liste des extensions reste celle de lib/securite/csp.ts)
      */
-    '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|manifest.json|\\.well-known|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|woff2|woff|ico|mp4|xml|txt|webmanifest)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|manifest.json|\\.well-known|modeles/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|woff2|woff|ico|mp4|xml|txt|webmanifest)$).*)',
   ],
 }

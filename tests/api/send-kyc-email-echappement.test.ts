@@ -10,6 +10,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest'
 import { NextRequest } from 'next/server'
+import { CONTACT_EMAIL } from '@/lib/constants'
 
 vi.mock('@/lib/rate-limit', async () => (await import('../helpers/mocks-routes-api')).rateLimitPermissif())
 vi.mock('@/lib/logger', async () => (await import('../helpers/mocks-routes-api')).loggerSilencieux())
@@ -112,5 +113,18 @@ describe('E-mail de décision KYC : langue selon le marché', () => {
     expect(message.html).toContain('<h2>Olá Construções Exemplo, Lda,</h2>')
     expect(message.html).toContain('<strong>Motivo:</strong> Certidão caducada')
     expect(message.html).not.toMatch(/Bonjour|Motif/)
+  })
+})
+
+// Adresse pour joindre Vitfix dans l'e-mail de rejet : celle du site (lib/constants.ts), la même que l'écran Aide du
+// tableau de bord (06/12/2026 ; avant, une autre adresse, support@).
+describe('E-mail de rejet KYC : adresse de contact du site', () => {
+  it.each(['fr_btp', 'fr_artisan', 'pt_btp', 'pt_artisan'])('marché %s', async (market) => {
+    const message = await envoyer({
+      to: 'contact@exemple.fr', name: 'Paul Exemple', company: 'Bâtiment Exemple', action: 'reject', rejection_reason: 'Kbis illisible', market,
+    })
+
+    expect(message.html).toContain(`<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`)
+    expect(message.html).not.toContain('support@')
   })
 })

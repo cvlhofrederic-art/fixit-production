@@ -24,6 +24,11 @@ import { naviguerVers } from '@/components/administrateur-judiciaire/shell/navig
 import { useRoleCabinet } from '@/components/administrateur-judiciaire/shell/RoleCabinetContext'
 import { surActivationClavier } from '@/components/administrateur-judiciaire/ui/clavier'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
+import {
+  IndicateursMandat,
+  StatutEtIndicateurs,
+  teinteStatutMandat,
+} from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
 import { Kpis } from '@/components/administrateur-judiciaire/ui/Kpis'
 import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
@@ -60,7 +65,7 @@ const ACTIONS_RAPIDES: readonly ActionRapide[] = [
   {
     id: 'fees',
     titre: 'Établir un état de frais',
-    precision: 'Taxation — CPC 704-718',
+    precision: 'Fixation par le juge · recours CPC 714-718',
     toast: {
       kind: 'info',
       title: 'État de frais',
@@ -119,7 +124,7 @@ const STYLE_SURTITRE_TOTAL = {
 
 /**
  * Tableau de bord, page d'accueil et vue de tous les mandats : accueil du cabinet ; en tête, l'état général repris de
- * l'ancienne page « Aujourd'hui » (décision de Hugo du 29/10/2026) : alerte d'échéance dépassée, radar des mandats et
+ * l'ancienne page « Aujourd'hui » (décision du 29/10/2026) : alerte d'échéance dépassée, radar des mandats et
  * échéances légales du portefeuille (moteur de délais légaux) ; puis actions rapides, génération express d'actes (cible
  * des actes pré-rédigés de la palette, du bouton « Actes » de la fiche 360 et des actes ouverts par Fixy), indicateurs,
  * suivi budgétaire cumulé, échéances prioritaires et état des mandats. Sert aussi d'écran de repli du shell pour toute
@@ -186,7 +191,7 @@ export function TableauDeBordModule() {
             <div className="label">Impayés à recouvrer</div>
             <div className="val">
               {'65'}
-              <span className="cur">k €</span>
+              <span className="cur">{'k\u00a0€'}</span>
             </div>
             <div className="sub-stat">5 copropriétaires</div>
           </div>
@@ -286,15 +291,8 @@ export function TableauDeBordModule() {
           </>
         }
       >
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1.1fr 1fr 1fr 1.2fr',
-            gap: 32,
-            alignItems: 'flex-end',
-            marginBottom: 22,
-          }}
-        >
+        {/* Grille dans aj-correctifs.css : une ou deux colonnes sur téléphone, jamais plus (décision du 28/11/2026). */}
+        <div className="vfx-grille-suivi-budgetaire">
           <div>
             <div style={STYLE_SURTITRE_TOTAL}>Budgets cumulés</div>
             <div
@@ -447,6 +445,7 @@ export function TableauDeBordModule() {
         <Panel
           title="Échéances prioritaires"
           icon="scale"
+          controlesALaLigne
           right={
             <a
               style={{
@@ -530,9 +529,11 @@ export function TableauDeBordModule() {
           }
           flush
         >
+          {/* Classe vfx-ligne-etat-mandat : sur téléphone, les pastilles passent sous le texte, en entier (aj-correctifs.css ;
+              décision du 03/12/2026, point #927 · c3 A). */}
           {DEMO_COPROPRIETES.map((copro) => (
             <div
-              className="list-row"
+              className="list-row vfx-ligne-etat-mandat"
               onClick={() => {
                 naviguerVers('mandats')
               }}
@@ -564,7 +565,10 @@ export function TableauDeBordModule() {
                 </div>
               </div>
               <div />
-              <Pill kind={copro.pill}>{copro.statut}</Pill>
+              <StatutEtIndicateurs>
+                <Pill kind={teinteStatutMandat(copro)}>{copro.statut}</Pill>
+                <IndicateursMandat copro={copro} />
+              </StatutEtIndicateurs>
             </div>
           ))}
         </Panel>

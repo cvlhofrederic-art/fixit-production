@@ -3,12 +3,33 @@
 //   vi.mock('@/lib/supabase', async () => (await import('../helpers/mocks-formulaires-devis')).supabaseNavigateur())
 // (vi.mock est remonté en tête de fichier : la fabrique ne peut pas lire une variable du module de test.)
 
-import { vi } from 'vitest'
+import { afterEach, beforeEach, vi } from 'vitest'
+import { cleanup } from '@testing-library/react'
+
+/**
+ * Formulaire monté par chaque test du module : stockage local vidé et appels réseau sans contenu (étapes d'un motif,
+ * fiche de l'entreprise), avertissements de la console tus ; rendu démonté et simulations retirées après le test.
+ * À appeler une fois, en tête du module de test.
+ */
+export function formulaireIsoleParTest(): void {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    for (const niveau of ['warn', 'error'] as const) vi.spyOn(console, niveau).mockImplementation(() => {})
+  })
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+}
 
 /** Traductions : la clé est rendue telle quelle. */
 export const traductions = (locale: 'fr' | 'pt' = 'fr') => ({
   useTranslation: () => ({ t: (cle: string) => cle, locale }),
   useLocale: () => locale,
+  // Traducteur d'une autre langue (documents dans la langue de la fiche) : la clé aussi.
+  traducteurPour: () => (cle: string) => cle,
 })
 
 /** Client Supabase du navigateur : aucune session, requêtes vides. */

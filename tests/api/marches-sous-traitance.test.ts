@@ -196,6 +196,29 @@ describe('POST /api/marches/sous-traitance — publier une offre', () => {
     expect(logger.error).not.toHaveBeenCalled()
   })
 
+  // 26/12/2026 : l'alerte portait l'identifiant de la fiche, la cloche lit celui du compte. Personne ne la voyait.
+  it('les entreprises de la zone sont prévenues sous leur compte, celui que lit leur cloche', async () => {
+    const voisine = { latitude: 43.3, longitude: 5.4, zone_radius_km: 30, marches_categories: ['pintura'] }
+    base().repondre = enBase((appel) => (
+      appel.table === 'profiles_artisan' && appel.filtres.some(([, colonne]) => colonne === 'marches_opt_in')
+        ? { data: [{ ...voisine, id: FICHE_CANDIDAT, user_id: COMPTE_CANDIDAT }, { ...voisine, id: 'fiche-sans-compte', user_id: null }, { ...voisine, id: 'fiche-loin', user_id: 'compte-loin', latitude: 48.8 }, { ...voisine, id: FICHE_SOCIETE, user_id: SOCIETE }], error: null }
+        : fiches(appel)
+    ))
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ features: [{ geometry: { coordinates: [5.37, 43.29] } }] }))))
+    expect((await publier()).status).toBe(201)
+    const [alertes] = base().sur('artisan_notifications', 'insert')
+    expect(alertes.donnees).toEqual([{
+      artisan_id: COMPTE_CANDIDAT, type: 'marche_new', read: false, title: `Offre sous-traitance : ${OFFRE_PUBLIEE.title}`,
+      body: `L'entreprise "Bâtiment du Banc SARL" recherche un sous-traitant (Peinture) à ${OFFRE_PUBLIEE.location_city}.`,
+    }])
+
+    // Publiée par un employé, l'offre ne prévient pas non plus sa propre société.
+    base().appels.length = 0
+    h.user = { id: SOUS_COMPTE, app_metadata: { role: 'pro_societe', pro_team_role: 'CONDUCTEUR_TRAVAUX', company_id: SOCIETE } }
+    expect((await publier(OFFRE_DU_SOUS_COMPTE)).status).toBe(201)
+    expect(base().sur('artisan_notifications', 'insert')[0].donnees).toEqual([expect.objectContaining({ artisan_id: COMPTE_CANDIDAT })])
+  })
+
   it('la fiche d’une autre société : 403, rien n’est publié', async () => {
     const res = await publier({ ...OFFRE_PUBLIEE, btp_company_id: FICHE_D_UNE_AUTRE })
     expect(res.status).toBe(403)

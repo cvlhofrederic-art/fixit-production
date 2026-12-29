@@ -1,0 +1,3 @@
+/* Textes système de Vitfix Equipa : nom sous l’icône et demande d’autorisation de localisation. */
+"CFBundleDisplayName" = "Vitfix Equipa";
+"NSLocationWhenInUseUsageDescription" = "A Vitfix Equipa usa a sua localização, só com a aplicação aberta, para mostrar a obra mais próxima e a distância. A sua localização não sai do telemóvel: só a obra e a hora do registo são enviadas.";

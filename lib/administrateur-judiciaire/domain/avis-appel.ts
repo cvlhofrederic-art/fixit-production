@@ -2,15 +2,17 @@ import { validerIban, type CompteEncaissement } from '@/lib/administrateur-judic
 import { preparerCourrier } from '@/lib/administrateur-judiciaire/domain/courriers'
 import { ajouterJours, ajouterMois, dateIsoVersFr, estDateIsoValide } from '@/lib/administrateur-judiciaire/domain/dates'
 import {
+  AFFECTATION_FONDS_TRAVAUX,
   controlerAffectationFondsTravaux,
   controlerSeuilFondsTravaux,
+  estDecisionAdministrateurProvisoire,
   type DecaissementFondsTravaux,
   type ObjetDecaissementFondsTravaux,
   type ReglagesFondsTravaux,
 } from '@/lib/administrateur-judiciaire/domain/fonds-travaux'
 import type { Regime } from '@/lib/administrateur-judiciaire/domain/fondements'
-import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
-import { controlerContexteFusion } from '@/lib/administrateur-judiciaire/domain/gabarits-courrier'
+import { formatEurosCentimes, formatNombre } from '@/lib/administrateur-judiciaire/domain/format'
+import { controlerContexteFusion, type CleGabaritCourrier } from '@/lib/administrateur-judiciaire/domain/gabarits-courrier'
 import {
   adressePourCourrierSimple,
   controlerAdresseDeCourrierSimple,
@@ -94,7 +96,7 @@ import type { FormeEnvoiCourrier, ModeReglement, TypeAppelLieAuMouvement } from 
  *   ne fait ni ligne ni exigibilité, et un compte sans aucune ligne ne reçoit pas d'avis ;
  * - emploi du fonds de travaux : INFORMATION ventilée sur la clé de la dépense (art. 14-2-1, I, al. 7), hors du total
  *   appelé (les échéances de travaux sont déjà nettes de la part du fonds, travaux-operations.ts) ; le plafond par
- *   tranche reprend le « maximum d'emploi » de Gestéam ;
+ *   tranche reprend le « maximum d'emploi » de Gestéam (source du plafond : décision du 30/11/2026, F115, ci-dessous) ;
  * - prélèvement : natures « Budget » = provisions, « Autres » = travaux et cotisations au fonds (hors budget) ; montant
  *   = min(natures couvertes, maxi du mandat, total à payer), jamais le solde antérieur ; pas de débit avant
  *   l'exigibilité, même si le mandat le prévoit (J67, R97, ci-dessous) ;
@@ -138,7 +140,7 @@ import type { FormeEnvoiCourrier, ModeReglement, TypeAppelLieAuMouvement } from 
  * - D. 1967 art. 62-9 : l'appelant porte la décision de l'administrateur provisoire sur l'échéance dont l'appel accompagne la
  *   copie (premier appel consécutif à la décision) ; le circuit Courrier ne joint pas encore de pièce : avertissement.
  *
- * Décisions de Hugo du 03/11/2026 (registre des décisions juridiques, J30 ; question 21 de la liste) :
+ * Décisions du 03/11/2026 (registre des décisions juridiques, J30 ; question 21 de la liste) :
  * - J30 : la décision d'affectation (date de l'AG et n° de la résolution, confirmée par J42) et l'ordonnance de l'art.
  *   29-14, 2° (juridiction, date, n°) de l'emploi du fonds (EmploiFondsEcheance.affectation) se reçoivent en forme
  *   structurée, aux types de DecaissementFondsTravaux (fonds-travaux.ts), ou en texte libre d'avant J30. Elles se
@@ -153,12 +155,12 @@ import type { FormeEnvoiCourrier, ModeReglement, TypeAppelLieAuMouvement } from 
  *   prélèvement (instructionsHorsPrelevement : virement, à défaut chèque) et avertissement especes_refusees, qui
  *   demande de changer le mode du compte ; l'avis n'est pas bloqué (il précède l'exigibilité, D. 1967 art. 35-2).
  *
- * Décisions de Hugo du 06/11/2026 (registre des décisions juridiques, J42 ; PR #643, suite de J30) :
+ * Décisions du 06/11/2026 (registre des décisions juridiques, J42 ; PR #643, suite de J30) :
  * - J42 : la décision d'affectation de l'AG prend la forme date de l'AG + n° de la résolution, obligatoires ; un texte
  *   libre est refusé pour toute nouvelle saisie. L'interprétation de J30 est confirmée : sa marque de doute est retirée,
  *   comportement inchangé (l'avis reçoit des valeurs enregistrées : un texte libre d'avant J30 reste admis et signalé).
  *
- * Décisions de Hugo du 17/11/2026 (registre des décisions juridiques, J67 : recommandations validées en bloc, et J69 ;
+ * Décisions du 17/11/2026 (registre des décisions juridiques, J67 : recommandations validées en bloc, et J69 ;
  * textes relus sur Légifrance le 17/11/2026) :
  * - J69 (J67, R20 ; modifie J52 pour l'avis d'appel) : l'avis part par voie électronique « à l'adresse communiquée par le
  *   copropriétaire à cet effet », ou par lettre simple à défaut (D. 1967 art. 35-2, dernier al.) ; la demande de voie
@@ -170,7 +172,7 @@ import type { FormeEnvoiCourrier, ModeReglement, TypeAppelLieAuMouvement } from 
  *   notifications, tant qu'aucune adresse n'est donnée ensuite pour les avis ; la lettre simple remplace aussi le
  *   courriel dès qu'un avis revient en erreur à cette adresse (courrielsAvis, anomalie courriel_avis_en_erreur ;
  *   enregistrement des demandes, des envois et des retours : à brancher). J52 reste valable pour les notifications.
- *   L'avis garde la mention de l'art. 64-2 ; avant le 25/12/2025, régime antérieur inchangé. J74 (décision de Hugo du
+ *   L'avis garde la mention de l'art. 64-2 ; avant le 25/12/2025, régime antérieur inchangé. J74 (décision du
  *   18/11/2026) : la renonciation à la voie postale (renonciations) lève la demande à son effet, le lendemain du
  *   huitième jour suivant sa réception (voieDeNotification) ; son adresse sert d'adresse des notifications ;
  * - J67, R97 : pas de prélèvement avant l'exigibilité, même si le mandat le prévoit : la provision est exigible à la date
@@ -179,8 +181,9 @@ import type { FormeEnvoiCourrier, ModeReglement, TypeAppelLieAuMouvement } from 
  *   modalité votée par l'AG déplace l'exigibilité elle-même (art. 14-1, I, al. 2). Blocage avant_exigibilite gardé ;
  * - J67, R98 : provision de l'art. 43, al. 2 (EcheanceAppel.provisionArt43 : budget voté en cours d'exercice) : mention
  *   « provision_art_43 » sur l'avis ; ses postes sont « hors art. 19-2 » (imputation-encaissements.postesDepuisAvis ;
- *   lecture par le contentieux : à brancher après la PR #741) ; sans l'autorisation préalable de l'AG (ou de
- *   l'administrateur provisoire qui en a les pouvoirs), anomalie bloquante « autorisation_art_43_manquante », à confirmer.
+ *   lus par le contentieux : recouvrement.partagerPostesArt19_2, postes-creance.controlerMiseEnDemeure19_2) ; sans
+ *   l'autorisation préalable de l'AG (ou de l'administrateur provisoire qui en a les pouvoirs), anomalie bloquante
+ *   « autorisation_art_43_manquante », à confirmer.
  *   L'ajustement porté par l'avis qui suit le vote du budget n'est pas calculé ici (appels-budget.ts) ;
  * - J67, R99 : administrateurProvisoire est un régime, 29-1 (« ap291 ») ou 47 (« ap47 »). L'art. 64-9 étend les art. 64-1
  *   à 64-4 à celui de l'art. 29-1, pas à l'administrateur provisoire de l'art. 47 : pour lui, les mentions des art. 10 et
@@ -228,17 +231,53 @@ import type { FormeEnvoiCourrier, ModeReglement, TypeAppelLieAuMouvement } from 
  *   cabinet (ReglageTip, creerReglageTip ; enregistrement : à brancher) ; sans lui, le TIP reste signalé sans
  *   instructions. Le remplacement du TIP par le TIPSEPA n'est pas vérifié (à confirmer avec la banque).
  *
- * 🔴 Non établi (questions pour Hugo ou Frédéric) :
+ * Décisions du 30/11/2026 (questions produit, section C.14 ; textes relus sur Légifrance le 02/12/2026) :
+ * - Décision du 30/11/2026 (questions produit, F115) : sous le total, l'avis affiche « financé par le fonds de travaux : …
+ *   (pour information) », hors du total et seulement si l'emploi du fonds est autorisé (libelleEmploiFondsTravaux, champ
+ *   de fusion « appel.emploiFondsTravaux ») ; le montant appelé reste la part non financée par le fonds, comme avant. Le
+ *   plafond par échéance est celui de la résolution d'affectation (montant ou part affectée à l'opération, par tranche :
+ *   EmploiFondsEcheance.plafondResolutionCentimes) ; un réglage du cabinet ne sert qu'à défaut, avec une alerte
+ *   (reglagePlafondEmploiFonds, anomalie plafond_emploi_reglage_cabinet) ; sans l'un ni l'autre, la part du fonds de
+ *   l'opération × le taux de la tranche, comme avant (plafondEmploiFondsRetenu). L. 1965 art. 14-2-1, relu sur Légifrance
+ *   le 02/12/2026 (version en vigueur depuis le 01/01/2023) : l'assemblée peut affecter tout ou partie des sommes du
+ *   fonds, en tenant compte des parties communes spéciales et des clés de répartition ; le texte ne fixe aucun plafond par
+ *   échéance : le plafond est une règle de gestion. 🔵 Déduit, à confirmer : l'avis porte la part entière du fonds retenue
+ *   pour l'échéance, jamais réduite au plafond, car c'est elle qui a servi à calculer le montant appelé ; le plafond ne
+ *   fait que la contrôler : dépassé, l'avis est bloqué (emploi_superieur_au_plafond), ou seulement averti si le plafond
+ *   vient du réglage du cabinet. L'alerte nomme l'acte qui affecte le fonds (résolution, ordonnance du juge ou décision de
+ *   l'administrateur provisoire) ; un emploi refusé n'en produit pas. Forme du réglage, lieu de saisie et contrôle par
+ *   tranche : décision du 02/12/2026, #928 · 4 A, ci-dessous ;
+ * - Décision du 30/11/2026 (questions produit, F117) : modèle de courrier « Copie de la décision de l'administrateur
+ *   provisoire » (gabarits-courrier.ts, copie_decision_administrateur_provisoire) : il reprend la décision (date, numéro
+ *   au registre des décisions), l'ordonnance qui fonde ses pouvoirs, et joint l'avis d'appel. L'avertissement
+ *   decision_a_joindre reste tant que le courrier n'est pas relié à l'avis et disparaît quand il l'est, compte par compte
+ *   (DecisionAdministrateurEcheance.copiesReliees : seul un courrier de ce modèle compte). 🔵 Déduit, à confirmer : le lien
+ *   se fait par compte, non par personne (plusieurs copropriétaires d'un même compte : à traiter avec l'écran). D. 1967
+ *   art. 62-9, relu sur Légifrance le 02/12/2026 (en vigueur depuis le 04/06/2004) : « L'administrateur provisoire adresse
+ *   copie aux copropriétaires de la ou des décisions prises et joint, s'il y a lieu, l'appel de fonds correspondant » ; art.
+ *   62-8 : ses décisions sont mentionnées, à leur date, sur le registre des décisions (le texte ne parle pas de numéro :
+ *   c'est celui que le cabinet porte au registre). Enregistrement du lien et écran : à brancher.
+ *
+ * Décision du 02/12/2026 (page « Décisions du 30/11 », point #928 · 4, réponse A du référent métier) :
+ * - Décision du 02/12/2026, #928 · 4 A : « Réglage du cabinet en euros ; plafond de l'acte saisi sur l'opération de
+ *   travaux ; total de la tranche contrôlé au même moment. » Le réglage du cabinet est un montant en euros par tranche
+ *   (ReglagePlafondEmploiFonds.plafondParTrancheCentimes, creerReglagePlafondEmploiFonds), enregistré dans la table
+ *   « cabinets » (db/comptes-bancaires.ts), qu'aucun écran ne saisit pour l'instant (décision du 09/12/2026, #988 · c1 A :
+ *   son champ revient avec l'écran de l'opération de travaux) ; le plafond fixé par l'acte se saisit sur l'opération
+ *   de travaux, tranche par tranche (travaux-operations.ts, TrancheAppel.plafondEmploiFondsCentimes, saisirPlafondEmploiFondsTranche), et arrive sur chaque échéance de la tranche
+ *   (plafondResolutionCentimes). Au même moment que le contrôle d'avant, à l'établissement de l'avis, le total de la
+ *   tranche, toutes ses échéances, toutes clés confondues (EmploiFondsEcheance.tranche), est comparé au plafond, même
+ *   quand l'avis n'appelle qu'une partie de ses échéances ; les alertes du plafond sont données une fois par tranche.
+ *   Sans tranche décrite, l'échéance seule, comme avant. Le sens des messages ne change pas ; pour une tranche de
+ *   plusieurs clés, le dépassement nomme la part de la tranche, « toutes clés confondues ». Aucun appelant ne passe encore
+ *   les emplois du fonds à l'avis (appels-vue.ts) : à brancher avec l'enregistrement des opérations de travaux.
+ *
+ * 🔴 Non établi (questions pour le référent métier ou Frédéric) :
  * - pré-notification de 14 jours calendaires, séquence FRST facultative depuis 2016, caducité d'un mandat inutilisé
  *   36 mois : règles du recueil EPC SDD Core 2025 (§ 4.3 et PT-04.02 ; historique des versions, v9.3 de 2016 ; § 4.2),
  *   pas des textes de loi ; v1.1 et v1.2 non lues ;
- * - « L'emploi du fonds de travaux figure-t-il sur l'avis pour information, hors du total (VitFix), ou en déduction du
- *   montant appelé ? Le plafond par échéance vient-il de la résolution d'affectation ou d'un réglage du cabinet ? »
- *   (VitFix : part du fonds de l'opération × taux de la tranche, emploisFondsTravauxDesTranches) ;
  * - « Le reste hors prélèvement et l'appel d'un compte en contentieux se règlent-ils par virement, ou selon le mode
  *   "Encaissement" (« Hors budget ») de l'onglet Banque ? » (VitFix : virement, à défaut chèque) ;
- * - « Copie des décisions de l'administrateur provisoire (art. 62-9) : faut-il un gabarit de courrier propre, auquel
- *   l'avis serait joint ? » (VitFix : avertissement « decision_a_joindre ») ;
  * - « Mandat jamais utilisé : la caducité de 36 mois court-elle de sa signature ? » (VitFix : non contrôlée) ;
  * - plafond d'emploi par lot (part du fonds attachée au lot, point 20) : non fait.
  */
@@ -298,7 +337,20 @@ export interface ReglementCompte {
  */
 export interface EmploiFondsEcheance {
   echeanceId: string
+  /** Part du fonds de l'opération retenue pour l'échéance (part du fonds × taux de la tranche) : le plafond d'avant F115. */
   plafondCentimes: number
+  /**
+   * Décision du 30/11/2026 (questions produit, F115) : plafond de la tranche de l'échéance lu sur la résolution
+   * d'affectation (montant ou part affectée à l'opération, par tranche), ou sur l'ordonnance ou la décision de
+   * l'administrateur provisoire qui en tient lieu, saisi sur l'opération de travaux (décision du 02/12/2026, #928 · 4 A) ;
+   * absent ou null : l'acte ne le fixe pas, ou il n'est pas saisi (réglage du cabinet à défaut, sinon la part ci-dessus).
+   */
+  plafondResolutionCentimes?: number | null
+  /**
+   * Décision du 02/12/2026, #928 · 4 A : tranche de l'échéance, toutes clés confondues, dont le total se compare au
+   * plafond ; absente ou null : l'échéance est seule dans sa tranche (comportement d'avant).
+   */
+  tranche?: TrancheEmploiFonds | null
   affectation: {
     objet: ObjetDecaissementFondsTravaux
     decisionAg?: DecaissementFondsTravaux['decisionAg']
@@ -306,11 +358,45 @@ export interface EmploiFondsEcheance {
   }
 }
 
+/**
+ * Décision du 02/12/2026, #928 · 4 A : tranche d'appel d'une opération de travaux, une échéance par clé
+ * (travaux-operations.ts). Toutes ses échéances la décrivent de la même façon, qu'elles soient ou non dans l'avis.
+ */
+export interface TrancheEmploiFonds {
+  /** Identifiant de la tranche dans son syndicat (« <n° d'opération>-T<rang> »). */
+  id: string
+  /** Échéances de la tranche qui emploient le fonds, une par clé. */
+  echeanceIds: readonly string[]
+  /** Part du fonds de la tranche, toutes clés confondues : la somme des parts de ses échéances. */
+  partFondsCentimes: number
+}
+
 export interface EmploiFondsCompte {
   echeanceId: string
   lotId: string
   cle: string
   centimes: number
+}
+
+/** Décision du 30/11/2026 (questions produit, F115) : d'où vient le plafond d'emploi du fonds retenu pour une échéance. */
+export type SourcePlafondEmploiFonds = 'resolution_affectation' | 'reglage_cabinet' | 'part_operation'
+
+/**
+ * Décision du 30/11/2026 (questions produit, F115) — réglage du cabinet, facultatif : plafond d'emploi du fonds de travaux,
+ * qui ne sert qu'à défaut de plafond lu sur la résolution d'affectation, avec une alerte. Forme : décision du 02/12/2026,
+ * #928 · 4 A, un montant en euros par tranche (creerReglagePlafondEmploiFonds), enregistré dans la table « cabinets »
+ * (db/comptes-bancaires.ts).
+ */
+export interface ReglagePlafondEmploiFonds {
+  plafondParTrancheCentimes: number
+}
+
+/** Décision du 30/11/2026 (questions produit, F115) : plafond retenu pour une tranche ; il contrôle la part du fonds. */
+export interface PlafondEmploiFondsRetenu {
+  plafondCentimes: number
+  source: SourcePlafondEmploiFonds
+  /** Part du fonds retenue pour la tranche (l'échéance seule, sans tranche décrite) au-delà du plafond ; 0 : dans le plafond. */
+  depassementCentimes: number
 }
 
 /** Ligne de la grille « Fonds appelés » de Gestéam. */
@@ -451,6 +537,8 @@ export type CodeAnomalieAvis =
   | 'emploi_fonds_non_autorise'
   | 'emploi_fonds_forme_incomplete'
   | 'emploi_superieur_au_fonds'
+  | 'plafond_emploi_reglage_cabinet'
+  | 'emploi_superieur_au_plafond'
   | 'sous_montant_bloque'
   | 'cotisation_a_virer'
   | 'autorisation_art_43_manquante'
@@ -492,6 +580,11 @@ export interface ContenuAvisCompte {
   /** Information : la part du fonds de travaux employée, hors du total appelé. */
   emploiFondsTravaux: EmploiFondsCompte[]
   emploiFondsTravauxCentimes: number
+  /**
+   * Décision du 30/11/2026 (questions produit, F115) : « financé par le fonds de travaux : … (pour information) », à
+   * afficher sous le total, hors du total ; null si rien n'est financé par le fonds, ou si son emploi n'est pas autorisé.
+   */
+  libelleEmploiFondsTravaux: string | null
   totalAppeleCentimes: number
   soldeAnterieurCentimes: number
   totalAPayerCentimes: number
@@ -512,11 +605,29 @@ export interface ContenuAvisAppel {
 /** Régime de l'administrateur provisoire (fondements.ts) : L. 1965 art. 29-1 ou D. 1967 art. 47 (J67, R99). */
 export type RegimeAdministrateurProvisoire = Extract<Regime, 'ap291' | 'ap47'>
 
+/**
+ * Décision du 30/11/2026 (questions produit, F117) : courrier « Copie de la décision de l'administrateur provisoire » d'un
+ * compte, relié à l'avis. L'art. 62-9 veut la copie adressée « aux copropriétaires » : la lettre d'un compte ne vaut que
+ * pour lui.
+ */
+export interface CopieDecisionReliee {
+  compteId: string
+  /** Vide : pas de lien. */
+  courrierId: string
+  /** Modèle du courrier : seul copie_decision_administrateur_provisoire vaut lien. */
+  gabarit: CleGabaritCourrier
+}
+
 /** Décision de l'administrateur provisoire qui fonde l'appel d'une échéance (L. 1965 art. 29-1, I, al. 2 ; D. 1967 art. 62-9). */
 export interface DecisionAdministrateurEcheance {
   echeanceId: string
   /** Référence de la décision, dont la copie accompagne l'avis. */
   decision: string
+  /**
+   * Décision du 30/11/2026 (questions produit, F117) : copies de la décision reliées à l'avis, compte par compte ; pour un
+   * compte sans copie reliée, l'avertissement decision_a_joindre reste.
+   */
+  copiesReliees?: readonly CopieDecisionReliee[]
 }
 
 export interface OptionsContenuAvis {
@@ -541,6 +652,11 @@ export interface OptionsContenuAvis {
   /** Date du débit, portée sur l'avis (pré-notification) et reprise par le fichier de prélèvement. */
   datePrelevement?: string | null
   emploisFonds?: EmploiFondsEcheance[]
+  /**
+   * Décision du 30/11/2026 (questions produit, F115) : réglage du cabinet, qui ne sert qu'à défaut de plafond lu sur la
+   * résolution d'affectation, avec une alerte ; absent ou null : sans réglage.
+   */
+  reglagePlafondEmploiFonds?: ReglagePlafondEmploiFonds | null
   /** Solde du fonds de travaux avant emploi ; absent : non contrôlé. */
   soldeFondsCentimes?: number | null
   reglagesFonds?: ReglagesFondsTravaux | null
@@ -779,6 +895,20 @@ function decisionsParEcheance(options: OptionsContenuAvis, echeances: Map<string
   return parEcheance
 }
 
+const GABARIT_COPIE_DECISION: CleGabaritCourrier = 'copie_decision_administrateur_provisoire'
+
+/**
+ * Décision du 30/11/2026 (questions produit, F117) : par échéance, les comptes dont le courrier « Copie de la décision de
+ * l'administrateur provisoire » est relié à l'avis ; pour eux, plus de « décision à joindre ».
+ */
+const comptesAvecCopieReliee = (options: OptionsContenuAvis): ReadonlyMap<string, ReadonlySet<string>> =>
+  new Map(
+    (options.decisionsAdministrateur ?? []).map((d) => [
+      d.echeanceId,
+      new Set((d.copiesReliees ?? []).filter((c) => c.gabarit === GABARIT_COPIE_DECISION && c.courrierId.trim()).map((c) => c.compteId)),
+    ]),
+  )
+
 /** Décisions qui fondent les lignes dues du compte, sans doublon. */
 const decisionsDuCompte = (lignes: LigneContenuAvis[], parEcheance: Map<string, string>): string[] => [
   ...new Set(lignes.flatMap((l) => parEcheance.get(l.echeanceId) ?? [])),
@@ -828,11 +958,118 @@ function controlerEmploi(emploi: EmploiFondsEcheance, echeance: EcheanceAppel): 
   return []
 }
 
-/** Plafond réparti sur la clé de la dépense (art. 14-2-1, I, al. 7), rattaché aux comptes par les lignes de l'avis. */
-function ventilerUnEmploi(avis: AvisAppels, echeance: EcheanceAppel, plafondCentimes: number, cles: CleRepartition[]) {
+const estPlafondValide = (centimes: unknown): centimes is number => Number.isInteger(centimes) && (centimes as number) >= 0
+
+/** Acte qui affecte le fonds à la dépense, nommé dans les messages : ordonnance du juge, décision de l'administrateur provisoire, sinon résolution. */
+function acteDAffectation({ affectation }: EmploiFondsEcheance): string {
+  if (AFFECTATION_FONDS_TRAVAUX[affectation.objet].base === 'autorisation_juge') return "l'ordonnance du juge"
+  return estDecisionAdministrateurProvisoire(affectation.decisionAg) ? "la décision de l'administrateur provisoire" : "la résolution d'affectation"
+}
+
+const MESSAGE_REGLAGE_INVALIDE = (valeur: unknown): string =>
+  `Plafond d'emploi du fonds de travaux : réglage du cabinet invalide (${String(valeur)}), centimes entiers positifs ou nuls attendus.`
+
+/**
+ * Décision du 02/12/2026, #928 · 4 A — réglage du cabinet : un montant en euros par tranche, en centimes entiers, positif
+ * ou nul ; refuse tout autre montant.
+ */
+export function creerReglagePlafondEmploiFonds(plafondParTrancheCentimes: number): ReglagePlafondEmploiFonds {
+  if (!estPlafondValide(plafondParTrancheCentimes)) throw new Error(MESSAGE_REGLAGE_INVALIDE(plafondParTrancheCentimes))
+  return { plafondParTrancheCentimes }
+}
+
+/**
+ * Décision du 02/12/2026, #928 · 4 A : part du fonds comparée au plafond, celle de la tranche, toutes clés confondues ;
+ * sans tranche décrite, celle de l'échéance (comme avant). Refuse une tranche qui ne compte pas l'échéance, ou dont la
+ * part n'est pas en centimes entiers au moins égaux à la part de l'échéance.
+ */
+function partComparee(emploi: EmploiFondsEcheance): number {
+  const { tranche, echeanceId, plafondCentimes } = emploi
+  if (!tranche) return plafondCentimes
+  if (!tranche.echeanceIds.includes(echeanceId))
+    throw new Error(`Emploi du fonds de travaux : « ${echeanceId} » n'est pas une échéance de la tranche « ${tranche.id} ».`)
+  if (!Number.isInteger(tranche.partFondsCentimes) || tranche.partFondsCentimes < plafondCentimes)
+    throw new Error(
+      `Emploi du fonds de travaux sur « ${echeanceId} », tranche « ${tranche.id} » : part du fonds de la tranche invalide (${tranche.partFondsCentimes}), centimes entiers au moins égaux à la part de l'échéance (${plafondCentimes}) attendus.`,
+    )
+  return tranche.partFondsCentimes
+}
+
+/** La tranche réunit plusieurs échéances (plusieurs clés) : les messages parlent alors de la tranche. */
+const trancheDePlusieursEcheances = (emploi: EmploiFondsEcheance): boolean => (emploi.tranche?.echeanceIds.length ?? 1) > 1
+
+/**
+ * Décision du 30/11/2026 (questions produit, F115) — plafond d'emploi du fonds de travaux d'une tranche : celui lu sur la
+ * résolution d'affectation d'abord (ou sur l'acte qui en tient lieu) ; à défaut, le réglage du cabinet ; sans l'un ni
+ * l'autre, la part du fonds de l'opération pour la tranche, comme avant. Décision du 02/12/2026, #928 · 4 A : le
+ * dépassement se compte sur la part de la tranche, toutes clés confondues (partComparee). Refuse un plafond qui n'est pas
+ * en centimes entiers, positif ou nul.
+ */
+export function plafondEmploiFondsRetenu(emploi: EmploiFondsEcheance, reglage: ReglagePlafondEmploiFonds | null = null): PlafondEmploiFondsRetenu {
+  const part = partComparee(emploi)
+  const retenir = (plafondCentimes: number, source: SourcePlafondEmploiFonds): PlafondEmploiFondsRetenu => ({
+    plafondCentimes,
+    source,
+    depassementCentimes: Math.max(0, part - plafondCentimes),
+  })
+  const lu = emploi.plafondResolutionCentimes
+  if (lu !== null && lu !== undefined) {
+    if (!estPlafondValide(lu))
+      throw new Error(`Emploi du fonds de travaux sur « ${emploi.echeanceId} » : plafond de ${acteDAffectation(emploi)} invalide (${lu}), centimes entiers positifs ou nuls attendus.`)
+    return retenir(lu, 'resolution_affectation')
+  }
+  if (!reglage) return retenir(part, 'part_operation')
+  return retenir(creerReglagePlafondEmploiFonds(reglage.plafondParTrancheCentimes).plafondParTrancheCentimes, 'reglage_cabinet')
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F115) : alerte quand le plafond vient du réglage du cabinet ; part du fonds
+ * au-delà du plafond : bloquant pour le plafond d'une résolution ou de l'acte qui en tient lieu (décision du 02/12/2026,
+ * point #928 · 3 A), avertissement pour un réglage. L'avis porte dans tous les cas la part entière : c'est elle que le
+ * fonds finance. Les deux messages disent ce qu'il faut corriger, sans référence à la décision (décision du 03/12/2026,
+ * point #928 · c4 B). Décision du 02/12/2026, #928 · 4 A : une seule fois par tranche ; pour une tranche de plusieurs
+ * clés, le dépassement nomme la part de la tranche, « toutes clés confondues ».
+ */
+function anomaliesPlafondEmploi(echeance: EcheanceAppel, emploi: EmploiFondsEcheance, retenu: PlafondEmploiFondsRetenu): AnomalieAvis[] {
+  const duReglage = retenu.source === 'reglage_cabinet'
+  const acte = acteDAffectation(emploi)
+  const origine = duReglage ? 'du réglage du cabinet' : `de ${acte}`
+  const part = partComparee(emploi)
+  const portee = trancheDePlusieursEcheances(emploi) ? `pour cette tranche (${eur(part)}, toutes clés confondues)` : `pour cette échéance (${eur(part)})`
+  const anomalies: AnomalieAvis[] = []
+  if (duReglage)
+    anomalies.push(
+      anomalie(
+        'plafond_emploi_reglage_cabinet',
+        'avertissement',
+        `${echeance.libelle} : plafond d'emploi du fonds de travaux pris sur le réglage du cabinet (${eur(retenu.plafondCentimes)}), faute de plafond lu sur ${acte} : l'y lire et le saisir.`,
+      ),
+    )
+  if (retenu.depassementCentimes > 0)
+    anomalies.push(
+      anomalie(
+        'emploi_superieur_au_plafond',
+        duReglage ? 'avertissement' : 'bloquant',
+        `${echeance.libelle} : la part du fonds de travaux retenue ${portee} dépasse le plafond ${origine} (${eur(retenu.plafondCentimes)}) : l'avis porte la part entière, avec laquelle le montant appelé a été calculé ; corriger la part du fonds de l'opération ou le plafond.`,
+      ),
+    )
+  return anomalies
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F115) : total financé par le fonds pour le compte et son libellé, à afficher
+ * sous le total, hors du total ; rien n'est ventilé pour un emploi non autorisé, le libellé est alors absent.
+ */
+function informationEmploiFonds(emplois: EmploiFondsCompte[]): Pick<ContenuAvisCompte, 'emploiFondsTravauxCentimes' | 'libelleEmploiFondsTravaux'> {
+  const total = emplois.reduce((s, e) => s + e.centimes, 0)
+  return { emploiFondsTravauxCentimes: total, libelleEmploiFondsTravaux: total > 0 ? `financé par le fonds de travaux : ${eur(total)} (pour information)` : null }
+}
+
+/** Part du fonds répartie sur la clé de la dépense (art. 14-2-1, I, al. 7), rattachée aux comptes par les lignes de l'avis. */
+function ventilerUnEmploi(avis: AvisAppels, echeance: EcheanceAppel, partCentimes: number, cles: CleRepartition[]) {
   const cle = cles.find((c) => c.id === echeance.cleId)
   if (!cle) throw new Error(`Clé « ${echeance.cleId} » de l'échéance « ${echeance.id} » absente des clés fournies.`)
-  return repartir(plafondCentimes, cle)
+  return repartir(partCentimes, cle)
     .filter((part) => part.centimes > 0)
     .map((part) => ({
       compteId: compteDuLot(avis, echeance.id, part.lotId),
@@ -851,6 +1088,32 @@ function anomaliesSoldeFonds(options: OptionsContenuAvis, totalCentimes: number)
   return anomalies
 }
 
+/** Même tranche, même description : part du fonds, échéances et plafond de l'acte. */
+const memeDescriptionDeTranche = (a: EmploiFondsEcheance, b: EmploiFondsEcheance): boolean =>
+  a.tranche?.partFondsCentimes === b.tranche?.partFondsCentimes &&
+  [...(a.tranche?.echeanceIds ?? [])].sort((x, y) => x.localeCompare(y)).join('\n') ===
+    [...(b.tranche?.echeanceIds ?? [])].sort((x, y) => x.localeCompare(y)).join('\n') &&
+  (a.plafondResolutionCentimes ?? null) === (b.plafondResolutionCentimes ?? null)
+
+/**
+ * Décision du 02/12/2026, #928 · 4 A : la tranche de l'emploi a-t-elle déjà été contrôlée dans cet avis ? Les alertes du
+ * plafond se donnent une fois par tranche (sans tranche décrite, l'échéance seule, chaque fois). Refuse une tranche décrite
+ * autrement par deux de ses échéances.
+ */
+function dejaControlee(tranches: Map<string, EmploiFondsEcheance>, emploi: EmploiFondsEcheance): boolean {
+  if (!emploi.tranche) return false
+  const premier = tranches.get(emploi.tranche.id)
+  if (!premier) {
+    tranches.set(emploi.tranche.id, emploi)
+    return false
+  }
+  if (!memeDescriptionDeTranche(premier, emploi))
+    throw new Error(
+      `Emploi du fonds de travaux : tranche « ${emploi.tranche.id} » décrite autrement sur ses échéances « ${premier.echeanceId} » et « ${emploi.echeanceId} » (part du fonds, échéances ou plafond de l'acte).`,
+    )
+  return true
+}
+
 function ventilerEmploisFonds(
   avis: AvisAppels,
   echeances: Map<string, EcheanceAppel>,
@@ -859,13 +1122,20 @@ function ventilerEmploisFonds(
   const parCompte = new Map<string, EmploiFondsCompte[]>()
   const anomalies: AnomalieAvis[] = []
   const vus = new Set<string>()
+  /** Décision du 02/12/2026, #928 · 4 A : première échéance de chaque tranche contrôlée, qui porte les alertes de la tranche. */
+  const tranchesControlees = new Map<string, EmploiFondsEcheance>()
   let totalCentimes = 0
   for (const emploi of options.emploisFonds ?? []) {
     if (vus.has(emploi.echeanceId)) throw new Error(`Emploi du fonds de travaux en double sur l'échéance « ${emploi.echeanceId} ».`)
     vus.add(emploi.echeanceId)
     const echeance = echeanceDe(echeances, emploi.echeanceId)
-    anomalies.push(...controlerEmploi(emploi, echeance))
+    const controle = controlerEmploi(emploi, echeance)
+    const retenu = plafondEmploiFondsRetenu(emploi, options.reglagePlafondEmploiFonds ?? null)
+    anomalies.push(...controle)
     totalCentimes += emploi.plafondCentimes
+    // Décision du 30/11/2026 (questions produit, F115) : ni information ni alerte de plafond si l'emploi du fonds n'est pas autorisé.
+    if (controle.some((a) => a.code === 'emploi_fonds_non_autorise')) continue
+    if (!dejaControlee(tranchesControlees, emploi)) anomalies.push(...anomaliesPlafondEmploi(echeance, emploi, retenu))
     for (const { compteId, emploi: part } of ventilerUnEmploi(avis, echeance, emploi.plafondCentimes, options.cles))
       parCompte.set(compteId, [...(parCompte.get(compteId) ?? []), part])
   }
@@ -1202,6 +1472,8 @@ interface ContexteAvis {
   emplois: Map<string, EmploiFondsCompte[]>
   /** Référence de la décision de l'administrateur provisoire par échéance (D. 1967 art. 62-9). */
   decisions: Map<string, string>
+  /** Décision du 30/11/2026 (questions produit, F117) : par échéance, les comptes dont la copie de la décision est reliée à l'avis. */
+  copiesReliees: ReadonlyMap<string, ReadonlySet<string>>
   /** Décision du 20/11/2026 (partie C, F108) : échéances à 0 € appelées sans écriture, pour information ; null : aucune. */
   mentionSansEcriture: MentionAvis | null
 }
@@ -1270,6 +1542,7 @@ function contenuDuCompte(avisCompte: AvisCompte, ctx: ContexteAvis): ContenuAvis
   const emploiFondsTravaux = ctx.emplois.get(compte.id) ?? []
   const souscriptionFondsTravauxCentimes = totalNature(lignes, 'fonds_travaux')
   const decisions = decisionsDuCompte(lignes, ctx.decisions)
+  const decisionsAJoindre = decisionsDuCompte(lignes.filter((l) => !ctx.copiesReliees.get(l.echeanceId)?.has(compte.id)), ctx.decisions)
   const reglement = reglementDuCompte({ compteId: compte.id, numeroCompte, lignes, totalAPayerCentimes: avisCompte.totalAPayerCentimes }, options)
   return {
     compteId: compte.id,
@@ -1285,20 +1558,27 @@ function contenuDuCompte(avisCompte: AvisCompte, ctx: ContexteAvis): ContenuAvis
     travauxCentimes: totalNature(lignes, 'travaux'),
     souscriptionFondsTravauxCentimes,
     emploiFondsTravaux,
-    emploiFondsTravauxCentimes: emploiFondsTravaux.reduce((s, e) => s + e.centimes, 0),
+    ...informationEmploiFonds(emploiFondsTravaux),
     totalAppeleCentimes: avisCompte.totalAppeleCentimes,
     soldeAnterieurCentimes: avisCompte.soldeAnterieurCentimes,
     totalAPayerCentimes: avisCompte.totalAPayerCentimes,
     modeReglement: reglement.mode,
     instructions: reglement.instructions,
     mentions: mentionsDuCompte(lignes, reglement.instructions, decisions, ctx),
-    anomalies: [...anomaliesCalendrier(options.dateEmission, exigibilites), ...anomaliesDecisions(decisions), ...reglement.anomalies],
+    anomalies: [...anomaliesCalendrier(options.dateEmission, exigibilites), ...anomaliesDecisions(decisionsAJoindre), ...reglement.anomalies],
   }
 }
 
 /** Virement donné par l'avis d'un compte : son mode de règlement, ou le reste hors prélèvement. */
 const donneUnVirement = (c: ContenuAvisCompte): boolean =>
   c.instructions?.mode === 'Virement' || (c.instructions?.mode === 'Prélèvement' && c.instructions.horsPrelevement.mode === 'Virement')
+
+/**
+ * Phrase de l'intitulé exact enregistré du compte (décision du 26/11/2026, #828 q3) ; vide quand il n'est pas renseigné.
+ * Espace insécable après le guillemet ouvrant : il ne reste pas seul en bout de ligne (décision du 03/12/2026, #916 point 3).
+ */
+const intituleEnregistre = (compte: CompteEncaissement): string =>
+  compte.designe && compte.intitule ? ` Intitulé exact enregistré pour ce compte : «\u00A0${compte.intitule} ».` : ''
 
 /**
  * ap-03 : compte qui reçoit les règlements non désigné (bloquant), ou bénéficiaire du virement à vérifier (avertissement :
@@ -1312,7 +1592,7 @@ function anomaliesDuCompteDEncaissement(compte: CompteEncaissement, parCompte: C
     anomalie(
       'beneficiaire_a_verifier',
       'avertissement',
-      `Virement au ${libelleDEncaissement(compte)} : l'avis nomme le syndicat comme bénéficiaire, alors que le titulaire de ce compte n'est pas établi comme le syndicat ; vérifier l'intitulé exact du compte avant la diffusion (vérification du nom du bénéficiaire par la banque du payeur).`,
+      `Virement au ${libelleDEncaissement(compte)} : l'avis nomme le syndicat comme bénéficiaire, alors que le titulaire de ce compte n'est pas établi comme le syndicat ; vérifier l'intitulé exact du compte avant la diffusion (vérification du nom du bénéficiaire par la banque du payeur).${intituleEnregistre(compte)}`,
       FONDEMENT_VERIFICATION_BENEFICIAIRE,
     ),
   ]
@@ -1359,6 +1639,7 @@ export function contenuAvisAppel(avis: AvisAppels, options: OptionsContenuAvis):
     postes: postesDepuisAvis(avis, options.cles),
     emplois: emplois.parCompte,
     decisions: decisionsParEcheance(options, echeances),
+    copiesReliees: comptesAvecCopieReliee(options),
     mentionSansEcriture: mentionEcheancesSansEcriture(options),
   }
   const parCompte = avis.parCompte.map((a) => contenuDuCompte(a, contexte))
@@ -1598,7 +1879,7 @@ const texteAdresse = (a: AdresseDatee): string => [...a.lignes, `${a.codePostal}
 const texteLignes = (lignes: LigneContenuAvis[]): string =>
   lignes
     .map((l) => {
-      const taux = l.tantiemes ? ` (${l.tantiemes.lot}/${l.tantiemes.total})` : ''
+      const taux = l.tantiemes ? ` (${formatNombre(l.tantiemes.lot)}/${formatNombre(l.tantiemes.total)})` : ''
       const base = l.baseCentimes === null ? '' : ` — base ${eur(l.baseCentimes)}`
       return `${l.typeAppel ?? l.nature} — ${l.libelle}${base} — clé ${l.cle ?? '·'}${taux} — quote-part ${eur(l.quotePartCentimes)}`
     })
@@ -1646,6 +1927,7 @@ function valeursFusionAvis(compte: ContenuAvisCompte, destinataire: { nom: strin
     'appel.totalAPayerCentimes': compte.totalAPayerCentimes,
     'appel.souscriptionFondsTravauxCentimes': compte.souscriptionFondsTravauxCentimes,
     'appel.emploiFondsTravauxCentimes': compte.emploiFondsTravauxCentimes,
+    'appel.emploiFondsTravaux': compte.libelleEmploiFondsTravaux,
     'reglement.mode': compte.modeReglement,
     'reglement.instructions': texteInstructions(compte.instructions),
     'mention.voiePostale': texteMention(compte, 'voie_postale'),

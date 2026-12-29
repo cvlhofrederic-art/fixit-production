@@ -9,6 +9,8 @@ export interface MessageFilCourriel {
 export interface CourrielAlfredo {
   id: string
   from: string
+  /** Expéditeur collectif (conseil syndical…) : ce n'est pas le nom d'une personne, il n'est pas remplacé avant l'envoi à l'IA. */
+  collectif?: boolean
   init: string
   email: string
   copro: string
@@ -38,12 +40,12 @@ export const DEMO_COURRIELS_ALFREDO: CourrielAlfredo[] = [
       {
         who: 'them',
         when: "Aujourd'hui 09:14",
-        text: "Bonjour, je viens de recevoir l'appel de régularisation des charges 2025 de 340 €. Pourriez-vous me détailler ce qui justifie ce complément ? Je n'ai pas eu connaissance de dépenses exceptionnelles. Cordialement, Hélène Dubois — lot 14.",
+        text: "Bonjour, je viens de recevoir l'appel de régularisation des charges 2025 de 340\u00A0€. Pourriez-vous me détailler ce qui justifie ce complément ? Je n'ai pas eu connaissance de dépenses exceptionnelles. Cordialement, Hélène Dubois — lot 14.",
       },
     ],
     draft: `Madame Dubois,
 
-Je fais suite à votre message. La régularisation de 340 € correspond à l'écart entre les provisions appelées en 2025 et les charges réelles arrêtées lors de la reddition de comptes : pour l'essentiel le surcoût de chauffage collectif (+1 800 € sur l'immeuble) et la remise en état de la VMC. Le décompte individuel par tantièmes est joint au présent courrier.
+Je fais suite à votre message. La régularisation de 340\u00A0€ correspond à l'écart entre les provisions appelées en 2025 et les charges réelles arrêtées lors de la reddition de comptes : pour l'essentiel le surcoût de chauffage collectif (+1\u00A0800\u00A0€ sur l'immeuble) et la remise en état de la VMC. Le décompte individuel par tantièmes est joint au présent courrier.
 
 Je reste à votre disposition pour tout complément.
 
@@ -137,6 +139,7 @@ Le syndic judiciaire — Cabinet Delaunay`,
   {
     id: 'e5',
     from: 'Conseil syndical',
+    collectif: true,
     init: 'CS',
     email: 'cs.tilleuls@gmail.com',
     copro: 'Copropriété Les Tilleuls',
@@ -154,7 +157,7 @@ Le syndic judiciaire — Cabinet Delaunay`,
     ],
     draft: `Mesdames, Messieurs les membres du conseil syndical,
 
-À ce jour, la dette fournisseurs a été ramenée de 51 000 € à 34 800 €. Trois mises en demeure ont été adressées aux copropriétaires les plus débiteurs et un plan d'apurement sur 18 mois est proposé. Je présenterai un état détaillé lors de l'assemblée du 8 juillet, accompagné du rapport déposé au tribunal.
+À ce jour, la dette fournisseurs a été ramenée de 51\u00A0000\u00A0€ à 34\u00A0800\u00A0€. Trois mises en demeure ont été adressées aux copropriétaires les plus débiteurs et un plan d'apurement sur 18 mois est proposé. Je présenterai un état détaillé lors de l'assemblée du 8 juillet, accompagné du rapport déposé au tribunal.
 
 Bien à vous,
 Le syndic judiciaire — Cabinet Delaunay`,

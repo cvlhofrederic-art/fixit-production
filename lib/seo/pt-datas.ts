@@ -150,6 +150,144 @@ export const DATA_ZONA_DISTRITOS = '2026-10-28'
  */
 export const DATA_LIGACOES_AGUEDA_TELHADOS = '2026-10-28'
 
+/**
+ * Page ville d'Águeda (/pt/cidade/agueda/) : sections « Desafios de construção » et « Freguesias » réécrites avec des faits
+ * sourcés et des lieux vérifiés dans la base géographique du concelho (data/seo/agueda-localidades.json, demande du
+ * propriétaire du 06/12/2026). Date de cette seule page : ses pages métier x ville et de concelho ne changent pas (la
+ * correction « Gandra » → « Gândara » de la page limpeza de terrenos est orthographique : la ficha de la Câmara écrit
+ * « Gandra », sa page « Lugares », les CTT et la Wikipédia « Gândara »). Jour de la mise en production, consigné dans
+ * docs/seo/journal-pt.md ; `contentUpdatedAt` de la ville (lib/data/seo-pages-data.ts) porte la même date (test).
+ */
+export const DATA_CIDADE_AGUEDA_LOCALIDADES = '2026-12-07'
+
+/**
+ * Concelho de Ponte de Lima (distrito de Viana do Castelo) ajouté à la grille le 06/12/2026, à la demande du propriétaire
+ * (« tout ce qu'on fait sur Porto ») : 23e ville de CITIES. Pages datées de ce jour, et seulement elles :
+ * - les 21 pages métier x ville de Ponte de Lima et sa page ville (nouvelles) ;
+ * - les pages qui listent toutes les villes de la grille, et gagnent donc un lien : les 21 hubs métier et /pt/cidade/ ;
+ * - les pages statiques qui lient les villes ou disent la zone de la grille (lib/sitemap-pt-pages.ts, PAGINAS_ZONA_GRELHA) :
+ *   /pt/, /pt/servicos/, /pt/perto-de-mim/, /pt/urgencia/, /pt/mapa-do-site/, /pt/sobre/, /pt/torne-se-parceiro/,
+ *   /pt/como-funciona/, /pt/condominio/, /pt/contacto/ ;
+ * - les trois pages de district, dont la zone s'étend au concelho (pastille, introduction, « Onde trabalhamos »,
+ *   areaServed) : champ `dataModificacaoZona` de lib/data/pt-servicos-distrito.ts. Leur champ `dataModificacao` (textes
+ *   repris par les pages concelho) ne change pas : ces pages disent aussi la zone depuis la PR #972, mais aucune n'est
+ *   ouverte (local-proof.json, chantiers vides), et une page qui s'ouvrira portera la date de sa relecture, plus récente.
+ * Les pages de la grille des autres villes et les pages concelho ne changent pas (leurs liens et leurs ancres restent les
+ * mêmes) ; les articles de blog non plus (seul le texte d'appel commun du gabarit dit la zone, leur contenu ne change pas).
+ * Jour de la mise en production (fusion dans la nuit du 06 au 07/12/2026, après #967, #970 et #969) ; ne plus l'avancer.
+ */
+export const DATA_PONTE_DE_LIMA = '2026-12-07'
+
+/**
+ * Distrito de Viana do Castelo, à la demande du propriétaire du 15/12/2026 (fichier « Viana_do_Castelo_villages_lieux-dits » :
+ * les neuf autres concelhos du distrito, Ponte de Lima déjà fait) : tout le distrito entre dans la zone de l'équipe, et le
+ * concelho de Viana do Castelo, capitale du distrito, entre dans la grille (24e ville de CITIES). Pages datées de ce jour,
+ * et seulement elles :
+ * - les 21 pages métier x ville de Viana do Castelo et sa page ville (nouvelles) ;
+ * - les trois pages de district, dont le H1, le résumé, l'introduction, la pastille, « Onde trabalhamos » et `areaServed`
+ *   disent désormais quatre distritos (champ `dataModificacaoZona`) ; leur titre reste celui qui est indexé (« Porto, Braga e
+ *   Aveiro » : avec Viana do Castelo, il dépasserait 65 caractères) ;
+ * - les pages qui affichent leur résumé ou leur zone (champ `dataLigacoes`) : pages ville des distritos couverts, hubs des
+ *   metiersLigados, /pt/servicos/, /pt/mapa-do-site/ ;
+ * - les pages de la grille de Ponte de Lima et sa page ville : l'ancre de leurs liens vers les pages de district devient « no
+ *   distrito de Viana do Castelo » (clé de `dataLigacoesGrelha`), et Viana do Castelo s'ajoute à leurs villes voisines ;
+ * - les pages qui listent toutes les villes de la grille ou disent sa zone (21 hubs métier, /pt/cidade/, PAGINAS_ZONA_GRELHA
+ *   de lib/sitemap-pt-pages.ts).
+ * Les pages de la grille des autres villes ne changent pas (leur ancre nomme leur propre distrito). Aucune page par concelho,
+ * freguesia ou lieu-dit pour les huit autres concelhos : ils sont couverts par les pages de district ; une page concelho ne
+ * s'ouvre que sur chantier réel documenté (data/seo/local-proof.json). Jour de la mise en production : à reporter au jour réel
+ * de la fusion s'il glisse (un test lie `contentUpdatedAt` de la ville à cette date), consigné dans docs/seo/journal-pt.md.
+ */
+export const DATA_VIANA_DO_CASTELO = '2026-12-15'
+
+/**
+ * Audit SEO de décembre 2026 (marché PT, règle 0.2 : aucune donnée inventée) : jour de la mise en production de
+ * - les pages de la grille dont le titre, le H1 ou le nom du JSON-LD changent (`grelhaAlterada` de lib/sitemap-pt-pages.ts) :
+ *   « no Porto », « na Maia », « na Trofa », « na Póvoa de Varzim », « Canalizador e picheleiro » dans les distritos du
+ *   Nord, « , 24h » aux titres sans qualificatif (lib/seo/pt-meta.ts) ; la description des autres change aussi (le service
+ *   rendu au lieu de la population), sans compter comme une modification significative, pas plus qu'une correction
+ *   d'article seule ou le nom du métier dans une ancre ;
+ * - les pages ville de ces quatre concelhos (titre, H1, texte) ;
+ * - /pt/ (titre, avis fabriqués retirés), /pt/como-funciona/, /pt/condominio/, /pt/mapa-do-site/, /pt/mercados/publicar/,
+ *   /pt/simulador-orcamento/ (FAQ) : PAGINAS_AUDITORIA_SEO de lib/sitemap-pt-pages.ts ;
+ * - l'article de blog manutencao-alojamento-local-airbnb-portugal (« avaliações reais », chiffres de marché sans source et
+ *   « Mensalidade previsível » retirés), par son dateModified (lib/data/seo-pages-data.ts) ;
+ * - avec les décisions de l'audit (`grelhaAlteradaDecisoes`, HUBS_AUDITORIA_SEO de lib/sitemap-pt-pages.ts) : les pages
+ *   ar-condicionado et poda-arvores (certifications non prouvées retirées sous le H1 et de la FAQ), eletricista des dix
+ *   concelhos dont l'introduction disait « Certificação RECE » ou « Eletricistas certificados », les pages pedreiro,
+ *   telhador et isolamento-termico au titre changé par le nouveau qualificatif, et le hub estores-portoes (« , 24h »).
+ * À reporter au jour réel de la fusion s'il glisse, avec la ligne du 19/12/2026 de docs/seo/journal-pt.md.
+ */
+export const DATA_AUDITORIA_SEO = '2026-12-19'
+
+/**
+ * Prix sans source du marché PT retirés (décision du propriétaire du 19/12/2026 sur le relevé, règle 0.2 : aucune donnée
+ * inventée ; dans ces pages, seul reste le prix du capoto, 53 à 58 €/m² sans IVA, donné par le propriétaire) : jour de la
+ * mise en production de
+ * - la réponse « Quanto custa… » de la FAQ des 20 métiers autres que isolamento-termico (`SERVICES[].faqs` de
+ *   lib/data/seo-pages-data.ts), donc leurs pages de la grille et les 19 hubs /pt/perto-de-mim/{metier}/ qui l'affichent
+ *   (pas celui du canalizador, qui montre la FAQ du picheleiro) ;
+ * - les pages ville (bloc des guides de prix : fourchettes retirées) ;
+ * - /pt/precos/ et ses trois guides (tableaux de prix retirés), /pt/simulador-orcamento/ (fourchettes et FAQ),
+ *   /pt/mapa-do-site/ (titres d'articles) et /pt/blog/ (titres et introductions) : `comPrecosSemFonte` de
+ *   lib/sitemap-pt-pages.ts ;
+ * - les articles de blog réécrits, par leur `dateModified`.
+ * Une page qui n'affiche qu'un titre ou une introduction d'article changés dans une carte (« Artigos úteis » des pages
+ * isolamento-termico, « Artigos relacionados » de quatre articles non réécrits) ou un libellé de lien (« Guias de preços »
+ * de /pt/servicos/) ne change pas de date. Jamais antérieure à DATA_AUDITORIA_SEO
+ * (test) ; à reporter au jour réel de la fusion, avec la ligne correspondante de docs/seo/journal-pt.md.
+ */
+export const DATA_PRECOS_SEM_FONTE = '2026-12-20'
+
+/**
+ * Introductions du blog sans chiffre ni classement sans source (règle 0.2 : aucune donnée inventée ; réponse du propriétaire
+ * du 22/12/2026, « Source ou retire-les ») : jour de la mise en production de
+ * - onze articles dont une affirmation est sourcée (APA, ADENE, INE) ou retirée, par leur `dateModified`
+ *   (lib/data/seo-pages-data.ts), sauf trois, changés depuis (DATA_REGRAS_DIREITO) ; sources et textes exacts :
+ *   tests/seo/pt-blog-fontes.test.ts ;
+ * - l'index /pt/blog/, qui affiche ces introductions (lib/sitemap-pt-pages.ts).
+ * Jamais antérieure à DATA_PRECOS_SEM_FONTE (test) ; à reporter au jour réel de la fusion, avec la ligne correspondante de
+ * docs/seo/journal-pt.md.
+ */
+export const DATA_FONTES_BLOG = '2026-12-22'
+
+/**
+ * Règles de droit corrigées sur les textes officiels en vigueur (alvará et certificado de l'IMPIC, Lei n.º 41/2015 et
+ * Portaria n.º 212/2022 ; TVA à 6 %, verba 2.27 de la Lista I du Código do IVA) : jour de la mise en production de
+ * - six articles de blog, par leur `dateModified` (lib/data/seo-pages-data.ts), sauf deux, changés depuis
+ *   (DATA_ENUNCIADOS_CORRIGIDOS) ; titres et introductions ne changent pas : l'index /pt/blog/ garde DATA_FONTES_BLOG ;
+ * - /pt/simulador-orcamento/ (FAQ) et /pt/especialidades/ (changée depuis, même date), qui annonçaient la TVA à 6 % et
+ *   l'exonération d'IMI sans leurs conditions (lib/sitemap-pt-pages.ts).
+ * Règles, sources et liste des pages : tests/seo/pt-regras-direito.test.ts. Jamais antérieure à DATA_FONTES_BLOG (test) ; à
+ * reporter au jour réel de la fusion, avec la ligne correspondante de docs/seo/journal-pt.md.
+ */
+export const DATA_REGRAS_DIREITO = '2026-12-23'
+
+/**
+ * Faits des fiches de ville contrôlés un par un, avec une source (demande du propriétaire du 23/12/2026, « Corrige les trucs
+ * faux » ; règle 0.2 : aucune donnée inventée) : jour de la mise en production des pages de `PAGINAS_FACTOS_CIDADES`
+ * (lib/sitemap-pt-pages.ts) : les pages ville dont la fiche a changé, et les pages métier x ville dont l'introduction propre à la
+ * ville disait un de ces faits. Les autres pages métier x ville, dont seuls changent le nombre d'habitants et les freguesias
+ * citées dans une phrase, gardent leur date, comme les pages qui listent les villes avec leur population. Anciens textes et
+ * sources : data/seo/factos-cidades-fontes.json, gardé par tests/seo/pt-factos-cidades.test.tsx. Jamais antérieure à
+ * DATA_PRECOS_SEM_FONTE (test) ; à reporter au jour réel de la fusion, avec la ligne correspondante de docs/seo/journal-pt.md.
+ */
+export const DATA_FACTOS_CIDADES = '2026-12-26'
+
+/**
+ * Énoncés faux, douteux ou contradictoires corrigés sur les textes officiels, ou retirés : jour de la mise en production de
+ * - quatre articles de blog, par leur `dateModified` (lib/data/seo-pages-data.ts) : garantie légale des travaux et droits du
+ *   client (plombier de nuit, choix de l'entrepreneur), prises à ne pas ouvrir (disjoncteur), électricité à couper d'abord et
+ *   entrée chez le voisin (fuite au plafond) ; titres et introductions ne changent pas : l'index /pt/blog/ garde
+ *   DATA_FONTES_BLOG ;
+ * - /pt/condominio/ (TVA dite récupérable), /pt/especialidades/ (concelhos et distritos comptés sur la grille),
+ *   /pt/avaliacoes/ et /pt/profissionais-verificados/ (qui peut laisser un avis, et quand), /pt/sobre/ (« avaliações
+ *   verificadas »), dans lib/sitemap-pt-pages.ts.
+ * Sources et liste des pages : tests/seo/pt-regras-direito.test.ts. Jamais antérieure à DATA_REGRAS_DIREITO (test) ; à
+ * reporter au jour réel de la fusion, avec la ligne correspondante de docs/seo/journal-pt.md.
+ */
+export const DATA_ENUNCIADOS_CORRIGIDOS = '2026-12-27'
+
 // Les articles de blog portent leur propre date (dateModified, sinon datePublished,
 // lib/data/seo-pages-data.ts) ; `blog` ne vaut que pour l'index /pt/blog/. `paginas` est la date
 // par défaut des pages statiques, surchargée par page dans lib/sitemap-pt-pages.ts.

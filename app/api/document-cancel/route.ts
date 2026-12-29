@@ -6,8 +6,25 @@ import { validateBody, documentCancelSchema, canTransition } from '@/lib/validat
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
 import { proprietairePourEcriture, reponseRefusTitulaire } from '@/lib/btp/titulaire-documents'
+import { messageRefusFr, type CodeRefusDocuments } from '@/lib/documents/messages-refus'
+import { isStableDocId } from '@/lib/devis-utils'
 
 export const maxDuration = 15
+
+// Refus avec un code stable et son texte français : la fenêtre d'annulation l'affiche dans la langue de l'écran
+// (messageRefusDocuments). Ces réponses étaient en anglais et sans code.
+function refus(code: CodeRefusDocuments, status: number, extra: Record<string, unknown> = {}) {
+  return NextResponse.json({ error: messageRefusFr(code), code, ...extra }, { status })
+}
+
+/**
+ * La ligne trouvée par numéro est-elle le document de la liste ? Son identifiant en base, ou celui qu'il avait dans le
+ * navigateur qui l'a enregistré (raw_data.id : une ligne créée sous un autre identifiant que la copie du navigateur).
+ */
+function memeDocument(ligne: { id: unknown; id_navigateur?: unknown }, id: string): boolean {
+  const attendu = id.toLowerCase()
+  return [ligne.id, ligne.id_navigateur].some(v => typeof v === 'string' && v.toLowerCase() === attendu)
+}
 
 // POST /api/document-cancel
 // Annule un devis ou une facture émis. Le doc passe à status='cancelled' et
@@ -17,7 +34,7 @@ export async function POST(request: NextRequest) {
   // 1. Auth
   const user = await getAuthUser(request)
   if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    return refus('session_expiree', 401)
   }
 
   // 2. Rate limit (10 / min / user — annulation rare)
@@ -38,7 +55,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: v.error }, { status: 400 })
   }
 
-  const { docType, numero, reason } = v.data
+  const { docType, numero, reason, id: idNavigateur } = v.data
   const table: 'devis' | 'factures' = docType === 'facture' ? 'factures' : 'devis'
 
   // Document de la SOCIÉTÉ pour un salarié invité. Conséquence à connaître : une annulation faite par un salarié
@@ -49,28 +66,43 @@ export async function POST(request: NextRequest) {
   // 4. Fetch current doc by natural key (numero + artisan_user_id)
   const { data: existing, error: fetchErr } = await supabaseAdmin
     .from(table)
-    .select('id, status, artisan_user_id, numero, cancelled_at')
+    .select('id, status, artisan_user_id, numero, cancelled_at, id_navigateur:raw_data->>id')
     .eq('numero', numero)
     .eq('artisan_user_id', acces.proprietaire)
     .maybeSingle()
 
   if (fetchErr) {
     logger.error(`[doc-cancel] fetch ${table} ${numero} failed:`, fetchErr.message)
-    return NextResponse.json({ error: 'Lookup failed' }, { status: 500 })
+    return refus('annulation_impossible', 500)
   }
   if (!existing) {
-    return NextResponse.json({ error: 'Document not found' }, { status: 404 })
+    return refus('document_non_enregistre', 404)
+  }
+  // Le numéro seul ne désigne pas toujours le bon document. Chez l'artisan, un numéro tiré dans le navigateur quand la
+  // numérotation du serveur est indisponible (lib/doc-number.ts) peut être déjà porté par un AUTRE document en base, et
+  // l'envoi au serveur, fait sans attendre (lib/emit-document.ts), a pu échouer : annuler par le numéro annulerait
+  // l'autre document, sans retour possible. Le navigateur envoie l'identifiant du document de la liste, stable (UUID)
+  // ou historique (horodatage d'une facture tirée d'un devis ou d'un duplicata jusqu'au 19/12/2026) ; la ligne
+  // trouvée doit le porter. Un identifiant historique ne se compare qu'à raw_data.id : une ligne qui n'en porte pas
+  // (enregistrée avant cette colonne, migration 074, et jamais réécrite depuis) reste désignée par son seul numéro,
+  // comme avant.
+  // Contrôle fait avant « déjà annulé » : ce refus-là parlerait de l'autre.
+  const comparable = isStableDocId(idNavigateur) || Boolean(existing.id_navigateur)
+  if (idNavigateur && comparable && !memeDocument(existing, idNavigateur)) {
+    logger.warn(`[doc-cancel] ${table} ${numero} : la ligne ${existing.id} n'est pas le document ${idNavigateur}`)
+    Sentry.captureException(new Error('doc-cancel : numéro porté par un autre document'), {
+      tags: { agent_type: 'doc-cancel', table },
+      extra: { numero, id_recu: idNavigateur, id_trouve: existing.id },
+    })
+    return refus('numero_autre_document', 409)
   }
   if (existing.cancelled_at) {
-    return NextResponse.json({ error: 'Document already cancelled' }, { status: 409 })
+    return refus('document_deja_annule', 409)
   }
 
   // 5. Transition guard (defense in depth — trigger 079 le rejettera aussi)
   if (!canTransition(existing.status as string, 'cancelled', docType)) {
-    return NextResponse.json({
-      error: 'Cannot cancel from current status',
-      current: existing.status,
-    }, { status: 409 })
+    return refus('annulation_statut_refuse', 409, { current: existing.status })
   }
 
   // 6. UPDATE soft cancel
@@ -92,7 +124,7 @@ export async function POST(request: NextRequest) {
       tags: { agent_type: 'doc-cancel', table, doc_id: existing.id },
       extra: { numero: existing.numero, status_was: existing.status },
     })
-    return NextResponse.json({ error: 'Cancellation failed' }, { status: 500 })
+    return refus('annulation_impossible', 500)
   }
 
   Sentry.addBreadcrumb({

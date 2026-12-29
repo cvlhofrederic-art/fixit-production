@@ -50,7 +50,18 @@ export async function journaliserActivite(
   return ligne
 }
 
-export function creerRepository<T extends EntiteEnregistree>(table: Table<T, string>, entite: string): Repository<T> {
+/**
+ * Règle appliquée à chaque modification avant son écriture : reçoit l'entité enregistrée et la modification, renvoie la
+ * modification à écrire (une seule écriture, une seule entrée au journal). Exemple : repoMandats vide la date de dépôt de
+ * la requête en prorogation quand l'échéance change (décision du 08/12/2026, domain/saisie-mandat.ts).
+ */
+export type RegleModification<T extends EntiteEnregistree> = (avant: T, modification: DonneesModification<T>) => DonneesModification<T>
+
+export function creerRepository<T extends EntiteEnregistree>(
+  table: Table<T, string>,
+  entite: string,
+  regleModification?: RegleModification<T>,
+): Repository<T> {
   return {
     async list(filtre) {
       const toutes = await table.toArray()
@@ -91,7 +102,7 @@ export function creerRepository<T extends EntiteEnregistree>(table: Table<T, str
       const auteur = options?.actor ?? null,
         apres: T = {
           ...avant,
-          ...patch,
+          ...(regleModification ? regleModification(avant, patch) : patch),
           updatedAt: new Date().toISOString(),
           updatedBy: auteur,
         }

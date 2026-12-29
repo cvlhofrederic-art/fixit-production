@@ -8,6 +8,7 @@ import {
   creerSinistre,
   erreursSaisieSinistre,
   statutSinistre,
+  TYPE_CATASTROPHE_NATURELLE,
   type FicheSinistre,
   type IntervenantSinistre,
   type PartieSinistre,
@@ -21,7 +22,9 @@ import type { PhaseSinistre, StatutSinistre, TypeSinistre } from '@/lib/data/ref
  * survenance ; la phase vide (« — Non précisée — ») reste null. Montants saisis en euros, convertis en centimes entiers.
  * Le statut choisi est contrôlé, jamais stocké. La compagnie et le n° de police d'un contrat choisi se recopient ; ils
  * suivent le contrat (remplacés au changement de contrat, effacés au changement de copropriété) tant qu'ils n'ont pas
- * été modifiés à la main.
+ * été modifiés à la main. La date de publication de l'arrêté de catastrophe naturelle (décision du 30/11/2026, partie C,
+ * F54), facultative, n'est saisie et enregistrée que pour le type « Catastrophes naturelles » : le champ est masqué
+ * pour un autre type, et une date tapée avant un changement de type ne part pas dans la saisie.
  */
 
 /** Choix dans l'annuaire (id) ou saisie libre (id null) ; vide : { id: null, nom: '' }. */
@@ -47,6 +50,8 @@ export interface ValeursFicheSinistre {
   contratId: string
   contrat: string
   type: TypeSinistre | ''
+  /** Catastrophe naturelle : publication de l'arrêté au Journal officiel (facultative) ; '' : non renseignée. */
+  datePublicationArreteCatNat: string
   partiesCommunesLesees: boolean
   partiesCommunesResponsables: boolean
   origine: string
@@ -97,6 +102,7 @@ export function valeursNouvelleDeclaration(defauts: {
     contratId: '',
     contrat: '',
     type: '',
+    datePublicationArreteCatNat: '',
     partiesCommunesLesees: false,
     partiesCommunesResponsables: false,
     origine: '',
@@ -157,6 +163,7 @@ export function valeursDepuisFiche(fiche: FicheSinistre): ValeursFicheSinistre {
     contratId: texte(assurance.contratId),
     contrat: texte(assurance.contrat),
     type: fiche.type,
+    datePublicationArreteCatNat: texte(fiche.datePublicationArreteCatNat),
     partiesCommunesLesees: fiche.partiesCommunesLesees,
     partiesCommunesResponsables: fiche.partiesCommunesResponsables,
     origine: fiche.origine,
@@ -302,6 +309,7 @@ function saisieDepuisValeurs(valeurs: ValeursFicheSinistre, type: TypeSinistre):
     dateRapport: ouNull(valeurs.dateRapport),
     dateReglement: ouNull(valeurs.dateReglement),
     dateCloture: ouNull(valeurs.dateCloture),
+    datePublicationArreteCatNat: type === TYPE_CATASTROPHE_NATURELLE ? ouNull(valeurs.datePublicationArreteCatNat) : null,
     partiesCommunesLesees: valeurs.partiesCommunesLesees,
     partiesCommunesResponsables: valeurs.partiesCommunesResponsables,
     origine: valeurs.origine,

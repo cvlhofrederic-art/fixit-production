@@ -12,7 +12,8 @@
  * réimprime à l'identique, même rouvert et réenregistré. Un document tiré d'un autre (facture d'un devis,
  * acompte, avoir) suit son document d'origine ; un duplicata est un document nouveau.
  *
- * Portugal hors champ : en portugais, le formulaire ne pose pas la marque (il garde celle du document).
+ * Portugal : hors champ jusqu'au 04/12/2026 (le formulaire ne posait pas la marque en portugais) ; depuis que le PDF
+ * artisan sort en portugais (#938), même règle qu'en français. Un document portugais d'avant n'a pas de marque.
  */
 import { documentExistant } from '@/lib/statut-juridique-btp'
 

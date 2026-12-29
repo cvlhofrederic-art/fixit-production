@@ -506,11 +506,11 @@ describe('en-tête du module', () => {
     expect(EN_TETE).toMatch(/Non repris :.*régularisation.*\(point 25\)/)
   })
 
-  it('le traitement ne porte pas l’identifiant des échéances : origine R8 non posée, liste complète, question 🔴 du débit 450 par échéance', () => {
-    expect(EN_TETE).toMatch(/LigneMouvement\.origine \{ type: 'appel', appelId, typeAppel \}.*traitementAppelDeFonds ne la pose pas/)
+  it('décision du 30/11/2026 (questions produit, F109) : chaque débit 450 porte l’origine R8 de son échéance ; liste complète gardée ; la question n’est plus en 🔴', () => {
+    expect(EN_TETE).toMatch(/un débit 450 par compte et par échéance, avec son origine R8 \(traitements\.ts, LigneMouvement\.origine \{ type: 'appel', appelId, typeAppel \}\)/)
     expect(EN_TETE).toMatch(/LISTE COMPLÈTE des échéances suivies/)
-    expect(EN_TETE).toMatch(
-      /🔴 Non établi.*« Faut-il, dans l'écriture de l'appel, un débit 450 par compte ET par échéance, portant son origine R8.*repartition-appels\.traitementAppelDeFonds.*»/,
-    )
+    expect(EN_TETE).toMatch(/Décision du 30\/11\/2026 \(questions produit, F109\) : l'écriture de l'appel a une ligne de débit 450 par compte de copropriétaire et par échéance/)
+    expect(EN_TETE).not.toMatch(/Faut-il, dans l'écriture de l'appel, un débit 450 par compte ET par échéance/)
+    expect(EN_TETE).not.toMatch(/traitementAppelDeFonds ne la pose pas/)
   })
 })

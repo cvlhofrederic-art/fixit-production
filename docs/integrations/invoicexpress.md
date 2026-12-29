@@ -19,7 +19,7 @@ brouillon : aucun numéro local de repli.
 
 ## Parcours de « Validar e guardar »
 
-`components/DevisFactureFormBTP.tsx` → `POST /api/btp/invoicexpress/faturas` → `lib/invoicexpress/emissao.ts` :
+`hooks/dashboard/devis-btp/useEnregistrementDevis.ts` (éditeur, ancien et nouveau design) → `POST /api/btp/invoicexpress/faturas` → `lib/invoicexpress/emissao.ts` :
 
 1. série : son code de validation AT des faturas (`current_invoice_validation_code`) doit exister ; « N/D » (série non
    communiquée à l'AT) → refus `serie_nao_comunicada` avant toute écriture ;
@@ -42,7 +42,7 @@ synchronisé comme les autres. « Faturar » depuis un orçamento et les faturas
 pour que le clic suivant, après un échec, réutilise le même identifiant (donc la même fatura). `/api/doc-number` refuse
 tout numéro de fatura, d'adiantamento ou de nota de crédito à cette société (409 `numeracao_invoicexpress`). Un
 orçamento émis ne peut pas être basculé en fatura dans le formulaire (« Faturar » depuis la liste). La clé d'API est
-effacée des événements Sentry (`effacerSecretsServeurSentryQr`).
+effacée des événements Sentry (`effacerJetonsServeurSentryQr`, lib/vitfixsignal/sentry-desinscription.ts).
 
 ## PDF (`lib/pdf/devis-pdf-v3.ts`, entrée `certificacaoAt`)
 
@@ -51,6 +51,10 @@ n.º 192/AT », sur la dernière page ; l'ATCUD au pied de chaque autre page (FA
 gerado por Vitfix Pro » disparaît de ces faturas. Le PDF refuse des données certifiées dont le numéro ou le total TTC ne
 sont pas ceux du document. Une fatura certifiée rouverte dans le formulaire est figée : son PDF est celui du document
 enregistré, jamais celui de l'écran.
+
+La société garde son gabarit Vitfix (lib/pdf/modele-vitfix-fatura.ts) : même bloc en bas à droite de la dernière
+page, l’ATCUD au pied des autres, et « (Vitfix Pro) » retiré du pied. Ce PDF est le nôtre, pas celui que produit
+InvoiceXpress : faire confirmer par le comptable qu’il peut être remis au client.
 
 ## Pas encore pris en charge (refus explicite, rien n'est numéroté localement)
 

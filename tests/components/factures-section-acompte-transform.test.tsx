@@ -44,6 +44,7 @@ vi.mock('@/lib/doc-number', () => ({
 vi.mock('@/lib/document-sync', () => ({ syncDocumentSafe: vi.fn() }))
 
 import FacturesSection from '@/components/dashboard/FacturesSection'
+import { supabase } from '@/lib/supabase'
 import { computeDocumentTotalHT } from '@/lib/devis-totals'
 
 const ARTISAN = {
@@ -65,7 +66,7 @@ const FACTURE_STD = {
 
 describe('FacturesSection — « → Acompte » émet direct au % choisi', () => {
   beforeEach(() => { localStorage.clear() })
-  afterEach(() => { cleanup() })
+  afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
   it('chips 20/30/50 + case manuelle présentes ; pas de 100', async () => {
     render(<FacturesSection {...baseProps(vi.fn())} />)
@@ -112,6 +113,22 @@ describe('FacturesSection — « → Acompte » émet direct au % choisi', () =>
     // Le formulaire éditable ne s'ouvre pas (création directe)
     expect(openFactureForm).not.toHaveBeenCalled()
   })
+
+  // 26/12/2026 : le RIB se masque séparément sur les devis et sur les factures (Mon profil).
+  it.each([
+    ['masqué sur les devis seulement : l’acompte le porte', { paiement_mention_devis: false, paiement_mention_facture: true }, 'IBAN-EXEMPLE'],
+    ['masqué sur les factures : l’acompte ne le porte pas', { paiement_mention_devis: true, paiement_mention_facture: false }, undefined],
+  ])('RIB %s', async (_cas, cases, iban) => {
+    vi.mocked(supabase.auth.getSession).mockResolvedValueOnce({ data: { session: { access_token: 'jeton' } } } as never)
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ paiement_modes: [{ type: 'virement', iban: 'IBAN-EXEMPLE', bic: 'BIC-EXEMPLE' }], ...cases })))
+    const setSavedDocuments = vi.fn()
+    render(<FacturesSection {...baseProps(vi.fn(), setSavedDocuments)} />)
+    fireEvent.click(await screen.findByTitle('proDash.factures.toAcompteTitle'))
+    fireEvent.click(screen.getByText("Émettre l'acompte"))
+    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
+    const [emis] = (setSavedDocuments.mock.calls[0][0] as (p: unknown[]) => Array<{ iban?: string }>)([])
+    expect(emis.iban).toBe(iban)
+  })
 })
 
 function baseProps(openFactureForm: ReturnType<typeof vi.fn>, setSavedDocuments = vi.fn()) {
@@ -130,6 +147,29 @@ function baseProps(openFactureForm: ReturnType<typeof vi.fn>, setSavedDocuments 
 }
 
 // « → Acompte » d'une société BTP : dans la langue de sa fiche, pas dans celle de l'écran (lib/btp/langue-documents.ts).
+describe('FacturesSection — « → Acompte » : adresse du siège du jour (BTP)', () => {
+  beforeEach(() => { localStorage.clear() })
+  afterEach(() => { cleanup() })
+
+  it("l'acompte porte l'adresse du profil, pas celle figée dans la facture (siège transféré)", async () => {
+    const setSavedDocuments = vi.fn()
+    render(
+      <FacturesSection
+        {...baseProps(vi.fn(), setSavedDocuments)}
+        artisan={{ ...ARTISAN, company_address: '12 Rue Exemple 00000 Villefictive' } as typeof ARTISAN}
+        savedDocuments={[{ ...FACTURE_STD, docNumber: 'FACT-2026-901', companyAddress: '3 Chemin Imaginaire 00000 Ancienneville' }] as unknown as Parameters<typeof FacturesSection>[0]['savedDocuments']}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('FACT-2026-901')).toBeInTheDocument())
+    fireEvent.click(screen.getByTitle('proDash.factures.toAcompteTitle'))
+    fireEvent.click(screen.getByRole('button', { name: '30 %' }))
+    fireEvent.click(screen.getByText("Émettre l'acompte"))
+    await waitFor(() => expect(setSavedDocuments).toHaveBeenCalled())
+    const emitted = (setSavedDocuments.mock.calls[0][0] as (p: unknown[]) => unknown[])([])[0] as Record<string, unknown>
+    expect(emitted).toMatchObject({ factureSubType: 'acompte', companyAddress: '12 Rue Exemple 00000 Villefictive' })
+  })
+})
+
 describe('FacturesSection — « → Acompte » dans la langue de la société (BTP)', () => {
   beforeEach(() => { localStorage.clear() })
   afterEach(() => { cleanup(); ecran.locale = 'fr' })

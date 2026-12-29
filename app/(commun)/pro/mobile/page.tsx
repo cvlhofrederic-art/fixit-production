@@ -7,14 +7,24 @@ import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { fetchAllBookings } from '@/lib/bookings-fetch'
 import { subscribeWithReconnect } from '@/lib/realtime-reconnect'
-import { formatPrice } from '@/lib/utils'
+import { formatPrice, montantLisible } from '@/lib/utils'
+import { remplir } from '@/lib/i18n/remplir'
+import { TAUX_DEVIS_RAPIDE, texteDevisRapide } from '@/lib/documents/devis-rapide'
 import { useTranslation } from '@/lib/i18n/context'
 import { estAppMobile } from '@/lib/app-mobile'
-import { htDepuisTtcTauxNormal, localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
+import { cleDate, dateDeCle } from '@/lib/agenda/dates'
+import { enregistrerStatutReservation, signalerReservationNonCreee } from '@/lib/agenda/statut-reservation'
+import { enregistrerValidationAuto } from '@/lib/agenda/validation-automatique'
+import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
+import { SELECT_PROPRE_FICHE } from '@/lib/fiche-publique'
+import { mentionTaxe, notePrixSaisi, prestationAuPrixClient, recetteHorsTaxe, tauxTvaCatalogue } from '@/lib/prix-client'
+import { uniteEtiquetee } from '@/lib/service-utils'
+import { genererJetonSuivi } from '@/lib/security/tracking-token'
 import dynamic from 'next/dynamic'
 import type { User } from '@supabase/supabase-js'
 import type { Artisan, Booking, Service, Availability, ChatMessage } from '@/lib/types'
 import { COMPLIANCE_TYPES, getComplianceStatus, type ComplianceType, type ComplianceDoc, type ProofPhoto, type InterventionProof } from '@/components/pro-mobile/conformite'
+import { useRecettesDesFactures } from '@/components/pro-mobile/useRecettesDesFactures'
 
 // Dynamic imports for extracted page sections
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -64,7 +74,7 @@ const getStatusLabel = (status: string, t: (k: string) => string) => {
 
 const formatDateLocale = (dateStr: string, locale: string) => {
   if (!dateStr) return ''
-  const d = new Date(dateStr)
+  const d = dateDeCle(dateStr)
   const loc = locale === 'pt' ? 'pt-PT' : 'fr-FR'
   return d.toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' })
 }
@@ -79,8 +89,9 @@ function BottomNav({ active, onChange, pendingCount, notifCount }: { active: Tab
     { tab: 'documents', icon: '📄', label: t('mob.nav.docs') },
     { tab: 'settings', icon: '⚙️', label: t('mob.nav.account') },
   ]
+  // Sous les fenêtres de la page (z-40 et z-50) : elle en cachait le dernier bouton.
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-50 safe-area-pb">
+    <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-30 safe-area-pb">
       <div className="flex">
         {items.map((item) => (
           <button
@@ -596,7 +607,7 @@ function BookingCard({ booking, onProof, onStatusChange, onMessages, trackingTok
           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getStatusColor(booking.status)}`}>
             {getStatusLabel(booking.status, t)}
           </span>
-          {booking.price_ttc && <span className="text-xs font-bold text-green-600">{formatPrice(booking.price_ttc)}</span>}
+          {!!booking.price_ttc && <span className="text-xs font-bold text-green-600">{formatPrice(booking.price_ttc)}</span>}
           <span className="text-gray-500 text-sm">{expanded ? '▲' : '▼'}</span>
         </div>
       </div>
@@ -827,12 +838,13 @@ export default function MobileDashboard() {
   const [msgList, setMsgList] = useState<ChatMessage[]>([])
   const [msgText, setMsgText] = useState('')
   const [msgSending, setMsgSending] = useState(false)
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0])
+  const [selectedDate, setSelectedDate] = useState(() => cleDate(new Date()))
   const [motifModal, setMotifModal] = useState(false)
   const [motifForm, setMotifForm] = useState({ name: '', duration_estimate: '', price_min: '', price_max: '', pricing_unit: 'forfait' })
   const [savingMotif, setSavingMotif] = useState(false)
   const [serviceRanges, setServiceRanges] = useState<Record<string, { priceMin: number; priceMax: number; durationEstimate?: string; pricingUnit?: string }>>({})
   const [autoAccept, setAutoAccept] = useState(false)
+  const ecritureValidationAuto = useRef(false)
   const [dayServices, setDayServices] = useState<Record<string, string[]>>({})
   const [artisanNotifs, setArtisanNotifs] = useState<{ id: string; title: string; body: string; type: string; read: boolean; created_at: string; data_json?: Record<string, unknown> }[]>([])
   const [notifToast, setNotifToast] = useState<{ title: string; body: string; type?: string; data_json?: Record<string, unknown> } | null>(null)
@@ -859,6 +871,7 @@ export default function MobileDashboard() {
   const [devisForm, setDevisForm] = useState({ client: '', service: '', description: '', montantHT: '', tva: String(tauxTvaParDefaut(localeTva(locale))), validite: '30' })
   const [devisGenere, setDevisGenere] = useState<string | null>(null)
   const [devisCopied, setDevisCopied] = useState(false)
+  const { recettes: recettesFactures, lecture: lectureFactures } = useRecettesDesFactures(artisan?.id)
 
   const DAY_NAMES = [t('proDash.days.sunShort'), t('proDash.days.monShort'), t('proDash.days.tueShort'), t('proDash.days.wedShort'), t('proDash.days.thuShort'), t('proDash.days.friShort'), t('proDash.days.satShort')]
 
@@ -920,10 +933,13 @@ export default function MobileDashboard() {
   }, [artisan?.user_id])
 
   const loadData = async (user: User) => {
+    // Colonnes nommées : les comptes connectés ne lisent plus les colonnes privées de la fiche (lib/fiche-publique.ts).
     const { data: artisanData } = await supabase
-      .from('profiles_artisan').select('*').eq('user_id', user.id).single()
+      .from('profiles_artisan').select(SELECT_PROPRE_FICHE).eq('user_id', user.id).single()
     if (!artisanData) { router.push(`/${locale}/auth/login`); return }
     setArtisan(artisanData)
+    // Devis rapide ouvert depuis l'accueil : sans TVA, 0 % et non le taux du pays.
+    if (tauxTvaCatalogue(artisanData) === 0) setDevisForm(f => ({ ...f, tva: '0' }))
     setSettingsForm({
       company_name: artisanData.company_name || '',
       phone: artisanData.phone || '',
@@ -971,7 +987,18 @@ export default function MobileDashboard() {
     // Service price ranges
     try {
       const savedRanges = localStorage.getItem(`fixit_service_ranges_${artisanData.id}`)
-      if (savedRanges) setServiceRanges(JSON.parse(savedRanges))
+      if (savedRanges) {
+        // Le prix de la base fait foi, comme pour le rendez-vous, et son unité le suit : il a pu changer depuis, sur l'ordinateur.
+        // Une prestation créée ici avant le 18/12/2026 n'a pas d'étiquette, et la base n'en a que la moyenne : l'appareil garde
+        // alors la fourchette et l'unité saisies, comme avant.
+        const ranges = JSON.parse(savedRanges)
+        for (const s of sData || []) {
+          const gardee = ranges[s.id]
+          const pricingUnit = uniteEtiquetee(s.description)
+          if (gardee && pricingUnit) ranges[s.id] = { ...gardee, priceMin: s.price_ht ?? 0, priceMax: s.price_ttc ?? 0, pricingUnit }
+        }
+        setServiceRanges(ranges)
+      }
     } catch (e) {
       console.warn('[pro/mobile] service ranges localStorage parse failed:', e)
     }
@@ -996,10 +1023,10 @@ export default function MobileDashboard() {
   const pendingBookings = bookings.filter(b => b.status === 'pending')
   const confirmedBookings = bookings.filter(b => b.status === 'confirmed')
   const completedBookings = bookings.filter(b => b.status === 'completed')
-  const totalRevenue = completedBookings.reduce((s, b) => s + (b.price_ttc || 0), 0)
+  const totalRevenue = completedBookings.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
 
-  const todayBookings = bookings.filter(b => b.booking_date === new Date().toISOString().split('T')[0])
-  const tomorrowStr = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().split('T')[0] })()
+  const todayBookings = bookings.filter(b => b.booking_date === cleDate(new Date()))
+  const tomorrowStr = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return cleDate(d) })()
   const tomorrowBookings = bookings.filter(b => b.booking_date === tomorrowStr)
   const selectedDateBookings = bookings.filter(b => b.booking_date === selectedDate)
 
@@ -1007,12 +1034,10 @@ export default function MobileDashboard() {
     ? artisan.company_name.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase()
     : 'PR'
 
-  const updateBookingStatus = async (id: string, status: string) => {
-    const updates: Partial<Booking> & { status: string } = { status }
-    if (status === 'confirmed') updates.confirmed_at = new Date().toISOString()
-    if (status === 'cancelled') updates.cancelled_at = new Date().toISOString()
-    if (status === 'completed') updates.completed_at = new Date().toISOString()
-    await supabase.from('bookings').update(updates).eq('id', id)
+  /** true une fois le statut enregistré ; sinon rien ne change, et l'échec est déjà dit à l'écran. */
+  const updateBookingStatus = async (id: string, status: string): Promise<boolean> => {
+    const updates = await enregistrerStatutReservation(id, status, locale === 'pt')
+    if (!updates) return false
     setBookings(prev => prev.map(b => b.id === id ? { ...b, ...updates } : b))
 
     // Notifications locales (uniquement sur app native)
@@ -1035,6 +1060,7 @@ export default function MobileDashboard() {
         cancelInterventionReminder(id).catch(() => toast.error('Impossible d\'annuler le rappel d\'intervention'))
       }).catch(() => toast.error('Erreur chargement du module de notifications'))
     }
+    return true
   }
 
   const handleBookingStatusChange = async (id: string, status: string) => {
@@ -1124,7 +1150,7 @@ export default function MobileDashboard() {
       if (typeInfo && typeInfo.renewYears > 0) {
         const suggestedDate = new Date()
         suggestedDate.setFullYear(suggestedDate.getFullYear() + typeInfo.renewYears)
-        result.suggestedExpiration = suggestedDate.toISOString().split('T')[0]
+        result.suggestedExpiration = cleDate(suggestedDate)
       }
 
       setOcrResult(result)
@@ -1151,20 +1177,20 @@ export default function MobileDashboard() {
 
   const copyComplianceProfile = () => {
     const nom = artisan?.company_name || artisan?.user_metadata?.full_name || 'Artisan'
-    const lines = [`📋 Profil compliance — ${nom}`, `Date : ${new Date().toLocaleDateString(dateFmtLocale)}`, '']
+    const lines = [`📋 ${remplir(t('mob.wallet.profile'), { nom })}`, remplir(t('mob.wallet.profileDate'), { date: new Date().toLocaleDateString(dateFmtLocale) }), '']
     COMPLIANCE_TYPES.forEach(ct => {
       const doc = complianceDocs.find(d => d.type === ct.key)
       if (doc) {
         const status = getComplianceStatus(doc)
         const icon = status === 'valid' ? '✅' : status === 'expiring' ? '⚠️' : '❌'
-        const expiry = doc.dateExpiration ? `Exp. ${new Date(doc.dateExpiration).toLocaleDateString(dateFmtLocale)}` : 'Sans date'
-        lines.push(`${icon} ${ct.icon} ${t(ct.labelKey, ct.label)} — ${expiry}`)
+        const expiry = doc.dateExpiration ? remplir(t('mob.wallet.profileUntil'), { date: new Date(doc.dateExpiration).toLocaleDateString(dateFmtLocale) }) : t('mob.wallet.noDate')
+        lines.push(`${icon} ${ct.icon} ${t(ct.labelKey, ct.label)}${t('mob.docs.separator')}${expiry}`)
       }
     })
     navigator.clipboard.writeText(lines.join('\n')).then(() => {
       setComplianceCopied(true)
       setTimeout(() => setComplianceCopied(false), 2500)
-    }).catch(() => toast.error('Impossible de copier dans le presse-papiers'))
+    }).catch(() => toast.error(t('mob.wallet.copyFailed')))
   }
 
   const expiringCount = complianceDocs.filter(d => ['expiring', 'expired'].includes(getComplianceStatus(d))).length
@@ -1187,7 +1213,8 @@ export default function MobileDashboard() {
   const startTracking = (booking: Booking) => {
     if (!isModuleEnabled('gps_tracking')) return
     if (activeTrackings[booking.id]) return // déjà actif
-    const token = `TRK-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+    // Jeton du lien public de suivi : 128 bits d'aléa (lib/security/tracking-token.ts).
+    const token = genererJetonSuivi()
     setActiveTrackings(prev => ({ ...prev, [booking.id]: token }))
 
     const sendPosition = (status: string = 'en_route') => {
@@ -1287,12 +1314,21 @@ export default function MobileDashboard() {
     })
   }
 
+  // Prix d'une prestation au menu d'un nouveau rendez-vous : celui que paie le client, comme le rendez-vous l'enregistre.
+  const prixAuClient = (s: Service) => {
+    const plage = serviceRanges[s.id]
+    if (!plage) return formatPrice(prestationAuPrixClient(s, artisan).price_ttc ?? 0)
+    const { price_ht: min, price_ttc: max } = prestationAuPrixClient({ price_ht: plage.priceMin, price_ttc: plage.priceMax }, artisan)
+    return `${montantLisible(min, dateFmtLocale)}€ - ${montantLisible(max, dateFmtLocale)}€`
+  }
+
   const createRdv = async () => {
     if (!artisan || !newRdv.date || !newRdv.time || !newRdv.service_id) return
     setSavingRdv(true)
     const service = services.find(s => s.id === newRdv.service_id)
+    const prixClient = service && prestationAuPrixClient(service, artisan)
     const status = autoAccept ? 'confirmed' : 'pending'
-    const { data, error } = await supabase.from('bookings').insert({
+    const { data, error, status: statutHttp } = await supabase.from('bookings').insert({
       artisan_id: artisan.id,
       service_id: newRdv.service_id,
       status,
@@ -1301,8 +1337,8 @@ export default function MobileDashboard() {
       duration_minutes: service?.duration_minutes || 60,
       address: newRdv.address || 'À définir',
       notes: newRdv.client_name ? `Client: ${newRdv.client_name}. ${newRdv.notes || ''}` : newRdv.notes,
-      price_ht: service?.price_ht,
-      price_ttc: service?.price_ttc,
+      price_ht: prixClient?.price_ht,
+      price_ttc: prixClient?.price_ttc,
     }).select('*, services(name)').single()
     setSavingRdv(false)
     if (!error && data) {
@@ -1323,6 +1359,8 @@ export default function MobileDashboard() {
           }).catch(() => toast.error('Impossible de programmer le rappel du RDV'))
         }).catch(() => toast.error('Erreur chargement du module de notifications'))
       }
+    } else {
+      signalerReservationNonCreee({ status: statutHttp, error }, locale === 'pt')
     }
   }
 
@@ -1340,20 +1378,24 @@ export default function MobileDashboard() {
     setSavingSettings(false)
   }
 
+  // Prix de la nouvelle prestation, enregistrés et dits sous leur saisie. Un seul prix saisi (zéro et négatif ne comptent
+  // pas) : prix unique, minimum = maximum ; aucun : « sur devis » (0 et 0) ; bornes inversées remises dans l'ordre.
+  const prixSaisis = [motifForm.price_min, motifForm.price_max].map(prix => Number.parseFloat(prix)).filter(prix => prix > 0)
+  const pMin = prixSaisis.length ? Math.min(...prixSaisis) : 0
+  const pMax = prixSaisis.length ? Math.max(...prixSaisis) : 0
+
   const saveMotif = async () => {
     if (!artisan || !motifForm.name) return
     setSavingMotif(true)
-    const pMin = motifForm.price_min ? parseFloat(motifForm.price_min) : 0
-    const pMax = motifForm.price_max ? parseFloat(motifForm.price_max) : pMin
-    const avgTTC = pMin && pMax ? (pMin + pMax) / 2 : pMin || pMax || 0
-    // Prix saisi TTC : HT au taux normal du pays (÷ 1,23 sur /pt ; ÷ 1,2 en France, inchangé)
-    const priceHt = htDepuisTtcTauxNormal(avgTTC, localeTva(locale))
+    // Format du tableau de bord (hooks/dashboard/useServices.ts), lu par lib/service-utils.ts : étiquette dans la
+    // description, minimum dans price_ht, maximum dans price_ttc.
     const { data } = await supabase.from('services').insert({
       artisan_id: artisan.id,
       name: motifForm.name,
+      description: `[unit:${motifForm.pricing_unit}|min:${pMin}|max:${pMax}] [scope:mo]`,
       duration_minutes: 60,
-      price_ht: Math.round(priceHt * 100) / 100,
-      price_ttc: Math.round(avgTTC * 100) / 100,
+      price_ht: pMin,
+      price_ttc: pMax,
       active: true,
     }).select().single()
     setSavingMotif(false)
@@ -1409,11 +1451,20 @@ export default function MobileDashboard() {
     setMsgSending(false)
   }
 
+  // « Validation automatique des RDV » : jusqu'au 06/12/2026, l'interrupteur basculait avant l'écriture, dont le
+  // résultat n'était pas lu (un refus ou une coupure du réseau le laissaient basculé, rien d'enregistré, sans un mot).
+  // Il ne bascule plus qu'une fois la valeur enregistrée ; un échec se dit dans la langue de l'écran. Écriture commune
+  // avec le tableau de bord (lib/agenda/validation-automatique.ts). Pendant l'écriture, un toucher de plus est ignoré :
+  // des touchers rapprochés sur une réponse lente pouvaient laisser l'écran sur une autre valeur que la dernière
+  // enregistrée.
   const toggleAutoAccept = async () => {
-    const v = !autoAccept
-    setAutoAccept(v)
-    if (artisan) {
-      await supabase.from('profiles_artisan').update({ auto_accept: v }).eq('id', artisan.id)
+    if (!artisan || ecritureValidationAuto.current) return
+    ecritureValidationAuto.current = true
+    try {
+      const v = !autoAccept
+      if (await enregistrerValidationAuto(artisan.id, v, locale === 'pt')) setAutoAccept(v)
+    } finally {
+      ecritureValidationAuto.current = false
     }
   }
 
@@ -1482,8 +1533,7 @@ export default function MobileDashboard() {
                     setNotifActionLoading(true)
                     try {
                       const bookingId = notifToast.data_json?.booking_id as string
-                      await updateBookingStatus(bookingId, 'confirmed')
-                      setNotifToast(null)
+                      if (await updateBookingStatus(bookingId, 'confirmed')) setNotifToast(null)
                     } finally {
                       setNotifActionLoading(false)
                     }
@@ -1498,8 +1548,7 @@ export default function MobileDashboard() {
                     setNotifActionLoading(true)
                     try {
                       const bookingId = notifToast.data_json?.booking_id as string
-                      await updateBookingStatus(bookingId, 'cancelled')
-                      setNotifToast(null)
+                      if (await updateBookingStatus(bookingId, 'cancelled')) setNotifToast(null)
                     } finally {
                       setNotifActionLoading(false)
                     }
@@ -1525,19 +1574,17 @@ export default function MobileDashboard() {
             // 1. Mettre à jour le statut booking
             await updateBookingStatus(proofBooking.id, 'completed')
 
-            // 2. Génération IA du texte rapport (non-bloquant)
-            try {
-              fetch(`${API_BASE}/api/rapport-ia`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  booking_id: proofBooking.id,
-                  description: proof.description || undefined,
-                  texte_dictee: proof.description || undefined,
-                  notes: proofBooking.notes || undefined,
-                }),
-              }).catch((e) => { console.warn('Rapport IA non généré, fallback en base:', e) })
-            } catch { toast.error('Erreur lors de la génération du rapport IA') }
+            // 2. Texte du rapport, dans la langue de l'écran (sans attendre ; sans lui, le PDF reprend la description)
+            void fetch(`${API_BASE}/api/rapport-ia`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                booking_id: proofBooking.id,
+                langue: locale === 'pt' ? 'pt' : 'fr',
+                jour: cleDate(new Date(proof.completedAt || Date.now())),
+                description: proof.description || undefined,
+              }),
+            }).catch((e) => { console.warn('Texte du rapport non rédigé :', e) })
 
             // 3. Si booking a un syndic_id → envoyer rapport automatiquement
             const syndicId = proofBooking?.syndic_id || proofBooking?.metadata?.syndic_id
@@ -1598,7 +1645,7 @@ export default function MobileDashboard() {
                   className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]">
                   <option value="">{t('mob.chooseMotif')}</option>
                   {services.filter(s => s.active).map(s => (
-                    <option key={s.id} value={s.id}>{s.name} — {serviceRanges[s.id] ? `${serviceRanges[s.id].priceMin}€ - ${serviceRanges[s.id].priceMax}€` : formatPrice(s.price_ttc ?? 0)}</option>
+                    <option key={s.id} value={s.id}>{s.name} — {prixAuClient(s)}{mentionTaxe(artisan, 'ttc', locale)}</option>
                   ))}
                 </select>
               </div>
@@ -1643,35 +1690,36 @@ export default function MobileDashboard() {
             </div>
             <div className="space-y-4">
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Nom du motif *</label>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">{`${t('proDash.motifs.nomMotif')} *`}</label>
                 <input value={motifForm.name} onChange={e => setMotifForm(p => ({ ...p, name: e.target.value }))}
-                  placeholder="Ex: Installation prise électrique" aria-label="Nom du service" className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
+                  placeholder={t('mob.services.namePlaceholder')} aria-label={t('mob.services.nameLabel')} className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Durée estimée <span className="text-gray-500 font-normal">(optionnel)</span></label>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">{t('mob.services.duration')} <span className="text-gray-500 font-normal">{t('mob.wallet.optional')}</span></label>
                 <input type="text" value={motifForm.duration_estimate} onChange={e => setMotifForm(p => ({ ...p, duration_estimate: e.target.value }))}
-                  placeholder="Ex : 1h à 3h, ~2h, une demi-journée…" className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
-                <p className="text-[10px] text-gray-500 mt-1">Libre — visible par le client uniquement si rempli.</p>
+                  placeholder={t('mob.services.durationPlaceholder')} className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
+                <p className="text-[10px] text-gray-500 mt-1">{t('mob.services.durationHint')}</p>
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Prix TTC (€)</label>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">{t('proDash.motifs.fourchettePrix')}{mentionTaxe(artisan, 'ht', locale)} (€)</label>
                 <div className="flex items-center gap-2">
                   <input type="number" value={motifForm.price_min} onChange={e => setMotifForm(p => ({ ...p, price_min: e.target.value }))}
-                    placeholder="Min" className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
-                  <span className="text-gray-500 text-sm font-medium">à</span>
+                    placeholder="Min" className="flex-1 min-w-0 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
+                  <span className="text-gray-500 text-sm font-medium">{t('mob.services.rangeTo')}</span>
                   <input type="number" value={motifForm.price_max} onChange={e => setMotifForm(p => ({ ...p, price_max: e.target.value }))}
-                    placeholder="Max" className="flex-1 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
+                    placeholder="Max" className="flex-1 min-w-0 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
                   <span className="text-xs text-gray-500 flex-shrink-0">€</span>
                 </div>
-                <p className="text-[10px] text-gray-500 mt-1">Fourchette tarifaire. Le prix exact sera ajusté selon le devis.</p>
+                <p className="text-[10px] text-gray-500 mt-1">{t('mob.services.rangeHint')}</p>
+                <p className="text-[10px] text-gray-500 mt-1">{notePrixSaisi(artisan, { unit: motifForm.pricing_unit, min: pMin, max: pMax }, locale)}</p>
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Unité de facturation</label>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">{t('mob.services.unit')}</label>
                 <select value={motifForm.pricing_unit} onChange={e => setMotifForm(p => ({ ...p, pricing_unit: e.target.value }))}
                   className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]">
-                  <option value="forfait">Forfait</option>
-                  <option value="heure">À l&apos;heure</option>
-                  <option value="m2">Au m²</option>
+                  <option value="forfait">{t('proDash.motifs.forfait')}</option>
+                  <option value="heure">{t('proDash.motifs.heure')}</option>
+                  <option value="m2">{t('proDash.motifs.m2')}</option>
                 </select>
               </div>
               <button disabled={savingMotif || !motifForm.name} onClick={saveMotif}
@@ -1699,6 +1747,8 @@ export default function MobileDashboard() {
           confirmedBookings={confirmedBookings}
           completedBookings={completedBookings}
           totalRevenue={totalRevenue}
+          recettesFactures={recettesFactures}
+          lectureFactures={lectureFactures}
           activeTrackings={activeTrackings}
           trackingCopied={trackingCopied}
           artisanNotifs={artisanNotifs}
@@ -1729,15 +1779,15 @@ export default function MobileDashboard() {
             <div className="rounded-2xl overflow-hidden border border-gray-100">
               <div className="flex items-center justify-between bg-gray-50 px-4 py-2">
                 <button onClick={() => {
-                  const d = new Date(selectedDate); d.setMonth(d.getMonth() - 1)
-                  setSelectedDate(d.toISOString().split('T')[0])
+                  const d = dateDeCle(selectedDate); d.setMonth(d.getMonth() - 1)
+                  setSelectedDate(cleDate(d))
                 }} className="text-gray-500 text-lg p-1">◀</button>
                 <span className="text-sm font-semibold text-gray-700 capitalize">
-                  {new Date(selectedDate).toLocaleDateString(dateFmtLocale, { month: 'long', year: 'numeric' })}
+                  {dateDeCle(selectedDate).toLocaleDateString(dateFmtLocale, { month: 'long', year: 'numeric' })}
                 </span>
                 <button onClick={() => {
-                  const d = new Date(selectedDate); d.setMonth(d.getMonth() + 1)
-                  setSelectedDate(d.toISOString().split('T')[0])
+                  const d = dateDeCle(selectedDate); d.setMonth(d.getMonth() + 1)
+                  setSelectedDate(cleDate(d))
                 }} className="text-gray-500 text-lg p-1">▶</button>
               </div>
 
@@ -1749,8 +1799,8 @@ export default function MobileDashboard() {
 
               <div className="grid grid-cols-7 bg-white p-1">
                 {getMonthDays().days.map((day, i) => {
-                  const ds = day.toISOString().split('T')[0]
-                  const isToday = ds === new Date().toISOString().split('T')[0]
+                  const ds = cleDate(day)
+                  const isToday = ds === cleDate(new Date())
                   const isSelected = ds === selectedDate
                   const isCurrentMonth = ds.substring(0, 7) === selectedDate.substring(0, 7)
                   const hasBookings = bookings.filter(b => b.booking_date === ds).length > 0
@@ -1776,7 +1826,7 @@ export default function MobileDashboard() {
           <div className="p-4">
             <div className="flex items-center justify-between mb-3">
               <div className="text-sm font-bold text-gray-700 capitalize">
-                {new Date(selectedDate).toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long' })}
+                {dateDeCle(selectedDate).toLocaleDateString(dateFmtLocale, { weekday: 'long', day: 'numeric', month: 'long' })}
               </div>
               <button onClick={() => setShowNewRdv(true)} className="bg-[#FFC107] text-gray-900 text-xs font-bold px-3 py-1.5 rounded-xl">
                 + RDV
@@ -1854,7 +1904,6 @@ export default function MobileDashboard() {
           bookings={bookings}
           services={services}
           serviceRanges={serviceRanges}
-          completedBookings={completedBookings}
           complianceDocs={complianceDocs}
           locale={locale}
           dateFmtLocale={dateFmtLocale}
@@ -1872,6 +1921,8 @@ export default function MobileDashboard() {
           setComplianceForm={setComplianceForm}
           ocrInputRef={ocrInputRef}
           expiringCount={expiringCount}
+          nombreFactures={recettesFactures?.nombre}
+          lectureFactures={lectureFactures}
         />
       )}
       {/* ── Modal Compliance OCR ── */}
@@ -1879,7 +1930,7 @@ export default function MobileDashboard() {
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => { setShowComplianceModal(false); setOcrResult(null) }}>
           <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:max-w-sm max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-gray-100">
-              <h3 className="font-bold text-gray-800">Ajouter un document</h3>
+              <h3 className="font-bold text-gray-800">{t('mob.wallet.title')}</h3>
               <button onClick={() => { setShowComplianceModal(false); setOcrResult(null) }} className="text-gray-500 text-xl">×</button>
             </div>
             <div className="px-5 py-4 space-y-3">
@@ -1910,15 +1961,15 @@ export default function MobileDashboard() {
                   {ocrScanning ? (
                     <>
                       <span className="animate-spin">⏳</span>
-                      Analyse en cours...
+                      {t('mob.wallet.reading')}
                     </>
                   ) : ocrResult ? (
                     <>
-                      ✅ Document scanne — Rescanner
+                      {`✅ ${t('mob.wallet.scanned')}`}
                     </>
                   ) : (
                     <>
-                      📷 Scanner un document
+                      {`📷 ${t('mob.wallet.scanDocument')}`}
                     </>
                   )}
                 </button>
@@ -1930,20 +1981,20 @@ export default function MobileDashboard() {
                   <div className="flex gap-3 items-start">
                     {ocrResult.photoDataUrl && (
                       <div className="w-16 h-20 rounded-lg overflow-hidden border border-gray-200 flex-shrink-0">
-                        <Image src={ocrResult.photoDataUrl} alt="Document scanne" width={64} height={80} className="w-full h-full object-cover" unoptimized />
+                        <Image src={ocrResult.photoDataUrl} alt={t('mob.wallet.scannedAlt')} width={64} height={80} className="w-full h-full object-cover" unoptimized />
                       </div>
                     )}
                     <div className="flex-1 min-w-0">
                       {ocrResult.detectedType ? (
                         <>
                           <div className="flex items-center gap-1.5 mb-1">
-                            <span className="text-xs font-bold text-gray-700">Type detecte :</span>
+                            <span className="text-xs font-bold text-gray-700">{t('mob.wallet.typeFound')}</span>
                             <span className="text-xs font-bold text-blue-600">
                               {(() => { const ct = COMPLIANCE_TYPES.find(c => c.key === ocrResult.detectedType); return ct ? t(ct.labelKey, ct.label) : ocrResult.detectedType })()}
                             </span>
                           </div>
                           <div className="flex items-center gap-1 mb-1">
-                            <span className="text-[10px] text-gray-500">Confiance :</span>
+                            <span className="text-[10px] text-gray-500">{t('mob.wallet.confidence')}</span>
                             <div className="flex-1 bg-gray-200 rounded-full h-1.5 max-w-[80px]">
                               <div
                                 className={`h-1.5 rounded-full ${(ocrResult.confidence ?? 0) >= 80 ? 'bg-green-500' : (ocrResult.confidence ?? 0) >= 60 ? 'bg-amber-500' : 'bg-red-500'}`}
@@ -1954,13 +2005,13 @@ export default function MobileDashboard() {
                           </div>
                           {ocrResult.suggestedExpiration && (
                             <div className="text-[10px] text-gray-500">
-                              Expiration suggeree : {new Date(ocrResult.suggestedExpiration).toLocaleDateString(dateFmtLocale)}
+                              {remplir(t('mob.wallet.untilGuess'), { date: new Date(ocrResult.suggestedExpiration).toLocaleDateString(dateFmtLocale) })}
                             </div>
                           )}
                         </>
                       ) : (
                         <div className="text-xs text-amber-600 font-semibold">
-                          ⚠️ Type non reconnu — selectionnez manuellement
+                          {`⚠️ ${t('mob.wallet.typeUnknown')}`}
                         </div>
                       )}
                     </div>
@@ -1971,8 +2022,8 @@ export default function MobileDashboard() {
               {/* Document Type Selector */}
               <div>
                 <label className="block text-xs font-bold text-gray-600 mb-1">
-                  Type de document
-                  {ocrResult?.detectedType && <span className="text-blue-500 font-normal ml-1">(auto-detecte)</span>}
+                  {t('mob.wallet.type')}
+                  {ocrResult?.detectedType && <span className="text-blue-500 font-normal ml-1">{t('mob.wallet.auto')}</span>}
                 </label>
                 <select
                   value={complianceForm.type}
@@ -1986,8 +2037,8 @@ export default function MobileDashboard() {
               </div>
               <div>
                 <label className="block text-xs font-bold text-gray-600 mb-1">
-                  Date d&apos;expiration
-                  {ocrResult?.suggestedExpiration && <span className="text-blue-500 font-normal ml-1">(suggeree)</span>}
+                  {t('mob.wallet.expiry')}
+                  {ocrResult?.suggestedExpiration && <span className="text-blue-500 font-normal ml-1">{t('mob.wallet.guessed')}</span>}
                 </label>
                 <input
                   type="date"
@@ -1997,20 +2048,20 @@ export default function MobileDashboard() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-600 mb-1">Notes <span className="text-gray-500 font-normal">(optionnel)</span></label>
+                <label className="block text-xs font-bold text-gray-600 mb-1">{t('mob.notes')} <span className="text-gray-500 font-normal">{t('mob.wallet.optional')}</span></label>
                 <input
                   type="text"
                   value={complianceForm.notes}
                   onChange={e => setComplianceForm(f => ({ ...f, notes: e.target.value }))}
-                  placeholder="N° de police, assureur..."
+                  placeholder={t('mob.wallet.notesPlaceholder')}
                   className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
                 />
               </div>
             </div>
             <div className="flex gap-3 px-5 pb-5">
-              <button onClick={() => { setShowComplianceModal(false); setOcrResult(null) }} className="flex-1 py-2.5 border border-gray-200 text-gray-600 rounded-xl text-sm font-semibold">Annuler</button>
+              <button onClick={() => { setShowComplianceModal(false); setOcrResult(null) }} className="flex-1 py-2.5 border border-gray-200 text-gray-600 rounded-xl text-sm font-semibold">{t('common.cancel')}</button>
               <button onClick={addComplianceDoc} className="flex-1 py-2.5 bg-amber-400 text-gray-900 rounded-xl text-sm font-bold flex items-center justify-center gap-1">
-                {ocrResult ? '📷 Enregistrer (OCR)' : 'Enregistrer'}
+                {ocrResult ? `📷 ${t('mob.wallet.saveOcr')}` : t('common.save')}
               </button>
             </div>
           </div>
@@ -2118,45 +2169,45 @@ export default function MobileDashboard() {
               <div className="w-10 h-1 bg-gray-300 rounded-full" />
             </div>
             <div className="px-5 pb-2 pt-1 flex items-center justify-between border-b border-gray-100">
-              <div className="text-base font-bold text-gray-900">📝 Devis rapide</div>
+              <div className="text-base font-bold text-gray-900">{`📝 ${t('mob.modules.devisRapide')}`}</div>
               <button onClick={() => setShowDevisModal(false)} className="text-gray-500 text-xl p-1">✕</button>
             </div>
 
             {!devisGenere ? (
               <div className="p-5 space-y-4">
                 <div>
-                  <label className="text-xs font-semibold text-gray-500 block mb-1">Client *</label>
+                  <label className="text-xs font-semibold text-gray-500 block mb-1">{`${t('mob.client')} *`}</label>
                   <input
                     type="text"
                     value={devisForm.client}
                     onChange={e => setDevisForm(p => ({ ...p, client: e.target.value }))}
-                    placeholder="Nom du client"
+                    placeholder={t('mob.clientName')}
                     className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-gray-500 block mb-1">Prestation *</label>
+                  <label className="text-xs font-semibold text-gray-500 block mb-1">{t('mob.quickQuote.service')}</label>
                   <input
                     type="text"
                     value={devisForm.service}
                     onChange={e => setDevisForm(p => ({ ...p, service: e.target.value }))}
-                    placeholder="ex: Remplacement robinet, peinture plafond…"
+                    placeholder={t('mob.quickQuote.servicePlaceholder')}
                     className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-gray-500 block mb-1">Description (optionnel)</label>
+                  <label className="text-xs font-semibold text-gray-500 block mb-1">{t('mob.quickQuote.description')}</label>
                   <textarea
                     value={devisForm.description}
                     onChange={e => setDevisForm(p => ({ ...p, description: e.target.value }))}
                     rows={2}
-                    placeholder="Détails de l'intervention…"
+                    placeholder={t('mob.quickQuote.descriptionPlaceholder')}
                     className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107] resize-none"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs font-semibold text-gray-500 block mb-1">Montant HT (€) *</label>
+                    <label className="text-xs font-semibold text-gray-500 block mb-1">{`${t('proDash.devis.montantHT')} (€) *`}</label>
                     <input
                       type="number"
                       value={devisForm.montantHT}
@@ -2166,42 +2217,26 @@ export default function MobileDashboard() {
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-semibold text-gray-500 block mb-1">TVA (%)</label>
+                    <label className="text-xs font-semibold text-gray-500 block mb-1">{`${t('mob.quickQuote.vat')} (%)`}</label>
                     <select
                       value={devisForm.tva}
                       onChange={e => setDevisForm(p => ({ ...p, tva: e.target.value }))}
                       className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107] bg-white"
                     >
-                      {/* Portugal : taux portugais (le module « Devis rapide » n'est pas encore traduit) */}
-                      {locale === 'pt' ? (
-                        <>
-                          <option value="0">0% (exonéré)</option>
-                          <option value="6">6% (réduit)</option>
-                          <option value="13">13% (intermédiaire)</option>
-                          <option value="23">23% (normal)</option>
-                        </>
-                      ) : (
-                        <>
-                          <option value="0">0% (exonéré)</option>
-                          <option value="5.5">5,5% (réduit)</option>
-                          <option value="10">10% (intermédiaire)</option>
-                          <option value="20">20% (normal)</option>
-                        </>
-                      )}
+                      {TAUX_DEVIS_RAPIDE[locale === 'pt' ? 'pt' : 'fr'].map(([taux, nom]) => (
+                        <option key={taux} value={taux}>{`${taux.replace('.', ',')}% (${t(nom)})`}</option>
+                      ))}
                     </select>
                   </div>
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-gray-500 block mb-1">Validité (jours)</label>
+                  <label className="text-xs font-semibold text-gray-500 block mb-1">{t('devis.validityDays')}</label>
                   <select
                     value={devisForm.validite}
                     onChange={e => setDevisForm(p => ({ ...p, validite: e.target.value }))}
                     className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107] bg-white"
                   >
-                    <option value="15">15 jours</option>
-                    <option value="30">30 jours</option>
-                    <option value="60">60 jours</option>
-                    <option value="90">90 jours</option>
+                    {['15', '30', '60', '90'].map((n) => <option key={n} value={n}>{remplir(t('mob.quickQuote.days'), { n })}</option>)}
                   </select>
                 </div>
 
@@ -2209,16 +2244,16 @@ export default function MobileDashboard() {
                 {devisForm.montantHT && parseFloat(devisForm.montantHT) > 0 && (
                   <div className="bg-gray-50 rounded-xl p-4 space-y-1 text-sm">
                     <div className="flex justify-between text-gray-600">
-                      <span>Montant HT</span>
-                      <span className="font-semibold">{formatPrice(parseFloat(devisForm.montantHT))}</span>
+                      <span>{t('proDash.devis.montantHT')}</span>
+                      <span className="font-semibold">{formatPrice(Number.parseFloat(devisForm.montantHT), locale)}</span>
                     </div>
                     <div className="flex justify-between text-gray-600">
-                      <span>TVA {devisForm.tva}%</span>
-                      <span className="font-semibold">{formatPrice(parseFloat(devisForm.montantHT) * parseFloat(devisForm.tva) / 100)}</span>
+                      <span>{`${t('mob.quickQuote.vat')} `}{devisForm.tva}%</span>
+                      <span className="font-semibold">{formatPrice(Number.parseFloat(devisForm.montantHT) * Number.parseFloat(devisForm.tva) / 100, locale)}</span>
                     </div>
                     <div className="flex justify-between font-bold text-gray-900 border-t border-gray-200 pt-1 mt-1">
-                      <span>Total TTC</span>
-                      <span className="text-green-600">{formatPrice(parseFloat(devisForm.montantHT) * (1 + parseFloat(devisForm.tva) / 100))}</span>
+                      <span>{t('mob.quickQuote.total')}</span>
+                      <span className="text-green-600">{formatPrice(Number.parseFloat(devisForm.montantHT) * (1 + Number.parseFloat(devisForm.tva) / 100), locale)}</span>
                     </div>
                   </div>
                 )}
@@ -2226,39 +2261,18 @@ export default function MobileDashboard() {
                 <button
                   onClick={() => {
                     if (!devisForm.client || !devisForm.service || !devisForm.montantHT) return
-                    const ht = parseFloat(devisForm.montantHT)
-                    const tva = parseFloat(devisForm.tva)
-                    const ttc = ht * (1 + tva / 100)
-                    const dateDevis = new Date().toLocaleDateString(dateFmtLocale)
-                    const dateValidite = new Date(Date.now() + parseInt(devisForm.validite) * 86400000).toLocaleDateString(dateFmtLocale)
-                    const num = `DEV-${Date.now().toString().slice(-6)}`
-                    const texte = `📋 DEVIS ${num}
-━━━━━━━━━━━━━━━━━━━━━
-Artisan : ${artisan?.company_name || 'Vitfix Pro'}
-Date : ${dateDevis}
-Valide jusqu&apos;au : ${dateValidite}
-━━━━━━━━━━━━━━━━━━━━━
-Client : ${devisForm.client}
-Prestation : ${devisForm.service}${devisForm.description ? `\nDétail : ${devisForm.description}` : ''}
-━━━━━━━━━━━━━━━━━━━━━
-Montant HT : ${ht.toFixed(2)} €
-TVA (${tva}%) : ${(ht * tva / 100).toFixed(2)} €
-Total TTC : ${ttc.toFixed(2)} €
-━━━━━━━━━━━━━━━━━━━━━
-Ce devis est valable ${devisForm.validite} jours.
-Pour accepter, répondez OUI.`
-                    setDevisGenere(texte)
+                    setDevisGenere(texteDevisRapide(devisForm, { artisan: artisan?.company_name || 'Vitfix Pro', locale, dateFmtLocale, t, maintenant: new Date() }))
                   }}
                   disabled={!devisForm.client || !devisForm.service || !devisForm.montantHT}
                   className="w-full bg-[#FFC107] disabled:opacity-40 text-gray-900 font-bold py-4 rounded-2xl text-sm active:scale-95 transition"
                 >
-                  ✨ Générer le devis
+                  {`✨ ${t('mob.quickQuote.generate')}`}
                 </button>
               </div>
             ) : (
               <div className="p-5 space-y-4">
                 <div className="text-xs text-green-700 font-bold bg-green-100 px-3 py-2 rounded-xl">
-                  ✅ Devis généré — prêt à envoyer
+                  {`✅ ${t('mob.quickQuote.ready')}`}
                 </div>
                 <div className="bg-gray-50 border border-gray-200 rounded-xl p-4">
                   <pre className="text-xs text-gray-800 whitespace-pre-wrap font-mono leading-relaxed">{devisGenere}</pre>
@@ -2275,26 +2289,26 @@ Pour accepter, répondez OUI.`
                     }}
                     className={`py-3 rounded-2xl text-sm font-bold border transition active:scale-95 ${devisCopied ? 'bg-green-50 border-green-200 text-green-700' : 'bg-white border-gray-200 text-gray-700'}`}
                   >
-                    {devisCopied ? '✅ Copié !' : '📋 Copier'}
+                    {devisCopied ? `✅ ${t('mob.quickQuote.copied')}` : `📋 ${t('mob.quickQuote.copy')}`}
                   </button>
                   <a
                     href={`sms:?body=${encodeURIComponent(devisGenere || '')}`}
                     className="py-3 rounded-2xl text-sm font-bold bg-blue-600 text-white text-center active:scale-95 transition"
                   >
-                    💬 Envoyer SMS
+                    {`💬 ${t('mob.quickQuote.sms')}`}
                   </a>
                 </div>
                 <a
-                  href={`mailto:?subject=Devis%20-%20${encodeURIComponent(devisForm.service)}&body=${encodeURIComponent(devisGenere || '')}`}
+                  href={`mailto:?subject=${encodeURIComponent(remplir(t('mob.quickQuote.subject'), { service: devisForm.service }))}&body=${encodeURIComponent(devisGenere || '')}`}
                   className="block w-full py-3 rounded-2xl text-sm font-bold border border-purple-200 text-purple-700 bg-purple-50 text-center active:scale-95 transition"
                 >
-                  📧 Envoyer par email
+                  {`📧 ${t('mob.quickQuote.email')}`}
                 </a>
                 <button
                   onClick={() => { setDevisGenere(null) }}
                   className="w-full text-gray-500 text-sm py-2"
                 >
-                  ← Modifier le devis
+                  {`← ${t('mob.quickQuote.edit')}`}
                 </button>
               </div>
             )}

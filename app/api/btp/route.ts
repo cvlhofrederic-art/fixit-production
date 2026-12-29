@@ -2,11 +2,14 @@ import { NextResponse, type NextRequest } from 'next/server'
 import type { User } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/supabase-server'
-import { getAuthUser } from '@/lib/auth-helpers'
+import { getAuthUser, getUserRole } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
 import { PLAFONDS_LECTURE_BTP } from '@/lib/btp/plafonds-lecture'
-import { MESSAGE_FICHE_INTROUVABLE, tableQuiRetient, traduireErreurBase, type ErreurBase } from '@/lib/btp/erreurs-base-btp'
+import {
+  MESSAGE_FICHE_INTROUVABLE, langueDeLEcran, tableQuiRetient, traduireErreurBase,
+  type ErreurBase, type LangueMessages, type Traductions,
+} from '@/lib/btp/erreurs-base-btp'
 import { reponsePerimetreIllisible } from '@/lib/btp/titulaire-documents'
 import {
   BTP_TABLES_ECRIVABLES, COLONNES_SYSTEME, FORMAT_UUID, dejaEnregistre, memeValeur, referencesDeLigne, valeursHorsBornes,
@@ -16,7 +19,12 @@ import {
   lirePerimetreBtp, peutEcrireTable, projeter, visibiliteListe, type PerimetreBtp, type Visibilite,
 } from '@/lib/btp/perimetre-compte'
 import { figerJoursPasses, lireEquipeParJour } from '@/lib/btp/equipe-par-jour'
+import { fusionnerDepenses } from '@/lib/btp/contas-obra'
+import {
+  PLAFOND_CONTAS_OBRAS, depensesDesContas, lectureDesContas, type LectureDesContas,
+} from '@/lib/btp/contas-obra-serveur'
 import { paysDeLaLangue, paysDuCodePostal, type PaysObra } from '@/lib/btp/jours-feries'
+import { lirePaysDeLaSociete } from '@/lib/btp/pays-societe-serveur'
 import { calendrierObra, formeEnregistree } from '@/lib/btp/calendrier-obra'
 import {
   FUSEAU_PAR_DEFAUT, chantiersAffectes, heureLocale, membreDuCompte,
@@ -138,18 +146,41 @@ async function lireListePour(
   perimetre: PerimetreBtp,
   cle: string,
   chantierId: string | null,
+  contas: LectureDesContas | null = null,
 ): Promise<{ liste: ListeLue; rattachement: Rattachement; visibilite: Visibilite }> {
   const visibilite = visibiliteListe(perimetre, cle)
   if (visibilite === 'aucune') return { liste: { lignes: [], plafondAtteint: null }, rattachement: null, visibilite }
 
   const brute = await lireListe(cle, perimetre.societeId, chantierId)
-  if (visibilite === 'tout') return { liste: brute, rattachement: null, visibilite }
+  if (visibilite === 'tout') {
+    const liste = cle === 'depenses' && contas ? await avecLesContas(brute, perimetre.societeId, chantierId, contas) : brute
+    return { liste, rattachement: null, visibilite }
+  }
 
   if (cle === 'chantiers') {
     const { lignes, rattachement } = await chantiersDuSalarie(perimetre, brute.lignes)
     return { liste: { lignes: projeter(cle, lignes), plafondAtteint: brute.plafondAtteint }, rattachement, visibilite }
   }
   return { liste: { lignes: projeter(cle, brute.lignes), plafondAtteint: brute.plafondAtteint }, rattachement: null, visibilite }
+}
+
+/**
+ * Dépenses d'obra et contas rattachées à une obra (lib/btp/contas-obra.ts, décision du 06/12/2026) : une conta n'est
+ * jamais recopiée dans depenses_btp, elle est ajoutée à la lecture, marquée `origine: 'conta'`, hors IVA récupérable.
+ * Seulement en visibilité complète : la liste des dépenses n'a pas de vue restreinte. Liste coupée si l'une des deux
+ * l'est (le nombre dit est celui des dépenses, sinon le plafond des contas).
+ */
+async function avecLesContas(
+  depenses: ListeLue, societeId: string, chantierId: string | null, lecture: LectureDesContas,
+): Promise<ListeLue> {
+  const contas = await depensesDesContas(supabaseAdmin, societeId, chantierId, lecture)
+  return {
+    lignes: fusionnerDepenses<Record<string, unknown>>(
+      depenses.lignes, contas.lignes as unknown as Record<string, unknown>[],
+      { depenses: depenses.plafondAtteint !== null, contas: contas.coupee },
+    ),
+    plafondAtteint: depenses.plafondAtteint ?? (contas.coupee ? PLAFOND_CONTAS_OBRAS : null),
+  }
 }
 
 /**
@@ -218,7 +249,7 @@ export async function GET(request: NextRequest) {
         lireListePour(perimetre, 'membres', chantierId),
         lireListePour(perimetre, 'equipes', chantierId),
         lireListePour(perimetre, 'pointages', chantierId),
-        lireListePour(perimetre, 'depenses', chantierId),
+        lireListePour(perimetre, 'depenses', chantierId, lectureDesContas(user, perimetre)),
         visibiliteReglages === 'tout' ? lireReglages(perimetre.societeId) : Promise.resolve(null),
       ])
       return NextResponse.json({
@@ -246,7 +277,7 @@ export async function GET(request: NextRequest) {
     if (!cle) {
       return NextResponse.json({ error: 'Table invalide' }, { status: 400 })
     }
-    const { liste, rattachement, visibilite } = await lireListePour(perimetre, cle, chantierId)
+    const { liste, rattachement, visibilite } = await lireListePour(perimetre, cle, chantierId, lectureDesContas(user, perimetre))
     return NextResponse.json({
       [cle]: cle === 'equipes' ? avecMembreIds(liste.lignes) : liste.lignes,
       ...plafondsAtteints({ [cle]: liste }),
@@ -294,9 +325,12 @@ const CONTRATS_PAR_ROLE: Record<string, string[]> = {
 
 const MESSAGE_LISTE_MEMBRES_INVALIDE = 'Enregistrement refusé : la liste des membres de l\'équipe est invalide.'
 
-/** La base a répondu en erreur pendant une écriture ; `messageUtilisateur` remplace alors « Erreur serveur ». */
+/**
+ * La base a répondu en erreur pendant une écriture ; `messageUtilisateur` remplace alors « Erreur serveur » : un texte
+ * par langue (envoyé dans celle de l'écran), ou un texte unique qui contient déjà les deux langues.
+ */
 class ErreurEcriture extends Error {
-  constructor(readonly erreurBase: ErreurBase, readonly messageUtilisateur?: string, readonly statut = 500) {
+  constructor(readonly erreurBase: ErreurBase, readonly messageUtilisateur?: string | Traductions, readonly statut = 500) {
     super('écriture en erreur')
   }
 }
@@ -343,13 +377,16 @@ async function rattachementsEtrangers(userId: string, table: TableEcrivable, lig
 }
 
 /** Membres liés à l'équipe (identifiants en minuscules). `messageUtilisateur` : ce que l'écran lit si la lecture échoue. */
-async function lireMembresLies(equipeId: string, messageUtilisateur?: string): Promise<Set<string>> {
+async function lireMembresLies(equipeId: string, messageUtilisateur?: Traductions): Promise<Set<string>> {
   const { data, error } = await supabaseAdmin.from('equipe_membres_btp').select('membre_id').eq('equipe_id', equipeId)
   if (error) throw new ErreurEcriture(error, messageUtilisateur)
   return new Set(((data ?? []) as { membre_id: unknown }[]).map(l => String(l.membre_id).toLowerCase()))
 }
 
-const MESSAGE_MEMBRES_NON_MIS_A_JOUR = 'L\'équipe est enregistrée, mais la liste de ses membres n\'a pas pu être mise à jour. Réessayez dans un instant.'
+const MESSAGE_MEMBRES_NON_MIS_A_JOUR: Traductions = {
+  fr: 'L\'équipe est enregistrée, mais la liste de ses membres n\'a pas pu être mise à jour. Réessayez dans un instant.',
+  pt: 'A equipa foi guardada, mas não foi possível atualizar a lista dos seus membros. Tente novamente dentro de instantes.',
+}
 
 /**
  * Membres d'une équipe ramenés à la liste reçue, en n'écrivant que la différence avec les liens enregistrés : seuls les
@@ -383,7 +420,10 @@ async function lierMembresDeLaNouvelleEquipe(userId: string, equipeId: string, m
   if (!error) return
   const { error: erreurRetrait } = await supabaseAdmin.from('equipes_btp').delete().eq('id', equipeId).eq('owner_id', userId)
   if (erreurRetrait) logger.error('[btp] équipe créée sans ses membres, retrait impossible', { id: equipeId, code: erreurRetrait.code })
-  throw new ErreurEcriture(error, 'L\'équipe n\'a pas été créée : ses membres n\'ont pas pu être enregistrés. Réessayez dans un instant.')
+  throw new ErreurEcriture(error, {
+    fr: 'L\'équipe n\'a pas été créée : ses membres n\'ont pas pu être enregistrés. Réessayez dans un instant.',
+    pt: 'A equipa não foi criada: não foi possível guardar os seus membros. Tente novamente dentro de instantes.',
+  })
 }
 
 /**
@@ -419,6 +459,9 @@ function normaliserLigne(table: TableEcrivable, ligne: Ligne): void {
   }
 }
 
+/** Pays d'une obra dont le code postal ne dit rien, lu seulement quand il sert. */
+type LecturePays = () => Promise<PaysObra | null>
+
 /**
  * L'équipe habituelle d'un chantier change, ou sa semaine de travail (samedis travaillés, jours d'un employé) : ses
  * jours passés gardent l'équipe d'avant (figerJoursPasses). Fait ici pour tous les écrans qui écrivent membres_ids ou
@@ -426,7 +469,7 @@ function normaliserLigne(table: TableEcrivable, ligne: Ligne): void {
  * encore (migration 20261128f) ou si la fiche est introuvable ; une lecture en échec n'empêche pas l'enregistrement (le
  * passé n'est alors pas figé, et le journal le dit).
  */
-async function figerPasseDuChantier(userId: string, id: string, ligne: Ligne, paysDeLEcran: PaysObra | null): Promise<void> {
+async function figerPasseDuChantier(userId: string, id: string, ligne: Ligne, paysParDefaut: LecturePays): Promise<void> {
   let enBase: Ligne | null
   try {
     enBase = await lireFiche('chantiers_btp', id, userId)
@@ -448,8 +491,8 @@ async function figerPasseDuChantier(userId: string, id: string, ligne: Ligne, pa
   if (!('equipe_par_jour' in enBase)) return
   const actuelle = lireEquipeParJour('equipe_par_jour' in ligne ? ligne.equipe_par_jour : enBase.equipe_par_jour)
   // Mêmes jours chômés que l'écran : jours hors de la semaine de travail de l'obra (week-end par défaut) et fériés
-  // nationaux de son pays (son code postal, sinon la langue de l'écran qui envoie la modification, comme ChantiersBTPV2).
-  const pays = paysDuCodePostal(enBase.code_postal) ?? paysDeLEcran
+  // nationaux de son pays (son code postal, sinon celui de la société, comme ChantiersBTPV2).
+  const pays = paysDuCodePostal(enBase.code_postal) ?? await paysParDefaut()
   const figee = figerJoursPasses({
     debut: typeof enBase.date_debut === 'string' ? enBase.date_debut : null,
     aujourdhui: heureLocale(Date.now(), FUSEAU_PAR_DEFAUT).date,
@@ -609,9 +652,10 @@ async function creer(userId: string, table: TableEcrivable, donnees: unknown): P
  */
 async function refusFaceALaFiche(
   userId: string, table: TableEcrivable, id: string, ligne: Ligne, hors: HorsBornes[], etrangeres: Reference[],
+  langue: LangueMessages,
 ): Promise<NextResponse | null> {
   const enBase = await lireFiche(table, id, userId)
-  if (!enBase) return refus(MESSAGE_FICHE_INTROUVABLE, 404)
+  if (!enBase) return refus(MESSAGE_FICHE_INTROUVABLE[langue], 404)
   const message = refusBornes(hors, ligne, enBase)
   if (message) return refus(message)
   const nouveaux = await rattachementsNouveaux(etrangeres, enBase, id)
@@ -626,7 +670,8 @@ async function refusFaceALaFiche(
 }
 
 async function modifier(
-  userId: string, table: TableEcrivable, id: string, donnees: unknown, paysDeLEcran: PaysObra | null = null,
+  userId: string, table: TableEcrivable, id: string, donnees: unknown, paysParDefaut: LecturePays,
+  langue: LangueMessages = 'fr',
 ): Promise<NextResponse> {
   if (!estObjet(donnees)) return refus('Données invalides')
   const contrat = verifierContrat(table, donnees)
@@ -641,14 +686,14 @@ async function modifier(
   const etrangeres = await rattachementsEtrangers(userId, table, ligne, membres)
   const hors = valeursHorsBornes(table, ligne)
   if (hors.length > 0 || etrangeres.length > 0) {
-    const refusEnBase = await refusFaceALaFiche(userId, table, id, ligne, hors, etrangeres)
+    const refusEnBase = await refusFaceALaFiche(userId, table, id, ligne, hors, etrangeres, langue)
     if (refusEnBase) return refusEnBase
   }
 
   if (table === 'chantiers_btp') ligne.updated_at = new Date().toISOString()
   // Après les contrôles : les jours figés ne reprennent que l'équipe déjà enregistrée sur la fiche.
   if (table === 'chantiers_btp' && ('membres_ids' in ligne || 'jours_travail' in ligne)) {
-    await figerPasseDuChantier(userId, id, ligne, paysDeLEcran)
+    await figerPasseDuChantier(userId, id, ligne, paysParDefaut)
   }
 
   // Aucune colonne à écrire (seuls les membres d'une équipe changent) : PostgREST ne renvoie aucune ligne pour
@@ -811,6 +856,8 @@ export async function POST(request: NextRequest) {
   const parsed = btpBodySchema.safeParse(rawBody)
   if (!parsed.success) return NextResponse.json({ error: 'Données invalides', details: parsed.error.flatten().fieldErrors }, { status: 400 })
   const { table, action, data, id } = parsed.data
+  // Messages d'échec dans la langue de l'écran qui écrit : chemin de sa page (Referer), puis cookie (langueDeLEcran).
+  const langue = langueDeLEcran(cheminDeLaPage(request), request.cookies.get('locale')?.value)
 
   // Réglages : une seule ligne par compte, écrite seulement par upsert_settings.
   if (table === 'settings_btp' && action !== 'upsert_settings') {
@@ -832,18 +879,33 @@ export async function POST(request: NextRequest) {
       return refus('La reprise des anciennes données est réservée au compte de l\'entreprise.', 403)
     }
     const societeId = perimetre.societeId
+    // Pays d'une obra dont le code postal ne dit rien : celui de la fiche de la société ; fiche illisible ou autre métier,
+    // celui de la langue de l'écran.
+    const paysParDefaut: LecturePays = async () =>
+      (getUserRole(user) === 'pro_societe' ? await lirePaysDeLaSociete(supabaseAdmin, societeId) : null)
+      ?? paysDeLaLangue(request.cookies.get('locale')?.value)
 
     switch (action) {
       case 'import': return await reprendre(societeId, table, data)
       case 'upsert_settings': return await enregistrerReglages(societeId, data)
       case 'insert': return await creer(societeId, table, data)
-      case 'update': return id ? await modifier(societeId, table, id, data, paysDeLaLangue(request.cookies.get('locale')?.value)) : refus('Action invalide')
+      case 'update': return id ? await modifier(societeId, table, id, data, paysParDefaut, langue) : refus('Action invalide')
       case 'delete': return id ? await supprimer(societeId, table, id) : refus('Action invalide')
       default: return refus('Action invalide')
     }
   } catch (err) {
-    return reponseEchecEcriture(err, table, action)
+    return reponseEchecEcriture(err, table, action, langue)
   }
+}
+
+/**
+ * Chemin de la page qui écrit (/pt/pro/dashboard…), lu dans l'en-tête Referer : le navigateur ne l'envoie en entier
+ * qu'aux appels de même origine (Referrer-Policy strict-origin-when-cross-origin, next.config.ts), comme l'appel relatif
+ * à /api/btp. Null s'il manque ou ne se lit pas ; réduit à l'origine, il donne « / », sans langue : le cookie décide.
+ */
+function cheminDeLaPage(request: NextRequest): string | null {
+  const page = request.headers.get('referer')
+  return page && URL.canParse(page) ? new URL(page).pathname : null
 }
 
 /** Ce que le journal du serveur garde d'un échec d'écriture : le message de la base, sinon celui de l'erreur. */
@@ -855,14 +917,15 @@ function detailPourLeJournal(err: unknown, erreurBase: ErreurBase | null): unkno
 /**
  * Réponse à une écriture qui a échoué : le message prévu par la route, sinon le refus de la base traduit en message
  * clair (fiche rattachée, fiche introuvable, contrainte, format), jamais le détail brut de la base (constats
- * donnees-btp-12, base-de-donnees-13, api-coeur-15).
+ * donnees-btp-12, base-de-donnees-13, api-coeur-15). Message dans la langue de l'écran qui écrit (`langue`).
  */
-function reponseEchecEcriture(err: unknown, table: TableEcrivable, action: string): NextResponse {
+function reponseEchecEcriture(err: unknown, table: TableEcrivable, action: string, langue: LangueMessages): NextResponse {
   const erreurBase = err instanceof ErreurEcriture ? err.erreurBase : null
   logger.error(`[btp] POST ${table} ${action} error`, { code: erreurBase?.code, error: detailPourLeJournal(err, erreurBase) })
   if (err instanceof ErreurEcriture && err.messageUtilisateur) {
-    return NextResponse.json({ error: err.messageUtilisateur }, { status: err.statut })
+    const message = typeof err.messageUtilisateur === 'string' ? err.messageUtilisateur : err.messageUtilisateur[langue]
+    return NextResponse.json({ error: message }, { status: err.statut })
   }
-  const { status, message } = traduireErreurBase(erreurBase, action, table)
+  const { status, message } = traduireErreurBase(erreurBase, action, table, langue)
   return NextResponse.json({ error: message }, { status })
 }

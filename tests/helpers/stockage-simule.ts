@@ -16,10 +16,10 @@
 // phases de la route (tout listage avant la première écriture, tout effacement après la suppression du compte).
 // Échecs programmables par opération, seau et préfixe ; un appel peut aussi lever (panne réseau).
 // Aucune donnée réelle.
-// Monté sur le client simulé des routes (tests/helpers/aj-signalement-invitation.ts, clientInvitationQr.storage) ;
+// Monté sur le client simulé des routes (tests/helpers/vitfixsignal-invitation.ts, clientInvitationQr.storage) ;
 // appeler reinitialiserStockageQr() dans le beforeEach.
 
-import { baseQr } from './aj-signalement-base'
+import { baseQr } from './vitfixsignal-base'
 
 export interface ObjetStockageSimule {
   id: string

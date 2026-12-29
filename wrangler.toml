@@ -10,7 +10,8 @@ name = "vitfix"
 # VITFIX_BUILD_ID (clé de cache par déploiement) est posé par `wrangler deploy --var` dans deploy-cloudflare.yml.
 main = "worker/index.ts"
 # Pas d'envoi des cartes de source : wrangler >= 4.150 les envoie par défaut, or la nôtre fait 67 MiB (mesuré le
-# 04/11/2026) pour une limite Cloudflare de 60 MiB. Sans effet en 4.149 ; à garder pour la prochaine montée de wrangler.
+# 04/11/2026) pour une limite Cloudflare de 60 MiB. Indispensable depuis le passage à wrangler 4.160.1 : ne pas la
+# retirer (garde : tests/worker/wrangler-cartes-de-source.test.ts).
 upload_source_maps = false
 compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
@@ -62,6 +63,7 @@ binding = "AI"
 # avoir sa tâche dans TACHES_PLANIFIEES, qui appelle sa route dans le Worker avec
 # CRON_SECRET (tests/worker/taches-planifiees.test.ts vérifie l'accord).
 #   "15 18 * * *" → /api/cron/alerte-meteo (e-mail de la veille, alerte météo BTP)
+#   "0 8 * * *"   → /api/cron/rappels-seguros (e-mail du matin, assurances BTP à renouveler)
 # Routes < 30s CPU can be triggered directly ; > 30s : Queues (see below).
 # Les autres crons passent encore par GitHub Actions, dont les déclenchements
 # planifiés partaient avec 7 à 12 h de retard en novembre 2026 :
@@ -69,7 +71,7 @@ binding = "AI"
 #   .github/workflows/run-automations.yml            (tempo automations, 5 min)
 #   .github/workflows/run-lea-documents-process.yml  (Lea OCR safety net, 15 min)
 [triggers]
-crons = ["15 18 * * *"]
+crons = ["15 18 * * *", "0 8 * * *"]
 
 # ── Queue Bindings ─────────────────────────────────────��─────────────────────
 # For long-running jobs that exceed Workers 30s CPU limit.
@@ -137,6 +139,22 @@ NEXT_PUBLIC_APP_URL = "https://vitfix.io"
 # si secret absent. Bascule progressive : 10 → 25 → 50 → 100.
 # Cf docs/simulateur-v2-runbook.md
 
+# ── Administrateur judiciaire : cabinets autorisés ──────────────────────────
+# AJ_CABINETS_AUTORISES est géré via `wrangler secret put`, jamais en [vars] : la liste
+# (identifiants de comptes réels) ne va pas dans ce dépôt public, et un secret et une var de
+# même nom se heurtent au déploiement. Identifiants (UUID) des comptes titulaires (rôle
+# « syndic ») séparés par des virgules. Absent ou vide = module fermé à tous les cabinets
+# (seul le super admin vérifié entre). Cf docs/administrateur-judiciaire/README.md.
+
+# ── Administrateur judiciaire : IA par cabinet, en deux niveaux ─────────────
+# AJ_CABINETS_IA_TEXTE (assistants et projet de PV) et AJ_CABINETS_IA_PIECES (lecture de
+# factures et analyse de devis : la pièce entière part vers le modèle) sont gérés via
+# `wrangler secret put`, jamais en [vars], pour les mêmes raisons. Même format : identifiants
+# (UUID) des comptes titulaires séparés par des virgules. Les deux listes sont indépendantes.
+# Absent ou vide = IA fermée pour tous, super administrateur compris. Un identifiant n'est posé
+# que sur instruction écrite et archivée du cabinet, qui nomme le niveau.
+# Cf docs/administrateur-judiciaire/README.md (« IA par cabinet : deux niveaux »).
+
 # ── Secret Environment Variables ────────────────────────────────────────────
 # Set via Cloudflare Dashboard > Workers > Settings > Variables
 # or via: wrangler secret put <NAME>
@@ -171,8 +189,23 @@ NEXT_PUBLIC_APP_URL = "https://vitfix.io"
 #   ADMIN_EMAIL_2
 #   ADMIN_PASSWORD_2
 #   INTERNAL_API_SECRET
+#   VITFIXSIGNAL_CLE_LIENS_DIFFUSION             (Vitfix Signal : signature des liens de désinscription, >= 32 caractères ;
+#                                                 sans elle aucune diffusion ne part. EN PRODUCTION, NE PAS GÉNÉRER de
+#                                                 valeur neuve : recopier celle du secret d'avant le renommage, voir la
+#                                                 note sous les trois noms. Valeur aléatoire seulement pour un
+#                                                 environnement neuf, qui n'a jamais envoyé de diffusion.)
 #
 # MEDIUM:
+#   VITFIXSIGNAL_CLE_LIENS_DIFFUSION_PRECEDENTE  (Vitfix Signal : clé précédente, seulement pendant une rotation)
+#   VITFIXSIGNAL_EXPEDITEUR_DIFFUSION            (Vitfix Signal : adresse d'expédition des diffusions ; à défaut RESEND_FROM_EMAIL)
+#     Ces trois valeurs sont lues par lib/vitfixsignal/variables.ts, qui accepte encore leur nom d'avant le renommage du
+#     produit (transition, décision du 26/11/2026 : lib/vitfixsignal/ancien-nom.ts, bloc F). Les reposer sous ces noms-ci
+#     avec les MÊMES valeurs, puis supprimer les anciens secrets (wrangler secret delete).
+#     Clé des liens : une valeur DIFFÉRENTE sous le nouveau nom l'emporte sur l'ancienne. Les liens de désinscription des
+#     messages déjà envoyés ne restent alors vérifiés (comme signés par une clé précédente) que tant que l'ancien secret
+#     existe ; après sa suppression, ils ne valent plus rien et une opposition par le lien « un clic » serait perdue sans
+#     signal. Avant de supprimer l'ancien secret : même valeur sous les deux noms, ou ancienne valeur reposée dans
+#     VITFIXSIGNAL_CLE_LIENS_DIFFUSION_PRECEDENTE.
 #   TAVILY_API_KEY
 #   OPENROUTER_API_KEY
 #   CEREBRAS_API_KEY              (fallback provider Groq)

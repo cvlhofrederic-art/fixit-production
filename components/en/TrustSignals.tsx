@@ -6,8 +6,9 @@ interface TrustSignalsProps {
 }
 
 export default function TrustSignals({ variant = 'inline' }: TrustSignalsProps) {
+  // Audit SEO de décembre 2026 (règle 0.2) : plus de note « 4.9/5, 127 reviews », inventée. Le délai « < 30 min » reste :
+  // le propriétaire a confirmé le 13/10/2026 que les temps de réponse annoncés sont réels (docs/seo/journal-pt.md).
   const signals = [
-    { icon: '\u2b50', label: '4.9/5', sublabel: '127 reviews' },
     { icon: '\u2705', label: 'Verified', sublabel: 'Professionals' },
     { icon: '\u23f1\ufe0f', label: '< 30 min', sublabel: 'Response time' },
     { icon: '\ud83d\udcc5', label: '7/7', sublabel: 'Available' },

@@ -22,7 +22,7 @@ est injecté dans les pages de vitfix.io ; `estAppMobile()` (`lib/app-mobile.ts`
   tableau de bord. Même décision pour les deux chemins d'entrée : le middleware pour une session déjà ouverte au
   démarrage, la table des destinations pour une connexion au formulaire ou par Google. Aucun autre rôle de compte
   n'est touché. Le module du pointage sait déjà qu'il tourne dans l'appli (`appliNative()`,
-  `components/dashboard/btp/pointage/arrierePlan.ts`, lu par `useArrierePlan` depuis `OngletPointer`) : c'est là
+  `components/dashboard/btp/pointage/arrierePlan.ts`, lu par `useArrierePlan` depuis `usePointer`) : c'est là
   que s'affiche le pointage « téléphone en poche » (géorepérage du système, `@capgo/background-geolocation`), sur
   iPhone seulement depuis le 26/11/2026 (voir « Téléphone en poche retiré de l'appli Android » plus bas).
 - **Portée exacte de cette règle** : le middleware ne peut pas distinguer l'appli d'un navigateur (`estAppMobile()`
@@ -341,17 +341,22 @@ relancer en `draft`.
   formulaire disent la même chose que cette page : les fichiers du compte (photo de profil, logo, photos de chantier,
   documents de Conformité, photos des Références chantiers, justificatifs d'inscription) et ses sessions de suivi GPS
   (type Localisation : position, nom affiché, intitulé et adresse de l'intervention, liens des photos, heure de
-  départ), quel que soit leur âge, sont effacés avec lui ; les fichiers les plus anciens, rangés hors du dossier du
+  départ), quel que soit leur âge, sont effacés avec lui ; pour une société, les documents de ses salariés et de
+  l'entreprise, ses notes de frais et leurs justificatifs et les documents pour l'équipe de ses chantiers aussi, jamais
+  avec le compte d'un salarié (la page invite à les télécharger avant, sur vitfix.io : pas d'archive ZIP dans l'appli) ;
+  les fichiers les plus anciens, rangés hors du dossier du
   compte, sont effacés à la main par le support dans les 30 jours, après vérification (réponse 207 : le support en est
   prévenu par un e-mail que la route envoie avant de répondre ; docs/conformite/sentry-alerts.md, alerte 8 — l'alerte
   Sentry, elle, ne part pas du Worker) ; une demande par e-mail ou un compte refusé en ligne suit la même procédure, à
   la main (même document, « Suppression faite à la main »). Conservés, avec leur durée et leur raison : devis et
   factures, leur numérotation et leurs brouillons, avec le profil professionnel qu'ils désignent réduit aux mentions de
   l'émetteur que portent ces documents (nom, forme juridique, capital, adresse, identifiants légaux, assurance et
-  médiateur), et les autres pièces comptables d'une société (10 ans, la loi), les chantiers auxquels ces documents se
+  médiateur), et les autres pièces comptables d'une société (dépenses saisies dans les chantiers, situations de travaux,
+  retenues de garantie : 10 ans, la loi), les chantiers auxquels ces documents se
   rattachent (titre, dates, budget, statut, taux et montants et rayon du pointage, sans client, adresse, description, équipe ni
   position : 10 ans, comme eux), ce qu'un salarié a fait pour sa société (à
-  elle, qui le gère : pointages et leur position compris) et le journal de sécurité (1 an : export des données et
+  elle, qui le gère : pointages et leur position, notes de frais et documents de sa fiche compris) et le journal de
+  sécurité (1 an : export des données et
   demande de suppression). Une copie d'un fichier effacé peut rester dans un
   cache 24 heures au plus (un an pour une photo ou un logo envoyé avant la mise en production de ce correctif) : l'offre
   FREE de Supabase n'invalide pas le cache à l'effacement. Relevé de la production du 27/11/2026 : aucune session de
@@ -391,8 +396,9 @@ relancer en `draft`.
 - **Avant de donner l'adresse de la page à Google Play** : valider le cas B de la procédure du support avec le
   comptable (docs/conformite/sentry-alerts.md, liste d'actions) : colonnes gardées dans la fiche (assurance, médiateur,
   forme juridique, capital), compte qui n'a que la numérotation ou que des brouillons, conservation des brouillons,
-  colonnes gardées des chantiers que désignent les documents conservés, forme de la fermeture du compte. La page
-  annonce l'état d'aujourd'hui ; la réaligner sur la décision.
+  colonnes gardées des chantiers que désignent les documents conservés, forme de la fermeture du compte, effacement
+  des notes de frais et de leurs justificatifs avec le compte de la société. La page annonce l'état d'aujourd'hui ; la
+  réaligner sur la décision.
 - **Avant de donner l'adresse de la page à Google Play** : appliquer en production
   `supabase/migrations/20261128c_suppression_compte_avis_rapports_messages.sql` (Frédéric clique Run ; le plus simple,
   juste après la 20261128b ; elle ne dépend d'aucune version du site, aucun retour arrière n'est nécessaire). Relevé du
@@ -420,6 +426,7 @@ relancer en `draft`.
     `Authorization: Bearer` aux appels `/api/tracking/*` (aujourd'hui sans jeton, ils reçoivent 401 et rien n'est écrit)
     ne doit pas précéder cette branche : sans l'index `tracking/proprietaires/{compte}/{jeton}` qu'elle écrit avant
     chaque session, les sessions enregistrées ne seraient rattachées à aucun compte et ne partiraient jamais avec lui.
+    Le jeton du lien porte 128 bits d'aléa depuis le 19/12/2026 (`lib/security/tracking-token.ts`).
 - App Store : classification d'âge, statut de commerçant par appli, et — pour une publication publique — un compte
   artisan de démonstration pour la revue Apple.
 - Inviter les testeurs : **Test interne** côté Play, **TestFlight → testeurs internes** côté Apple.
@@ -427,6 +434,86 @@ relancer en `draft`.
 Le questionnaire de chiffrement à l'export, lui, n'est plus à remplir à chaque build : `Info.plist` déclare
 `ITSAppUsesNonExemptEncryption` à `false` (l'appli ne fait que du HTTPS). Sans cette clé, chaque build reste
 en « Conformité manquante » et TestFlight refuse de la distribuer, même en interne.
+
+## Vitfix Equipa — l'appli des salariés (iPhone)
+
+**Pourquoi une seconde appli.** Vitfix Pro affiche le site (`server.url`) : Apple refuse ce type d'appli à la
+revue publique (règle 4.2, « not sufficiently different from a web browsing experience »). Sur décision de
+Frédéric (24 puis 26/11/2026, « tout en mode officiel, fini les TestFlight »), l'iPhone reçoit donc **Vitfix
+Equipa** (`apps/equipe`, `io.vitfix.equipe`) : ses écrans (connexion, pointage, chantiers et, depuis la 1.1, la
+fiche d'une obra) sont **dans le binaire**, vitfix.io ne sert plus que d'API. Android garde Vitfix Pro sur Google Play.
+
+**Ce qui la rend soumissible** (gardé par `tests/mobile/app-equipe-*.test.ts`) :
+- aucun `server.url`, `CapacitorHttp` activé (le dépôt n'expose aucun en-tête CORS) ;
+- connexion par e-mail et mot de passe seulement : ni « Continuer avec Google » (règle 4.8), ni inscription
+  (règle 5.1.1(v)), ni tarif (règle 3.1.3(c)) ; un salarié est invité par son gérant ;
+- la localisation n'est **jamais** une condition pour pointer (règle 5.1.2(i)) et ne quitte pas le téléphone :
+  le pointage envoie le chantier, l'heure et le mode ;
+- iPhone seul (`TARGETED_DEVICE_FAMILY = 1`), aucune identité de signature figée en Release,
+  `ITSAppUsesNonExemptEncryption` à `false`, texte de localisation en pt-PT et en fr (`InfoPlist.strings`),
+  manifeste de confidentialité `PrivacyInfo.xcprivacy`, icône de Vitfix Pro (1024, sans transparence).
+
+**Construire en local** (Windows suffit pour tout sauf l'archive) :
+```bash
+cd apps/equipe
+NEXT_PUBLIC_SUPABASE_URL=… NEXT_PUBLIC_SUPABASE_ANON_KEY=… ../../node_modules/.bin/vite build
+../../node_modules/.bin/cap sync ios
+```
+Le build échoue exprès sans ces deux variables : sinon l'appli s'ouvrirait sur un écran blanc.
+Après un `cap sync` dans un worktree dont `node_modules` est une jonction, `ios/App/CapApp-SPM/Package.swift`
+pointe vers le dossier réel de la jonction : remettre `../../../../../node_modules/@capacitor/<plugin>` avant de
+committer (le test l'exige).
+
+**Deux workflows** :
+
+| Workflow | Quand | Ce qu'il fait |
+|---|---|---|
+| **App iPhone Vitfix Equipa — vérification macOS** (`mobile-ios-equipa-verif.yml`) | chaque PR qui touche `apps/equipe` | types, écrans, `plutil -lint`, archive **non signée** ; aucun secret |
+| **App iPhone Vitfix Equipa — envoi App Store Connect** (`mobile-ios-equipa.yml`) | à la demande, depuis `main` | archive non signée, export signé, dépôt sur App Store Connect |
+
+L'envoi réutilise les quatre secrets Apple de Vitfix Pro et `NEXT_PUBLIC_SUPABASE_ANON_KEY` ; l'adresse de
+Supabase est lue dans `wrangler.toml` (production). Un workflow ne se lance à la main que s'il existe sur `main` :
+le premier envoi suit donc la fusion de la PR.
+
+**Préalables côté Apple, une fois** (Frédéric connecté, Claude peut saisir les champs) :
+1. developer.apple.com → Certificates, Identifiers & Profiles → **Identifiers** → **+** → App IDs → App :
+   description « Vitfix Equipa », Bundle ID explicite `io.vitfix.equipe`, aucune capability.
+2. App Store Connect → **Apps** → **+** → Nouvelle app : iOS, nom « Vitfix Equipa », langue principale
+   Portugais (Portugal), identifiant `io.vitfix.equipe`, UGS `VITFIXEQUIPA01`. Sans cette fiche, le dépôt
+   échoue (« No suitable application records were found »).
+
+**Avant de soumettre à la revue** :
+- un essai du build sur un iPhone, par le groupe de test interne TestFlight de la fiche Equipa (le seul moyen sans
+  Mac ; Apple demande une appli « tested on-device », règle 2.1(a)) : connexion, pointage, demande de localisation
+  et refus, « mot de passe oublié ». Le même build est ensuite soumis ;
+- un compte de démonstration d'un **salarié de terrain** d'une société de démonstration, avec au moins une obra
+  « En cours » affectée et géolocalisée (jamais les données d'une société cliente) ;
+- le questionnaire « Confidentialité de l'app » (e-mail, identifiant, registos de horas ; localisation **non**
+  collectée ; aucun suivi) ;
+- les captures, **deux tailles** : « iPhone avec Dynamic Island, écran moyen » (1179 × 2556 ou 1206 × 2622) et, faute
+  de « Dynamic Island, grand écran », « Face ID, grand écran » (1284 × 2778 ou 1242 × 2688). Pas d'iPad (iPhone seul),
+  mais l'appli s'installe sur iPad en mode compatibilité : la vérifier aussi pendant l'essai.
+
+**Mise à jour 1.1 : la fiche d'une obra** (planning et documents envoyés par la direction). La 1.0 est en ligne depuis
+le 19/12/2026, en public : la recherche « vitfix » la trouve. Une mise à jour garde ce mode, sans le formulaire du
+paragraphe suivant. En plus de la liste ci-dessus :
+- App Store Connect : créer la version 1.1, avec le texte « Nouveautés de cette version » en pt-PT et en fr ;
+- les notes de revue de la 1.0 disent « no remote web content », ce qui n'est plus exact. Décrire la fiche (onglet
+  Obras, puis une obra) et dire que les PDF et les photos envoyés par la société s'ouvrent dans la feuille Safari, et
+  « Abrir no mapa » dans Plans ;
+- « Informations de l'app » : revoir « Droits de contenu » (l'appli affiche maintenant des documents déposés par la
+  société, dont des fiches de fabricants) et relire le questionnaire d'âge ; les réponses reviennent à Frédéric ;
+- dans la démonstration, une obra affectée au salarié avec au moins un document et une étape du Gantt non terminée, sur
+  un jour travaillé des 31 prochains : sans eux, le relecteur d'Apple verrait une fiche vide ;
+- pendant l'essai sur iPhone : ouvrir un PDF, une photo et Plans, puis revenir à l'appli.
+
+**Soumission et distribution non répertoriée** (prévu pour la 1.0, publiée finalement en public ; clics de Frédéric) :
+régler la version sur **« Publier manuellement cette version »** AVANT de soumettre (sinon une approbation arrivée
+avant l'accord d'Apple publierait Equipa en public), écrire « unlisted distribution » dans les notes de revue,
+soumettre, puis envoyer le formulaire
+https://developer.apple.com/contact/request/unlisted-app/ juste après la soumission (Apple le refuse avant). Après
+l'accord, la méthode de distribution passe à « App non répertoriée » pour toutes les versions ; publier alors la
+version, et donner le lien direct aux salariés.
 
 ## Icônes et écran de démarrage
 

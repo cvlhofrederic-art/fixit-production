@@ -1,0 +1,647 @@
+{
+  "_": "Base géographique du concelho de Viana do Castelo, relevée le 15/12/2026. Non lue à l'exécution : référence des données de la grille (CITIES['viana-do-castelo'] dans lib/data/seo-pages-data.ts, dont les 30 freguesias) et des contrôles (tests/seo/pt-viana-do-castelo.test.tsx). Aucune page par freguesia ni par lugar ; les noms des lugares (base des codes postaux CTT, non libre) restent hors du dépôt public : seulement leurs comptes.",
+  "concelho": "Viana do Castelo",
+  "slug": "viana-do-castelo",
+  "distrito": "Viana do Castelo",
+  "nuts_iii": "Alto Minho",
+  "data_verificacao": "2026-12-15",
+  "populacao_2021": 85778,
+  "area_km2": 319.02,
+  "fontes": [
+    "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip",
+    "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf",
+    "https://portalautarquico.dgal.gov.pt/pt-PT/entidades-locais/concelhos/viana-do-castelo/",
+    "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0011609&Dim1=S7A2021&Dim2=1609&Dim3=T&Dim4=T&lang=PT",
+    "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0011609&Dim1=S7A2021&Dim2=160901,160902,160903,160904,160905,160908,160910,160911,160914,160915,160920,160922,160923,160925,160926,160928,160935,160938,160940,160941,160942,160943,160944,160945,160946,160947,160948&Dim3=T&Dim4=T&lang=PT",
+    "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd=0005889&Dim1=S7A2011&Dim2=160901,160902,160903,160904,160905,160906,160907,160908,160909,160910,160911,160912,160913,160914,160915,160916,160917,160918,160919,160920,160921,160922,160923,160924,160925,160926,160927,160928,160929,160930,160931,160932,160933,160934,160935,160936,160937,160938,160939,160940&Dim3=T&lang=PT"
+  ],
+  "notas": [
+    "30 freguesias atuais (CAOP2025; Portal Autárquico DGAL). 27 entre 2013 e 2025; 40 antes de 2013.",
+    "Lei n.º 25-A/2025: três linhas para Viana do Castelo -> Barroselas e Carvoeiro, Cardielos e Serreleis, Mazarefes e Vila Fria repostas (seis freguesias).",
+    "populacao_2021: INE Censos 2021 (geografia de 2021). As seis freguesias repostas não têm valor próprio em 2021: ver uniao_2013_2025.",
+    "População do concelho: 85778 (INE 2021; o Portal Autárquico mostra 85784, INE 16-08-2022). Superfície: 319,02 km² (CAOP2025)."
+  ],
+  "fontes_factos": {
+    "clima": "https://www.ipma.pt/bin/file.data/climate-normal/cn_81-10_VIANA_CASTELO.pdf (normal 1981-2010, estação 543 Viana Castelo / Meadela, versão 2.2 de 2022; dados da estação até dezembro de 2005)",
+    "oru_centro_historico": "https://www.cm-viana-castelo.pt/cmvianadocastelo/uploads/document/file/8258/oru_relatorio_monitor__chvc_2024.pdf",
+    "orla_costeira": "https://vlex.pt/vid/resolucao-do-conselho-ministros-874195010 (RCM n.º 111/2021, ELI data.dre.pt/eli/resolconsmin/111/2021/08/11/p/dre)",
+    "pdm_inundacoes": "https://vlex.pt/vid/aviso-n-8101-2025-1075693899 (Aviso n.º 8101/2025/2)",
+    "geologia": [
+      "https://geoparquelitoralviana.pt/en/explore/ch%C3%A3s-de-sta-luzia/granite-world/",
+      "https://geoportal.lneg.pt/en/opendata/geological_maps/cgp50k/05-A"
+    ],
+    "estuario": "https://geoparquelitoralviana.pt/en/explore/scz-lima-river/",
+    "coordenadas": "https://www.openstreetmap.org/node/5057838422"
+  },
+  "coordenadas_centro": {
+    "lat": 41.6935131,
+    "lon": -8.828277,
+    "osm": "node 5057838422 (place=city)"
+  },
+  "freguesias_atuais": [
+    {
+      "nome": "Afife",
+      "dicofre": "160901",
+      "antigas": [
+        "Afife"
+      ],
+      "populacao_2021": 1519,
+      "area_km2": 13.03,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Alvarães",
+      "dicofre": "160902",
+      "antigas": [
+        "Alvarães"
+      ],
+      "populacao_2021": 2462,
+      "area_km2": 9.11,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Amonde",
+      "dicofre": "160903",
+      "antigas": [
+        "Amonde"
+      ],
+      "populacao_2021": 231,
+      "area_km2": 6.25,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Anha",
+      "dicofre": "160904",
+      "antigas": [
+        "Anha"
+      ],
+      "populacao_2021": 2257,
+      "area_km2": 9.4,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Areosa",
+      "dicofre": "160905",
+      "antigas": [
+        "Areosa"
+      ],
+      "populacao_2021": 4698,
+      "area_km2": 14.11,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Barroselas",
+      "dicofre": "160949",
+      "antigas": [
+        "Barroselas"
+      ],
+      "populacao_2021": null,
+      "area_km2": 6.59,
+      "reposta_2025": true,
+      "uniao_2013_2025": {
+        "dicofre": "160941",
+        "nome": "União das freguesias de Barroselas e Carvoeiro",
+        "populacao_2021": 4701
+      },
+      "fonte": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf"
+    },
+    {
+      "nome": "Cardielos",
+      "dicofre": "160950",
+      "antigas": [
+        "Cardielos"
+      ],
+      "populacao_2021": null,
+      "area_km2": 4.41,
+      "reposta_2025": true,
+      "uniao_2013_2025": {
+        "dicofre": "160942",
+        "nome": "União das freguesias de Cardielos e Serreleis",
+        "populacao_2021": 2150
+      },
+      "fonte": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf"
+    },
+    {
+      "nome": "Carreço",
+      "dicofre": "160908",
+      "antigas": [
+        "Carreço"
+      ],
+      "populacao_2021": 1737,
+      "area_km2": 14.2,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Carvoeiro",
+      "dicofre": "160951",
+      "antigas": [
+        "Carvoeiro"
+      ],
+      "populacao_2021": null,
+      "area_km2": 12.08,
+      "reposta_2025": true,
+      "uniao_2013_2025": {
+        "dicofre": "160941",
+        "nome": "União das freguesias de Barroselas e Carvoeiro",
+        "populacao_2021": 4701
+      },
+      "fonte": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf"
+    },
+    {
+      "nome": "Castelo do Neiva",
+      "dicofre": "160910",
+      "antigas": [
+        "Castelo do Neiva"
+      ],
+      "populacao_2021": 2719,
+      "area_km2": 6.94,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Chafé",
+      "dicofre": "160940",
+      "antigas": [
+        "Chafé"
+      ],
+      "populacao_2021": 3447,
+      "area_km2": 7.85,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Darque",
+      "dicofre": "160911",
+      "antigas": [
+        "Darque"
+      ],
+      "populacao_2021": 8002,
+      "area_km2": 9.01,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Freixieiro de Soutelo",
+      "dicofre": "160914",
+      "antigas": [
+        "Freixieiro de Soutelo"
+      ],
+      "populacao_2021": 465,
+      "area_km2": 11.78,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Geraz do Lima (Santa Maria, Santa Leocádia e Moreira) e Deão",
+      "dicofre": "160943",
+      "antigas": [
+        "Deão",
+        "Moreira de Geraz do Lima",
+        "Geraz do Lima (Santa Leocádia)",
+        "Geraz do Lima (Santa Maria)"
+      ],
+      "populacao_2021": 3044,
+      "area_km2": 19.06,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Lanheses",
+      "dicofre": "160915",
+      "antigas": [
+        "Lanheses"
+      ],
+      "populacao_2021": 1517,
+      "area_km2": 9.6,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Mazarefes",
+      "dicofre": "160952",
+      "antigas": [
+        "Mazarefes"
+      ],
+      "populacao_2021": null,
+      "area_km2": 4.06,
+      "reposta_2025": true,
+      "uniao_2013_2025": {
+        "dicofre": "160944",
+        "nome": "União das freguesias de Mazarefes e Vila Fria",
+        "populacao_2021": 2494
+      },
+      "fonte": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf"
+    },
+    {
+      "nome": "Montaria",
+      "dicofre": "160920",
+      "antigas": [
+        "Montaria"
+      ],
+      "populacao_2021": 450,
+      "area_km2": 22.43,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Mujães",
+      "dicofre": "160922",
+      "antigas": [
+        "Mujães"
+      ],
+      "populacao_2021": 1422,
+      "area_km2": 4.9,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Nogueira, Meixedo e Vilar de Murteda",
+      "dicofre": "160945",
+      "antigas": [
+        "Meixedo",
+        "Nogueira",
+        "Vilar de Murteda"
+      ],
+      "populacao_2021": 1433,
+      "area_km2": 27.41,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Outeiro",
+      "dicofre": "160925",
+      "antigas": [
+        "Outeiro"
+      ],
+      "populacao_2021": 1060,
+      "area_km2": 18.83,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Perre",
+      "dicofre": "160926",
+      "antigas": [
+        "Perre"
+      ],
+      "populacao_2021": 2772,
+      "area_km2": 13.09,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Santa Marta de Portuzelo",
+      "dicofre": "160928",
+      "antigas": [
+        "Santa Marta de Portuzelo"
+      ],
+      "populacao_2021": 3901,
+      "area_km2": 7.41,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "São Romão de Neiva",
+      "dicofre": "160923",
+      "antigas": [
+        "Neiva"
+      ],
+      "populacao_2021": 1048,
+      "area_km2": 7.02,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Serreleis",
+      "dicofre": "160953",
+      "antigas": [
+        "Serreleis"
+      ],
+      "populacao_2021": null,
+      "area_km2": 3.27,
+      "reposta_2025": true,
+      "uniao_2013_2025": {
+        "dicofre": "160942",
+        "nome": "União das freguesias de Cardielos e Serreleis",
+        "populacao_2021": 2150
+      },
+      "fonte": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf"
+    },
+    {
+      "nome": "Subportela, Deocriste e Portela Susã",
+      "dicofre": "160946",
+      "antigas": [
+        "Deocriste",
+        "Portela Susã",
+        "Subportela"
+      ],
+      "populacao_2021": 2250,
+      "area_km2": 17.1,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Torre e Vila Mou",
+      "dicofre": "160947",
+      "antigas": [
+        "Torre",
+        "Vila Mou"
+      ],
+      "populacao_2021": 1092,
+      "area_km2": 6.35,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Viana do Castelo (Santa Maria Maior e Monserrate) e Meadela",
+      "dicofre": "160948",
+      "antigas": [
+        "Meadela",
+        "Viana do Castelo (Monserrate)",
+        "Viana do Castelo (Santa Maria Maior)"
+      ],
+      "populacao_2021": 25157,
+      "area_km2": 14.32,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Vila de Punhe",
+      "dicofre": "160938",
+      "antigas": [
+        "Vila de Punhe"
+      ],
+      "populacao_2021": 2064,
+      "area_km2": 6.03,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Vila Franca",
+      "dicofre": "160935",
+      "antigas": [
+        "Vila Franca"
+      ],
+      "populacao_2021": 1686,
+      "area_km2": 7.15,
+      "fonte": "https://www.dgterritorio.gov.pt/sites/default/files/ficheiros-cartografia/Areas_Freg_Mun_Dist_Pais_CAOP2025.zip"
+    },
+    {
+      "nome": "Vila Fria",
+      "dicofre": "160954",
+      "antigas": [
+        "Vila Fria"
+      ],
+      "populacao_2021": null,
+      "area_km2": 6.23,
+      "reposta_2025": true,
+      "uniao_2013_2025": {
+        "dicofre": "160944",
+        "nome": "União das freguesias de Mazarefes e Vila Fria",
+        "populacao_2021": 2494
+      },
+      "fonte": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/lei-25-a-2025.pdf"
+    }
+  ],
+  "antigas_freguesias": [
+    {
+      "nome": "Afife",
+      "freguesia_atual": "Afife",
+      "dicofre_2011": "160901",
+      "populacao_2011": 1632
+    },
+    {
+      "nome": "Alvarães",
+      "freguesia_atual": "Alvarães",
+      "dicofre_2011": "160902",
+      "populacao_2011": 2623
+    },
+    {
+      "nome": "Amonde",
+      "freguesia_atual": "Amonde",
+      "dicofre_2011": "160903",
+      "populacao_2011": 293
+    },
+    {
+      "nome": "Anha",
+      "freguesia_atual": "Anha",
+      "dicofre_2011": "160904",
+      "populacao_2011": 2415
+    },
+    {
+      "nome": "Areosa",
+      "freguesia_atual": "Areosa",
+      "dicofre_2011": "160905",
+      "populacao_2011": 4853
+    },
+    {
+      "nome": "Barroselas",
+      "freguesia_atual": "Barroselas",
+      "dicofre_2011": "160906",
+      "populacao_2011": 3927,
+      "nota": "2013-2025: união de freguesias; reposta pela Lei n.º 25-A/2025"
+    },
+    {
+      "nome": "Cardielos",
+      "freguesia_atual": "Cardielos",
+      "dicofre_2011": "160907",
+      "populacao_2011": 1309,
+      "nota": "2013-2025: união de freguesias; reposta pela Lei n.º 25-A/2025"
+    },
+    {
+      "nome": "Carreço",
+      "freguesia_atual": "Carreço",
+      "dicofre_2011": "160908",
+      "populacao_2011": 1759
+    },
+    {
+      "nome": "Carvoeiro",
+      "freguesia_atual": "Carvoeiro",
+      "dicofre_2011": "160909",
+      "populacao_2011": 1104,
+      "nota": "2013-2025: união de freguesias; reposta pela Lei n.º 25-A/2025"
+    },
+    {
+      "nome": "Castelo do Neiva",
+      "freguesia_atual": "Castelo do Neiva",
+      "dicofre_2011": "160910",
+      "populacao_2011": 2930
+    },
+    {
+      "nome": "Darque",
+      "freguesia_atual": "Darque",
+      "dicofre_2011": "160911",
+      "populacao_2011": 7817
+    },
+    {
+      "nome": "Deão",
+      "freguesia_atual": "Geraz do Lima (Santa Maria, Santa Leocádia e Moreira) e Deão",
+      "dicofre_2011": "160912",
+      "populacao_2011": 951
+    },
+    {
+      "nome": "Deocriste",
+      "freguesia_atual": "Subportela, Deocriste e Portela Susã",
+      "dicofre_2011": "160913",
+      "populacao_2011": 776
+    },
+    {
+      "nome": "Freixieiro de Soutelo",
+      "freguesia_atual": "Freixieiro de Soutelo",
+      "dicofre_2011": "160914",
+      "populacao_2011": 511
+    },
+    {
+      "nome": "Lanheses",
+      "freguesia_atual": "Lanheses",
+      "dicofre_2011": "160915",
+      "populacao_2011": 1645
+    },
+    {
+      "nome": "Mazarefes",
+      "freguesia_atual": "Mazarefes",
+      "dicofre_2011": "160916",
+      "populacao_2011": 1343,
+      "nota": "2013-2025: união de freguesias; reposta pela Lei n.º 25-A/2025"
+    },
+    {
+      "nome": "Meadela",
+      "freguesia_atual": "Viana do Castelo (Santa Maria Maior e Monserrate) e Meadela",
+      "dicofre_2011": "160917",
+      "populacao_2011": 9782
+    },
+    {
+      "nome": "Meixedo",
+      "freguesia_atual": "Nogueira, Meixedo e Vilar de Murteda",
+      "dicofre_2011": "160918",
+      "populacao_2011": 467
+    },
+    {
+      "nome": "Viana do Castelo (Monserrate)",
+      "freguesia_atual": "Viana do Castelo (Santa Maria Maior e Monserrate) e Meadela",
+      "dicofre_2011": "160919",
+      "populacao_2011": 4948
+    },
+    {
+      "nome": "Montaria",
+      "freguesia_atual": "Montaria",
+      "dicofre_2011": "160920",
+      "populacao_2011": 549
+    },
+    {
+      "nome": "Moreira de Geraz do Lima",
+      "freguesia_atual": "Geraz do Lima (Santa Maria, Santa Leocádia e Moreira) e Deão",
+      "dicofre_2011": "160921",
+      "populacao_2011": 597
+    },
+    {
+      "nome": "Mujães",
+      "freguesia_atual": "Mujães",
+      "dicofre_2011": "160922",
+      "populacao_2011": 1550
+    },
+    {
+      "nome": "Neiva",
+      "freguesia_atual": "São Romão de Neiva",
+      "dicofre_2011": "160923",
+      "populacao_2011": 1225,
+      "nota": "designada 'Neiva' nos dados INE de 2011; nome CAOP2025: São Romão de Neiva (mesmo código)"
+    },
+    {
+      "nome": "Nogueira",
+      "freguesia_atual": "Nogueira, Meixedo e Vilar de Murteda",
+      "dicofre_2011": "160924",
+      "populacao_2011": 916
+    },
+    {
+      "nome": "Outeiro",
+      "freguesia_atual": "Outeiro",
+      "dicofre_2011": "160925",
+      "populacao_2011": 1234
+    },
+    {
+      "nome": "Perre",
+      "freguesia_atual": "Perre",
+      "dicofre_2011": "160926",
+      "populacao_2011": 2956
+    },
+    {
+      "nome": "Portela Susã",
+      "freguesia_atual": "Subportela, Deocriste e Portela Susã",
+      "dicofre_2011": "160927",
+      "populacao_2011": 597
+    },
+    {
+      "nome": "Santa Marta de Portuzelo",
+      "freguesia_atual": "Santa Marta de Portuzelo",
+      "dicofre_2011": "160928",
+      "populacao_2011": 3805
+    },
+    {
+      "nome": "Geraz do Lima (Santa Leocádia)",
+      "freguesia_atual": "Geraz do Lima (Santa Maria, Santa Leocádia e Moreira) e Deão",
+      "dicofre_2011": "160929",
+      "populacao_2011": 916
+    },
+    {
+      "nome": "Geraz do Lima (Santa Maria)",
+      "freguesia_atual": "Geraz do Lima (Santa Maria, Santa Leocádia e Moreira) e Deão",
+      "dicofre_2011": "160930",
+      "populacao_2011": 875
+    },
+    {
+      "nome": "Viana do Castelo (Santa Maria Maior)",
+      "freguesia_atual": "Viana do Castelo (Santa Maria Maior e Monserrate) e Meadela",
+      "dicofre_2011": "160931",
+      "populacao_2011": 10645
+    },
+    {
+      "nome": "Serreleis",
+      "freguesia_atual": "Serreleis",
+      "dicofre_2011": "160932",
+      "populacao_2011": 1003,
+      "nota": "2013-2025: união de freguesias; reposta pela Lei n.º 25-A/2025"
+    },
+    {
+      "nome": "Subportela",
+      "freguesia_atual": "Subportela, Deocriste e Portela Susã",
+      "dicofre_2011": "160933",
+      "populacao_2011": 1179
+    },
+    {
+      "nome": "Torre",
+      "freguesia_atual": "Torre e Vila Mou",
+      "dicofre_2011": "160934",
+      "populacao_2011": 615
+    },
+    {
+      "nome": "Vila Franca",
+      "freguesia_atual": "Vila Franca",
+      "dicofre_2011": "160935",
+      "populacao_2011": 1757
+    },
+    {
+      "nome": "Vila Fria",
+      "freguesia_atual": "Vila Fria",
+      "dicofre_2011": "160936",
+      "populacao_2011": 1327,
+      "nota": "2013-2025: união de freguesias; reposta pela Lei n.º 25-A/2025"
+    },
+    {
+      "nome": "Vila Mou",
+      "freguesia_atual": "Torre e Vila Mou",
+      "dicofre_2011": "160937",
+      "populacao_2011": 566
+    },
+    {
+      "nome": "Vila de Punhe",
+      "freguesia_atual": "Vila de Punhe",
+      "dicofre_2011": "160938",
+      "populacao_2011": 2273
+    },
+    {
+      "nome": "Vilar de Murteda",
+      "freguesia_atual": "Nogueira, Meixedo e Vilar de Murteda",
+      "dicofre_2011": "160939",
+      "populacao_2011": 214
+    },
+    {
+      "nome": "Chafé",
+      "freguesia_atual": "Chafé",
+      "dicofre_2011": "160940",
+      "populacao_2011": 2841
+    }
+  ],
+  "lugares": {
+    "total": 48,
+    "zonas_postais": 35,
+    "zonas_postais_sem_coordenadas": 1,
+    "fontes": [
+      "ficheiro do proprietário de 15/12/2026 (nomes da base de códigos postais CTT; coordenadas GeoNames/OpenStreetMap), guardado fora do repositório"
+    ],
+    "nota": "As zonas postais do concelho são, na maioria, as freguesias de antes de 2013 e a cidade; nenhuma é publicada como página ou lista."
+  }
+}

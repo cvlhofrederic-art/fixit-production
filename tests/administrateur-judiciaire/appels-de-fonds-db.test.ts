@@ -92,6 +92,13 @@ async function d2({ sansLot3 = false } = {}) {
   }
 }
 
+/**
+ * Marque la position comme venue d'une ancienne fiche (trace de reprise). Depuis la relecture du 19/12/2026, la fiche d'un
+ * lot dont la position ne vient d'aucune fiche (rattachement à l'écran « Lots & copropriétaires ») est écartée par la
+ * reprise ; une autre fiche d'un lot déjà repris, elle, reste « à reprendre » (règle d'origine, lots-db.test.ts).
+ */
+const positionVenueDUneFiche = (positionId: string) => ajDb.positions.update(positionId, { reprise: { coproprietaireId: 'f0', origineDateEntree: 'ordonnance' } })
+
 beforeEach(async () => {
   await viderBaseLocale()
   await ajDb.coproprietes.bulkAdd([copro('C1', 'ACAC'), copro('C2', 'BOUL')])
@@ -156,14 +163,17 @@ describe('« Nouvel appel de fonds » : une échéance « Prévu »', () => {
   it('clé générale refusée sur des tantièmes incomplets (la part des autres lots serait appelée aux lots saisis) : rien n’est écrit', async () => {
     // Lot 3 sans tantièmes : il serait hors de la clé, les lots 1 et 2 paieraient sa part.
     await ajDb.lots.update('L3', { tantiemes: { numerateur: 0, denominateur: 1000 } })
-    await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow(/lot 3 sans tantièmes/i)
+    await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow('Clé générale impossible : lot 3 sans tantièmes')
+    // N° déjà écrit « Lot 3 » : le mot n'est pas redoublé (décision du 02/12/2026, #917 point 3).
+    await ajDb.lots.update('L3', { numero: 'Lot 3' })
+    await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow('Clé générale impossible : Lot 3 sans tantièmes')
     // Lot 3 absent : 800/1000 enregistrés.
     await ajDb.lots.delete('L3')
-    await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow(/800\/1000/)
+    await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow(/800\/1\u00a0000/)
     // Bases différentes : tantièmes non comparables.
     await ajDb.lots.add(lot('L3', 'C1', '3', 2000))
     await ajDb.lots.update('L3', { tantiemes: { numerateur: 2000, denominateur: 10000 } })
-    await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow(/bases différentes \(1000, 10000\)/)
+    await expect(enregistrerNouvelAppel('C1', SAISIE)).rejects.toThrow(/bases différentes \(1\u00a0000, 10\u00a0000\)/)
     expect(await echeancesAppelDuSyndicat('C1')).toEqual([])
     expect(await ajDb.clesRepartition.count()).toBe(0)
     expect(await ajDb.activityLog.count()).toBe(0)
@@ -263,6 +273,7 @@ describe('« Écrire l’appel » : pièce et statut « Appelé » ensemble', ()
 describe('lecture des données de l’écran', () => {
   it('tables du syndicat seulement ; fiches à reprendre comptées ; contentieux lu sur le dossier de recouvrement de la fiche reprise', async () => {
     await d2()
+    await positionVenueDUneFiche('p1')
     await enregistrerNouvelAppel('C1', SAISIE)
     await enregistrerNouvelAppel('C2', SAISIE)
     await ajDb.coproprietaires.bulkAdd([
@@ -287,6 +298,8 @@ describe('lecture des données de l’écran', () => {
 
   it('fiches à reprendre : celles que la reprise créerait ; écartées nommées avec leur motif ; déjà reprises non comptées ; rien n’est écrit (décision du 22/11/2026)', async () => {
     await d2()
+    await positionVenueDUneFiche('p1')
+    await positionVenueDUneFiche('p2')
     await ajDb.coproprietaires.bulkAdd([
       { id: 'f1', lotId: 'L1', nom: 'Ancienne fiche (fictive)', tel: '', mail: '', solde: 0, statut: 'À jour', ...SUIVI },
       { id: 'f2', lotId: 'L2', nom: '   ', tel: '', mail: '', solde: 0, statut: 'À jour', ...SUIVI },

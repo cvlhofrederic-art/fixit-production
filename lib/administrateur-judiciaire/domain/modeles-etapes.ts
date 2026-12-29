@@ -11,7 +11,12 @@ import {
 } from '@/lib/administrateur-judiciaire/domain/etapes-dossier'
 import { creerRattachement, type Rattachement } from '@/lib/administrateur-judiciaire/domain/fiches-liees'
 import { construireChecklistPriseFonction } from '@/lib/administrateur-judiciaire/domain/prise-de-fonction'
-import { PIECES_REPRISE, REGLE_MOTEUR_PAR_DELAI_PIECE, type PieceReprise } from '@/lib/administrateur-judiciaire/domain/reprise'
+import {
+  LIBELLE_DELAI_APUREMENT,
+  PIECES_REPRISE,
+  REGLE_MOTEUR_PAR_DELAI_PIECE,
+  type PieceReprise,
+} from '@/lib/administrateur-judiciaire/domain/reprise'
 import { DOSSIER, type Dossier } from '@/lib/data/referentiels-gesteam-judiciaire'
 
 /**
@@ -49,12 +54,12 @@ import { DOSSIER, type Dossier } from '@/lib/data/referentiels-gesteam-judiciair
  * dossiers Bail, Communication, Comptabilité, Mandat de gérance et Location Transaction, absents de la tranche 42
  * (DOSSIERS_NON_RELEVES : typesEtapesDuDossier rend null).
  *
- * Décisions de Hugo (registre des décisions juridiques) :
+ * Décisions du référent métier (registre des décisions juridiques) :
  * - J20 : instancier une liste est un geste du collaborateur : chaque étape est d'origine « manuelle », « Créée par » ce
  *   collaborateur (obligatoire), jamais « Automatique » (🔵 par analogie avec l'étape enchaînée de J20) ; la règle « étape
  *   automatique non réalisée après N jours » ne la vise donc pas : elle remonte au suivi « à faire » par sa limite, quand
  *   elle en a une ; sans délai saisi, elle y remonte chaque jour, marquée « sans délai », jamais en retard (proposition
- *   de Hugo du 19/11/2026, à valider par Frédéric ; question n° 6 ci-dessous).
+ *   du 19/11/2026, à valider par Frédéric ; question n° 6 ci-dessous).
  * - J21 : les durées d'étape sont en minutes ; 🔵 les délais d'un modèle, eux, sont en jours entiers (écart entre deux
  *   limites), comme EtapeTypeProcessus.delaiJours : deux grandeurs distinctes.
  * - J24 et J41 : « Copie au CS pour info » reste un usage du cabinet, inactif par défaut (etapeCopieAuCsPourInfo,
@@ -63,7 +68,7 @@ import { DOSSIER, type Dossier } from '@/lib/data/referentiels-gesteam-judiciair
  *   processusDuDossier et modeleDuDossier la retirent tant que le réglage du cabinet (UsagesEtapesCabinet) ne l'active
  *   pas : sans ce réglage, ni l'enchaînement après la mise en demeure ni l'instanciation ne la créent.
  * - J44 : pas de case « Fixe » : l'instanciation ne saisit ni « À faire le » ni « Prévue le » (programmerEtape ensuite).
- * - J64 (décision de Hugo du 17/11/2026 (J64) ; DECISIONS-HUGO-2026-11-17.md, section « Suite » : recommandations
+ * - J64 (décision du 17/11/2026 (J64) ; notes de décision du 17/11/2026, section « Suite » : recommandations
  *   validées en bloc, numéro de registre proposé) : usage « Copie au CS » activé, l'étape naît « Automatique » du courrier
  *   de mise en demeure du contentieux (procédure 19-2 comprise, pas les simples relances ; etapes-courrier.ts,
  *   regleCopieAuCsPourInfo), et l'enchaînement ne la recrée pas (enchainerEtapeDossierSansDoublon) ; réglage désactivé par
@@ -78,7 +83,7 @@ import { DOSSIER, type Dossier } from '@/lib/data/referentiels-gesteam-judiciair
  *   un délai saisi par le cabinet, 0 compris, fixe la limite. Ferme la question n° 1 et, en partie, la n° 2.
  *   Conséquence : enchaînée sans délai, l'étape n'a ni limite, ni « à faire le », ni alerte, et la règle des N jours ne
  *   vise pas une étape « manuelle » (J20). Sur main, le délai de 0 jour lui donnait une limite. Elle remonte maintenant
- *   au suivi « à faire », marquée « sans délai », jamais en retard (suivi-a-faire.depuisEtapes ; proposition de Hugo du
+ *   au suivi « à faire », marquée « sans délai », jamais en retard (suivi-a-faire.depuisEtapes ; proposition du
  *   19/11/2026, à valider par Frédéric) : voir la question n° 6 ci-dessous.
  *
  * 🔵 Choix VitFix :
@@ -101,34 +106,47 @@ import { DOSSIER, type Dossier } from '@/lib/data/referentiels-gesteam-judiciair
  *   réalisé) ; terminée quand toutes sont validées ou sans validation ; prochaine = la première encore à faire dans
  *   l'ordre du modèle ;
  * - prise de fonction (premier modèle) : les 8 diligences de construireChecklistPriseFonction, appelée telle quelle (le
- *   régime de l'art. 29-1 choisit les fondements) ; libellé en titre, champ « art » en instructions, sans délai ni statut
- *   de départ (les statuts de la check-list d'origine se déduisent de données de démonstration) ; le service (role) n'a
- *   pas de champ dans l'étape et n'est pas repris. Reprise (second modèle) : les 12 pièces de PIECES_REPRISE, libellé en
- *   titre, base et délai LÉGAL cités en instructions (« pratique » : sans délai légal ; « à confirmer » quand la règle du
- *   moteur de délais n'a pas la certitude TEXTE), sans délai de gestion. Les deux sous « Liste de contrôle - Mandat »,
- *   dossier « Mandat de syndic ».
+ *   régime lu par fondements.regimeDepuisFondement choisit les fondements) ; libellé en titre, champ « art » en
+ *   instructions, sans délai ni statut de départ (les statuts de la check-list d'origine se déduisent de données de
+ *   démonstration) ; le service (role) n'a pas de champ dans l'étape et n'est pas repris. Reprise (second modèle) : les
+ *   12 pièces de PIECES_REPRISE, libellé en titre, base et délai LÉGAL cités en instructions (« pratique » : sans délai
+ *   légal ; « à confirmer » quand la règle du moteur de délais n'a pas la certitude TEXTE), sans délai de gestion. Les
+ *   deux sous « Liste de contrôle - Mandat », dossier « Mandat de syndic ».
  *
  * 🔴 Non établi — questions :
  * 1. Fermée par J76 (ci-dessus) : aucun délai de gestion par défaut ; le cabinet saisit les siens.
- * 2. En partie fermée par J76 : d'une étape à la suivante, jamais tous depuis le départ. Reste ouvert (Frédéric ou Hugo,
- *    registre J76) : le délai part-il de la limite de l'étape précédente (liste instanciée, choix actuel) ou de sa
- *    réalisation (enchaînement, choix actuel) ? À la réalisation d'une étape, faut-il replanifier les suivantes ?
- * 3. Hugo : contenu des listes de contrôle Gestéam (dont « Nouveau mandat de syndic ») et types d'étapes des dossiers non
+ * 2. Décision du 30/11/2026 (questions produit, F25), après J76 (d'une étape à la suivante, jamais tous depuis le
+ *    départ) : les choix actuels sont gardés. Dans une liste, les délais se comptent de limite à limite (cumulés,
+ *    limitesDuModele) ; dans l'enchaînement, depuis la réalisation de l'étape d'avant (inchangé) ; aucun recalcul
+ *    automatique : réaliser une étape ne déplace pas les limites des suivantes. Seulement, plus tard, un bouton
+ *    « replanifier les étapes suivantes depuis aujourd'hui » qui propose les nouvelles limites et attend une
+ *    confirmation (écran et calcul : non codés).
+ * 3. Référent métier : contenu des listes de contrôle Gestéam (dont « Nouveau mandat de syndic ») et types d'étapes des dossiers non
  *    relevés : à relever en lecture seule si le cabinet en a besoin ; rien n'est inventé ici.
- * 4. Hugo : les fondements et délais légaux cités par prise-de-fonction.ts (« 1 mois après le prononcé », « sous 15
- *    jours », « 3 mois … (à confirmer) ») et par reprise.ts (« 15 jours », « 1 mois », « apurement ») sont recopiés tels
- *    quels en instructions, sans revérification ; aucun n'est tranché par le registre des décisions juridiques (le moteur
- *    de délais les date avec sa propre certitude) : à confirmer.
- * 5. Frédéric ou Hugo : un modèle s'instancie d'un coup (liste de contrôle) ou se suit étape par étape (enchaînement).
- *    Les deux sur une même liste font double emploi : enchaîner depuis une étape d'une liste instanciée recrée l'étape
- *    suivante, déjà présente. Et l'instanciation d'un coup crée toutes les étapes le jour du départ, si bien que
- *    « En cours depuis » (J23 : depuis la création) court pour toutes dès ce jour. Faut-il un seul des deux usages par
- *    modèle, ou créer chaque étape à la réalisation de la précédente ?
- * 6. Proposition de Hugo du 19/11/2026, codée, à valider par Frédéric avant fusion (registre J76 : « décision de Hugo du
+ * 4. Fermée par J67, R29 (décision du 17/11/2026 ; reste « après la PR #741 », fait le 01/12/2026) : les fondements et
+ *    délais légaux cités par prise-de-fonction.ts et par reprise.ts sont vérifiés et corrigés à la source (recours de
+ *    quinze jours de D. 1967 art. 59, départ à la cessation des fonctions de l'ancien syndic, délai de trois mois du
+ *    compte séparé pour le syndic de l'art. 46, deux mois de l'état des comptes) ; ils restent recopiés tels quels en
+ *    instructions. Restent « à confirmer » : la sanction de l'art. 18, II pour une mission conférée par ordonnance, et
+ *    la lecture « cessation + 3 mois » de l'état des comptes. Décision du 08/12/2026, vérification de droit, corrigée à
+ *    la source de la même façon : administrateur de l'art. 47, « pas de nullité du mandat » (Cass. 3e civ., 14 janv.
+ *    2016, n° 14-23.898, arrêt rendu sous l'ancienne rédaction de l'art. 18) ; régime non reconnu, notification « à
+ *    compléter selon le fondement du mandat » (l'art. 59 ne vise que les cas des art. 46 à 48) et compte séparé « (à
+ *    confirmer) » sans nullité affirmée ; mandat ad hoc des art. 29-1 A à 29-1 C, plus lu comme l'art. 29-1.
+ * 5. Décision du 30/11/2026 (questions produit, F26) : un seul usage par modèle, choisi à sa création : « liste »
+ *    (toutes les étapes d'un coup) ou « processus » (chaque étape créée à la réalisation de la précédente) : champ
+ *    `usage` du modèle (USAGES_MODELE_ETAPES) ; absent, le comportement d'avant est gardé (les modèles déjà créés ne
+ *    changent pas). Un modèle « processus » ne s'instancie pas d'un coup (instancierModele le refuse). Pour une liste,
+ *    le bouton Enchaînement ne crée pas une étape dont le type existe déjà dans la liste du dossier : il la cite
+ *    (etapes-dossier.enchainerEtapeDeListe). « En cours depuis » compte toujours depuis la création (J23), soit le jour
+ *    où la liste est créée ; l'écran peut afficher à côté « à faire après l'étape n° … » (écran : non codé). Décision
+ *    du 30/11/2026 (questions produit, F23) : avec la règle « Copie au CS née du courrier » active (J64), la liste du
+ *    contentieux est créée sans cette étape (etapes-courrier.instancierModeleSansEtapesNeesDuCourrier).
+ * 6. Proposition du 19/11/2026, codée, à valider par Frédéric avant fusion (registre J76 : « décision du
  *    19/11/2026 » ; point de contact avec J20) : une étape sans délai saisi, enchaînée ou instanciée d'une liste, n'a ni
- *    limite, ni « à faire le », ni alerte ; d'origine « manuelle », elle échappe à la règle des N jours. Ce que Hugo a
+ *    limite, ni « à faire le », ni alerte ; d'origine « manuelle », elle échappe à la règle des N jours. Ce que le référent métier a
  *    tranché : elle remonte au suivi « à faire » (suivi-a-faire.depuisEtapes), marquée « sans délai », jamais en retard,
- *    pour ne pas être oubliée. 🔵 Choix de codage, à valider aussi (Hugo ne dit pas à quelle date) : l'élément est daté
+ *    pour ne pas être oubliée. 🔵 Choix de codage, à valider aussi (le référent métier ne dit pas à quelle date) : l'élément est daté
  *    de la date de référence, dû le jour même, chaque jour, et non de la date de création de l'étape ; jamais avant cette
  *    création (étape instanciée ou enchaînée à une date future) ; une étape automatique sans date reste suivie par sa
  *    seule relance à N jours (depuisEtapesAutomatiques), sans doublon. Une étape datée et une étape à valider sont
@@ -327,6 +345,20 @@ export interface EtapeModele {
   instructions: string
 }
 
+/**
+ * Décision du 30/11/2026 (questions produit, F26) : usage d'un modèle, un seul, choisi à sa création. « liste » : toutes
+ * les étapes créées d'un coup (instancierModele) ; « processus » : chaque étape créée à la réalisation de la précédente
+ * (processusDuModele, puis l'enchaînement).
+ */
+export const USAGES_MODELE_ETAPES = ['liste', 'processus'] as const
+export type UsageModeleEtapes = (typeof USAGES_MODELE_ETAPES)[number]
+const USAGES_ADMIS: ReadonlySet<string> = new Set(USAGES_MODELE_ETAPES)
+
+export const LIBELLES_USAGES_MODELE_ETAPES: Readonly<Record<UsageModeleEtapes, string>> = {
+  liste: "Liste : toutes les étapes créées d'un coup",
+  processus: 'Processus : chaque étape créée à la réalisation de la précédente',
+}
+
 export interface ModeleListeControle {
   id: string
   titre: string
@@ -336,6 +368,8 @@ export interface ModeleListeControle {
   classe: ClasseListeDeControle | null
   /** Dans l'ordre de la liste. */
   etapes: EtapeModele[]
+  /** F26 : usage du modèle, choisi à sa création ; absent : modèle d'avant ce champ, les deux usages restent possibles. */
+  usage?: UsageModeleEtapes
 }
 
 export interface SaisieEtapeModele {
@@ -352,6 +386,8 @@ export interface SaisieModeleListeControle {
   dossier: Dossier
   classe?: ClasseListeDeControle | null
   etapes: readonly SaisieEtapeModele[]
+  /** F26 : « liste » ou « processus » ; absent ou null : non choisi (comportement d'avant). */
+  usage?: UsageModeleEtapes | null
 }
 
 /** Comparaison des titres : espaces de bord retirés, espaces internes réduits, casse ignorée. */
@@ -390,8 +426,9 @@ function verifierEtapesUniques(etapes: readonly EtapeModele[], titreModele: stri
 /**
  * Modèle contrôlé. Refus : identifiant ou titre vides ; type de dossier hors référentiel DOSSIER ; classe hors des 37
  * classes « Liste de contrôle - … » ; aucune étape ou plus de ETAPES_PAR_MODELE_MAX ; type d'étape ou titre vides ; type
- * ou titre en double (casse et espaces ignorés) ; délai non entier, négatif ou au-delà de DELAI_ETAPE_MAX_JOURS. La
- * saisie reçue n'est pas modifiée. Sert aussi à recontrôler un modèle relu d'un stockage.
+ * ou titre en double (casse et espaces ignorés) ; délai non entier, négatif ou au-delà de DELAI_ETAPE_MAX_JOURS ; usage
+ * inconnu (F26). La saisie reçue n'est pas modifiée. Sert aussi à recontrôler un modèle relu d'un stockage ; l'usage,
+ * choisi à la création, est gardé par toutes les modifications du modèle (aucune clé ajoutée quand il est absent).
  */
 export function creerModeleListeControle(saisie: SaisieModeleListeControle): ModeleListeControle {
   const id = saisie.id.trim()
@@ -406,7 +443,11 @@ export function creerModeleListeControle(saisie: SaisieModeleListeControle): Mod
     throw new Error(`Modèle « ${titre} » : ${saisie.etapes.length} étapes, au plus ${ETAPES_PAR_MODELE_MAX} attendues.`)
   const etapes = saisie.etapes.map((etape, i) => verifierEtapeModele(etape, i + 1, titre))
   verifierEtapesUniques(etapes, titre)
-  return { id, titre, dossier: saisie.dossier, classe, etapes }
+  const usage = saisie.usage ?? null
+  if (usage !== null && !USAGES_ADMIS.has(usage))
+    throw new Error(`Modèle « ${titre} » : usage inconnu « ${usage} » (« liste » ou « processus » attendu).`)
+  const modele: ModeleListeControle = { id, titre, dossier: saisie.dossier, classe, etapes }
+  return usage === null ? modele : { ...modele, usage }
 }
 
 export function renommerModele(modele: ModeleListeControle, titre: string): ModeleListeControle {
@@ -575,12 +616,18 @@ function verifierIdentifiants(ids: readonly string[], attendus: number): void {
 /**
  * Instancie le modèle : une EtapeDossier par étape (creerEtapeDossier), à faire, créée le jour du départ, d'origine
  * « manuelle » par le collaborateur qui instancie (J20), rattachée au dossier du modèle puis aux rattachements fournis,
- * limite = départ + délais cumulés (limitesDuModele), instructions du modèle. Refus : modèle invalide ; collaborateur
+ * limite = départ + délais cumulés (limitesDuModele), instructions du modèle. Refus : modèle invalide ; modèle d'usage
+ * « processus » (F26 : ses étapes se créent une à une, à la réalisation de la précédente) ; collaborateur
  * vide ; identifiants en nombre différent des étapes, vides ou en double ; dossier sans identifiant ; départ invalide ; et
- * les refus de creerEtapeDossier (demandeur vide, nature inconnue…).
+ * les refus de creerEtapeDossier (demandeur vide, nature inconnue…). Avec des règles « courrier → étape » actives,
+ * passer par etapes-courrier.instancierModeleSansEtapesNeesDuCourrier (F23).
  */
 export function instancierModele(modele: ModeleListeControle, instanciation: InstanciationListeControle): ListeControleInstanciee {
   const controle = creerModeleListeControle(modele)
+  if (controle.usage === 'processus')
+    throw new Error(
+      `Instanciation refusée : le modèle « ${controle.titre} » est un processus ; ses étapes se créent une à une, à la réalisation de la précédente (enchaînement).`,
+    )
   const creeeParId = instanciation.creeeParId.trim()
   if (!creeeParId) throw new Error('Instanciation refusée : collaborateur qui instancie la liste attendu (« Créée par », décision J20).')
   verifierIdentifiants(instanciation.ids, controle.etapes.length)
@@ -701,15 +748,15 @@ export const ID_MODELE_REPRISE = 'reprise-ancien-syndic'
 /**
  * Délai d'une pièce cité en clair dans les instructions, toujours qualifié de LÉGAL pour ne pas se confondre avec le délai
  * de gestion du modèle : « pratique » n'est pas un délai (reprise.ts : sans délai légal) ; « apurement » se lit comme à
- * l'écran de reprise (deux mois après le délai d'un mois). Marque « à confirmer » reprise de la certitude de la règle du
- * moteur de délais (REGLE_MOTEUR_PAR_DELAI_PIECE → REGLES_DELAIS_LEGAUX) : toute certitude autre que TEXTE, ou une règle
- * introuvable, la porte.
+ * l'écran de reprise (reprise.LIBELLE_DELAI_APUREMENT, qui porte déjà « à confirmer » : J67, R29). Marque « à confirmer »
+ * reprise de la certitude de la règle du moteur de délais (REGLE_MOTEUR_PAR_DELAI_PIECE → REGLES_DELAIS_LEGAUX) : toute
+ * certitude autre que TEXTE, ou une règle introuvable, la porte.
  */
 function delaiCiteDeLaPiece(piece: PieceReprise): string {
   if (piece.delai === 'pratique') return 'sans délai légal'
+  if (piece.delai === 'apurement') return `délai légal cité : ${LIBELLE_DELAI_APUREMENT}`
   const regle = REGLES_DELAIS_LEGAUX.find((r) => r.id === REGLE_MOTEUR_PAR_DELAI_PIECE[piece.delai])
-  const delai = piece.delai === 'apurement' ? "deux mois après le délai d'un mois" : piece.delai
-  return `délai légal cité : ${delai}${regle?.certitude === 'TEXTE' ? '' : ' (à confirmer)'}`
+  return `délai légal cité : ${piece.delai}${regle?.certitude === 'TEXTE' ? '' : ' (à confirmer)'}`
 }
 
 /**

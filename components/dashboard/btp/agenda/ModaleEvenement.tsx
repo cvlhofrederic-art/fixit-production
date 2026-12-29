@@ -31,14 +31,6 @@ interface ModaleEvenementProps {
   onFermer: () => void
 }
 
-export function evenementVide(date: string, heure: string | null, agendaId: string | null): EvenementAEnvoyer {
-  return {
-    agendaId, type: 'rdv_physique', titre: '', date, journeeEntiere: false,
-    heureDebut: heure ?? '09:00', heureFin: null, interlocuteur: null, telephone: null, adresse: null,
-    chantierId: null, notes: null, rappelMinutes: RAPPEL_PAR_DEFAUT.rdv_physique, statut: 'prevu',
-  }
-}
-
 const vide = (v: string) => (v.trim() === '' ? null : v)
 
 export default function ModaleEvenement({ isPt, initial, modification, agendas, chantiers, enCours, onEnregistrer, onFermer }: ModaleEvenementProps) {
@@ -72,7 +64,7 @@ export default function ModaleEvenement({ isPt, initial, modification, agendas, 
                 <button key={type} type="button" role="radio" aria-checked={e.type === type} onClick={() => choisirType(type)}
                   className="v5-btn v5-btn-sm"
                   style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: '8px 4px', height: 'auto', whiteSpace: 'normal', lineHeight: 1.2,
-                    ...(e.type === type ? { border: '2px solid #F57C00', background: '#FFF3E0', fontWeight: 700 } : {}) }}>
+                    ...(e.type === type ? { border: '2px solid var(--tv-primary, #F57C00)', background: 'var(--tv-primary-bg, #FFF3E0)', fontWeight: 700 } : {}) }}>
                   <span aria-hidden="true" style={{ fontSize: 18 }}>{iconeType(type)}</span>
                   <span style={{ fontSize: 11 }}>{libelleType(type, isPt)}</span>
                 </button>

@@ -20,10 +20,11 @@ interface Artisan {
 interface Props {
   city: string
   service: string
+  metier: string  // nom du métier de la page, écrit après « un » dans le message WhatsApp
   waPhone: string  // numéro WhatsApp sans +
 }
 
-export default function ArtisansCatalogueSection({ city, service, waPhone }: Props) {
+export default function ArtisansCatalogueSection({ city, service, metier, waPhone }: Props) {
   const [artisans, setArtisans] = useState<Artisan[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -37,7 +38,7 @@ export default function ArtisansCatalogueSection({ city, service, waPhone }: Pro
 
   if (loading || artisans.length === 0) return null
 
-  const waMsg = encodeURIComponent(`Bonjour VITFIX, je cherche un ${artisans[0]?.metier || 'artisan'} à ${city}. Pouvez-vous m'aider ?`)
+  const waMsg = encodeURIComponent(`Bonjour VITFIX, je cherche un ${metier} à ${city}. Pouvez-vous m'aider ?`)
 
   return (
     <section className="bg-white border-t border-border py-10 px-4 sm:px-6">

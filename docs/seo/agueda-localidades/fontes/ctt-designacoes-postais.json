@@ -1,0 +1,942 @@
+{
+ "fonte": "Designações postais dos CTT para o concelho de Águeda, relevé de postalcodes.pt/concelho/01-01 (pages 1 à 3)",
+ "consultado": "2026-12-06",
+ "nota": "cpMin/cpMax = premier et dernier code postal de la désignation ; les codes 3753/3754 et 39xx sont des codes spéciaux (apartados, grands clients).",
+ "designacoes": [
+  {
+   "nome": "A-dos-Ferreiros",
+   "cpMin": "3750-801",
+   "cpMax": "3750-801"
+  },
+  {
+   "nome": "Aguada de Baixo",
+   "cpMin": "3750-031",
+   "cpMax": "3750-996"
+  },
+  {
+   "nome": "Aguada de Cima",
+   "cpMin": "3750-041",
+   "cpMax": "3750-998"
+  },
+  {
+   "nome": "Aguadalte",
+   "cpMin": "3750-042",
+   "cpMax": "3750-042"
+  },
+  {
+   "nome": "Aguadela",
+   "cpMin": "3750-031",
+   "cpMax": "3750-031"
+  },
+  {
+   "nome": "Águeda",
+   "cpMin": "3750-099",
+   "cpMax": "3754-605"
+  },
+  {
+   "nome": "Aguieira",
+   "cpMin": "3750-761",
+   "cpMax": "3750-883"
+  },
+  {
+   "nome": "Alcafaz",
+   "cpMin": "3750-011",
+   "cpMax": "3750-011"
+  },
+  {
+   "nome": "Aldeia",
+   "cpMin": "3750-803",
+   "cpMax": "3750-803"
+  },
+  {
+   "nome": "Aldeia",
+   "cpMin": "3750-743",
+   "cpMax": "3750-757"
+  },
+  {
+   "nome": "Alhandra",
+   "cpMin": "3750-302",
+   "cpMax": "3750-302"
+  },
+  {
+   "nome": "Almear",
+   "cpMin": "3750-751",
+   "cpMax": "3750-751"
+  },
+  {
+   "nome": "Alombada",
+   "cpMin": "3750-581",
+   "cpMax": "3750-581"
+  },
+  {
+   "nome": "Alto da Póvoa",
+   "cpMin": "3750-031",
+   "cpMax": "3750-031"
+  },
+  {
+   "nome": "Alto do Rio",
+   "cpMin": "3750-170",
+   "cpMax": "3750-170"
+  },
+  {
+   "nome": "Alvarim",
+   "cpMin": "3750-361",
+   "cpMax": "3750-361"
+  },
+  {
+   "nome": "Arrancada do Vouga",
+   "cpMin": "3750-804",
+   "cpMax": "3750-849"
+  },
+  {
+   "nome": "Assequins",
+   "cpMin": "3750-304",
+   "cpMax": "3750-304"
+  },
+  {
+   "nome": "Avelal de Baixo",
+   "cpMin": "3750-371",
+   "cpMax": "3750-371"
+  },
+  {
+   "nome": "Avelal de Cima",
+   "cpMin": "3750-372",
+   "cpMax": "3750-372"
+  },
+  {
+   "nome": "Barrô",
+   "cpMin": "3750-351",
+   "cpMax": "3750-990"
+  },
+  {
+   "nome": "Barrosa",
+   "cpMin": "3750-671",
+   "cpMax": "3750-671"
+  },
+  {
+   "nome": "Beco",
+   "cpMin": "3750-582",
+   "cpMax": "3750-876"
+  },
+  {
+   "nome": "Belazaima do Chão",
+   "cpMin": "3750-362",
+   "cpMax": "3750-992"
+  },
+  {
+   "nome": "Bertufo",
+   "cpMin": "3750-013",
+   "cpMax": "3750-013"
+  },
+  {
+   "nome": "Boa Aldeia",
+   "cpMin": "3750-021",
+   "cpMax": "3750-021"
+  },
+  {
+   "nome": "Bolfiar",
+   "cpMin": "3750-307",
+   "cpMax": "3750-307"
+  },
+  {
+   "nome": "Borralha",
+   "cpMin": "3750-851",
+   "cpMax": "3754-603"
+  },
+  {
+   "nome": "Borralha",
+   "cpMin": "3750-031",
+   "cpMax": "3750-031"
+  },
+  {
+   "nome": "Brejo",
+   "cpMin": "3750-711",
+   "cpMax": "3750-711"
+  },
+  {
+   "nome": "Brunhido",
+   "cpMin": "3750-811",
+   "cpMax": "3754-503"
+  },
+  {
+   "nome": "Bustelo",
+   "cpMin": "3750-044",
+   "cpMax": "3750-044"
+  },
+  {
+   "nome": "Cabanões",
+   "cpMin": "3750-752",
+   "cpMax": "3750-752"
+  },
+  {
+   "nome": "Cabeço Cão",
+   "cpMin": "3750-672",
+   "cpMax": "3750-672"
+  },
+  {
+   "nome": "Cadaval",
+   "cpMin": "3750-046",
+   "cpMax": "3750-046"
+  },
+  {
+   "nome": "Cadaveira",
+   "cpMin": "3750-812",
+   "cpMax": "3750-812"
+  },
+  {
+   "nome": "Cambra",
+   "cpMin": "3750-673",
+   "cpMax": "3750-673"
+  },
+  {
+   "nome": "Carqueijo",
+   "cpMin": "3750-352",
+   "cpMax": "3750-352"
+  },
+  {
+   "nome": "Carvalhal",
+   "cpMin": "3750-700",
+   "cpMax": "3750-700"
+  },
+  {
+   "nome": "Carvalhal da Portela",
+   "cpMin": "3750-583",
+   "cpMax": "3750-597"
+  },
+  {
+   "nome": "Carvalho",
+   "cpMin": "3750-561",
+   "cpMax": "3750-561"
+  },
+  {
+   "nome": "Carvalhosa",
+   "cpMin": "3750-818",
+   "cpMax": "3750-818"
+  },
+  {
+   "nome": "Carvoeiro",
+   "cpMin": "3750-603",
+   "cpMax": "3750-603"
+  },
+  {
+   "nome": "Casainho de Baixo",
+   "cpMin": "3750-401",
+   "cpMax": "3750-401"
+  },
+  {
+   "nome": "Casainho de Cima",
+   "cpMin": "3750-712",
+   "cpMax": "3750-712"
+  },
+  {
+   "nome": "Casal",
+   "cpMin": "3750-674",
+   "cpMax": "3750-674"
+  },
+  {
+   "nome": "Casal D'Alvaro",
+   "cpMin": "3750-402",
+   "cpMax": "3750-402"
+  },
+  {
+   "nome": "Caselho",
+   "cpMin": "3750-012",
+   "cpMax": "3750-012"
+  },
+  {
+   "nome": "Castanheira do Vouga",
+   "cpMin": "3750-373",
+   "cpMax": "3750-373"
+  },
+  {
+   "nome": "Catraia de Assequins",
+   "cpMin": "3750-308",
+   "cpMax": "3750-308"
+  },
+  {
+   "nome": "Cavada Nova",
+   "cpMin": "3750-604",
+   "cpMax": "3750-604"
+  },
+  {
+   "nome": "Cavadas",
+   "cpMin": "3750-326",
+   "cpMax": "3750-326"
+  },
+  {
+   "nome": "Cavadas de Baixo",
+   "cpMin": "3750-585",
+   "cpMax": "3750-585"
+  },
+  {
+   "nome": "Cavadas de Cima",
+   "cpMin": "3750-586",
+   "cpMax": "3750-586"
+  },
+  {
+   "nome": "Chãs",
+   "cpMin": "3750-587",
+   "cpMax": "3750-587"
+  },
+  {
+   "nome": "Cheira",
+   "cpMin": "3750-774",
+   "cpMax": "3750-774"
+  },
+  {
+   "nome": "Chouzinha",
+   "cpMin": "3750-675",
+   "cpMax": "3750-675"
+  },
+  {
+   "nome": "Corça",
+   "cpMin": "3750-365",
+   "cpMax": "3750-365"
+  },
+  {
+   "nome": "Corga da Serra",
+   "cpMin": "3750-013",
+   "cpMax": "3750-013"
+  },
+  {
+   "nome": "Cova da Areia",
+   "cpMin": "3750-071",
+   "cpMax": "3750-071"
+  },
+  {
+   "nome": "Covelas",
+   "cpMin": "3750-774",
+   "cpMax": "3750-774"
+  },
+  {
+   "nome": "Côvo",
+   "cpMin": "3750-022",
+   "cpMax": "3750-022"
+  },
+  {
+   "nome": "Crasto D'além",
+   "cpMin": "3750-713",
+   "cpMax": "3750-713"
+  },
+  {
+   "nome": "Crasto São Jorge",
+   "cpMin": "3750-713",
+   "cpMax": "3750-713"
+  },
+  {
+   "nome": "Crastovães",
+   "cpMin": "3750-775",
+   "cpMax": "3750-775"
+  },
+  {
+   "nome": "Cumeada",
+   "cpMin": "3750-802",
+   "cpMax": "3750-887"
+  },
+  {
+   "nome": "Espinheiros",
+   "cpMin": "3750-829",
+   "cpMax": "3750-829"
+  },
+  {
+   "nome": "Espinhel",
+   "cpMin": "3750-403",
+   "cpMax": "3750-989"
+  },
+  {
+   "nome": "Falgarosa",
+   "cpMin": "3750-374",
+   "cpMax": "3750-374"
+  },
+  {
+   "nome": "Falgoselhe",
+   "cpMin": "3750-375",
+   "cpMax": "3750-375"
+  },
+  {
+   "nome": "Felgueira",
+   "cpMin": "3750-020",
+   "cpMax": "3750-020"
+  },
+  {
+   "nome": "Feridouro",
+   "cpMin": "3750-363",
+   "cpMax": "3750-363"
+  },
+  {
+   "nome": "Fermentelos",
+   "cpMin": "3750-420",
+   "cpMax": "3753-304"
+  },
+  {
+   "nome": "Fermentões",
+   "cpMin": "3750-822",
+   "cpMax": "3750-822"
+  },
+  {
+   "nome": "Ferreirós",
+   "cpMin": "3750-716",
+   "cpMax": "3750-716"
+  },
+  {
+   "nome": "Fontinha",
+   "cpMin": "3750-741",
+   "cpMax": "3750-741"
+  },
+  {
+   "nome": "Forcada",
+   "cpMin": "3750-050",
+   "cpMax": "3750-050"
+  },
+  {
+   "nome": "Forno",
+   "cpMin": "3750-052",
+   "cpMax": "3750-052"
+  },
+  {
+   "nome": "Foz",
+   "cpMin": "3750-014",
+   "cpMax": "3750-014"
+  },
+  {
+   "nome": "Fujacos",
+   "cpMin": "3750-717",
+   "cpMax": "3750-717"
+  },
+  {
+   "nome": "Gândara",
+   "cpMin": "3750-825",
+   "cpMax": "3750-825"
+  },
+  {
+   "nome": "Giesteira",
+   "cpMin": "3750-309",
+   "cpMax": "3750-309"
+  },
+  {
+   "nome": "Gravanço",
+   "cpMin": "3750-310",
+   "cpMax": "3750-310"
+  },
+  {
+   "nome": "Guistola",
+   "cpMin": "3750-015",
+   "cpMax": "3750-015"
+  },
+  {
+   "nome": "Guistolinha",
+   "cpMin": "3750-016",
+   "cpMax": "3750-016"
+  },
+  {
+   "nome": "Horta Nova",
+   "cpMin": "3750-676",
+   "cpMax": "3750-676"
+  },
+  {
+   "nome": "Igreja",
+   "cpMin": "3750-376",
+   "cpMax": "3750-376"
+  },
+  {
+   "nome": "Jafafe de Baixo",
+   "cpMin": "3750-590",
+   "cpMax": "3750-590"
+  },
+  {
+   "nome": "Jafafe de Cima",
+   "cpMin": "3750-591",
+   "cpMax": "3750-591"
+  },
+  {
+   "nome": "Junqueiro",
+   "cpMin": "3750-676",
+   "cpMax": "3750-875"
+  },
+  {
+   "nome": "Lamas do Vouga",
+   "cpMin": "3750-551",
+   "cpMax": "3750-551"
+  },
+  {
+   "nome": "Lameiro",
+   "cpMin": "3750-589",
+   "cpMax": "3750-589"
+  },
+  {
+   "nome": "Landiosa",
+   "cpMin": "3750-033",
+   "cpMax": "3750-033"
+  },
+  {
+   "nome": "Lanhezes",
+   "cpMin": "3750-824",
+   "cpMax": "3750-824"
+  },
+  {
+   "nome": "Lázaro",
+   "cpMin": "3750-022",
+   "cpMax": "3750-022"
+  },
+  {
+   "nome": "Lomba",
+   "cpMin": "3750-017",
+   "cpMax": "3750-017"
+  },
+  {
+   "nome": "Lourizela",
+   "cpMin": "3750-677",
+   "cpMax": "3750-677"
+  },
+  {
+   "nome": "Lousa",
+   "cpMin": "3750-022",
+   "cpMax": "3750-022"
+  },
+  {
+   "nome": "Macida",
+   "cpMin": "3750-592",
+   "cpMax": "3750-592"
+  },
+  {
+   "nome": "Macieira de Alcoba",
+   "cpMin": "3750-561",
+   "cpMax": "3750-561"
+  },
+  {
+   "nome": "Macinhata do Vouga",
+   "cpMin": "3750-588",
+   "cpMax": "3753-303"
+  },
+  {
+   "nome": "Maçoida",
+   "cpMin": "3750-312",
+   "cpMax": "3750-312"
+  },
+  {
+   "nome": "Marnel",
+   "cpMin": "3750-551",
+   "cpMax": "3750-551"
+  },
+  {
+   "nome": "Massadas",
+   "cpMin": "3750-377",
+   "cpMax": "3750-377"
+  },
+  {
+   "nome": "Mesa",
+   "cpMin": "3750-594",
+   "cpMax": "3750-594"
+  },
+  {
+   "nome": "Miradouro",
+   "cpMin": "3750-718",
+   "cpMax": "3750-718"
+  },
+  {
+   "nome": "Moita",
+   "cpMin": "3750-595",
+   "cpMax": "3750-595"
+  },
+  {
+   "nome": "Moitedo",
+   "cpMin": "3750-825",
+   "cpMax": "3750-825"
+  },
+  {
+   "nome": "Monte Verde",
+   "cpMin": "3750-069",
+   "cpMax": "3750-069"
+  },
+  {
+   "nome": "Mourisca do Vouga",
+   "cpMin": "3750-744",
+   "cpMax": "3750-997"
+  },
+  {
+   "nome": "Óis da Ribeira",
+   "cpMin": "3750-650",
+   "cpMax": "3750-650"
+  },
+  {
+   "nome": "Oronhe",
+   "cpMin": "3750-404",
+   "cpMax": "3750-404"
+  },
+  {
+   "nome": "Paço",
+   "cpMin": "3750-827",
+   "cpMax": "3750-827"
+  },
+  {
+   "nome": "Paradela",
+   "cpMin": "3750-405",
+   "cpMax": "3750-405"
+  },
+  {
+   "nome": "Paredes",
+   "cpMin": "3750-314",
+   "cpMax": "3750-712"
+  },
+  {
+   "nome": "Passadouro",
+   "cpMin": "3750-035",
+   "cpMax": "3750-035"
+  },
+  {
+   "nome": "Pedaçães",
+   "cpMin": "3750-552",
+   "cpMax": "3750-774"
+  },
+  {
+   "nome": "Piedade",
+   "cpMin": "3750-406",
+   "cpMax": "3750-406"
+  },
+  {
+   "nome": "Pinheiro Manso",
+   "cpMin": "3750-719",
+   "cpMax": "3750-719"
+  },
+  {
+   "nome": "Pontilhão",
+   "cpMin": "3750-589",
+   "cpMax": "3750-589"
+  },
+  {
+   "nome": "Pousadas",
+   "cpMin": "3750-678",
+   "cpMax": "3750-678"
+  },
+  {
+   "nome": "Pousadouros",
+   "cpMin": "3750-057",
+   "cpMax": "3750-057"
+  },
+  {
+   "nome": "Povinha",
+   "cpMin": "3750-018",
+   "cpMax": "3750-018"
+  },
+  {
+   "nome": "Póvoa Carvalha",
+   "cpMin": "3750-720",
+   "cpMax": "3750-720"
+  },
+  {
+   "nome": "Póvoa das Laceiras",
+   "cpMin": "3750-722",
+   "cpMax": "3750-722"
+  },
+  {
+   "nome": "Póvoa de Baixo",
+   "cpMin": "3750-058",
+   "cpMax": "3750-058"
+  },
+  {
+   "nome": "Póvoa de São Domingos",
+   "cpMin": "3750-060",
+   "cpMax": "3750-365"
+  },
+  {
+   "nome": "Póvoa do Espirito Santo",
+   "cpMin": "3750-829",
+   "cpMax": "3750-995"
+  },
+  {
+   "nome": "Póvoa do Vale do Trigo",
+   "cpMin": "3750-061",
+   "cpMax": "3750-364"
+  },
+  {
+   "nome": "Póvoa Igreja",
+   "cpMin": "3750-721",
+   "cpMax": "3754-604"
+  },
+  {
+   "nome": "Póvoa Marta",
+   "cpMin": "3750-723",
+   "cpMax": "3750-723"
+  },
+  {
+   "nome": "Póvoa Poço",
+   "cpMin": "3750-724",
+   "cpMax": "3750-724"
+  },
+  {
+   "nome": "Préstimo",
+   "cpMin": "3750-679",
+   "cpMax": "3750-679"
+  },
+  {
+   "nome": "Quinta das Hortas",
+   "cpMin": "3750-680",
+   "cpMax": "3750-680"
+  },
+  {
+   "nome": "Quinta do Pereiro",
+   "cpMin": "3750-681",
+   "cpMax": "3750-681"
+  },
+  {
+   "nome": "Raivo",
+   "cpMin": "3750-315",
+   "cpMax": "3750-315"
+  },
+  {
+   "nome": "Randam",
+   "cpMin": "3750-331",
+   "cpMax": "3750-725"
+  },
+  {
+   "nome": "Raso de Paredes",
+   "cpMin": "3750-170",
+   "cpMax": "3750-170"
+  },
+  {
+   "nome": "Recardães",
+   "cpMin": "3750-726",
+   "cpMax": "3750-726"
+  },
+  {
+   "nome": "Redonda",
+   "cpMin": "3750-378",
+   "cpMax": "3750-378"
+  },
+  {
+   "nome": "Redonda",
+   "cpMin": "3750-830",
+   "cpMax": "3750-830"
+  },
+  {
+   "nome": "Ribeiro",
+   "cpMin": "3750-561",
+   "cpMax": "3750-561"
+  },
+  {
+   "nome": "Rio Côvo",
+   "cpMin": "3750-327",
+   "cpMax": "3750-327"
+  },
+  {
+   "nome": "Rio de Maçãs",
+   "cpMin": "3750-701",
+   "cpMax": "3750-701"
+  },
+  {
+   "nome": "Sabugal",
+   "cpMin": "3750-831",
+   "cpMax": "3750-831"
+  },
+  {
+   "nome": "Salgueiro",
+   "cpMin": "3750-682",
+   "cpMax": "3750-682"
+  },
+  {
+   "nome": "Salgueiro",
+   "cpMin": "3750-832",
+   "cpMax": "3750-832"
+  },
+  {
+   "nome": "Santa Rita",
+   "cpMin": "3750-833",
+   "cpMax": "3750-833"
+  },
+  {
+   "nome": "São Martinho",
+   "cpMin": "3750-048",
+   "cpMax": "3750-062"
+  },
+  {
+   "nome": "Sardão",
+   "cpMin": "3750-318",
+   "cpMax": "3750-871"
+  },
+  {
+   "nome": "Segadães",
+   "cpMin": "3750-742",
+   "cpMax": "3750-742"
+  },
+  {
+   "nome": "Seixo",
+   "cpMin": "3750-063",
+   "cpMax": "3750-063"
+  },
+  {
+   "nome": "Serem de Baixo",
+   "cpMin": "3750-598",
+   "cpMax": "3750-598"
+  },
+  {
+   "nome": "Serem de Cima",
+   "cpMin": "3750-599",
+   "cpMax": "3750-599"
+  },
+  {
+   "nome": "Sernada",
+   "cpMin": "3750-684",
+   "cpMax": "3750-684"
+  },
+  {
+   "nome": "Sernada do Vouga",
+   "cpMin": "3750-600",
+   "cpMax": "3750-600"
+  },
+  {
+   "nome": "Sernadinha",
+   "cpMin": "3750-684",
+   "cpMax": "3750-684"
+  },
+  {
+   "nome": "Serra de Baixo",
+   "cpMin": "3750-370",
+   "cpMax": "3750-370"
+  },
+  {
+   "nome": "Serra de Cima",
+   "cpMin": "3750-381",
+   "cpMax": "3750-381"
+  },
+  {
+   "nome": "Serrascosa",
+   "cpMin": "3750-683",
+   "cpMax": "3750-683"
+  },
+  {
+   "nome": "Sobreira",
+   "cpMin": "3750-022",
+   "cpMax": "3750-022"
+  },
+  {
+   "nome": "Sobreiro",
+   "cpMin": "3750-834",
+   "cpMax": "3750-834"
+  },
+  {
+   "nome": "Soutelo",
+   "cpMin": "3750-601",
+   "cpMax": "3750-601"
+  },
+  {
+   "nome": "Talhada",
+   "cpMin": "3750-379",
+   "cpMax": "3750-379"
+  },
+  {
+   "nome": "Toural",
+   "cpMin": "3750-835",
+   "cpMax": "3750-835"
+  },
+  {
+   "nome": "Travassô",
+   "cpMin": "3750-755",
+   "cpMax": "3754-601"
+  },
+  {
+   "nome": "Travassô de Baixo",
+   "cpMin": "3750-754",
+   "cpMax": "3750-754"
+  },
+  {
+   "nome": "Trofa",
+   "cpMin": "3750-790",
+   "cpMax": "3750-791"
+  },
+  {
+   "nome": "Urgueira",
+   "cpMin": "3750-562",
+   "cpMax": "3750-562"
+  },
+  {
+   "nome": "Vale da Galega",
+   "cpMin": "3750-380",
+   "cpMax": "3750-380"
+  },
+  {
+   "nome": "Vale do Grou",
+   "cpMin": "3750-064",
+   "cpMax": "3750-064"
+  },
+  {
+   "nome": "Vale do Lobo",
+   "cpMin": "3750-065",
+   "cpMax": "3750-065"
+  },
+  {
+   "nome": "Vale do Lobo",
+   "cpMin": "3750-686",
+   "cpMax": "3750-686"
+  },
+  {
+   "nome": "Vale do Senhor",
+   "cpMin": "3750-727",
+   "cpMax": "3750-727"
+  },
+  {
+   "nome": "Vale Domingos",
+   "cpMin": "3750-321",
+   "cpMax": "3750-321"
+  },
+  {
+   "nome": "Vale Égua",
+   "cpMin": "3750-687",
+   "cpMax": "3750-687"
+  },
+  {
+   "nome": "Vale Grande",
+   "cpMin": "3750-066",
+   "cpMax": "3750-066"
+  },
+  {
+   "nome": "Vale Sobreirinhos",
+   "cpMin": "3750-323",
+   "cpMax": "3750-323"
+  },
+  {
+   "nome": "Valongo do Vouga",
+   "cpMin": "3750-836",
+   "cpMax": "3750-836"
+  },
+  {
+   "nome": "Vascos",
+   "cpMin": "3750-407",
+   "cpMax": "3750-713"
+  },
+  {
+   "nome": "Veiga",
+   "cpMin": "3750-837",
+   "cpMax": "3750-837"
+  },
+  {
+   "nome": "Ventoso",
+   "cpMin": "3750-690",
+   "cpMax": "3750-690"
+  },
+  {
+   "nome": "Vila Mendo",
+   "cpMin": "3750-019",
+   "cpMax": "3750-019"
+  },
+  {
+   "nome": "Vouga",
+   "cpMin": "3750-602",
+   "cpMax": "3750-602"
+  },
+  {
+   "nome": "Zona Industrial da Giesteira",
+   "cpMin": "3750-325",
+   "cpMax": "3750-325"
+  },
+  {
+   "nome": "Zona Industrial En 1 Norte",
+   "cpMin": "3750-301",
+   "cpMax": "3753-305"
+  },
+  {
+   "nome": "Zona Industrial En 1 Sul",
+   "cpMin": "3750-353",
+   "cpMax": "3750-872"
+  }
+ ]
+}

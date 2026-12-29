@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { z } from 'zod'
 import { getAuthUser } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { appelerIA, fluxIA, iaTexteDisponible } from '@/lib/ai/relais'
@@ -340,8 +341,8 @@ async function callGroq(systemPrompt: string, userContent: string, opts: { tempe
   }, { contexte: 'client/analyse-devis' })
 }
 
-// ── Vérification SIRET via API interne ──────────────────────────────────────
-async function verifySiret(siret: string, req: NextRequest): Promise<{ verified: boolean; company?: Record<string, unknown> }> {
+// ── Consultation du SIRET dans le registre (API interne /api/verify-siret) ──
+async function consulterSiret(siret: string, req: NextRequest): Promise<{ verified: boolean; company?: Record<string, unknown> }> {
   if (!siret || siret.replace(/\s/g, '').length !== 14) return { verified: false }
   try {
     const cleanSiret = siret.replace(/\s/g, '')
@@ -407,6 +408,24 @@ async function saveAnalysis(
   }
 }
 
+// ── Corps de la requête (constat F6 du test d'intrusion du 18/12/2026) ──────
+// Le texte du document part jusqu'à trois fois au modèle (préparation, analyse, extraction) : il est borné. 30 000
+// caractères, comme le devis collé dans les outils de l'administrateur judiciaire (TAILLE_MAX_TEXTE_DEVIS) : une
+// dizaine de pages de devis, conditions générales comprises. L'écran client affiche le message rendu.
+const LONGUEUR_MAX_DOCUMENT = 30_000
+const corpsAnalyseSchema = z.object({
+  content: z.string().trim().min(10).max(LONGUEUR_MAX_DOCUMENT),
+  // Nettoyé puis ramené à 200 caractères par sanitiseDocFilename.
+  filename: z.string().max(500).optional(),
+  stream: z.boolean().optional(),
+})
+const MESSAGE_DOCUMENT_TROP_COURT = 'Contenu du document trop court ou vide'
+const MESSAGE_DOCUMENT_TROP_LONG = 'Document trop long pour l’analyse (30 000 caractères au plus) : importez seulement les pages du devis ou de la facture.'
+
+// Plafond par compte, en plus de la limite par adresse IP : une analyse appelle le modèle jusqu'à trois fois.
+const ANALYSES_MAX_PAR_HEURE = 20
+const HEURE_MS = 60 * 60_000
+
 export async function POST(req: NextRequest) {
   const ip = getClientIP(req)
   const rateOk = await checkRateLimit(`analyse-devis-client:${ip}`, 8, 60_000)
@@ -417,19 +436,29 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Non authentifié' }, { status: 401 })
   }
 
-  const body = await req.json()
-  const { content, filename: rawFilename, stream: rawStream } = body
+  const lu = corpsAnalyseSchema.safeParse(await req.json())
+  if (!lu.success) {
+    const probleme = lu.error.issues[0]
+    let message = 'Requête invalide'
+    if (probleme?.path[0] === 'content') message = probleme.code === 'too_big' ? MESSAGE_DOCUMENT_TROP_LONG : MESSAGE_DOCUMENT_TROP_COURT
+    return NextResponse.json({ error: message }, { status: 400 })
+  }
+  const { content, filename: rawFilename, stream: rawStream } = lu.data
 
   // Sanitise inputs — pure functions break CodeQL taint flow
   const safeFilename = sanitiseDocFilename(rawFilename)
   const useStreaming: boolean = rawStream === true
 
-  if (!content || content.trim().length < 10) {
-    return NextResponse.json({ error: 'Contenu du document trop court ou vide' }, { status: 400 })
-  }
-
   if (!(await iaTexteDisponible())) {
     return NextResponse.json({ error: 'L’analyse est indisponible pour le moment. Réessayez plus tard.' }, { status: 503 })
+  }
+
+  // Compté juste avant les appels au modèle : une demande refusée plus haut ne consomme pas le plafond du compte.
+  if (!(await checkRateLimit(`analyse-devis-client-compte:${user.id}`, ANALYSES_MAX_PAR_HEURE, HEURE_MS))) {
+    return NextResponse.json(
+      { error: `Limite de ${ANALYSES_MAX_PAR_HEURE} analyses par heure atteinte. Réessayez plus tard.` },
+      { status: 429 },
+    )
   }
 
   try {
@@ -473,7 +502,7 @@ export async function POST(req: NextRequest) {
       } catch { /* */ }
 
       // SIRET vérification en parallèle
-      const siretResult = await verifySiret(extracted.artisan_siret as string || '', req)
+      const siretResult = await consulterSiret(extracted.artisan_siret as string || '', req)
 
       // Calcul des scores (instantané)
       const scores = calculateScores(
@@ -551,7 +580,7 @@ export async function POST(req: NextRequest) {
     }
 
     // ── Étape 4 : SIRET + Scoring ──
-    const siretResult = await verifySiret(extracted.artisan_siret as string || '', req)
+    const siretResult = await consulterSiret(extracted.artisan_siret as string || '', req)
 
     const scores = calculateScores(
       (extracted.mentions_presentes || []) as string[],

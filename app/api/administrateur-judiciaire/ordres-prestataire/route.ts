@@ -10,14 +10,15 @@
 //                      500 'livraison_impossible' ;
 //   POST repondre    : réponse de l'Administrateur judiciaire dans la conversation de l'ordre.
 // Le prestataire répond, accepte, démarre, termine et envoie ses documents par /api/pro/messagerie, qui suit la
-// mission sans signalement. Authentification par cookie comme les autres routes de la succursale (rôle syndic ou
-// super admin) ; accès service role → filtre cabinet explicite sur chaque requête. Le prestataire vient d'une fiche
+// mission sans signalement. Accès réservé au cabinet comme les autres routes de la succursale
+// (lib/administrateur-judiciaire/acces-cabinet-serveur.ts : super admin vérifié, titulaire d'un cabinet de la liste,
+// collaborateur actif ; le cabinet est celui que rend ce contrôle, sans repli sur l'identifiant du compte) ; accès
+// service role → filtre cabinet explicite sur chaque requête. Le prestataire vient d'une fiche
 // syndic_artisans DU cabinet et de son artisan_user_id uniquement. Aucun e-mail ni SMS.
 import { NextResponse, type NextRequest } from 'next/server'
 import type { User } from '@supabase/supabase-js'
-import { createServerSupabaseClient } from '@/lib/supabase-server-component'
 import { supabaseAdmin } from '@/lib/supabase-server'
-import { isSyndicRole, resolveCabinetId } from '@/lib/auth-helpers'
+import { controlerAccesRouteAJ } from '@/lib/administrateur-judiciaire/acces-cabinet-serveur'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { ajOrdrePrestataireSchema, validateBody } from '@/lib/validation'
 import { logger } from '@/lib/logger'
@@ -100,15 +101,6 @@ function noStore(body: unknown) {
   return res
 }
 
-/** Compte connecté par cookie, s'il a un rôle syndic (ou super admin). */
-async function utilisateurAutorise(): Promise<User | null> {
-  const supabase = await createServerSupabaseClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  return user && isSyndicRole(user) ? user : null
-}
-
 function versMessage(m: MessageLigne, artisanId: string): MessageOrdrePrestataire {
   return {
     id: m.id,
@@ -129,10 +121,9 @@ export async function GET(request: NextRequest) {
   const ip = getClientIP(request)
   if (!(await checkRateLimit(`aj-ordres-prestataire-get:${ip}`, 120, 60_000))) return rateLimitResponse()
 
-  const user = await utilisateurAutorise()
-  if (!user) return NextResponse.json({ error: 'non_autorise' }, { status: 401 })
-  const cabinetId = await resolveCabinetId(user, supabaseAdmin)
-  if (!cabinetId) return NextResponse.json({ error: 'non_autorise' }, { status: 403 })
+  const acces = await controlerAccesRouteAJ('ordres-prestataire')
+  if (!acces.ok) return acces.reponse
+  const { cabinetId } = acces
 
   try {
     const { data: fichesData, error: fichesErr } = await supabaseAdmin
@@ -237,14 +228,12 @@ export async function POST(request: NextRequest) {
   const ip = getClientIP(request)
   if (!(await checkRateLimit(`aj-ordres-prestataire-post:${ip}`, 20, 60_000))) return rateLimitResponse()
 
-  const user = await utilisateurAutorise()
-  if (!user) return NextResponse.json({ error: 'non_autorise' }, { status: 401 })
+  const acces = await controlerAccesRouteAJ('ordres-prestataire')
+  if (!acces.ok) return acces.reponse
+  const { user, cabinetId } = acces
 
   const validation = validateBody(ajOrdrePrestataireSchema, await request.json().catch(() => null))
   if (!validation.success) return NextResponse.json({ error: 'requete_invalide', details: validation.error }, { status: 400 })
-
-  const cabinetId = await resolveCabinetId(user, supabaseAdmin)
-  if (!cabinetId) return NextResponse.json({ error: 'non_autorise' }, { status: 403 })
 
   try {
     const corps = validation.data

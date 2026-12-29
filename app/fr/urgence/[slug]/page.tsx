@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { getAllFrUrgencyCombos, getFrUrgencyCombo, FR_SERVICES } from '@/lib/data/fr-seo-pages-data'
 import { PHONE_FR } from '@/lib/constants'
+import { avecDe, avecVille, nomDuMetier, nomDuMetierAuPluriel } from '@/lib/seo/fr-nom-du-metier'
 
 export function generateStaticParams() {
   return getAllFrUrgencyCombos().map(c => ({ slug: c.slug }))
@@ -39,7 +40,9 @@ export default async function FrUrgenceCityPage({ params }: { params: Promise<{ 
   if (!combo) notFound()
 
   const { service, city } = combo
-  const waText = encodeURIComponent(`URGENCE ! J'ai besoin d'un ${service.name.toLowerCase()} immédiatement à ${city.name}. Pouvez-vous intervenir ?`)
+  const metier = nomDuMetier(service)
+  const metiers = nomDuMetierAuPluriel(service)
+  const waText = encodeURIComponent(`URGENCE ! J'ai besoin d'un ${metier} immédiatement à ${city.name}. Pouvez-vous intervenir ?`)
   const otherServices = FR_SERVICES.filter(s => s.slug !== service.slug && ['plombier', 'electricien'].includes(s.slug))
 
   const jsonLd = {
@@ -82,7 +85,7 @@ export default async function FrUrgenceCityPage({ params }: { params: Promise<{ 
       {
         '@type': 'HowTo',
         name: `Que faire en cas d'urgence ${service.name.toLowerCase()} à ${city.name}`,
-        description: `Étapes immédiates à suivre en attendant l'intervention d'un ${service.name.toLowerCase()} VITFIX à ${city.name}.`,
+        description: `Étapes immédiates à suivre en attendant l'intervention d'un ${metier} VITFIX à ${city.name}.`,
         step: service.urgencyData.immediateSteps.map((stepText, i) => ({
           '@type': 'HowToStep',
           position: i + 1,
@@ -112,7 +115,7 @@ export default async function FrUrgenceCityPage({ params }: { params: Promise<{ 
       <section className="relative overflow-hidden py-16 md:py-20" style={{ background: 'linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%)' }}>
         <div className="absolute top-0 right-0 w-72 h-72 bg-yellow/6 rounded-full -translate-y-1/3 translate-x-1/3 pointer-events-none" />
         <div className="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-white/50">
+          <nav aria-label="Fil d'Ariane" className="mb-6 text-sm text-white/50">
             <Link href="/fr/" className="hover:text-yellow transition">VITFIX</Link>
             <span className="mx-2">/</span>
             <Link href="/fr/urgence/" className="hover:text-yellow transition">Urgence</Link>
@@ -164,13 +167,13 @@ export default async function FrUrgenceCityPage({ params }: { params: Promise<{ 
                 <h2 className="font-display font-bold text-lg flex items-center gap-2">
                   <span>🛡️</span> Gestes d&apos;urgence, {city.name}
                 </h2>
-                <p className="text-sm text-text-muted mt-1">En attendant l&apos;intervention de notre {service.name.toLowerCase()}</p>
+                <p className="text-sm text-text-muted mt-1">En attendant l&apos;intervention de notre {metier}</p>
               </div>
               <ol className="p-5 space-y-3">
                 {service.urgencyData.immediateSteps.map((step, i) => (
                   <li key={i} className="flex items-start gap-3">
                     <span className="flex-shrink-0 w-6 h-6 rounded-full bg-yellow flex items-center justify-center text-dark font-bold text-xs">{i + 1}</span>
-                    <span className="text-[0.87rem] text-dark/80 leading-relaxed">{step}</span>
+                    <span className="text-[0.87rem] text-dark/80 leading-relaxed">{avecVille(step, city.name)}</span>
                   </li>
                 ))}
               </ol>
@@ -202,7 +205,7 @@ export default async function FrUrgenceCityPage({ params }: { params: Promise<{ 
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-xl font-bold mb-4">Zone d&apos;intervention urgence, {city.name}</h2>
           <p className="text-text-muted mb-6">
-            Nos {service.name.toLowerCase()}s interviennent en urgence dans tous les quartiers de {city.name} ({city.population.toLocaleString('fr-FR')} habitants).
+            Nos {metiers} interviennent en urgence dans tous les quartiers {avecDe(city.name)} ({city.population.toLocaleString('fr-FR')} habitants).
           </p>
           <div className="flex flex-wrap gap-2 mb-8">
             {city.quartiers.map(q => (

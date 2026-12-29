@@ -38,7 +38,7 @@ import {
  * calcul entier l'exige) ; une retenue garantit les travaux d'une opération dont relève au moins une ligne de la facture
  * (rattachement « travaux » au même n°) ; l'avancement est un pourcentage (0 à 100), contrôlé par marché dans
  * travaux-retenue-garantie.ts.
- * 🔴 Non établi (question pour Frédéric ou Hugo) : « Gestéam porte-t-il la retenue de garantie sur un compte d'attente
+ * 🔴 Non établi (question pour Frédéric ou le référent métier) : « Gestéam porte-t-il la retenue de garantie sur un compte d'attente
  * (472xx, ou le 47150 "Compte d'attente_"), sur une subdivision du 401 (arrêté, art. 8), ou la laisse-t-il au 401 du
  * fournisseur ? » (VitFix : 47200, au compte du fournisseur).
  */
@@ -113,6 +113,26 @@ export interface LigneFacture {
   nonDeductible?: boolean
   /** Contrat au titre duquel la facture est reçue (lien du mouvement, T43 § 7) ; absent : aucun lien. */
   contratId?: string | null
+  /**
+   * Décision du 30/11/2026 (questions produit, F121) : trace du remplacement, sur cette ligne, de la clé ou du compte de
+   * son analytique (analytiques.ligneDepuisAnalytique) ; absente : la ligne suit son analytique.
+   */
+  remplacementAnalytique?: TraceRemplacementAnalytique
+}
+
+/**
+ * Décision du 30/11/2026 (questions produit, F121) : trace d'un remplacement motivé, sur une ligne de facture, de la clé
+ * ou du compte de son analytique : ce qui est remplacé (avant, après), le motif, qui et quand.
+ */
+export interface TraceRemplacementAnalytique {
+  /** Clé que l'analytique donnait (celle du syndicat, à défaut celle de la fiche ; null : aucune) et clé de la ligne ; null : clé inchangée. */
+  cle: { avant: string | null; apres: string } | null
+  /** Compte de la fiche et compte de la ligne ; null : compte inchangé. */
+  comptePlan: { avant: string; apres: string } | null
+  motif: string
+  auteur: string
+  /** Date du remplacement (AAAA-MM-JJ). */
+  le: string
 }
 
 export interface AnomalieVentilation {

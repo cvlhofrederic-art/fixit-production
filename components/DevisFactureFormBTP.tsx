@@ -17,186 +17,26 @@
  * `lib/pdf/build-v2-input.ts` + `lib/pdf/devis-pdf-v3.ts`.
  */
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React from 'react'
 import NextImage from 'next/image'
-import { toast } from 'sonner'
-import {
-  type ProductLine,
-  type DevisAcompte,
-  type DevisEtape,
-  type DevisFactureFormProps,
-  type ServiceBasic,
-} from '@/lib/devis-types'
-import { titleCaseAddress, stableDocId, isStableDocId } from '@/lib/devis-utils'
+import type { DevisFactureFormProps } from '@/lib/devis-types'
 import { ID_TABLE_ACOMPTES_DEDUITS } from '@/lib/facture-depuis-devis'
-import { codeStatutJuridiqueBtp, couvertureAssuranceBtp, mentionIdentificationBtp, statutAvecCapitalSocial, statutJuridiqueInitialBtp, statutPortugais } from '@/lib/statut-juridique-btp'
-import { estClientProfessionnel, formaterImmatriculationRcs, ligneTvaHorsClassique } from '@/lib/devis-btp-affichage'
+import { statutAvecCapitalSocial } from '@/lib/statut-juridique-btp'
 import { fmtQty, fmtN, fmtN4 } from '@/lib/devis-format'
-import { svgToImageDataUrl } from '@/lib/signature-canvas'
-import {
-  messageEmissionArretee, NumerotationIndisponibleError, placePourEmettre, StockageNavigateurPleinError,
-} from '@/lib/emission-hors-serveur'
-import { refusDeNumerotation } from '@/lib/doc-number'
 import { DecimalInput } from '@/components/common/DecimalInput'
 import { ChampRemiseGlobale, ChampRemiseLigne } from '@/components/devis/RemiseCommerciale'
-import {
-  libelleRemiseGlobale, lignesALEchelle, lignesApresRemiseGlobale, lireRemise, montantNetLigne, remiseALEchelle, type Remise,
-} from '@/lib/remise-commerciale'
-import { buildDocumentLines } from '@/lib/devis-totals'
-import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
-import type { PdfV3Photo } from '@/lib/pdf/devis-pdf-v3'
-import { modeleDocumentSociete } from '@/lib/pdf/modeles-societes'
-import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
-import { faturaInvoiceXpressDoDocumento, faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
-import { camposDaFaturaInvoiceXpress, pedirFaturaInvoiceXpress, ErroFaturaCertificada } from '@/lib/invoicexpress/navegador'
-import { rendreDocumentEnregistreV3, type SavedDevis } from '@/lib/pdf/download-saved-devis'
-import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
-import {
-  sumMoney,
-  round2,
-  parseDecimalInput,
-  parseDecimalInput4,
-  computeAcomptesAmounts,
-  assertInvoiceInvariant,
-} from '@/lib/money'
-import { champsDocumentBtp, formatDelaiExecution } from '@/lib/devis-btp-libelles'
-import {
-  computeTva,
-  validateRegime,
-  REGIME_ERROR_MESSAGES,
-  localeTva,
-  tauxTvaParDefaut,
-  tauxTvaSelecteur,
-  type TvaRegime,
-} from '@/lib/tva-calculator'
-import * as Sentry from '@sentry/nextjs'
-import { useTranslation, useLocale, traducteurPour } from '@/lib/i18n/context'
-import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
+import { MentionsLegalesBtp, texteDesGaranties } from '@/components/devis/MentionsLegalesBtp'
+import { libelleRemiseGlobale, lignesApresRemiseGlobale, lireRemise, montantNetLigne } from '@/lib/remise-commerciale'
+import { parseDecimalInput } from '@/lib/money'
+import { REGIME_ERROR_MESSAGES, tauxTvaSelecteur } from '@/lib/tva-calculator'
 import { ChantierSelect } from '@/components/dashboard/btp/ChantierSelect'
-import { phrasePhotosAnnexePt, traducteurDevisBtp } from '@/lib/devis-btp-traduction'
-import { supabase } from '@/lib/supabase'
-import { fetchAuthentifie } from '@/lib/fetch-authentifie'
-import { syncDocumentSafe } from '@/lib/document-sync'
-import { lireCatalogueBTPNavigateur } from '@/lib/btp/catalogue-prestations'
+import { phrasePhotosAnnexePt } from '@/lib/devis-btp-traduction'
 import RentabiliteDevisModal from '@/components/dashboard/btp/RentabiliteDevisModal'
-
-/* ─────────────────────────────────────────────────────────────────
-   CONSTANTES
-   ───────────────────────────────────────────────────────────────── */
-
-const STATUTS_JURIDIQUES = [
-  'Entreprise Individuelle (EI)',
-  'EURL',
-  'SARL',
-  'SAS',
-  'SASU',
-  'SA',
-  'Auto-entrepreneur',
-] as const
-
-// Unités BTP complètes — alignées avec le catalogue prestations (UNITES_DEVIS)
-const UNITES_TABLEAU = [
-  // Géométrie
-  { value: 'm2',       label: 'm² — Mètre carré' },
-  { value: 'ml',       label: 'ml — Mètre linéaire' },
-  { value: 'm',        label: 'm — Mètre' },
-  { value: 'm3',       label: 'm³ — Mètre cube' },
-  // Comptage
-  { value: 'u',        label: 'u — Unité' },
-  { value: 'pce',      label: 'pce — Pièce' },
-  { value: 'ens',      label: 'ens — Ensemble' },
-  { value: 'lot',      label: 'lot — Lot' },
-  { value: 'pt',       label: 'pt — Point' },
-  // Poids / volume liquide
-  { value: 'kg',       label: 'kg — Kilogramme' },
-  { value: 't',        label: 't — Tonne' },
-  { value: 'L',        label: 'L — Litre' },
-  // Conditionnement chantier
-  { value: 'sac',      label: 'sac — Sac' },
-  { value: 'rl',       label: 'rl — Rouleau' },
-  { value: 'palette',  label: 'palette' },
-  { value: 'benne',    label: 'benne' },
-  { value: 'camion',   label: 'camion' },
-  // Temps
-  { value: 'h',        label: 'h — Heure' },
-  { value: 'j',        label: 'j — Jour' },
-  { value: 'sem',      label: 'sem — Semaine' },
-  // Facturation
-  { value: 'f',        label: 'f — Forfait' },
-] as const
-
-// Mapping catalogue BTP → devis (identifiants courts). Partagé entre
-// l'aliment allServices et selectMotif (étapes).
-const UNIT_CATALOGUE_TO_DEVIS: Record<string, string> = {
-  'm²': 'm2', 'm2': 'm2', 'ml': 'ml', 'm': 'm', 'm³': 'm3', 'm3': 'm3',
-  'u': 'u', 'pce': 'pce', 'ens': 'ens', 'lot': 'lot', 'pt': 'pt',
-  'kg': 'kg', 't': 't', 'L': 'L', 'l': 'L',
-  'sac': 'sac', 'rl': 'rl', 'palette': 'palette', 'benne': 'benne', 'camion': 'camion',
-  'h': 'h', 'jour': 'j', 'j': 'j', 'semaine': 'sem', 'sem': 'sem',
-  'forfait': 'f', 'f': 'f',
-}
-function mapCatalogueUnit(u?: string): string {
-  if (!u) return 'u'
-  return UNIT_CATALOGUE_TO_DEVIS[u] || 'u'
-}
-
-/** Élément du catalogue du module Prestations, tel que le formulaire le lit (lib/btp/catalogue-prestations.ts). */
-interface ElementCatalogueFormulaire {
-  id: number
-  name: string
-  type: string
-  description?: string
-  price?: { min?: number; max?: number }
-  unit?: string
-  etapes?: Array<string | { label: string; price?: number; unit?: string }>
-}
-
-const DECLENCHEURS_ACOMPTE = [
-  'À la signature',
-  'Au démarrage',
-  'À mi-chantier',
-  'À la livraison',
-  '30 jours',
-  '60 jours',
-] as const
-
-// Plafond espèces : variable selon statut client (B2C 1 000 €, B2B 3 000 €,
-// touriste non résident fiscal FR 15 000 €). Mention générique pour ne pas
-// induire en erreur — l'artisan reste responsable du respect du plafond.
-// Ref : art. L.112-6 C. monétaire et financier + décret 2015-741.
-const MODES_PAIEMENT = [
-  'Virement bancaire',
-  'Chèque',
-  'Carte bancaire',
-  'Espèces (selon plafond légal applicable)',
-  'Prélèvement SEPA',
-] as const
-
-const DELAIS_PAIEMENT = [
-  'Comptant à réception',
-  '30 jours',
-  '45 jours fin de mois',
-  '60 jours',
-] as const
-
-const ESCOMPTES = [
-  'Aucun escompte accordé pour paiement anticipé',
-  '1 % pour paiement à 10 jours',
-  '2 % pour paiement comptant',
-] as const
-
-const TYPES_ASSURANCE = [
-  { value: 'rc_pro',    label: 'RC Professionnelle' },
-  { value: 'decennale', label: 'Décennale' },
-  { value: 'both',      label: 'RC Pro + Décennale' },
-] as const
-
-/* ─────────────────────────────────────────────────────────────────
-   HELPERS
-   ───────────────────────────────────────────────────────────────── */
-
-const fmt = (n: number) =>
-  n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
+import {
+  UNITES_TABLEAU, DECLENCHEURS_ACOMPTE, MODES_PAIEMENT, DELAIS_PAIEMENT, ESCOMPTES, TYPES_ASSURANCE, fmt,
+  nomEtPrixCatalogue,
+} from '@/lib/btp/editeur-devis'
+import { useEditeurDevisBtp } from '@/hooks/dashboard/devis-btp/useEditeurDevisBtp'
 
 /**
  * Largeurs des colonnes des tableaux de lignes (Désignation, Qté, Unité, Prix, [Remise], TVA,
@@ -215,26 +55,12 @@ function largeursColonnes(avecRemise: boolean, derniere: string): Array<{ cle: s
     ['designation', 'quantite', 'unite', 'prix', 'remise', 'tva', 'total-ht', 'total-ttc', 'action'])
 }
 
-// Mode « Acompte » du formulaire : lignes et remises en euros mises à la même échelle que les prix
-// (lib/remise-commerciale.ts ; une remise en % ne bouge pas).
-const scaleRemise = remiseALEchelle
-const scaleLinesBy = (arr: ProductLine[], r: number): ProductLine[] => lignesALEchelle(arr, r)
-
 // fmtN / fmtN4 / fmtQty : extraits dans lib/devis-format.ts (partagés avec le
-// formulaire artisan, audit 2026-06-10). fmt (€) reste local (non mutualisé).
+// formulaire artisan, audit 2026-06-10). fmt (€) : lib/btp/editeur-devis.ts.
 
 // DecimalInput : extrait dans components/common/DecimalInput.tsx (partagé avec
 // le formulaire artisan, audit 2026-06-10). Gagne au passage le select() au
 // focus (saisie par-dessus sans effacer) — harmonisation UX autorisée par Frédéric.
-
-// Numéro légal : du serveur seulement (route /api/doc-number, puis fonction next_doc_number). Le compteur du
-// navigateur (localFallbackDocNumber), que le serveur ignore, n'est plus utilisé ici : il pouvait donner le même
-// numéro à deux factures (audit du 11/11/2026, constat documents-cycle-1). Sans numéro du serveur, le document reste
-// un brouillon (lib/emission-hors-serveur.ts).
-
-// Identité document : UUID stable via stableDocId() (lib/devis-utils). Un
-// brouillon n'a PAS de numéro (numéro légal tiré à la validation seulement) ;
-// l'identité de la ligne EST l'id, donc deux brouillons ne s'écrasent jamais.
 
 /* ─────────────────────────────────────────────────────────────────
    COMPOSANT
@@ -249,591 +75,46 @@ export default function DevisFactureFormBTP({
   onBack,
   onSave,
 }: DevisFactureFormProps) {
-  const today = new Date().toISOString().split('T')[0]
-  const { t } = useTranslation()
-  const locale = useLocale()
-  // Textes de l'écran en portugais sur /pt (lib/devis-btp-traduction.ts) ; en français, rendu identique à avant.
-  // Les valeurs enregistrées (mode et délai de paiement, escompte, déclencheur d'acompte…) restent en français :
-  // les PDF et le calcul de l'échéance les lisent ainsi.
-  const tx = useMemo(() => traducteurDevisBtp(locale), [locale])
-  // Langue du DOCUMENT : celle de la fiche de la société, pas celle de l'écran (lib/btp/langue-documents.ts). Pays de
-  // TVA, valeurs par défaut, mentions légales et PDF la suivent ; libellés, aides et messages restent dans la langue de
-  // l'écran (tx, locale). Une société française ouverte sur /pt garde des devis et factures français (constat du
-  // 27/11/2026), une société portugaise ouverte sur /fr des orçamentos et faturas portugais.
-  const langueDoc = langueDocumentsBtp(artisan, locale)
-  const txDoc = useMemo(() => traducteurDevisBtp(langueDoc), [langueDoc])
-  // Taux de TVA du pays (lib/tva-calculator.ts) : une ligne neuve part à 23 % pour une société portugaise et propose
-  // 23, 13, 6 et 0 % ; en France, 20 % et 20, 10, 5,5 et 0 % comme avant. Une ligne enregistrée garde son taux.
-  const paysTva = localeTva(langueDoc)
-  const tauxTvaDefaut = tauxTvaParDefaut(paysTva)
-  // Première ligne d'une table ajoutée : 10 % en France (comportement antérieur), le taux normal au Portugal.
-  const tauxTvaTableAjoutee = paysTva === 'pt' ? tauxTvaDefaut : 10
-
-  /* ──────── State ──────── */
-  const [docType, setDocType] = useState<'devis' | 'facture'>(
-    (initialData?.docType as 'devis' | 'facture') || initialDocType
-  )
-  // Numéro de document : initialement vide ou hérité de initialData. La séquence
-  // continue (RPC `next_doc_number`) est appelée à la première sauvegarde via
-  // `fetchDocNumber()`. Évite : doublons localStorage entre devices, trous dans
-  // la séquence (art. 242 nonies A I 2° CGI), préfixes mélangés DEV/FACT.
-  const [docNumber, setDocNumber] = useState<string>(initialData?.docNumber || '')
-  /**
-   * Chantier auquel ce document est rattaché (colonne `chantier_id`, migration 060).
-   *
-   * Jusqu'au 26/11/2026 ce formulaire ignorait entièrement ce champ. Or `buildPayload` est une liste explicite :
-   * tout champ absent est perdu à l'enregistrement, et l'upsert de `/api/devis/sync` écrit la ligne ENTIÈRE. Un
-   * devis rattaché depuis l'écran Chantiers était donc DÉLIÉ en silence à la première retouche — et le CA par
-   * chantier de l'écran Rentabilité, qui n'impute que les documents rattachés, restait à 0 €.
-   */
-  const [chantierId, setChantierId] = useState<string>((initialData as { chantierId?: string } | undefined)?.chantierId || '')
-  /**
-   * Le sélecteur de chantier a été touché pendant cette saisie. Sans cela, un document dont la copie ne connaît pas
-   * son chantier envoyait « aucun chantier » (chaîne vide) et la synchronisation le DÉLIAIT : copie en mémoire lue
-   * avant un rattachement fait dans l'écran Obras (« Associar orçamento », obra créée depuis ce devis), puis rouvert
-   * ici, l'enregistrement automatique d'un brouillon suffisait (relecture adverse du 28/11/2026). Le vide ne part
-   * plus que s'il a été choisi.
-   */
-  const chantierChoisiRef = React.useRef(false)
-  const docNumberRef = React.useRef<string>(initialData?.docNumber || '')
-  // Identité stable de la ligne (UUID). initialData.id prime (doc existant, ou
-  // adopté depuis le cloud au hydrate) ; sinon nouvel UUID = nouveau document.
-  const docIdRef = React.useRef<string>((initialData as { id?: string } | undefined)?.id || stableDocId())
-  const [docTitle, setDocTitle] = useState(initialData?.docTitle || '')
-
-  // Entreprise
-  // Champ verrouillé, « défini à l'inscription » : forme du profil, sauf document déjà enregistré (figée avec lui ;
-  // une société portugaise ne garde jamais l'EI de ses premiers documents : statutJuridiqueDocumentBtp)
-  const [statutJuridique, setStatutJuridique] = useState(() =>
-    statutJuridiqueInitialBtp(initialData, artisan?.legal_form))
-  const [companyName, setCompanyName] = useState(initialData?.companyName || artisan?.company_name || '')
-  const [companySiret, setCompanySiret] = useState(initialData?.companySiret || artisan?.siret || '')
-  // L'adresse arrive parfois en MAJ depuis le Kbis (KINNOVA GROUP 115 RUE …).
-  // titleCaseAddress no-op si déjà en casse mixte → safe pour les saisies utilisateur.
-  const [companyAddress, setCompanyAddress] = useState(
-    titleCaseAddress(initialData?.companyAddress || (artisan as { company_address?: string })?.company_address || artisan?.address || '')
-  )
-  // BTP — champs légaux : priorité initialData → DB (artisan) → localStorage → ''
-  // Saisis une fois dans Mon profil, persistés en DB, repris ici sans re-saisie.
-  const [companyRCS, setCompanyRCS] = useState(() => {
-    if (initialData?.companyRCS) return initialData.companyRCS
-    if ((artisan as { rcs_number?: string })?.rcs_number) return (artisan as { rcs_number?: string }).rcs_number!
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { companyRCS?: string }) => d.companyRCS)
-      if (last?.companyRCS) return last.companyRCS
-    } catch { /* ignore */ }
-    return ''
-  })
-  const [companyPhone, setCompanyPhone] = useState(initialData?.companyPhone || artisan?.phone || '')
-  const [companyEmail, setCompanyEmail] = useState(initialData?.companyEmail || artisan?.email || '')
-  const [tvaNumber, setTvaNumber] = useState(() => {
-    if (initialData?.tvaNumber) return initialData.tvaNumber
-    if ((artisan as { tva_intra?: string })?.tva_intra) return (artisan as { tva_intra?: string }).tva_intra!
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { tvaNumber?: string }) => d.tvaNumber)
-      if (last?.tvaNumber) return last.tvaNumber
-    } catch { /* ignore */ }
-    return ''
-  })
-  const [companyAPE, setCompanyAPE] = useState(() => {
-    if ((initialData as { companyAPE?: string })?.companyAPE) return (initialData as { companyAPE?: string }).companyAPE!
-    if ((artisan as { ape_code?: string })?.ape_code) return (artisan as { ape_code?: string }).ape_code!
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { companyAPE?: string }) => d.companyAPE)
-      if (last?.companyAPE) return last.companyAPE
-    } catch { /* ignore */ }
-    return ''
-  })
-  const [companyCapital, setCompanyCapital] = useState(() => {
-    if (initialData?.companyCapital) return initialData.companyCapital
-    if ((artisan as { share_capital?: string })?.share_capital) return (artisan as { share_capital?: string }).share_capital!
-    // Cherche le capital dans les derniers documents créés
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { companyCapital?: string }) => d.companyCapital)
-      if (last?.companyCapital) return last.companyCapital
-    } catch { /* ignore */ }
-    return ''
-  })
-
-  // Assurance & Médiation — fallback depuis derniers documents
-  const [insuranceType, setInsuranceType] = useState<'rc_pro' | 'decennale' | 'both'>(() => {
-    if (initialData?.insuranceType) return initialData.insuranceType
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { insuranceType?: string }) => d.insuranceType)
-      if (last?.insuranceType) return last.insuranceType as 'rc_pro' | 'decennale' | 'both'
-    } catch { /* ignore */ }
-    const artisanType = (artisan as unknown as { insurance_type?: string })?.insurance_type
-    if (artisanType === 'rc_pro' || artisanType === 'decennale' || artisanType === 'both') {
-      return artisanType
-    }
-    return 'rc_pro'
-  })
-  // BTP — Assurance & Médiateur : priorité initialData → artisan (DB) → localStorage → default.
-  // Profil = source de vérité ; localStorage reste un dernier filet de secours pour les anciens devis.
-  const _artA = artisan as unknown as Record<string, string | undefined>
-  const [insuranceName, setInsuranceName] = useState(() => {
-    if (initialData?.insuranceName) return initialData.insuranceName
-    if (_artA?.insurance_name) return _artA.insurance_name
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { insuranceName?: string }) => d.insuranceName)
-      if (last?.insuranceName) return last.insuranceName
-    } catch { /* ignore */ }
-    return ''
-  })
-  const [insuranceNumber, setInsuranceNumber] = useState(() => {
-    if (initialData?.insuranceNumber) return initialData.insuranceNumber
-    if (_artA?.insurance_number) return _artA.insurance_number
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { insuranceNumber?: string }) => d.insuranceNumber)
-      if (last?.insuranceNumber) return last.insuranceNumber
-    } catch { /* ignore */ }
-    return ''
-  })
-  const [insuranceCoverage, setInsuranceCoverage] = useState(() => {
-    // Société portugaise : « France métropolitaine » (défaut de la fiche, recopié dans ses documents) n'est jamais
-    // sa couverture, la source suivante est lue (couvertureAssuranceBtp) ; société française : comme avant.
-    const couverture = (saisie?: string | null) => couvertureAssuranceBtp(saisie, artisan?.legal_form)
-    if (couverture(initialData?.insuranceCoverage)) return couverture(initialData?.insuranceCoverage)
-    if (couverture(_artA?.insurance_coverage)) return couverture(_artA?.insurance_coverage)
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { insuranceCoverage?: string }) => couverture(d.insuranceCoverage))
-      if (last?.insuranceCoverage) return last.insuranceCoverage
-    } catch { /* ignore */ }
-    return langueDoc === 'pt' || statutPortugais(artisan?.legal_form) ? 'Portugal continental' : 'France métropolitaine'
-  })
-  const [mediatorName, setMediatorName] = useState(() => {
-    if (initialData?.mediatorName) return initialData.mediatorName
-    if (_artA?.mediator_name) return _artA.mediator_name
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { mediatorName?: string }) => d.mediatorName)
-      if (last?.mediatorName) return last.mediatorName
-    } catch { /* ignore */ }
-    return ''
-  })
-  const [mediatorUrl, setMediatorUrl] = useState(() => {
-    if (initialData?.mediatorUrl) return initialData.mediatorUrl
-    if (_artA?.mediator_url) return _artA.mediator_url
-    try {
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan?.id}`) || '[]')
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan?.id}`) || '[]')
-      const last = [...docs, ...drafts].find((d: { mediatorUrl?: string }) => d.mediatorUrl)
-      if (last?.mediatorUrl) return last.mediatorUrl
-    } catch { /* ignore */ }
-    return ''
-  })
-
-  // TVA
-  const [tvaEnabled] = useState(true) // Sociétés pro : TVA obligatoire
-  // Régime TVA appliqué au document — source unique de vérité.
-  //   classique           : assujetti normal, TVA collectée par taux
-  //   autoliquidation_btp : sous-traitance BTP (CGI art. 283, 2 nonies)
-  //                         La TVA est due par le donneur d'ordre. Mention obligatoire,
-  //                         lignes forcées à 0 %, total = HT.
-  //   franchise_293b      : franchise en base (CGI art. 293 B). Non exposé côté BTP
-  //                         pour V1 (rare pour BTP pros, CA > seuil), mais supporté
-  //                         par le module si jamais activé via initialData.
-  // Migration douce : si initialData a l'ancien flag boolean `autoliquidationBTP`,
-  // on convertit en régime.
-  const [regimeTva, setRegimeTva] = useState<TvaRegime>(() => {
-    const initData = initialData as { regimeTva?: TvaRegime; autoliquidationBTP?: boolean }
-    if (initData?.regimeTva && ['classique', 'franchise_293b', 'autoliquidation_btp'].includes(initData.regimeTva)) {
-      return initData.regimeTva
-    }
-    if (initData?.autoliquidationBTP) return 'autoliquidation_btp'
-    return 'classique'
-  })
-  // Dérivé pour rétro-compat avec le PDF V3 (lib/pdf/devis-pdf-v3.ts utilise
-  // `autoliquidationBTP` comme flag, on garde ce nom dans le payload).
-  const autoliquidationBTP = regimeTva === 'autoliquidation_btp'
-
-  // Client
-  const [clientType, setClientType] = useState<'particulier' | 'professionnel'>(
-    (initialData?.clientType as 'particulier' | 'professionnel') || 'particulier'
-  )
-  const [clientName, setClientName] = useState(initialData?.clientName || '')
-  const [clientEmail, setClientEmail] = useState(initialData?.clientEmail || '')
-  const [clientPhone, setClientPhone] = useState(initialData?.clientPhone || '')
-  const [clientSiret, setClientSiret] = useState(initialData?.clientSiret || '')
-  const [clientAddress, setClientAddress] = useState(initialData?.clientAddress || '')
-  // BTP — identité et adresse client détaillées (pré-remplies depuis la base clients)
-  const [clientFirstName, setClientFirstName] = useState((initialData as Record<string, unknown>)?.clientFirstName as string || '')
-  const [clientLastName, setClientLastName] = useState((initialData as Record<string, unknown>)?.clientLastName as string || '')
-  const [clientStreet, setClientStreet] = useState((initialData as Record<string, unknown>)?.clientStreet as string || '')
-  const [clientFloor, setClientFloor] = useState((initialData as Record<string, unknown>)?.clientFloor as string || '')
-  const [clientApartmentNumber, setClientApartmentNumber] = useState((initialData as Record<string, unknown>)?.clientApartmentNumber as string || '')
-  const [clientPostalCode, setClientPostalCode] = useState((initialData as Record<string, unknown>)?.clientPostalCode as string || '')
-  const [clientCity, setClientCity] = useState((initialData as Record<string, unknown>)?.clientCity as string || '')
-  const [clientCountry, setClientCountry] = useState((initialData as Record<string, unknown>)?.clientCountry as string || (langueDoc === 'pt' ? 'Portugal' : 'France'))
-
-  // BTP — composer clientName à partir de prénom+nom (B2C uniquement)
-  // Le PDF V3 utilise clientName ; les champs détaillés sont aussi persistés à part pour la base clients
-  useEffect(() => {
-    if (clientType !== 'particulier') return
-    const composed = `${clientFirstName} ${clientLastName}`.trim()
-    if (composed) setClientName(composed)
-  }, [clientFirstName, clientLastName, clientType])
-
-  // BTP — composer clientAddress à partir des champs adresse détaillés (rue, étage, app, CP, ville, pays)
-  useEffect(() => {
-    const parts: string[] = []
-    if (clientStreet.trim()) parts.push(clientStreet.trim())
-    const fa = [
-      clientFloor.trim() ? `Étage ${clientFloor.trim()}` : '',
-      clientApartmentNumber.trim() ? `Apt ${clientApartmentNumber.trim()}` : '',
-    ].filter(Boolean).join(' ')
-    if (fa) parts.push(fa)
-    const cityLine = [clientPostalCode.trim(), clientCity.trim()].filter(Boolean).join(' ')
-    if (cityLine) parts.push(cityLine)
-    // Règle d'origine, indépendante de la langue : l'adresse d'un document déjà enregistré se recompose à l'identique
-    // à l'ouverture (sauvegarde automatique), sur /fr comme sur /pt. Seule la France est omise.
-    if (clientCountry.trim() && clientCountry.trim() !== 'France') parts.push(clientCountry.trim())
-    const composed = parts.join(', ')
-    if (composed) setClientAddress(composed)
-  }, [clientStreet, clientFloor, clientApartmentNumber, clientPostalCode, clientCity, clientCountry])
-
-  const [interventionAddress, setInterventionAddress] = useState(initialData?.interventionAddress || '')
-  const [interventionBatiment, setInterventionBatiment] = useState(initialData?.interventionBatiment || '')
-  const [interventionEtage, setInterventionEtage] = useState(initialData?.interventionEtage || '')
-  const [interventionEspacesCommuns, setInterventionEspacesCommuns] = useState(initialData?.interventionEspacesCommuns || '')
-  const [interventionExterieur, setInterventionExterieur] = useState(initialData?.interventionExterieur || '')
-  const [ordreDeService, setOrdreDeService] = useState(initialData?.ordreDeService || '')
-
-  // Document
-  // Antidatage interdit (art. 1737-II CGI, pénalité jusqu'à 50 %) : une facture
-  // brouillon (issue d'une conversion devis → facture) ne peut hériter du
-  // docDate du devis. Date d'émission = today (art. 289 CGI + pratique Henrri/
-  // EBP/Pennylane/Sage). Préserve la date d'origine pour les factures déjà
-  // émises (sentAt présent) — historisation comptable (arrêté 22 mars 2017).
-  const initialBtpDocDate = (() => {
-    const sentAt = (initialData as { sentAt?: string } | undefined)?.sentAt
-    if (initialData?.docType === 'facture' && !sentAt) return today
-    return initialData?.docDate || today
-  })()
-  const [docDate, setDocDate] = useState(initialBtpDocDate)
-  const [docValidity, setDocValidity] = useState<number>(initialData?.docValidity || 30)
-  const [executionDelayDays, setExecutionDelayDays] = useState<number>(initialData?.executionDelayDays || 0)
-  const [executionDelayType, setExecutionDelayType] = useState<string>(initialData?.executionDelayType || 'ouvres')
-  // Sous-type facture (méthode pro 2026, cf. lib/devis-types.ts).
-  // 'standard'  = après prestation (cas général)
-  // 'acompte'   = versement avant prestation (TVA exigible à l'encaissement)
-  // 'situation' = facturation à l'avancement (BTP chantier long)
-  // 'avoir'     = note de crédit annulant tout ou partie d'une facture émise
-  type FactureSubType = 'standard' | 'acompte' | 'situation' | 'avoir'
-  const initialSubType = ((initialData as { factureSubType?: FactureSubType } | undefined)?.factureSubType) || 'standard'
-  const [factureSubType, setFactureSubType] = useState<FactureSubType>(initialSubType)
-  const [situationNumber, setSituationNumber] = useState<number | undefined>(
-    (initialData as { situationNumber?: number } | undefined)?.situationNumber
-  )
-  const [situationAvancement, setSituationAvancement] = useState<number | undefined>(
-    (initialData as { situationAvancement?: number } | undefined)?.situationAvancement
-  )
-  // ─── Champs spécifiques acompte fractionné ───
-  const [acompteOrdre, setAcompteOrdre] = useState<number | undefined>(
-    (initialData as { acompteOrdre?: number } | undefined)?.acompteOrdre
-  )
-  const [acompteTotal, setAcompteTotal] = useState<number | undefined>(
-    (initialData as { acompteTotal?: number } | undefined)?.acompteTotal
-  )
-  const [acomptePourcentage, setAcomptePourcentage] = useState<number | undefined>(
-    (initialData as { acomptePourcentage?: number } | undefined)?.acomptePourcentage
-  )
-  // ─── Champs spécifiques avoir ───
-  const [parentInvoiceNumber, setParentInvoiceNumber] = useState<string>(
-    ((initialData as { parentInvoiceNumber?: string } | undefined)?.parentInvoiceNumber) || ''
-  )
-  const [avoirMotif, setAvoirMotif] = useState<string>(
-    ((initialData as { avoirMotif?: string } | undefined)?.avoirMotif) || ''
-  )
-  // Parser prix HT — autorise les valeurs négatives en mode AVOIR (annulation).
-  // Référencé par tous les inputs de prix unitaire HT (labor, matériaux, frais,
-  // custom tables) pour respecter la sémantique de l'avoir (montants négatifs).
-  const priceHtParser = React.useMemo(
-    () => (v: string | number) => parseDecimalInput4(v, undefined, { allowNegative: factureSubType === 'avoir' }),
-    [factureSubType],
-  )
-  // Table « Acomptes déjà facturés (à déduire) » d'une facture de solde : montants négatifs.
-  // Sans cela, retoucher une déduction la remettrait à 0 sans pouvoir la ressaisir.
-  const priceHtParserDeduction = React.useMemo(
-    () => (v: string | number) => parseDecimalInput4(v, undefined, { allowNegative: true }),
-    [],
-  )
-  // Date de prestation = jour effectif des travaux (différente de la date d'émission
-  // qui est la date de rédaction du devis). Optionnelle : si vide, le PDF affiche
-  // "À convenir" (même logique que executionDelay vide).
-  const [prestationDate, setPrestationDate] = useState<string>(initialData?.prestationDate || '')
-
-  // RIB & coordonnées bancaires — chargés depuis le profil paramètres entreprise
-  // (/api/artisan-payment-info) puis injectés dans le PDF V3 (au pied du document
-  // sous les notes). Bug 04/05/2026 : avant, l'IBAN était hardcodé '' lors de la
-  // génération PDF → rien ne s'affichait malgré le toggle « RIB ajouté
-  // automatiquement ». Fix : fetch async au montage du form.
-  const [profileIban, setProfileIban] = useState<string>('')
-  const [profileBic, setProfileBic] = useState<string>('')
-  useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession()
-        if (!session?.access_token) return
-        const res = await fetch('/api/artisan-payment-info', {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        })
-        if (!res.ok) return
-        const data = await res.json()
-        if (cancelled) return
-        // Trouve le 1er mode 'virement' actif avec IBAN renseigné
-        const virement = (data.paiement_modes || []).find(
-          (m: { type?: string; iban?: string; actif?: boolean }) =>
-            m.type === 'virement' && m.actif !== false && (m.iban || '').trim().length > 0,
-        )
-        if (virement) {
-          setProfileIban((virement.iban || '').trim())
-          setProfileBic(((virement as { bic?: string }).bic || '').trim())
-        }
-      } catch (e) {
-        // Silent fail — le PDF se génère sans IBAN si l'API échoue.
-        console.warn('[BTP form] Loading payment info failed:', e)
-      }
-    })()
-    return () => { cancelled = true }
-  }, [])
-
-  // Lignes prestations
-  const [lines, setLines] = useState<ProductLine[]>(
-    initialData?.lines && initialData.lines.length > 0
-      ? initialData.lines
-      : [{ id: 1, description: '', qty: 1, unit: 'u', priceHT: 0, tvaRate: tauxTvaDefaut, totalHT: 0 }]
-  )
-  // Lignes matériaux (section séparée)
-  //
-  // Bug fix 2026-05-12 : avant, ces 2 useState ignoraient `initialData` et
-  // partaient toujours sur un placeholder vide. Symptôme reporté : "quand
-  // j'enregistre le devis et que je le rouvre, la table matériaux et frais
-  // annexes qui étaient remplis disparaissent". Résultat en cascade : si
-  // l'utilisateur cliquait Aperçu après réouverture, le PDF V3 ne voyait que
-  // des lignes vides → section "Frais annexes" absente du PDF, identique pour
-  // matériaux. Fix : hydrater depuis `initialData.materialLines` /
-  // `.fraisLines` au mount (même pattern que `lines` ligne 476).
-  const _initialMaterial = (initialData as { materialLines?: ProductLine[] } | undefined)?.materialLines
-  const _initialFrais = (initialData as { fraisLines?: ProductLine[] } | undefined)?.fraisLines
-  const [materialLines, setMaterialLines] = useState<ProductLine[]>(
-    Array.isArray(_initialMaterial) && _initialMaterial.length > 0
-      ? _initialMaterial
-      : [{ id: 1, description: '', qty: 1, unit: 'u', priceHT: 0, tvaRate: tauxTvaDefaut, totalHT: 0 }]
-  )
-  // Lignes frais annexes (déplacements, etc.)
-  const [fraisLines, setFraisLines] = useState<ProductLine[]>(
-    Array.isArray(_initialFrais) && _initialFrais.length > 0
-      ? _initialFrais
-      : [{ id: 1, description: '', qty: 1, unit: 'u', priceHT: 0, tvaRate: tauxTvaDefaut, totalHT: 0 }]
-  )
-
-  // Tables BTP : noms personnalisables, désactivation douce et tables custom additionnelles.
-  // L'artisan peut renommer un titre, masquer Matériaux/Frais (la 1ère reste obligatoire),
-  // ou créer ses propres sections (corps d'état, sous-traitants, etc.).
-  const _initialTables = initialData as Record<string, unknown> | undefined
-  const [linesName, setLinesName] = useState<string>((_initialTables?.linesName as string) || (langueDoc === 'pt' ? 'Mão de obra' : "Main d'œuvre"))
-  const [materialLinesName, setMaterialLinesName] = useState<string>((_initialTables?.materialLinesName as string) || (langueDoc === 'pt' ? 'Materiais' : 'Matériaux'))
-  const [fraisLinesName, setFraisLinesName] = useState<string>((_initialTables?.fraisLinesName as string) || (langueDoc === 'pt' ? 'Despesas acessórias' : 'Frais annexes'))
-  const [materialLinesEnabled, setMaterialLinesEnabled] = useState<boolean>(
-    typeof _initialTables?.materialLinesEnabled === 'boolean' ? (_initialTables.materialLinesEnabled as boolean) : true
-  )
-  const [fraisLinesEnabled, setFraisLinesEnabled] = useState<boolean>(
-    typeof _initialTables?.fraisLinesEnabled === 'boolean' ? (_initialTables.fraisLinesEnabled as boolean) : true
-  )
-  const [customTables, setCustomTables] = useState<{ id: string; name: string; category?: 'labor' | 'material' | 'frais'; lines: ProductLine[] }[]>(
-    Array.isArray(_initialTables?.customTables) ? (_initialTables.customTables as { id: string; name: string; category?: 'labor' | 'material' | 'frais'; lines: ProductLine[] }[]) : []
-  )
-  const [showAddTableMenu, setShowAddTableMenu] = useState(false)
-  // Modal "Nouvelle table custom" — remplace l'ancien window.prompt() natif
-  // (bloquant, non stylable, non automatable). Pattern SaaS pro 2026 : modal React.
-  const [newTableModal, setNewTableModal] = useState<{ open: boolean; cat: 'labor' | 'material' | 'frais'; catLabel: string; name: string }>({
-    open: false, cat: 'labor', catLabel: "Main d'œuvre", name: '',
-  })
-
-  // Dropdown prestation ouvert (lineId ou null)
-  const [openPrestaDrop, setOpenPrestaDrop] = useState<number | null>(null)
-  useEffect(() => {
-    if (!openPrestaDrop) return
-    const close = () => setOpenPrestaDrop(null)
-    document.addEventListener('click', close)
-    return () => document.removeEventListener('click', close)
-  }, [openPrestaDrop])
-
-  // Acomptes — load saved defaults from localStorage when no initialData.
-  // Défaut activé seulement sur DEVIS : l'échéancier se définit au devis. Une
-  // facture créée directement (sans devis source) ne porte pas d'échéancier ;
-  // une facture issue d'un devis hérite de `initialData.acomptesEnabled`.
-  const [acomptesEnabled, setAcomptesEnabled] = useState(initialData?.acomptesEnabled ?? (docType === 'devis'))
-  const [acomptes, setAcomptes] = useState<DevisAcompte[]>(() => {
-    if (initialData?.acomptes && initialData.acomptes.length > 0) return initialData.acomptes
-    try {
-      const saved = localStorage.getItem(`fixit_echeancier_default_${artisan?.id || 'default'}`)
-      if (saved) {
-        const parsed = JSON.parse(saved) as Array<{ label: string; pourcentage: number }>
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((p, i) => ({
-            id: `a${i + 1}`,
-            ordre: i + 1,
-            label: `Acompte ${i + 1}`,
-            pourcentage: p.pourcentage,
-            declencheur: p.label,
-          }))
-        }
-      }
-    } catch { /* ignore corrupt data */ }
-    return [{ id: 'a1', ordre: 1, label: 'Acompte 1', pourcentage: 30, declencheur: 'À la signature' }]
-  })
-
-  // Modalités paiement
-  const [paymentMode, setPaymentMode] = useState(initialData?.paymentMode || 'Virement bancaire')
-  const [paymentDelay, setPaymentDelay] = useState((initialData as { paymentDelay?: string })?.paymentDelay || 'Comptant à réception')
-  const [penaltyRate, setPenaltyRate] = useState((initialData as { penaltyRate?: string })?.penaltyRate || (langueDoc === 'pt' ? 'Taxa de juro legal em vigor' : "3 × taux d'intérêt légal en vigueur"))
-  const [recoveryFee, setRecoveryFee] = useState((initialData as { recoveryFee?: string })?.recoveryFee || (langueDoc === 'pt' ? '40 € (apenas B2B)' : '40 € (BtoB uniquement)'))
-  const [escompte, setEscompte] = useState((initialData as { escompte?: string })?.escompte || ESCOMPTES[0])
-  // Remise commerciale sur le total (lib/remise-commerciale.ts), en % ou en € HT. Saisie pour une
-  // société française seulement (le Portugal relève d'un autre droit, hors de ce lot) ; une remise posée en
-  // français reste appliquée, affichée et enregistrée si le document est rouvert en portugais.
-  const remiseDisponible = langueDoc !== 'pt'
-  const [remiseGlobale, setRemiseGlobale] = useState<Remise | undefined>(
-    () => lireRemise((initialData as { remiseGlobale?: unknown } | undefined)?.remiseGlobale) ?? undefined,
-  )
-  const langueRemise = langueDoc
-
-  // Notes
-  const [notes, setNotes] = useState(initialData?.notes || '')
-
-  // Caractérisation sous-traitance — affichés uniquement en autoliquidation BTP
-  // (loi n° 75-1334 du 31/12/1975). Facultatifs mais recommandés pour
-  // sécuriser le devis en cas de contrôle fiscal.
-  const [marchePrincipalRef, setMarchePrincipalRef] = useState<string>(
-    ((initialData as { marchePrincipalRef?: string })?.marchePrincipalRef) || '',
-  )
-  const [maitreOuvrageFinal, setMaitreOuvrageFinal] = useState<string>(
-    ((initialData as { maitreOuvrageFinal?: string })?.maitreOuvrageFinal) || '',
-  )
-
-  // Gestion des déchets de chantier (loi AGEC, décret 2020-1817).
-  // Art. D.541-45-1 C. env. impose 4 infos précises dans le devis BTP.
-  // Pré-rempli avec defaults raisonnables — utilisateur affine selon chantier.
-  const [dechetsChantier, setDechetsChantier] = useState<{
-    nature: string
-    quantiteEstimee: string
-    unite: string
-    installationNom: string
-    installationAdresse: string
-    modalitesTri: string
-    coutGestion: string
-  }>(() => {
-    const init = (initialData as { dechetsChantier?: Record<string, string> })?.dechetsChantier || {}
-    return {
-      nature: init.nature || 'Inertes et non dangereux non inertes',
-      quantiteEstimee: init.quantiteEstimee || '',
-      unite: init.unite || 'm³',
-      installationNom: init.installationNom || '',
-      installationAdresse: init.installationAdresse || '',
-      modalitesTri: init.modalitesTri || (langueDoc === 'pt' ? 'Triagem seletiva em obra (perigosos separados dos inertes e dos não perigosos)' : 'Tri sélectif sur chantier (dangereux séparés des inertes et non dangereux)'),
-      coutGestion: init.coutGestion || (langueDoc === 'pt' ? 'Incluído na prestação' : 'Inclus dans la prestation'),
-    }
-  })
-  const [dechetsExpanded, setDechetsExpanded] = useState<boolean>(false)
-
-  // Rapport d'intervention joint
-  const [attachedRapportId, setAttachedRapportId] = useState<string | null>(null)
-  const [availableRapports, setAvailableRapports] = useState<Record<string, unknown>[]>([])
-
-  // Photos chantier
-  const [availablePhotos, setAvailablePhotos] = useState<Array<{
-    id: string; url: string; label?: string; taken_at?: string;
-    lat?: number; lng?: number; booking_id?: string
-  }>>([])
-  const [selectedPhotoIds, setSelectedPhotoIds] = useState<Set<string>>(new Set())
-  const [photosLoading, setPhotosLoading] = useState(false)
-
-  // Import intervention sélectionnée
-  const [selectedBookingId, setSelectedBookingId] = useState('')
-
-  // Import devis fournisseur
-  const [supplierScanning, setSupplierScanning] = useState(false)
-
-  // Saving / loading flags
-  const [saving, setSaving] = useState(false)
-  // Autosave : timestamp du dernier enregistrement automatique du brouillon
-  // (affiché en libellé discret « Enregistré » près du bouton brouillon).
-  const [lastAutosaveAt, setLastAutosaveAt] = useState<number | null>(null)
-  const [pdfLoading, setPdfLoading] = useState(false)
-
-  // Modals
-  const [showClientPicker, setShowClientPicker] = useState(false)
-  const [clientDb, setClientDb] = useState<Array<{ id: string; name: string; email?: string; phone?: string; siret?: string; mainAddress?: string; address?: string; interventionAddresses?: Array<{ id: string; label: string; address: string }> }>>([])
-  const [clientDbSearch, setClientDbSearch] = useState('')
-  const [clientDbLoading, setClientDbLoading] = useState(false)
-  const [selectedClientInterventionAddresses, setSelectedClientInterventionAddresses] = useState<Array<{ id: string; label: string; address: string }>>([])
-
-  /* ──────── Prestations BTP (merge Supabase services + localStorage catalogue) ──────── */
-
-  // Catalogue du module Prestations, lu une fois : la liste des prestations, celle des matériaux et les étapes reprises
-  // viennent de la même lecture (sinon une ligne pourrait recevoir le nom d'une prestation et les étapes d'une autre).
-  // Clé du module, à défaut l'ancienne copie ; rien d'enregistré : aucun catalogue, jamais d'exemple (catalogue vierge
-  // à la création du compte, demande de Frédéric du 17/11/2026). Lecture seule, rien n'est écrit (constat
-  // stockage-local-miroir-10, lib/btp/catalogue-prestations.ts).
-  const catalogueBTP = useMemo(() => lireCatalogueBTPNavigateur<ElementCatalogueFormulaire>(artisan?.id), [artisan?.id])
-
-  const allServices = useMemo(() => {
-    const supaServices: ServiceBasic[] = (services as ServiceBasic[]) || []
-    const localPrest: ServiceBasic[] = catalogueBTP
-      .filter(p => p.type === 'prest')
-      .map(p => {
-        // Unité du catalogue → identifiant court du devis (UNIT_CATALOGUE_TO_DEVIS), notée pour selectMotif
-        const descWithUnit = `${p.description || ''} [unit:${mapCatalogueUnit(p.unit)}]`.trim()
-        return {
-          id: `btp_${p.id}`,
-          name: p.name,
-          price_ht: p.price?.min || 0,
-          description: descWithUnit,
-        }
-      })
-
-    const names = new Set(supaServices.map(s => s.name.toLowerCase()))
-    return [...supaServices, ...localPrest.filter(lp => !names.has(lp.name.toLowerCase()))]
-  }, [services, catalogueBTP])
-
-  // Matériaux du même catalogue (type === 'mat')
-  const allMaterials = useMemo(() => catalogueBTP
-    .filter(p => p.type === 'mat')
-    .map(p => ({
-      id: `btp_mat_${p.id}`,
-      name: p.name,
-      price_ht: p.price?.min || 0,
-    })), [catalogueBTP])
-
-  /* ──────── Calculs ──────── */
-
-  // Recalcule totalHT à chaque modif d'une ligne — `mulMoney` arrondit à 2
-  // décimales et garantit l'absence de drift IEEE 754 (cf. lib/money.ts).
-  const recalcLine = useCallback((line: ProductLine): ProductLine => {
-    // Remise de la ligne déduite (lib/remise-commerciale.ts) ; sans remise : quantité × prix.
-    const totalHT = montantNetLigne(line.qty || 0, line.priceHT || 0, line.remise)
-    return { ...line, totalHT }
-  }, [])
+  // Toute la logique (saisie, calculs, brouillon automatique, numéro, PDF) vit dans hooks/dashboard/devis-btp/ : ce
+  // composant n'en garde que l'affichage.
+  const ed = useEditeurDevisBtp({ artisan, services, bookings, initialDocType, initialData, onBack, onSave })
+  const {
+    locale, tx, langueDoc, paysTva, docType, changerDeType, ongletFige, docNumber, chantierId, setChantierId,
+    chantierChoisiRef, docTitle, setDocTitle, docDate, setDocDate, docValidity, setDocValidity, executionDelayDays,
+    setExecutionDelayDays, executionDelayType, setExecutionDelayType, prestationDate, setPrestationDate,
+    statutJuridique, companyName, companySiret, companyAddress, setCompanyAddress, companyRCS,
+    setCompanyRCS, companyPhone, setCompanyPhone, companyEmail, setCompanyEmail, tvaNumber, setTvaNumber, companyAPE,
+    setCompanyAPE, companyCapital, setCompanyCapital, insuranceType, setInsuranceType, insuranceName,
+    setInsuranceName, insuranceNumber, setInsuranceNumber, insuranceCoverage, setInsuranceCoverage, mediatorName,
+    setMediatorName, mediatorUrl, setMediatorUrl, clientType, clientName, setClientName, clientEmail, setClientEmail,
+    clientPhone, setClientPhone, clientSiret, setClientSiret, clientFirstName, setClientFirstName, clientLastName,
+    setClientLastName, clientStreet, setClientStreet, clientFloor, setClientFloor, clientApartmentNumber,
+    setClientApartmentNumber, clientPostalCode, setClientPostalCode, clientCity, setClientCity, clientCountry,
+    setClientCountry, interventionAddress, setInterventionAddress, interventionBatiment, setInterventionBatiment,
+    interventionEtage, setInterventionEtage, interventionEspacesCommuns, setInterventionEspacesCommuns,
+    interventionExterieur, setInterventionExterieur, ordreDeService, setOrdreDeService, changerTypeClient,
+    factureSubType, situationNumber, setSituationNumber, situationAvancement, setSituationAvancement, acompteOrdre,
+    setAcompteOrdre, acompteTotal, setAcompteTotal, acomptePourcentage, parentInvoiceNumber, setParentInvoiceNumber,
+    avoirMotif, setAvoirMotif, priceHtParser, priceHtParserDeduction, ribMasque, paymentMode, setPaymentMode,
+    paymentDelay, setPaymentDelay, penaltyRate, setPenaltyRate, recoveryFee, setRecoveryFee, escompte, setEscompte,
+    notes, setNotes, lines, materialLines, fraisLines, customTables, linesName, setLinesName, materialLinesName,
+    setMaterialLinesName, fraisLinesName, setFraisLinesName, materialLinesEnabled, setMaterialLinesEnabled,
+    fraisLinesEnabled, setFraisLinesEnabled, showAddTableMenu, setShowAddTableMenu, newTableModal, setNewTableModal,
+    openPrestaDrop, setOpenPrestaDrop, remiseDisponible, remiseGlobale, setRemiseGlobale, langueRemise, addLine,
+    removeLine, updateLine, addMaterialLine, removeMaterialLine, updateMaterialLine, addFraisLine, removeFraisLine,
+    updateFraisLine, updateCustomTableName, removeCustomTable, addCustomLine, removeCustomLine, updateCustomLine,
+    creerTable, acomptesEnabled, setAcomptesEnabled, acomptes, addAcompte, updateAcompte, removeAcompte,
+    saveEcheancierAsDefault, totalAcomptePct, tvaEnabled, regimeTva, setRegimeTva, autoliquidationBTP,
+    marchePrincipalRef, setMarchePrincipalRef, maitreOuvrageFinal, setMaitreOuvrageFinal, regimeValidationErrors,
+    dechetsChantier, setDechetsChantier, dechetsExpanded, setDechetsExpanded, allServices, allMaterials, selectMotif,
+    totaux, ligneTvaResume, conformite, supplierScanning, supplierFileRef, handleSupplierImport, showClientPicker,
+    setShowClientPicker, clientDb, clientDbSearch, setClientDbSearch, clientDbLoading,
+    selectedClientInterventionAddresses, openClientPicker, selectClient, clientsTrouves, selectedBookingId,
+    setSelectedBookingId, importableBookings, importFromBooking, handleSelectSubType, changerPourcentageAcompte,
+    saving, lastAutosaveAt, saveDraft, saveAndSend, attachedRapportId, setAttachedRapportId, availableRapports,
+    availablePhotos, selectedPhotoIds, setSelectedPhotoIds, photosLoading, togglePhotoSelection, pdfLoading,
+    generatePdf, showRentaModal, setShowRentaModal,
+  } = ed
 
   // Ligne remisée : TOTAL HT / TOTAL TTC calculés (prix × quantité − remise), non saisissables —
   // on modifie alors le prix, la quantité ou la remise.
@@ -850,1378 +131,6 @@ export default function DevisFactureFormBTP({
     </>
   )
 
-  /**
-   * Récupère le prochain numéro de document via la séquence atomique serveur
-   * (art. 242 nonies A I 2° CGI : numérotation continue, sans rupture).
-   *
-   * Deux sources, toutes deux sur le serveur :
-   * 1. API HTTP /api/doc-number (avec rate limit + auth Bearer)
-   * 2. RPC Supabase `next_doc_number` (SECURITY DEFINER)
-   * Sans numéro de l'une ou de l'autre : NumerotationIndisponibleError. Plus de compteur du navigateur (il pouvait
-   * diverger entre appareils et donner le même numéro à deux factures) : le document reste un brouillon.
-   *
-   * Préfixes selon docType : DEV-/FACT-/AV-. La séquence est PAR docType,
-   * pas partagée — devis et factures ont leur compteur indépendant.
-   */
-  const fetchDocNumber = useCallback(async (): Promise<string> => {
-    if (docNumberRef.current) return docNumberRef.current
-    const year = new Date().getFullYear()
-    // Sous-type 'avoir' (méthode pro BTP 2026) → préfixe AV-YYYY-NNN même si
-    // docType reste 'facture' côté form. Sinon préfixe FACT-/DEV- selon docType.
-    // Série de numérotation dédiée selon le sous-type (méthode pro) :
-    //   facture + avoir   → 'avoir'   (AV-)
-    //   facture + acompte → 'acompte' (AC-)  ← ne consomme plus la séquence FACT-
-    //   sinon             → docType   (DEV-/FACT-)
-    const rpcDocType: 'devis' | 'facture' | 'avoir' | 'acompte' =
-      docType === 'facture' && factureSubType === 'avoir' ? 'avoir'
-      : docType === 'facture' && factureSubType === 'acompte' ? 'acompte'
-      : docType
-
-    // 1) API HTTP avec Bearer token. Un refus de la route (rôle, société non résolue, droits momentanément illisibles)
-    // est définitif pour ce document, comme dans lib/doc-number.ts : retenu ici et relancé après le `try`, sans RPC
-    // (une exception levée dedans serait avalée par son `catch`).
-    let refuseParLeServeur = false
-    try {
-      const { data: { session } } = await supabase.auth.getSession()
-      const authHeader: Record<string, string> = session?.access_token
-        ? { 'Authorization': `Bearer ${session.access_token}` }
-        : {}
-      const res = await fetch('/api/doc-number', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeader },
-        body: JSON.stringify({ docType: rpcDocType, year }),
-      })
-      if (res.ok) {
-        const { number } = await res.json()
-        if (number) {
-          docNumberRef.current = String(number)
-          setDocNumber(String(number))
-          return String(number)
-        }
-      }
-      refuseParLeServeur = await refusDeNumerotation(res)
-      console.warn(refuseParLeServeur
-        ? '[DevisBTP] /api/doc-number a refusé le numéro : le document reste un brouillon'
-        : '[DevisBTP] /api/doc-number sans numéro, appel direct de next_doc_number', res.status)
-    } catch (err) {
-      console.warn('[DevisBTP] /api/doc-number injoignable, appel direct de next_doc_number', err)
-    }
-    if (refuseParLeServeur) throw new NumerotationIndisponibleError()
-
-    // 2) RPC Supabase direct
-    // ⚠️ next_doc_number exige auth.uid() = p_artisan_user_id → UID D'AUTH
-    // (artisan.user_id), pas l'id PROFIL (artisan.id, réservé au fallback local).
-    // Ancien bug : artisan.id ici → 'unauthorized' → fallback → collisions
-    // cross-device. Cf. lib/doc-number.ts + DevisFactureForm.tsx (alignés).
-    //
-    // JAMAIS pour un salarié invité : la fonction SQL accepte tout membre actif de la société SANS regarder son
-    // rôle. Un conducteur de travaux (factures en lecture) ou un comptable (devis en lecture) y obtiendrait un
-    // numéro refusé par la route juste au-dessus, et le compteur de la société serait incrémenté pour rien.
-    try {
-      if (artisan?.user_id && !estSousCompteSociete(artisan)) {
-        const { data, error } = await supabase.rpc('next_doc_number', {
-          p_artisan_user_id: artisan.user_id,
-          p_doc_type: rpcDocType,
-          p_year: year,
-        })
-        if (!error && data) {
-          const number = String(data)
-          docNumberRef.current = number
-          setDocNumber(number)
-          return number
-        }
-        console.warn('[DevisBTP] next_doc_number sans numéro', error?.message)
-      }
-    } catch (err) {
-      console.warn('[DevisBTP] next_doc_number injoignable', err)
-    }
-
-    // 3) Aucun numéro du serveur : pas de numéro tiré du navigateur, le document reste un brouillon (saveAndSend).
-    throw new NumerotationIndisponibleError()
-  }, [artisan, docType, factureSubType])
-
-  // Méthode pro (modèle Stripe) : un brouillon n'a PAS de numéro. docNumber reste
-  // vide tant que le document n'est pas validé ; le numéro légal (DEV-/FACT-/AV-/
-  // AC-) est tiré de next_doc_number UNIQUEMENT à l'émission (saveAndSend).
-  // L'identité de la ligne est portée par docIdRef (UUID stable) → aucun numéro
-  // provisoire nécessaire. L'affichage « Brouillon » (docNumber vide) est géré
-  // par les listes V5 (DevisSection / FacturesSection).
-
-  const totaux = useMemo(() => {
-    // Source unique de vérité : `buildDocumentLines` (lib/devis-totals.ts)
-    // applique le filtrage des sections masquées (materialLinesEnabled /
-    // fraisLinesEnabled === false) et l'aplatissement customTables. Tout
-    // autre site (PDF, dashboard, API sync) passe par le même helper —
-    // aucune divergence possible entre RÉSUMÉ affiché et total persisté.
-    const allLines = buildDocumentLines({
-      lines, materialLines, fraisLines, customTables,
-      materialLinesEnabled, fraisLinesEnabled, remiseGlobale,
-    }) as typeof lines
-    // Montant d'une ligne : quantité × prix arrondi par ligne (norme BOFiP
-    // BOI-TVA-DECLA-30-20-20 §50), remise de la ligne déduite.
-    const montantLigne = (l: ProductLine) => montantNetLigne(l.qty || 0, l.priceHT || 0, l.remise)
-    // Sous-total via centimes entiers (sumMoney), avant la remise commerciale globale.
-    const subTotalBrut = sumMoney(allLines.map(montantLigne))
-    // Portugal : une ligne vide (sans désignation ni montant, au taux par défaut 23 %) ne fait pas apparaître
-    // « IVA 23 % 0,00 € » à côté des vrais taux (6 % d'une rénovation, 20 % d'un document d'avant), comme le PDF
-    // téléchargé depuis la liste (lib/pdf/download-saved-devis.ts) ; un document encore vide garde sa ligne à 23 %.
-    // France : calcul inchangé.
-    const ligneVide = (l: ProductLine) => !(l.description || '').trim() && montantLigne(l) === 0
-    const lignesTva = paysTva === 'pt' && allLines.some(l => !ligneVide(l)) ? allLines.filter(l => !ligneVide(l)) : allLines
-
-    // Source unique de vérité : lib/tva-calculator.ts
-    // En franchise/autoliquidation, la TVA est forcée à 0 (override silencieux
-    // des tvaRate ligne par ligne) et le total est égal au HT. Les mentions
-    // légales et le label de total final ("TOTAL NET" vs "TOTAL TTC") sont
-    // également décidés par computeTva(). La remise globale y est répartie
-    // entre les taux avant la TVA ; les lignes de déduction d'acompte
-    // (horsRemise) restent hors de sa base.
-    const tva = computeTva({
-      regime: regimeTva,
-      lines: lignesTva.map(l => ({
-        totalHT: montantLigne(l),
-        tvaRate: l.tvaRate || 0,
-        horsRemise: l.horsRemise === true,
-      })),
-      remiseGlobale: remiseGlobale,
-    })
-    const remise = tva.remiseHT
-    const totalHT = round2(subTotalBrut - remise)
-    const tvaBreakdown = tva.breakdown
-    const tvaEntries = tvaBreakdown.map(b => [b.rate, b.amount] as [number, number])
-    const totalTva = tva.totalTVA
-    const totalTTC = tva.totalTTC
-
-    // Invariant fiscal — log Sentry si drift > 0,01 € (régime classique uniquement,
-    // les autres régimes ont totalTva=0 par définition).
-    if (regimeTva === 'classique' && !tva.invariantOk) {
-      const inv = assertInvoiceInvariant(totalHT, totalTva, totalTTC)
-      if (process.env.NODE_ENV !== 'production') {
-        console.warn('[BTP totaux] invariant cassé', { totalHT, totalTva, totalTTC, delta: inv.delta })
-      }
-      try {
-        Sentry.captureMessage('invoice-invariant-broken-btp', {
-          level: 'warning',
-          extra: { totalHT, totalTva, totalTTC, delta: inv.delta, tvaBreakdownCount: tvaBreakdown.length },
-        })
-      } catch { /* Sentry indisponible — pas bloquant */ }
-    }
-
-    // Lignes vues par le champ de la remise globale (conversions, saisie « en € TTC »), montants nets des
-    // remises de ligne : la base d'une remise active, donc les déductions d'acompte d'une facture de solde
-    // hors remise même avant qu'une remise soit posée (sinon la base changerait à la première frappe).
-    const lignesRemise = (buildDocumentLines({
-      lines, materialLines, fraisLines, customTables,
-      materialLinesEnabled, fraisLinesEnabled, remiseGlobale,
-    }, { deductionsHorsRemise: true }) as typeof lines)
-      .map(l => ({ totalHT: montantLigne(l), tvaRate: l.tvaRate || 0, horsRemise: l.horsRemise === true }))
-    // Base de la remise globale : les travaux, sans les déductions d'acompte d'une facture de solde.
-    const baseRemise = tva.baseRemiseHT
-    return { subTotalBrut, remise, totalHT, tvaEntries, tvaBreakdown, totalTva, totalTTC, totalLabel: tva.totalLabel, lignesRemise, baseRemise }
-  }, [lines, materialLines, fraisLines, materialLinesEnabled, fraisLinesEnabled, customTables, regimeTva, remiseGlobale, paysTva])
-  // Autoliquidation ou franchise : pas de taux à afficher dans le résumé (il montrait « TVA 20 % » à 0,00 €)
-  const ligneTvaResume = ligneTvaHorsClassique(regimeTva)
-
-  /* ──────── Conformité légale (checklist sidebar) ──────── */
-
-  const conformite = useMemo(() => {
-    return {
-      // Sur /pt, le champ s'appelle NIF (9 chiffres) : accepté, comme le SIRET d'une société française (14)
-      siret: langueDoc === 'pt' ? [9, 14].includes(companySiret.replace(/\s/g, '').length) : companySiret.replace(/\s/g, '').length === 14,
-      rcs: companyRCS.trim().length > 0,
-      assurance: insuranceName.trim().length > 0 && insuranceNumber.trim().length > 0,
-      mediateur: mediatorName.trim().length > 0 && mediatorUrl.trim().length > 0,
-      client: clientName.trim().length > 0,
-      prestations: [
-        ...lines,
-        ...(materialLinesEnabled ? materialLines : []),
-        ...(fraisLinesEnabled ? fraisLines : []),
-        ...customTables.flatMap(t => t.lines || []),
-      ].some((l) => (l.description || '').trim().length > 0 && l.priceHT > 0),
-      penalites: true, // mention auto dans bloc légal
-      escompte: true,  // mention auto dans bloc légal
-    }
-  }, [companySiret, companyRCS, insuranceName, insuranceNumber, mediatorName, mediatorUrl, clientName, lines, materialLines, fraisLines, langueDoc])
-
-  /* ──────── Handlers tableau prestations ──────── */
-
-  const addLine = () => {
-    const nextId = Math.max(0, ...lines.map((l) => l.id)) + 1
-    setLines([...lines, { id: nextId, description: '', qty: 1, unit: 'u', priceHT: 0, tvaRate: tauxTvaDefaut, totalHT: 0 }])
-  }
-
-  const removeLine = (id: number) => {
-    if (lines.length === 1) {
-      toast.error(tx('Au moins une ligne est requise'))
-      return
-    }
-    // Supprimer uniquement la première occurrence par index : si des IDs dupliqués
-    // existent (imports multiples, drafts restaurés), on ne supprime qu'une ligne
-    setLines(prev => {
-      const idx = prev.findIndex((l) => l.id === id)
-      if (idx < 0) return prev
-      return prev.filter((_, i) => i !== idx)
-    })
-  }
-
-  const updateLine = (id: number, patch: Partial<ProductLine>) => {
-    setLines(lines.map((l) => (l.id === id ? recalcLine({ ...l, ...patch }) : l)))
-  }
-
-  /* ──────── Handlers matériaux ──────── */
-
-  const addMaterialLine = () => {
-    const nextId = Math.max(0, ...materialLines.map((l) => l.id)) + 1
-    setMaterialLines([...materialLines, { id: nextId, description: '', qty: 1, unit: 'u', priceHT: 0, tvaRate: tauxTvaDefaut, totalHT: 0 }])
-  }
-
-  const removeMaterialLine = (id: number) => {
-    // UX pro 2026 : si on supprime la dernière ligne d'une table optionnelle,
-    // on désactive toute la table au lieu d'afficher une erreur. L'utilisateur
-    // peut toujours réactiver via "+ Ajouter une table → Réactiver Matériaux".
-    if (materialLines.length === 1) {
-      setMaterialLinesEnabled(false)
-      toast.success(tx('Section Matériaux masquée (réactivable via + Ajouter une table)'))
-      return
-    }
-    // Suppression par index : robuste aux IDs dupliqués (cf. removeLine)
-    setMaterialLines(prev => {
-      const idx = prev.findIndex((l) => l.id === id)
-      if (idx < 0) return prev
-      return prev.filter((_, i) => i !== idx)
-    })
-  }
-
-  const updateMaterialLine = (id: number, patch: Partial<ProductLine>) => {
-    setMaterialLines(materialLines.map((l) => (l.id === id ? recalcLine({ ...l, ...patch }) : l)))
-  }
-
-  /* ──────── Handlers frais annexes ──────── */
-
-  const addFraisLine = () => {
-    const nextId = Math.max(0, ...fraisLines.map((l) => l.id)) + 1
-    setFraisLines([...fraisLines, { id: nextId, description: '', qty: 1, unit: 'u', priceHT: 0, tvaRate: tauxTvaDefaut, totalHT: 0 }])
-  }
-
-  const removeFraisLine = (id: number) => {
-    // UX pro 2026 : dernière ligne supprimée → désactive la section Frais annexes
-    // (réactivable via "+ Ajouter une table → Réactiver Frais annexes").
-    if (fraisLines.length === 1) {
-      setFraisLinesEnabled(false)
-      toast.success(tx('Section Frais annexes masquée (réactivable via + Ajouter une table)'))
-      return
-    }
-    setFraisLines(prev => {
-      const idx = prev.findIndex((l) => l.id === id)
-      if (idx < 0) return prev
-      return prev.filter((_, i) => i !== idx)
-    })
-  }
-
-  const updateFraisLine = (id: number, patch: Partial<ProductLine>) => {
-    setFraisLines(fraisLines.map((l) => (l.id === id ? recalcLine({ ...l, ...patch }) : l)))
-  }
-
-  /* ──────── Helpers tables custom (corps d'état, sous-traitance, etc.) ──────── */
-
-  const updateCustomTableName = (tableId: string, name: string) => {
-    setCustomTables(prev => prev.map(t => t.id === tableId ? { ...t, name } : t))
-  }
-
-  const removeCustomTable = (tableId: string) => {
-    setCustomTables(prev => prev.filter(t => t.id !== tableId))
-  }
-
-  const addCustomLine = (tableId: string) => {
-    setCustomTables(prev => prev.map(t => {
-      if (t.id !== tableId) return t
-      const nextId = (t.lines?.reduce((m, l) => Math.max(m, l.id), 0) || 0) + 1
-      return { ...t, lines: [...(t.lines || []), { id: nextId, description: '', qty: 1, unit: 'u', priceHT: 0, tvaRate: tauxTvaDefaut, totalHT: 0 }] }
-    }))
-  }
-
-  const removeCustomLine = (tableId: string, lineId: number) => {
-    // UX pro 2026 : dernière ligne supprimée → supprime toute la table custom
-    // (cohérent avec Matériaux/Frais qui se désactivent dans le même cas).
-    setCustomTables(prev => {
-      const target = prev.find(t => t.id === tableId)
-      if (!target) return prev
-      const remainingLines = (target.lines || []).filter(l => l.id !== lineId)
-      if (remainingLines.length === 0) {
-        toast.success(tx('Section "{nom}" supprimée', { nom: target.name }))
-        return prev.filter(t => t.id !== tableId)
-      }
-      return prev.map(t => t.id === tableId ? { ...t, lines: remainingLines } : t)
-    })
-  }
-
-  const updateCustomLine = (tableId: string, lineId: number, patch: Partial<ProductLine>) => {
-    setCustomTables(prev => prev.map(t => {
-      if (t.id !== tableId) return t
-      return { ...t, lines: (t.lines || []).map(l => l.id === lineId ? recalcLine({ ...l, ...patch }) : l) }
-    }))
-  }
-
-  /* ──────── Import devis fournisseur (PDF → lignes matériaux) ──────── */
-
-  const supplierFileRef = useCallback((input: HTMLInputElement | null) => {
-    if (input) input.value = ''
-  }, [])
-
-  const handleSupplierImport = useCallback(async (file: File) => {
-    if (!file) return
-    setSupplierScanning(true)
-
-    try {
-      // Convert file to base64 image — for PDF we render page 1 via canvas
-      let imageBase64: string
-      let mimeType = file.type || 'image/jpeg'
-
-      if (file.type === 'application/pdf') {
-        // Use pdfjs to render first page as image
-        // pdf.js 6 : build « legacy » (la build moderne appelle Math.sumPrecise / Uint8Array.toHex sans garde) ;
-        // public/pdf.worker.min.mjs est copié depuis legacy/build, à la version exacte de package.json.
-        const arrayBuffer = await file.arrayBuffer()
-        const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs')
-        pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs'
-        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise
-        const page = await pdf.getPage(1)
-        const viewport = page.getViewport({ scale: 2.0 })
-        const canvas = document.createElement('canvas')
-        canvas.width = viewport.width
-        canvas.height = viewport.height
-        const ctx = canvas.getContext('2d')!
-        await page.render({ canvas, canvasContext: ctx, viewport }).promise
-        imageBase64 = canvas.toDataURL('image/png')
-        mimeType = 'image/png'
-      } else {
-        // Image file — read as data URL
-        imageBase64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(reader.result as string)
-          reader.onerror = reject
-          reader.readAsDataURL(file)
-        })
-      }
-
-      // Bearer requis (cf. /api/supplier-invoice-scan/route.ts getAuthUser)
-      const { data: { session } } = await supabase.auth.getSession()
-      const scanAuthHeader: Record<string, string> = session?.access_token
-        ? { 'Authorization': `Bearer ${session.access_token}` }
-        : {}
-      const res = await fetch('/api/supplier-invoice-scan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...scanAuthHeader },
-        // Pays des taux : une facture portugaise est lue aux taux d'IVA portugais (23 % par défaut)
-        body: JSON.stringify({ image_base64: imageBase64, mime_type: mimeType, pays: paysTva }),
-      })
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}))
-        throw new Error(err.error || `HTTP ${res.status}`)
-      }
-
-      const { result, error } = await res.json()
-      if (error) {
-        toast.error(tx('Analyse échouée : {erreur}', { erreur: String(error) }))
-        return
-      }
-
-      if (!result?.lines?.length) {
-        toast.error(tx('Aucune ligne de matériau détectée dans ce document'))
-        return
-      }
-
-      // Inject lines into materialLines
-      const baseId = Math.max(0, ...materialLines.map(l => l.id)) + 1
-      const newLines: ProductLine[] = result.lines.map((sl: { name: string; qty: number; unit: string; unitPriceHT: number; tvaRate: number }, i: number) => ({
-        id: baseId + i,
-        description: sl.name,
-        qty: sl.qty,
-        unit: sl.unit,
-        priceHT: sl.unitPriceHT,
-        tvaRate: sl.tvaRate,
-        // Arrondi au centime comme toute autre ligne (recalcLine) : un total non arrondi faisait
-        // diverger d'un centime le total enregistré et le total affiché.
-        totalHT: montantNetLigne(sl.qty, sl.unitPriceHT),
-      }))
-
-      // Replace empty first line or append
-      const hasOnlyEmptyLine = materialLines.length === 1 && !materialLines[0].description.trim() && materialLines[0].priceHT === 0
-      setMaterialLines(hasOnlyEmptyLine ? newLines : [...materialLines, ...newLines])
-
-      const confEmoji = result.confidence === 'haute' ? '🟢' : result.confidence === 'moyenne' ? '🟡' : '🔴'
-      toast.success(`${confEmoji} ${tx('{nombre} matériaux importés', { nombre: result.lines.length })}${result.supplier ? ` — ${result.supplier}` : ''}`)
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err)
-      console.error('[DevisBTP] supplier import failed', err)
-      toast.error(tx('Erreur import : {erreur}', { erreur: msg }))
-    } finally {
-      setSupplierScanning(false)
-    }
-  }, [materialLines, tx, paysTva])
-
-  /* ──────── Handlers acomptes ──────── */
-
-  const addAcompte = () => {
-    const nextOrdre = acomptes.length + 1
-    setAcomptes([
-      ...acomptes,
-      {
-        id: `a${Date.now()}`,
-        ordre: nextOrdre,
-        label: `Acompte ${nextOrdre}`,
-        pourcentage: 0,
-        declencheur: 'À la livraison',
-      },
-    ])
-  }
-
-  const updateAcompte = (id: string, patch: Partial<DevisAcompte>) => {
-    setAcomptes(acomptes.map((a) => (a.id === id ? { ...a, ...patch } : a)))
-  }
-
-  const removeAcompte = (id: string) => {
-    setAcomptes(acomptes.filter((a) => a.id !== id))
-  }
-
-  const saveEcheancierAsDefault = () => {
-    try {
-      const toSave = acomptes
-        .filter((a) => a.pourcentage > 0)
-        .map((a) => ({ label: a.declencheur, pourcentage: a.pourcentage }))
-      localStorage.setItem(`fixit_echeancier_default_${artisan?.id || 'default'}`, JSON.stringify(toSave))
-      toast.success(tx('Échéancier enregistré comme défaut'))
-    } catch (err) {
-      console.warn('[DevisBTP] écheancier save failed', err)
-      toast.error(tx('Impossible d\'enregistrer l\'échéancier'))
-    }
-  }
-
-  const totalAcomptePct = acomptes.reduce((s, a) => s + (a.pourcentage || 0), 0)
-
-  /* ──────── Import client ──────── */
-
-  // Clients saisis à la main (localStorage `fixit_manual_clients_<artisan.id>`), lus à part de l'appel réseau
-  // pour rester proposés quand /api/artisan-clients échoue. Ne lève jamais : localStorage inaccessible ou JSON
-  // illisible → aucun client manuel.
-  const lireClientsManuels = (artisanId: string): typeof clientDb => {
-    try {
-      const brut = localStorage.getItem(`fixit_manual_clients_${artisanId}`)
-      if (!brut) return []
-      const clients = JSON.parse(brut)
-      if (!Array.isArray(clients)) throw new Error('liste attendue')
-      return clients
-    } catch (e: unknown) {
-      console.warn('[DevisBTP] clients manuels illisibles :', e instanceof Error ? e.message : e)
-      return []
-    }
-  }
-
-  const openClientPicker = async () => {
-    if (!artisan?.id) return
-    setShowClientPicker(true)
-    setClientDbLoading(true)
-    setClientDbSearch('')
-    const clientsManuels = lireClientsManuels(artisan.id)
-    try {
-      // Appel authentifié (Bearer) comme les autres routes du dashboard : un fetch nu recevait 401 (lot 4 Sentry
-      // du 28/10/2026). Un 403 (compte sans fiche artisan) n'a pas de clients enregistrés : clients manuels seuls.
-      const res = await fetchAuthentifie(`/api/artisan-clients?artisan_id=${artisan.id}`)
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok && res.status !== 403) throw new Error(data.error || `HTTP ${res.status}`)
-      const authClients = (data.clients || []).map((c: Record<string, unknown>) => ({ ...c }))
-      setClientDb([...authClients, ...clientsManuels])
-    } catch (e: unknown) {
-      console.warn('[DevisBTP] clients non chargés :', e instanceof Error ? e.message : e)
-      toast.error(tx('Impossible de charger vos clients enregistrés'))
-      // Appel en échec (500, 429, réseau) : les clients saisis à la main restent proposés.
-      setClientDb(clientsManuels)
-    }
-    setClientDbLoading(false)
-  }
-
-  const selectClient = (c: typeof clientDb[0]) => {
-    setClientName(c.name || '')
-    setClientEmail(c.email || '')
-    setClientPhone(c.phone || '')
-    setClientSiret(c.siret || '')
-    setClientAddress(c.mainAddress || c.address || '')
-    // BTP — pré-remplir les champs détaillés s'ils existent (clients créés avec le nouveau format)
-    const cAny = c as Record<string, unknown>
-    // Même règle que la base clients (type B2B ou SIRET) : un client pro passe en « Professionnel »,
-    // avec raison sociale et SIRET ; le type restait sur « Particulier » à l'import.
-    setClientType(estClientProfessionnel(cAny) ? 'professionnel' : 'particulier')
-    setClientFirstName((cAny.firstName as string) || '')
-    setClientLastName((cAny.lastName as string) || '')
-    setClientStreet((cAny.street as string) || '')
-    setClientFloor((cAny.floor as string) || '')
-    setClientApartmentNumber((cAny.apartmentNumber as string) || '')
-    setClientPostalCode((cAny.postalCode as string) || '')
-    setClientCity((cAny.city as string) || '')
-    setClientCountry((cAny.country as string) || (langueDoc === 'pt' ? 'Portugal' : 'France'))
-    // Charger la liste des lieux d'intervention enregistrés pour ce client
-    setSelectedClientInterventionAddresses(c.interventionAddresses || [])
-    // Réinitialiser les champs lieu d'intervention (l'artisan choisira dans le dropdown)
-    setInterventionAddress('')
-    setInterventionBatiment('')
-    setInterventionEtage('')
-    setInterventionEspacesCommuns('')
-    setInterventionExterieur('')
-    setShowClientPicker(false)
-  }
-
-  /* ──────── Import depuis intervention (booking confirmé/terminé) ──────── */
-
-  const importableBookings = useMemo(() => {
-    return (bookings || [])
-      .filter((b) => ['confirmed', 'completed', 'terminé', 'confirmé'].includes((b.status || '').toLowerCase()))
-      .slice(0, 20)
-  }, [bookings])
-
-  const importFromBooking = (bookingId: string) => {
-    const b = bookings.find((x) => x.id === bookingId)
-    if (!b) return
-    setClientName(b.client_name || clientName)
-    setInterventionAddress(b.address || interventionAddress)
-    if (b.services?.name) {
-      // Utiliser setState fonctionnel : calcule l'ID sur l'état frais, évite les
-      // collisions d'ID entre imports successifs (bug : suppression groupée à la croix)
-      setLines(prev => {
-        const filtered = prev.filter((l) => l.description.trim().length > 0)
-        const nextId = Math.max(0, ...prev.map((l) => Number(l.id) || 0)) + 1
-        const newLine: ProductLine = {
-          id: nextId,
-          description: b.services!.name,
-          qty: 1,
-          unit: 'f',
-          priceHT: b.price_ht || 0,
-          tvaRate: tauxTvaDefaut,
-          totalHT: b.price_ht || 0,
-        }
-        return [...filtered, newLine]
-      })
-    }
-    // Notes complémentaires : laisser vide par défaut, l'artisan les remplit s'il veut
-    toast.success(tx('Pré-rempli depuis l\'intervention'))
-  }
-
-  /* ──────── Sauvegarde ──────── */
-
-  const buildPayload = useCallback(() => {
-    return {
-      id: docIdRef.current,
-      docType,
-      docNumber,
-      docTitle,
-      docDate,
-      docValidity,
-      executionDelayDays,
-      executionDelayType,
-      prestationDate,
-      factureSubType,
-      situationNumber,
-      situationAvancement,
-      // Acompte fractionné (méthode pro BTP 2026)
-      acompteOrdre,
-      acompteTotal,
-      acomptePourcentage,
-      // Avoir / note de crédit
-      parentInvoiceNumber: parentInvoiceNumber || undefined,
-      avoirMotif: avoirMotif || undefined,
-      // Entreprise
-      companyStatus: statutJuridique,
-      companyName,
-      companySiret,
-      companyAddress,
-      companyRCS,
-      companyCapital,
-      companyPhone,
-      companyEmail,
-      tvaEnabled,
-      tvaNumber,
-      companyAPE,
-      // Assurance
-      insuranceType,
-      insuranceName,
-      insuranceNumber,
-      insuranceCoverage,
-      mediatorName,
-      mediatorUrl,
-      isHorsEtablissement: clientType === 'particulier',
-      // Client
-      clientType,
-      clientName,
-      clientEmail,
-      clientPhone,
-      clientSiret,
-      clientAddress,
-      // BTP — champs identité et adresse détaillés (persistés pour l'édition et la base clients)
-      clientFirstName,
-      clientLastName,
-      clientStreet,
-      clientFloor,
-      clientApartmentNumber,
-      clientPostalCode,
-      clientCity,
-      clientCountry,
-      interventionAddress,
-      interventionBatiment,
-      interventionEtage,
-      interventionEspacesCommuns,
-      interventionExterieur,
-      ordreDeService,
-      // Lignes — les sections masquées sont persistées vides pour exclure
-      // leurs montants du total côté API et de la liste devis (bug : sinon
-      // les sections cachées étaient sommées par computeDocumentTotalHtCents
-      // et le total enregistré ne correspondait pas au RÉSUMÉ affiché).
-      lines,
-      materialLines: materialLinesEnabled ? materialLines : [],
-      fraisLines: fraisLinesEnabled ? fraisLines : [],
-      // BTP — tables personnalisables (noms, masquage doux, tables custom additionnelles)
-      linesName,
-      materialLinesName,
-      fraisLinesName,
-      materialLinesEnabled,
-      fraisLinesEnabled,
-      customTables,
-      // Acomptes
-      acomptesEnabled,
-      acomptes,
-      // Lien devis → facture (méthode pro 2026) : conserve la référence du devis
-      // source à travers l'émission, pour la traçabilité et l'échéancier d'acomptes.
-      sourceDevisNumber: (initialData as { sourceDevisNumber?: string } | undefined)?.sourceDevisNumber,
-      sourceDevisId: (initialData as { sourceDevisId?: string } | undefined)?.sourceDevisId,
-      // Paiement
-      paymentMode,
-      paymentDelay,
-      penaltyRate,
-      recoveryFee,
-      escompte,
-      // Remise commerciale sur le total (lib/remise-commerciale.ts) — absente sans remise.
-      remiseGlobale: remiseGlobale,
-      // Régime TVA — source unique de vérité pour le PDF et la sync DB
-      regimeTva,
-      // Rétro-compat : flag boolean utilisé par PDF V3 (devis-pdf-v3.ts)
-      autoliquidationBTP,
-      // SIREN du donneur d'ordre (extrait du SIRET, 9 premiers chiffres) —
-      // requis pour la mention autoliquidation. Persisté pour ré-affichage
-      // dans la liste factures et export CA3 ultérieur.
-      clientSiren: (clientSiret || '').replace(/\s/g, '').slice(0, 9) || undefined,
-      // Gestion des déchets (loi AGEC art. D.541-45-1 C. env.)
-      dechetsChantier,
-      // Caractérisation sous-traitance (loi n°75-1334 du 31/12/1975)
-      marchePrincipalRef,
-      maitreOuvrageFinal,
-      // N° TVA intracommunautaire émetteur (snapshot) — obligatoire pour
-      // autoliquidation BTP.
-      tvaIntraEmetteur: tvaNumber || undefined,
-      // RIB & coordonnées bancaires — verrouillés au moment de l'émission.
-      // Sans persistance, le téléchargement depuis la liste devis ne disposait
-      // pas de l'IBAN (form fetch /api/artisan-payment-info au montage, mais le
-      // payload sauvegardé n'incluait pas iban/bic) → RIB visible en aperçu,
-      // absent en download. Bug 06/05/2026.
-      iban: profileIban,
-      bic: profileBic,
-      // Notes
-      notes,
-      // Fatura certifiée par InvoiceXpress (numéro, ATCUD, signature, QR) : gardée telle quelle, seulement si elle est
-      // bien celle de ce document (lib/invoicexpress/societes.ts) ; un document dupliqué ne l'emporte jamais.
-      invoicexpress: faturaInvoiceXpressDoDocumento(initialData as { docNumber?: unknown; invoicexpress?: unknown } | undefined) ?? undefined,
-      // Brouillon « émission en cours » d'une fatura certifiée (lib/emit-document.ts) : marqueur gardé tant qu'il est un
-      // brouillon, pour que « Faturar » réutilise son identifiant après une ouverture dans ce formulaire.
-      emissaoInvoiceXpressPendente: (initialData as { emissaoInvoiceXpressPendente?: string } | undefined)?.emissaoInvoiceXpressPendente,
-      // Rattachement au chantier. Sans cette ligne, l'enregistrement effaçait la liaison : voir l'état plus haut.
-      //
-      // Un chantier choisi part tel quel. La chaîne vide part seulement si elle a été CHOISIE dans le sélecteur :
-      // c'est le seul moyen de délier (aucun autre écran ne le sait, et la clé étrangère sans ON DELETE rendrait
-      // le chantier impossible à supprimer). Un vide jamais touché reste absent du corps JSON (`undefined`) : la
-      // route ne touche pas la colonne, et un rattachement que cette copie ignore n'est plus défait.
-      chantierId: chantierId || (chantierChoisiRef.current ? '' : undefined),
-    }
-  }, [
-    initialData, docNumber, docType, docTitle, docDate, docValidity, executionDelayDays, executionDelayType, prestationDate, chantierId,
-    statutJuridique, companyName, companySiret, companyAddress, companyRCS, companyCapital, companyPhone, companyEmail,
-    tvaEnabled, tvaNumber, companyAPE,
-    insuranceType, insuranceName, insuranceNumber, insuranceCoverage, mediatorName, mediatorUrl,
-    clientName, clientEmail, clientPhone, clientSiret, clientAddress, clientType,
-    clientFirstName, clientLastName, clientStreet, clientFloor, clientApartmentNumber, clientPostalCode, clientCity, clientCountry,
-    interventionAddress, interventionBatiment, interventionEtage, interventionEspacesCommuns, interventionExterieur, ordreDeService,
-    lines, materialLines, fraisLines,
-    linesName, materialLinesName, fraisLinesName, materialLinesEnabled, fraisLinesEnabled, customTables,
-    acomptesEnabled, acomptes,
-    paymentMode, paymentDelay, penaltyRate, recoveryFee, escompte, autoliquidationBTP, regimeTva, remiseGlobale,
-    profileIban, profileBic,
-    notes, dechetsChantier, marchePrincipalRef, maitreOuvrageFinal,
-    // Sous-type facture + champs acompte fractionné + avoir (méthode pro BTP 2026)
-    factureSubType, situationNumber, situationAvancement,
-    acompteOrdre, acompteTotal, acomptePourcentage,
-    parentInvoiceNumber, avoirMotif,
-  ])
-
-  /* ──────── Validation régime TVA (garde-fous légaux) ──────── */
-  // Hard blocks avant émission : empêche les configurations interdites
-  // qui exposeraient à une redevabilité indue (art. 283-3 CGI).
-  const regimeValidationErrors = useMemo(() => {
-    return validateRegime({
-      regime: regimeTva,
-      // Inferred — pour V1 BTP on traite comme assujetti normal. Si jamais le
-      // settings_btp.regime_tva = franchise est fetched plus tard, on l'aligne.
-      issuerRegime: 'assujetti_normal',
-      clientType,
-      clientSiren: (clientSiret || '').replace(/\s/g, '').slice(0, 9),
-      emitterTvaIntra: tvaNumber,
-    })
-  }, [regimeTva, clientType, clientSiret, tvaNumber])
-
-  const blockSaveOnRegimeErrors = useCallback((): boolean => {
-    if (regimeValidationErrors.length === 0) return false
-    // On affiche TOUTES les erreurs pour que l'utilisateur corrige en une fois.
-    regimeValidationErrors.forEach(err => {
-      toast.error(tx(REGIME_ERROR_MESSAGES[err]))
-    })
-    return true
-  }, [regimeValidationErrors, tx])
-
-  /* ──────── Conversion acompte (auto X %, méthode pro) ────────
-     Clic « Acompte » dans le sélecteur de type → pourcentage 50 % par défaut +
-     lignes mises à l'échelle (×%) + numéro en série dédiée AC-. On mémorise les
-     lignes PLEINES avant mise à l'échelle pour pouvoir restaurer (zéro double-
-     scaling, zéro dérive d'arrondi) si l'utilisateur ressort du mode acompte. */
-  const acompteScaledRef = React.useRef(false)
-  const acompteOriginalRef = React.useRef<{
-    lines: ProductLine[]; materialLines: ProductLine[]; fraisLines: ProductLine[]
-    customTables: { id: string; name: string; category?: 'labor' | 'material' | 'frais'; lines: ProductLine[] }[]
-    remiseGlobale: Remise | undefined
-  } | null>(null)
-
-  // Met les lignes à l'échelle pct/100 à partir des lignes PLEINES mémorisées.
-  const applyAcompteScale = useCallback((pct: number) => {
-    if (!acompteOriginalRef.current) {
-      acompteOriginalRef.current = {
-        lines: lines.map((l) => ({ ...l })),
-        materialLines: materialLines.map((l) => ({ ...l })),
-        fraisLines: fraisLines.map((l) => ({ ...l })),
-        customTables: customTables.map((t) => ({ ...t, lines: t.lines.map((l) => ({ ...l })) })),
-        remiseGlobale,
-      }
-    }
-    const o = acompteOriginalRef.current
-    const r = (pct || 0) / 100
-    setLines(scaleLinesBy(o.lines, r))
-    setMaterialLines(scaleLinesBy(o.materialLines, r))
-    setFraisLines(scaleLinesBy(o.fraisLines, r))
-    setCustomTables(o.customTables.map((t) => ({ ...t, lines: scaleLinesBy(t.lines, r) })))
-    setRemiseGlobale(scaleRemise(o.remiseGlobale, r))
-    acompteScaledRef.current = true
-  }, [lines, materialLines, fraisLines, customTables, remiseGlobale])
-
-  const restoreAcompteOriginal = useCallback(() => {
-    const o = acompteOriginalRef.current
-    if (!o) return
-    setLines(o.lines); setMaterialLines(o.materialLines); setFraisLines(o.fraisLines); setCustomTables(o.customTables)
-    setRemiseGlobale(o.remiseGlobale)
-    acompteScaledRef.current = false
-    acompteOriginalRef.current = null
-  }, [])
-
-  const handleSelectSubType = useCallback((st: FactureSubType) => {
-    const wasAcompte = factureSubType === 'acompte'
-    if (st === 'acompte' && !wasAcompte) {
-      const pct = acomptePourcentage ?? 50
-      if (acomptePourcentage == null) setAcomptePourcentage(50)
-      applyAcompteScale(pct)
-      // Mention du document source : le doc ouvert (facture/devis) devient le
-      // parent de l'acompte → rendu PDF « (sur facture …) » + traçabilité.
-      const sourceNum = (initialData as { docNumber?: string } | undefined)?.docNumber
-      if (sourceNum && !parentInvoiceNumber) setParentInvoiceNumber(sourceNum)
-      // Acompte = document INDÉPENDANT : on lui attribue un nouveau numéro
-      // provisoire BR- (la facture/devis source garde le sien, jamais écrasé).
-      // Le vrai numéro AC- est attribué à la validation (saveAndSend).
-      docNumberRef.current = ''; setDocNumber('')
-    } else if (st !== 'acompte' && wasAcompte) {
-      if (acompteScaledRef.current) restoreAcompteOriginal()
-      docNumberRef.current = ''; setDocNumber('')
-    }
-    setFactureSubType(st)
-  }, [factureSubType, acomptePourcentage, applyAcompteScale, restoreAcompteOriginal, initialData, parentInvoiceNumber])
-
-  // Faturas certifiées (lib/invoicexpress/societes.ts) : le numéro, l'ATCUD, la signature et le QR viennent
-  // d'InvoiceXpress à la validation ; aucune numérotation locale. Une fatura certifiée déjà émise est figée.
-  const emissaoInvoiceXpress = docType === 'facture' && faturacaoInvoiceXpress(idFicheDocuments(artisan))
-  const faturaInvoiceXpressEmitida = faturaInvoiceXpressDoDocumento(initialData as { docNumber?: unknown; invoicexpress?: unknown } | undefined)
-  // Document d'origine émis (numéro légal, hors brouillon BR-) qui n'est pas une fatura : un orçamento basculé en
-  // « Facture » dans ce formulaire garderait son numéro ORC- comme numéro de fatura, sans InvoiceXpress.
-  const numeroOrigem = String((initialData as { docNumber?: unknown } | undefined)?.docNumber || '')
-  const orcamentoEmitidoComoFatura = emissaoInvoiceXpress && numeroOrigem !== '' && !numeroOrigem.toUpperCase().startsWith('BR-')
-    && (initialData as { docType?: string } | undefined)?.docType !== 'facture'
-
-  const saveDraft = (opts?: { silent?: boolean }) => {
-    if (!artisan?.id) {
-      if (!opts?.silent) toast.error(tx('Compte non identifié'))
-      return
-    }
-    if (faturaInvoiceXpressEmitida) {
-      if (!opts?.silent) toast.error(tx('Facture certifiée (InvoiceXpress) : elle ne peut plus être modifiée. Pour la corriger, émettez une note de crédit dans InvoiceXpress.'))
-      return
-    }
-    // Orçamento émis basculé en « Facture » : l'enregistrer en ferait une fatura au numéro ORC-, sans InvoiceXpress.
-    if (orcamentoEmitidoComoFatura) {
-      if (!opts?.silent) toast.error(tx('Pour facturer ce devis, utilisez « Facturer » dans la liste des devis : la facture sera émise par InvoiceXpress.'))
-      return
-    }
-    if (!opts?.silent) setSaving(true)
-    try {
-      // Statut effectif :
-      //   - Nouveau doc (jamais émis)        → 'brouillon'
-      //   - Doc déjà émis (envoye/signe/...) → conserve le statut courant
-      //     pour éviter le rejet 409 "Invalid status transition" côté sync API
-      //     (transitions descendantes interdites par doc-status-transition).
-      //     Le user "modifie" un devis envoyé sans le rétrograder en brouillon.
-      const existingStatus = (initialData as { status?: string } | undefined)?.status
-      const isExistingEmitted = existingStatus && existingStatus !== 'brouillon' && existingStatus !== 'draft'
-      const effectiveStatus = isExistingEmitted ? existingStatus : 'brouillon'
-
-      const payload = { ...buildPayload(), status: effectiveStatus, savedAt: new Date().toISOString() }
-
-      if (isExistingEmitted) {
-        // Mise à jour d'un devis déjà émis : écrit dans `fixit_documents_<id>`
-        // (pas dans drafts) pour rester cohérent avec la liste affichée.
-        const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan.id}`) || '[]')
-        const filtered = docs.filter((d: { id?: string }) => d.id !== payload.id)
-        filtered.push(payload)
-        localStorage.setItem(`fixit_documents_${artisan.id}`, JSON.stringify(filtered))
-      } else {
-        const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan.id}`) || '[]')
-        const filtered = drafts.filter((d: { id?: string }) => d.id !== payload.id)
-        filtered.push(payload)
-        localStorage.setItem(`fixit_drafts_${artisan.id}`, JSON.stringify(filtered))
-      }
-      // Ancien brouillon à identifiant horodaté et sans numéro (conversion devis → facture
-      // d'avant, duplication) : la synchronisation exige un UUID ou un numéro et répondrait 400
-      // (« Document invalide — sync refusée »). Il reste local jusqu'à sa validation, qui lui
-      // attribue un numéro.
-      if (isStableDocId(payload.id) || payload.docNumber) {
-        // Fiche de la SOCIÉTÉ pour un salarié invité : /api/devis/sync n'accepte qu'un `profiles_artisan.id` de
-        // sa société. Avec `artisan.id` (son compte), chaque enregistrement répondait 403 APRÈS avoir consommé
-        // un numéro légal — un trou définitif dans la série du gérant, et un écran qui disait « enregistré ».
-        void syncDocumentSafe(payload as Record<string, unknown>, idFicheDocuments(artisan) || artisan.id)
-      }
-      if (opts?.silent) {
-        setLastAutosaveAt(Date.now())
-      } else {
-        toast.success(isExistingEmitted ? (docType === 'facture' ? tx('Facture mise à jour') : tx('Devis mis à jour')) : tx('Brouillon enregistré'))
-      }
-      onSave?.(payload as never)
-    } catch (err) {
-      console.error('[DevisBTP] saveDraft failed', err)
-      if (!opts?.silent) toast.error(tx('Impossible d\'enregistrer le brouillon'))
-    } finally {
-      if (!opts?.silent) setSaving(false)
-    }
-  }
-
-  // ── Autosave (méthode pro Stripe) ──
-  // Enregistre le brouillon 1,5 s après la dernière modification, en silence
-  // (ni toast ni spinner). Jamais de saisie perdue, même sans clic « Enregistrer ».
-  // Ne touche JAMAIS un document déjà émis (status ≠ brouillon/draft) ni un
-  // formulaire vide. saveDraft écrit localStorage + sync cloud via l'id stable.
-  // Déclencheur : le contenu que le brouillon enregistre (buildPayload), et non une liste de champs
-  // tenue à la main — elle oubliait les tables personnalisées, l'adresse, les notes, les acomptes…
-  // (saisie perdue si l'utilisateur quittait sans « Enregistrer »). Le numéro n'est pas une saisie.
-  const contenuBrouillon = JSON.stringify({ ...buildPayload(), docNumber: undefined })
-  const saveDraftRef = React.useRef(saveDraft)
-  saveDraftRef.current = saveDraft
-  useEffect(() => {
-    const st = (initialData as { status?: string } | undefined)?.status
-    const isEmitted = !!st && st !== 'brouillon' && st !== 'draft'
-    if (isEmitted || !artisan?.id) return
-    const hasContent = clientName.trim().length > 0 ||
-      [...lines, ...materialLines, ...fraisLines, ...customTables.flatMap((tbl) => tbl.lines || [])]
-        .some((l) => (l.description || '').trim().length > 0)
-    if (!hasContent) return
-    const t = setTimeout(() => { saveDraftRef.current({ silent: true }) }, 1500)
-    return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contenuBrouillon])
-
-  const saveAndSend = async () => {
-    if (!artisan?.id) return
-    if (faturaInvoiceXpressEmitida) {
-      toast.error(tx('Facture certifiée (InvoiceXpress) : elle ne peut plus être modifiée. Pour la corriger, émettez une note de crédit dans InvoiceXpress.'))
-      return
-    }
-    if (!clientName.trim()) { toast.error(tx('Renseignez le nom du client')); return }
-    // Avoir : prix négatifs autorisés (annulation). Le check ≠ 0 reste.
-    const isAvoir = factureSubType === 'avoir'
-    if (emissaoInvoiceXpress && isAvoir) {
-      toast.error(tx('Les notes de crédit de cette société ne sont pas encore émises par InvoiceXpress depuis Vitfix Pro : émettez-la directement dans InvoiceXpress.'))
-      return
-    }
-    const hasChiffredLine = [...lines, ...materialLines, ...fraisLines].some((l) =>
-      (l.description || '').trim().length > 0 && (isAvoir ? l.priceHT !== 0 : l.priceHT > 0),
-    )
-    if (!hasChiffredLine) {
-      toast.error(isAvoir
-        ? tx('Ajoutez au moins une ligne avec un montant négatif (annulation)')
-        : tx('Ajoutez au moins une prestation ou un matériau chiffré'),
-      )
-      return
-    }
-    if (isAvoir) {
-      if (!parentInvoiceNumber.trim()) {
-        toast.error(tx('Renseignez le numéro de la facture annulée par cet avoir')); return
-      }
-      if (avoirMotif.trim().length < 5 || avoirMotif.trim().length > 500) {
-        toast.error(tx('Motif d\'annulation requis (5–500 caractères, preuve fiscale L123-22)')); return
-      }
-    }
-    // Hard block : régime TVA incohérent (autoliquidation B2C, SIREN absent, etc.)
-    // Bloque l'émission pour éviter une redevabilité indue (art. 283-3 CGI).
-    if (blockSaveOnRegimeErrors()) return
-    setSaving(true)
-    try {
-      // ── Attribution du numéro DÉFINITIF (méthode pro) ──
-      // Jusqu'ici le document portait un numéro provisoire BR-AAAA-NNN (non
-      // comptable). C'est SEULEMENT ici, à la validation, qu'on consomme le vrai
-      // numéro de séquence (next_doc_number serveur, jamais un compteur du navigateur) —
-      // d'où une numérotation comptable continue, sans trou (242 nonies A I 2°).
-      // Un brouillon ouvert puis abandonné ne consomme donc aucun numéro légal.
-      const provisional = docNumberRef.current || docNumber
-      let finalNumber = provisional
-      // Champs imposés par la fatura certifiée (numéro et date d'InvoiceXpress, ATCUD, signature, QR).
-      let camposInvoiceXpress: Record<string, unknown> = {}
-      // Orçamento émis basculé en « Facture » : il garderait son numéro ORC- comme numéro de fatura, sans InvoiceXpress.
-      const numeroDOrigine = !!provisional && !provisional.toUpperCase().startsWith('BR-')
-      if (orcamentoEmitidoComoFatura || (emissaoInvoiceXpress && numeroDOrigine && (initialData as { docType?: string } | undefined)?.docType !== 'facture')) {
-        toast.error(tx('Pour facturer ce devis, utilisez « Facturer » dans la liste des devis : la facture sera émise par InvoiceXpress.'))
-        return
-      }
-      if (emissaoInvoiceXpress && !numeroDOrigine) {
-        // Même garde que la numérotation locale : le navigateur doit pouvoir enregistrer la fatura AVANT qu'elle soit
-        // finalisée dans InvoiceXpress.
-        if (!placePourEmettre(`fixit_documents_${artisan.id}`, buildPayload())) {
-          toast.error(locale === 'pt'
-            ? tx('Impossible de valider la facture')
-            : messageEmissionArretee(new StockageNavigateurPleinError(), 'facture', 'validation'))
-          return
-        }
-        try {
-          const fatura = await pedirFaturaInvoiceXpress({ ...buildPayload(), docNumber: '', status: 'brouillon' })
-          camposInvoiceXpress = camposDaFaturaInvoiceXpress(fatura)
-          finalNumber = fatura.numero
-          docNumberRef.current = fatura.numero
-          setDocNumber(fatura.numero)
-          setDocDate(fatura.data)
-        } catch (err) {
-          // Refus (série non communiquée à l'AT, totaux divergents, InvoiceXpress injoignable…) : aucun numéro, la fatura
-          // reste un brouillon (sauvegarde automatique) et le message du serveur dit pourquoi.
-          console.warn('[DevisBTP] émission InvoiceXpress refusée', err)
-          toast.error(err instanceof ErroFaturaCertificada ? err.message : tx('Impossible de valider la facture'))
-          return
-        }
-      } else if (!provisional || provisional.toUpperCase().startsWith('BR-')) {
-        const sujet = docType === 'facture' ? 'facture' : 'devis'
-        // Les messages détaillés (lib/emission-hors-serveur.ts) sont en français seulement : en portugais, le message
-        // traduit « Impossible de valider… » du formulaire, comme dans DevisSection.
-        const enPortugais = locale === 'pt'
-        // Place dans le navigateur vérifiée AVANT de consommer un numéro du serveur : un stockage plein faisait
-        // échouer l'enregistrement après coup, et le numéro tiré était perdu (trou dans la série).
-        if (!placePourEmettre(`fixit_documents_${artisan.id}`, buildPayload())) {
-          toast.error(enPortugais
-            ? (docType === 'facture' ? tx('Impossible de valider la facture') : tx('Impossible de valider le devis'))
-            : messageEmissionArretee(new StockageNavigateurPleinError(), sujet, 'validation'))
-          return
-        }
-        docNumberRef.current = '' // purge le provisoire pour forcer le vrai numéro
-        try {
-          finalNumber = await fetchDocNumber()
-        } catch (err) {
-          // Serveur muet : aucun numéro attribué, le document reste un brouillon (enregistré par la sauvegarde
-          // automatique) et l'utilisateur le lit.
-          const message = enPortugais ? null : messageEmissionArretee(err, sujet, 'validation')
-          if (!message) throw err
-          toast.error(message)
-          return
-        }
-      }
-      const payload = {
-        ...buildPayload(), docNumber: finalNumber, ...camposInvoiceXpress, emissaoInvoiceXpressPendente: undefined,
-        status: 'envoye', savedAt: new Date().toISOString(), sentAt: new Date().toISOString(),
-      }
-      // Identité = id stable : le doc passe de brouillon (sans numéro) à émis
-      // (numéro légal attribué). On déduplique par id — retiré des brouillons,
-      // (ré)inséré dans les documents émis.
-      const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisan.id}`) || '[]')
-      const filtered = docs.filter((d: { id?: string }) => d.id !== payload.id)
-      filtered.push(payload)
-      localStorage.setItem(`fixit_documents_${artisan.id}`, JSON.stringify(filtered))
-      // Fiche de la SOCIÉTÉ pour un salarié invité (voir saveDraft) ; les clés du navigateur ci-dessus restent
-      // les siennes.
-      void syncDocumentSafe(payload as Record<string, unknown>, idFicheDocuments(artisan) || artisan.id)
-      const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan.id}`) || '[]')
-      const newDrafts = drafts.filter((d: { id?: string }) => d.id !== payload.id)
-      localStorage.setItem(`fixit_drafts_${artisan.id}`, JSON.stringify(newDrafts))
-      toast.success(docType === 'facture' ? tx('Facture validée') : tx('Devis validé'))
-      onSave?.(payload as never)
-      onBack()
-    } catch (err) {
-      console.error('[DevisBTP] saveAndSend failed', err)
-      toast.error(docType === 'facture' ? tx('Impossible de valider la facture') : tx('Impossible de valider le devis'))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  /* ──────── Génération PDF ──────── */
-
-  /* ──────── Rapports & Photos — chargement ──────── */
-
-  // Derived rapport object for PDF
-  const attachedRapport = useMemo(() => {
-    if (!attachedRapportId) return null
-    const r = availableRapports.find((rap: Record<string, unknown>) => rap.id === attachedRapportId)
-    if (!r) return null
-    return {
-      rapportNumber: (r.rapportNumber as string) || '',
-      interventionDate: (r.interventionDate as string) || undefined,
-      startTime: (r.startTime as string) || undefined,
-      endTime: (r.endTime as string) || undefined,
-      motif: (r.motif as string) || undefined,
-      siteAddress: (r.siteAddress as string) || undefined,
-    }
-  }, [attachedRapportId, availableRapports])
-
-  // Derived selected photos for PDF
-  const selectedPhotos: PdfV3Photo[] = useMemo(() => {
-    return availablePhotos.filter(p => selectedPhotoIds.has(p.id)).map(p => ({
-      id: p.id, url: p.url, label: p.label, taken_at: p.taken_at, lat: p.lat, lng: p.lng,
-    }))
-  }, [availablePhotos, selectedPhotoIds])
-
-  const togglePhotoSelection = useCallback((photoId: string) => {
-    setSelectedPhotoIds(prev => {
-      const next = new Set(prev)
-      if (next.has(photoId)) next.delete(photoId); else next.add(photoId)
-      return next
-    })
-  }, [])
-
-  // Load rapports from localStorage
-  useEffect(() => {
-    if (typeof window === 'undefined' || !artisan?.id) return
-    try {
-      const rapports = JSON.parse(localStorage.getItem(`fixit_rapports_${artisan.id}`) || '[]')
-      setAvailableRapports(rapports)
-    } catch { setAvailableRapports([]) }
-  }, [artisan?.id])
-
-  // Load photos from API
-  useEffect(() => {
-    if (!artisan?.id) return
-    const fetchPhotos = async () => {
-      setPhotosLoading(true)
-      try {
-        const { data: { session } } = await supabase.auth.getSession()
-        if (!session?.access_token) { setPhotosLoading(false); return }
-        const res = await fetch(`/api/artisan-photos?artisan_id=${artisan.id}`, {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        })
-        if (res.ok) { const json = await res.json(); setAvailablePhotos(json.data || []) }
-      } catch { /* pas de photos = pas grave */ }
-      setPhotosLoading(false)
-    }
-    fetchPhotos()
-  }, [artisan?.id])
-
-  /* ──────── Motif/Service selector ──────── */
-
-  const selectMotif = useCallback(async (lineId: number, serviceId: string) => {
-    if (serviceId === 'custom' || !serviceId) {
-      if (serviceId === 'custom') setLines(prev => prev.map(l => l.id === lineId ? { ...l, description: '' } : l))
-      return
-    }
-    const service = allServices.find(s => s.id === serviceId)
-    if (!service) return
-
-    const price = tvaEnabled ? (service.price_ht || 0) : (service.price_ttc || service.price_ht || 0)
-    // Parse unit from description metadata [unit:m2]
-    const descRaw = service.description || ''
-    const unitMatch = descRaw.match(/\[unit:(\w+)\]/)
-    let serviceUnit = unitMatch ? unitMatch[1] : 'u'
-    if (!unitMatch) {
-      const name = service.name.toLowerCase()
-      if (name.includes('m²') || name.includes('m2') || name.includes('carrelage') || name.includes('peinture')) serviceUnit = 'm2'
-      else if (name.includes('ml') || name.includes('mètre linéaire')) serviceUnit = 'ml'
-      else if (name.includes('m³') || name.includes('m3')) serviceUnit = 'm3'
-      else if (name.includes('heure') || name.includes('/h')) serviceUnit = 'h'
-      else if (name.includes('jour')) serviceUnit = 'j'
-      else if (name.includes('forfait')) serviceUnit = 'f'
-    }
-
-    // Fetch etapes + description: try API first, then fallback to localStorage BTP prestations
-    let copiedEtapes: DevisEtape[] = []
-    let prestDescription = ''
-    if (serviceId.startsWith('btp_')) {
-      // Prestation du catalogue de la société : description et étapes prises dans la lecture qui a produit la liste
-      // (catalogueBTP), donc celles de la prestation choisie.
-      try {
-        const numId = parseInt(serviceId.replace('btp_', ''), 10)
-        const prest = catalogueBTP.find(p => p.id === numId)
-        if (prest?.description) prestDescription = prest.description
-        if (prest?.etapes?.length) {
-          copiedEtapes = prest.etapes.map((et, i) => {
-            // Backward compat: old format was string[], new is {label, price?, unit?}[]
-            const label = typeof et === 'string' ? et : et.label
-            const price = typeof et === 'string' ? undefined : et.price
-            const unit = typeof et === 'string' ? undefined : et.unit
-            return {
-              id: `etape_${Date.now()}_${i}`,
-              ordre: i + 1,
-              designation: label,
-              ...(price != null ? { prixHT: price } : {}),
-              ...(unit ? { unit: mapCatalogueUnit(unit) } : {}),
-            }
-          })
-        }
-      } catch (erreur) {
-        // Étapes mal formées dans le catalogue : la ligne reprend la prestation sans elles, comme avant.
-        console.warn('[devis BTP] étapes du catalogue illisibles :', erreur)
-      }
-    } else {
-      try {
-        const res = await fetch(`/api/service-etapes?service_id=${serviceId}`)
-        const json = await res.json()
-        if (json.etapes?.length) {
-          copiedEtapes = json.etapes.map((et: { id: string; ordre: number; designation: string }, i: number) => ({
-            id: `etape_${Date.now()}_${i}`, ordre: i + 1,
-            designation: et.designation, source_etape_id: et.id,
-          }))
-        }
-      } catch { /* pas d'étapes = pas grave */ }
-    }
-
-    // Only put the service name in the description field (title).
-    // Description goes to lineDetail, étapes as structured data.
-    setLines(prev => prev.map(line => {
-      if (line.id !== lineId) return line
-      return { ...line, description: service.name, lineDetail: prestDescription || line.lineDetail || '',
-               unit: serviceUnit, priceHT: price,
-               // Total = quantité déjà saisie × prix (et non 1 × prix), remise de la ligne déduite :
-               // sinon le total stocké diverge du total affiché et part tel quel dans la liste, la
-               // base et le PDF téléchargé.
-               tvaRate: tauxTvaDefaut, totalHT: montantNetLigne(line.qty || 0, price, line.remise),
-               etapes: copiedEtapes.length > 0 ? copiedEtapes : undefined }
-    }))
-  }, [allServices, catalogueBTP, tvaEnabled, tauxTvaDefaut])
-
-  // svgToImageDataUrl : extrait dans lib/signature-canvas.ts (partagé avec le
-  // formulaire artisan, audit 2026-06-10).
-
-  const generatePdf = async (action: 'preview' | 'download') => {
-    setPdfLoading(true)
-    try {
-      // Fatura certifiée (InvoiceXpress) : figée. Son PDF reprend le document émis (initialData), comme le bouton de la
-      // liste, jamais l'écran, qui reste modifiable : un prix ou un client changé ici ne passerait pas sous son QR.
-      if (faturaInvoiceXpressEmitida) {
-        await rendreDocumentEnregistreV3(initialData as unknown as SavedDevis, {
-          locale: langueDoc,
-          t: langueDoc === locale ? t : traducteurPour(langueDoc),
-          artisan: artisan ? {
-            id: idFicheDocuments(artisan),
-            company_name: artisan.company_name,
-            logo_url: ((artisan as Record<string, unknown>).logo_url as string) || null,
-            rm: companyRCS || null,
-            rc_pro: insuranceNumber || null,
-          } : null,
-          useBtpDesign: true,
-        }, action)
-        toast.success(action === 'download' ? tx('PDF téléchargé') : tx('PDF généré'))
-        return
-      }
-      // Délai, titre par défaut, type de client et rétractation : mêmes règles que
-      // le téléchargement depuis la liste (lib/devis-btp-libelles.ts). Sans délai,
-      // executionDelay est vide et le PDF affiche lui-même « À convenir » / « A combinar ».
-      // Type de client : SIRET 14 chiffres + checksum Luhn valide → client
-      // forcément pro (hotfix audit 04/05/2026 : avant, un faux "12345678901234"
-      // forçait pro et supprimait la rétractation 14 jours, art. L.221-18 C. conso.).
-      const champs = champsDocumentBtp({
-        locale: langueDoc, docType, docNumber, docTitle, factureSubType,
-        executionDelayDays, executionDelayType, clientType, clientSiret,
-      })
-      const validLabor = lines.filter(l => (l.description || '').trim())
-      // Si la section Matériaux/Frais est désactivée par l'utilisateur (toggle),
-      // ses lignes ne doivent PAS compter dans les totaux — sinon mismatch entre
-      // Sous-total HT (calc form) et détail TVA (qui itère seulement sur les
-      // sections rendues côté PDF). Bug visible : "TVA 10% sur 62 927,28 €" ne
-      // tombait pas juste car les lignes désactivées étaient incluses dans HT
-      // mais exclues du breakdown TVA. Fix : aligner les deux logiques.
-      const validMaterials = materialLinesEnabled
-        ? materialLines.filter(l => (l.description || '').trim())
-        : []
-      const validFrais = fraisLinesEnabled
-        ? fraisLines.filter(l => (l.description || '').trim())
-        : []
-      const validCustom = customTables.flatMap(t => (t.lines || []).filter(l => (l.description || '').trim()))
-      const validLines = [...validLabor, ...validMaterials, ...validFrais, ...validCustom]
-
-      // Diagnostic Sentry — capture la forme des sections envoyées au PDF V3
-      // pour identifier les bugs "section manquante" en prod sans PII des lignes.
-      // Niveau breadcrumb : visible uniquement quand un autre event (toast erreur)
-      // est capturé. Empêche le spam Sentry sur génération normale.
-      Sentry.addBreadcrumb({
-        category: 'pdf-v3',
-        level: 'info',
-        message: 'generatePdf sections',
-        data: {
-          action,
-          laborCount: validLabor.length,
-          materialCount: validMaterials.length,
-          fraisCount: validFrais.length,
-          customCount: validCustom.length,
-          materialEnabled: materialLinesEnabled,
-          fraisEnabled: fraisLinesEnabled,
-          customTablesNames: customTables.map(t => t.name).slice(0, 10),
-        },
-      })
-      // Source unique de vérité : `totaux` useMemo (ligne 592+) calcule
-      // déjà subtotalHT, ventilation TVA et TTC avec les helpers money.ts
-      // (arrondi BOFiP, sans drift IEEE 754). Plus de recalcul ad-hoc ici
-      // qui divergerait du form display ou du PDF (cf. audit 03/05/2026).
-      const totalNet = totaux.totalHT
-      const totalTTCcalc = totaux.totalTTC
-      const currencyFormat = (n: number) => {
-        const formatted = n.toLocaleString(langueDoc === 'pt' ? 'pt-PT' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-        // Replace narrow no-break space (\u202F) and no-break space (\u00A0)
-        // with regular space — jsPDF's helvetica font renders them as '/'
-        return formatted.replace(/[\u202F\u00A0]/g, ' ') + ' €'
-      }
-
-      // Map display label → internal code for V3 generator (formes portugaises comprises)
-      const statusCode = codeStatutJuridiqueBtp(statutJuridique)
-
-      await generateDevisPdfV3({
-        action,
-        // Langue de la société (langueDoc), et les libellés du PDF avec elle : jamais ceux de l'écran.
-        locale: langueDoc,
-        localeFormats: { currencyFormat, taxLabel: langueDoc === 'pt' ? 'IVA' : 'TVA' },
-        t: langueDoc === locale ? t : traducteurPour(langueDoc),
-        docType, docNumber, docTitle: champs.docTitle, docDate, docValidity,
-        // Date de prestation : utilise la valeur saisie par l'utilisateur, ou
-        // chaîne vide si non renseignée → le PDF affichera "À convenir" (cf.
-        // logique dans devis-pdf-v3.ts ligne 577 et 581).
-        prestationDate: prestationDate || '',
-        executionDelay: champs.executionDelay,
-        // Sous-type facture (méthode pro 2026) — pilote label PDF
-        factureSubType, situationNumber, situationAvancement,
-        // Acompte fractionné + avoir (label PDF, mentions légales)
-        acompteOrdre, acompteTotal, acomptePourcentage,
-        parentInvoiceNumber: parentInvoiceNumber || undefined,
-        avoirMotif: avoirMotif || undefined,
-        companyStatus: statusCode,
-        companyName, companySiret, companyAddress, companyRCS: companyRCS || '', companyCapital: companyCapital || '',
-        companyPhone, companyEmail,
-        tvaEnabled, tvaNumber: tvaNumber || '', companyAPE: companyAPE || '',
-        insuranceName: insuranceName || '', insuranceNumber: insuranceNumber || '', insuranceCoverage: insuranceCoverage || '', insuranceType,
-        decennaleEligibility: getDecennaleEligibility(
-          ((artisan as { categories?: string[] })?.categories) ?? ((artisan as { type_activite?: string })?.type_activite) ?? null,
-        ),
-        mediatorName: mediatorName || '', mediatorUrl: mediatorUrl || '', isHorsEtablissement: champs.isHorsEtablissement,
-        clientName: clientName || '', clientEmail: clientEmail || '', clientAddress: clientAddress || '', clientPhone: clientPhone || '', clientSiret: clientSiret || '', clientType: champs.clientType,
-        interventionAddress: interventionAddress || '', interventionBatiment: interventionBatiment || '', interventionEtage: interventionEtage || '',
-        interventionEspacesCommuns: interventionEspacesCommuns || '', interventionExterieur: interventionExterieur || '',
-        paymentMode: paymentMode || 'Virement bancaire',
-        paymentDue: paymentDelay || '30 jours',
-        paymentCondition: escompte || '', discount: '', penaltyRate: penaltyRate || '', recoveryFee: recoveryFee || '',
-        // RIB chargé depuis le profil paramètres entreprise (cf. useEffect plus haut).
-        iban: profileIban, bic: profileBic,
-        lines: validLines.length > 0 ? validLines : lines,
-        laborLines: validLabor,
-        materialLines: validMaterials,
-        fraisLines: validFrais,
-        // BTP — noms personnalisés et tables custom
-        linesName,
-        materialLinesName,
-        fraisLinesName,
-        materialLinesEnabled,
-        fraisLinesEnabled,
-        customTables: customTables.map(t => ({
-          id: t.id,
-          name: t.name,
-          lines: (t.lines || []).filter(l => (l.description || '').trim().length > 0),
-        })).filter(t => t.lines.length > 0),
-        subtotalHT: totalNet,
-        totalTTC: tvaEnabled ? totalTTCcalc : totalNet,
-        // Remise commerciale : HT avant remise et ligne « Remise commerciale (x %) » du PDF.
-        ...(totaux.remise !== 0
-          ? { totalHTBrut: totaux.subTotalBrut, remiseGlobale: { montantHT: totaux.remise, libelle: libelleRemiseGlobale(remiseGlobale, langueRemise), base: totaux.baseRemise } }
-          : {}),
-        // Ventilation TVA pré-calculée — le PDF V3 ne recalcule plus, élimine
-        // le drift form ↔ PDF observé sur 50+ lignes.
-        // computeTva() retourne breakdown=[] en franchise/autoliquidation,
-        // donc on transmet de la même manière (undefined si pas de breakdown).
-        tvaBreakdown: totaux.tvaBreakdown.length > 0 ? totaux.tvaBreakdown : undefined,
-        // Régime TVA — source de vérité pour les mentions PDF (PDF V3 lit ce
-        // champ pour conditionner mention 293 B / 283-2 nonies et label total).
-        regimeTva,
-        // Rétro-compat : flag boolean lu par PDF V3 actuellement.
-        autoliquidationBTP,
-        // TVA intra du preneur — affichée dans bloc DESTINATAIRE en autoliq
-        // (art. 242 nonies A I-3° annexe II CGI). Si non saisi explicitement,
-        // PDF V3 calcule auto depuis SIRET FR.
-        tvaIntraPreneur: ((initialData as { tvaIntraPreneur?: string })?.tvaIntraPreneur) || undefined,
-        // Loi AGEC — gestion des déchets (D.541-45-1 C. env.). PDF V3 émet
-        // mention structurée si au moins un champ rempli, sinon mention courte.
-        dechetsChantier,
-        // Caractérisation sous-traitance — PDF V3 ajoute un bloc dans legal1
-        // uniquement quand regimeTva === 'autoliquidation_btp'. Facultatifs.
-        marchePrincipalRef,
-        maitreOuvrageFinal,
-        acomptesEnabled: acomptesEnabled || false,
-        acomptes: acomptes || [],
-        notes: notes || '', sourceDevisRef: null,
-        signatureData: null, attachedRapport, selectedPhotos,
-        artisan: artisan ? {
-          // Fiche de la SOCIÉTÉ pour un salarié invité (lib/documents/identite-documents.ts).
-          id: idFicheDocuments(artisan),
-          logo_url: ((artisan as Record<string, unknown>).logo_url as string) || undefined,
-          company_name: artisan.company_name || undefined,
-          rm: companyRCS || undefined,
-          rc_pro: insuranceNumber || undefined,
-        } : null,
-        // Modèle propre à la société (Provence Pro, Method Soluções) ; sinon modèle BTP par défaut
-        modele: modeleDocumentSociete(idFicheDocuments(artisan)),
-        ptFiscalData: null,
-        svgToImageDataUrl,
-        fetchFreshLogo: async () => {
-          try {
-            const { data: freshA } = await supabase.from('profiles_artisan').select('logo_url').eq('id', idFicheDocuments(artisan)).single()
-            return (freshA?.logo_url as string) || null
-          } catch { return null }
-        },
-      })
-
-      toast.success(action === 'download' ? tx('PDF téléchargé') : tx('PDF généré'))
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err)
-      console.error('[DevisBTP] PDF failed', err)
-      // Lot 6 Sentry du 28/10/2026 : l'échec est remonté avec l'action et le type de document, et affiché.
-      Sentry.captureException(err, { tags: { pdf_action: action, doc_type: docType } })
-      toast.error(tx('Erreur PDF : {erreur}', { erreur: msg }))
-    } finally {
-      setPdfLoading(false)
-    }
-  }
-
-  /* ──────── Rentabilité (placeholder) ──────── */
-  const [showRentaModal, setShowRentaModal] = useState(false)
-  const [showImportList, setShowImportList] = useState(false)
-
-  /* ──────── Effect : pré-remplir docTitle si initialData ──────── */
-  useEffect(() => {
-    if (initialData?.docTitle) setDocTitle(initialData.docTitle)
-  }, [initialData?.docTitle])
-
   /* ─────────────────────────────────────────────────────────────────
      RENDU
      ───────────────────────────────────────────────────────────────── */
@@ -2231,8 +140,8 @@ export default function DevisFactureFormBTP({
       {/* ============ STYLES `.dv-*` (issus de la maquette HTML) ============ */}
       <style jsx>{`
         .dvbtp-root {
-          --primary-yellow: #FFC107;
-          --primary-yellow-dark: #FFA000;
+          --primary-yellow: var(--tv-primary-fill, #FFC107);
+          --primary-yellow-dark: var(--tv-primary, #FFA000);
           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
           font-size: 13px;
           color: #1a1a1a;
@@ -2257,6 +166,7 @@ export default function DevisFactureFormBTP({
         .dv-doc-type-switch button { border: none; background: none; padding: 5px 12px; font-size: 11px; font-weight: 600; color: #888; cursor: pointer; border-radius: 4px; font-family: inherit; transition: all .15s; }
         .dv-doc-type-switch button.active { background: #fff; color: var(--primary-yellow-dark); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
         .dv-doc-type-switch button:not(.active):hover { color: #555; }
+        .dv-doc-type-switch button:disabled { opacity: .5; cursor: not-allowed; }
 
         /* Layout */
         .devis-layout { display: grid; grid-template-columns: 1fr 320px; gap: 1.25rem; align-items: start; }
@@ -2280,7 +190,7 @@ export default function DevisFactureFormBTP({
           font-size: 12px; font-family: inherit; background: #fff; color: #333; transition: border-color .15s;
         }
         .dv-fg input:focus, .dv-fg select:focus, .dv-fg textarea:focus {
-          outline: none; border-color: var(--primary-yellow); box-shadow: 0 0 0 2px rgba(255,193,7,.12);
+          outline: none; border-color: var(--primary-yellow); box-shadow: 0 0 0 2px var(--tv-primary-light, rgba(255,193,7,.12));
         }
         .dv-fg textarea { min-height: 70px; resize: vertical; }
         .dv-fg input::placeholder, .dv-fg textarea::placeholder { color: #BBB; }
@@ -2307,11 +217,11 @@ export default function DevisFactureFormBTP({
         .tgl input { opacity: 0; width: 0; height: 0; }
         .tgl .sl { position: absolute; cursor: pointer; inset: 0; background: #ccc; transition: .2s; border-radius: 22px; }
         .tgl .sl::before { position: absolute; content: ''; height: 16px; width: 16px; left: 3px; top: 3px; background: white; transition: .2s; border-radius: 50%; }
-        .tgl input:checked + .sl { background: var(--primary-yellow); }
+        .tgl input:checked + .sl { background: var(--tv-toggle-on, var(--primary-yellow)); }
         .tgl input:checked + .sl::before { transform: translateX(16px); }
 
         /* Import card */
-        .dv-import-card { background: linear-gradient(180deg, #FFFBEF 0%, #FFF8E1 100%); border: 1px solid #F5C741; border-radius: 8px; padding: 1rem 1.1rem; margin-top: .5rem; }
+        .dv-import-card { background: linear-gradient(180deg, #FFFBEF 0%, var(--tv-primary-bg, #FFF8E1) 100%); border: 1px solid #F5C741; border-radius: 8px; padding: 1rem 1.1rem; margin-top: .5rem; }
         .dv-import-trigger { background: #fff; border: 1px solid #E0E0E0; border-radius: 6px; padding: 10px 22px; font-size: 13px; font-weight: 600; color: #7A5C00; cursor: pointer; transition: all .15s; }
         .dv-import-trigger:hover { border-color: #F5A623; background: #FFFBF0; }
         .dv-import-close { background: none; border: none; font-size: 11px; color: #999; cursor: pointer; margin-top: 8px; padding: 4px 0; }
@@ -2347,9 +257,9 @@ export default function DevisFactureFormBTP({
         .dv-presta-del { width: 28px; height: 28px; border-radius: 4px; border: 1px solid #FFCDD2; background: #fff; color: #E53935; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 14px; transition: all .15s; }
         .dv-presta-del:hover { background: #FFEBEE; }
         .dv-add-line { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: #666; cursor: pointer; padding: 8px 14px; border: 1px dashed #D0D0D0; border-radius: 5px; background: #fff; font-family: inherit; font-weight: 600; letter-spacing: .2px; transition: all .15s; margin-top: 4px; }
-        .dv-add-line:hover { color: #F57C00; border-color: #FFC107; background: #FFFBF0; }
+        .dv-add-line:hover { color: var(--tv-primary, #F57C00); border-color: var(--tv-primary-border, #FFC107); background: #FFFBF0; }
         .dv-scanner-btn { display: inline-flex; align-items: center; gap: 5px; padding: 8px 14px; border-radius: 5px; background: var(--primary-yellow); border: none; color: #333; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
-        .dv-scanner-btn:hover { background: #FFB800; }
+        .dv-scanner-btn:hover { background: var(--tv-primary-fill-hover, #FFB800); }
 
         /* Acomptes */
         .dv-acompte-row { display: grid; grid-template-columns: 1fr 64px 110px 28px; align-items: center; gap: 6px; margin-bottom: .5rem; }
@@ -2372,7 +282,7 @@ export default function DevisFactureFormBTP({
 
         /* Btn link client */
         .btn-link-client { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 5px; background: #fff; border: 1px solid var(--primary-yellow); color: var(--primary-yellow-dark); font-size: 11px; font-weight: 600; cursor: pointer; font-family: inherit; transition: all .15s; }
-        .btn-link-client:hover { background: #FFF8E1; }
+        .btn-link-client:hover { background: var(--tv-primary-bg, #FFF8E1); }
 
         /* Sidebar */
         .dv-sidebar { position: sticky; top: 0; }
@@ -2398,7 +308,7 @@ export default function DevisFactureFormBTP({
         .dv-sidebar-btn { width: 100%; padding: 9px; border-radius: 5px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid #E0E0E0; background: #fff; color: #555; font-family: inherit; transition: all .15s; margin-bottom: .4rem; display: flex; align-items: center; justify-content: center; gap: 5px; }
         .dv-sidebar-btn:hover { background: #FAFAFA; border-color: #CCC; }
         .dv-sidebar-btn.yellow { background: var(--primary-yellow); border-color: var(--primary-yellow); color: #333; }
-        .dv-sidebar-btn.yellow:hover { background: #FFB800; }
+        .dv-sidebar-btn.yellow:hover { background: var(--tv-primary-fill-hover, #FFB800); }
         .dv-sidebar-btn.green { background: #4CAF50; border-color: #4CAF50; color: #fff; }
         .dv-sidebar-btn.green:hover { background: #43A047; }
         .dv-sidebar-btn.outline-blue { border-color: #1565C0; color: #1565C0; }
@@ -2406,7 +316,7 @@ export default function DevisFactureFormBTP({
         .dv-sidebar-btn:disabled { opacity: .5; cursor: not-allowed; }
 
         .dv-apercu { width: 100%; padding: 10px 14px; border: 1px solid #E8E8E8; border-radius: 5px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; font-weight: 600; color: #666; cursor: pointer; background: #FAFAFA; transition: all .15s; }
-        .dv-apercu:hover { border-color: var(--primary-yellow); color: #333; background: #FFF8E1; }
+        .dv-apercu:hover { border-color: var(--primary-yellow); color: #333; background: var(--tv-primary-bg, #FFF8E1); }
         .dv-apercu::before { content: "📄"; font-size: 14px; }
 
         /* Modal client picker */
@@ -2416,7 +326,7 @@ export default function DevisFactureFormBTP({
         .dvbtp-modal .picker-search { width: 100%; padding: 8px 10px; border: 1px solid #E0E0E0; border-radius: 5px; font-size: 12px; margin-bottom: 1rem; }
         .dvbtp-modal .picker-list { max-height: 50vh; overflow-y: auto; }
         .dvbtp-modal .picker-item { padding: 10px 12px; border: 1px solid #F0F0F0; border-radius: 5px; margin-bottom: 6px; cursor: pointer; transition: all .15s; }
-        .dvbtp-modal .picker-item:hover { background: #FFF8E1; border-color: var(--primary-yellow); }
+        .dvbtp-modal .picker-item:hover { background: var(--tv-primary-bg, #FFF8E1); border-color: var(--primary-yellow); }
         .dvbtp-modal .picker-item .nm { font-size: 13px; font-weight: 600; color: #333; }
         .dvbtp-modal .picker-item .meta { font-size: 11px; color: #888; margin-top: 2px; }
         .dvbtp-modal-foot { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; padding-top: .85rem; border-top: 1px solid #F0F0F0; }
@@ -2438,8 +348,8 @@ export default function DevisFactureFormBTP({
         </div>
         <div className="devis-top-right">
           <span className="dv-doc-type-switch" role="tablist">
-            <button type="button" className={docType === 'devis' ? 'active' : ''} onClick={() => setDocType('devis')}>{tx('Devis')}</button>
-            <button type="button" className={docType === 'facture' ? 'active' : ''} onClick={() => setDocType('facture')}>{tx('Facture proforma')}</button>
+            <button type="button" className={docType === 'devis' ? 'active' : ''} onClick={() => changerDeType('devis')} {...ongletFige('devis')}>{tx('Devis')}</button>
+            <button type="button" className={docType === 'facture' ? 'active' : ''} onClick={() => changerDeType('facture')} {...ongletFige('facture')}>{tx('Facture proforma')}</button>
           </span>
         </div>
       </div>
@@ -2454,23 +364,23 @@ export default function DevisFactureFormBTP({
           <div className="dv-section">
             <div className="dv-section-t">{tx('OBJET DU DEVIS')}</div>
             <div className="dv-fg" style={{ marginBottom: '.75rem' }}>
-              <label>{tx('Titre / Objet')}{' '}<span style={{ fontWeight: 400, color: '#999' }}>{tx('(ex : Nettoyage parc, Rénovation cuisine…)')}</span></label>
+              <label>{tx('Titre / Objet')}{' '}<span style={{ fontWeight: 400, color: 'var(--tv-text-mid, #999)' }}>{tx('(ex : Nettoyage parc, Rénovation cuisine…)')}</span></label>
               <input type="text" placeholder={tx('Ex : Nettoyage parc résidence Les Acacias')} value={docTitle} onChange={(e) => setDocTitle(e.target.value)} />
             </div>
 
             {/*
               Rattachement au chantier. Le sélecteur existe déjà (components/dashboard/btp/ChantierSelect.tsx) et
-              trois écrans BTP l'emploient : rien à écrire, il suffit de le poser. `className=""` — la chaîne vide
-              n'est pas nullish, elle court-circuite donc le défaut `v5-fi` du composant et laisse la règle
-              `.dv-fg select` de ce formulaire donner le style.
+              trois écrans BTP l'emploient : rien à écrire, il suffit de le poser. `className="v5-fi"` : la règle
+              `.dv-fg select` de ce formulaire (styled-jsx) ne touche pas le select d'un composant importé, resté sans
+              cadre ni fond avec `className=""` ; v5-fi est le champ des autres écrans BTP, dans les deux designs.
 
               C'est ce champ qui alimente le CA par chantier de l'écran Rentabilité : il n'impute un document qu'à
               un seul chantier, par ce rattachement, ou à aucun.
             */}
             <div className="dv-fg" style={{ marginBottom: '.75rem' }}>
-              <label>{tx('Chantier')}{' '}<span style={{ fontWeight: 400, color: '#999' }}>{tx('(facultatif — pour suivre la rentabilité du chantier)')}</span></label>
+              <label>{tx('Chantier')}{' '}<span style={{ fontWeight: 400, color: 'var(--tv-text-mid, #999)' }}>{tx('(facultatif — pour suivre la rentabilité du chantier)')}</span></label>
               <ChantierSelect
-                className=""
+                className="v5-fi"
                 autoImport={false}
                 annoncerEchecs={false}
                 ariaLabel={tx('Chantier')}
@@ -2496,12 +406,13 @@ export default function DevisFactureFormBTP({
               </div>
               <div className="dv-import-sub">{tx('Pré-remplit automatiquement vos infos, celles du client et le motif — tout reste modifiable')}</div>
               <select
+                className="devbtp-liste"
                 value={selectedBookingId}
                 onChange={(e) => { const v = e.target.value; setSelectedBookingId(v); if (v) importFromBooking(v) }}
                 style={{
                   width: '100%', padding: '10px 12px',
-                  border: `1px solid ${selectedBookingId ? '#4CAF50' : '#E0E0E0'}`, borderRadius: 8,
-                  background: selectedBookingId ? '#f0fdf4' : '#fff', fontSize: 12, fontFamily: 'inherit',
+                  border: `1px solid ${selectedBookingId ? 'var(--tv-green, #4CAF50)' : 'var(--tv-border, #E0E0E0)'}`, borderRadius: 8,
+                  background: selectedBookingId ? 'var(--tv-green-light, #f0fdf4)' : '#fff', fontSize: 12, fontFamily: 'inherit',
                   cursor: 'pointer', outline: 'none', color: '#333',
                 }}
               >
@@ -2524,15 +435,15 @@ export default function DevisFactureFormBTP({
 
             <div className="dv-fg" style={{ marginBottom: '.85rem' }}>
               <label>{tx('Statut juridique')}{' '}<span className="req">*</span></label>
-              <input type="text" value={statutJuridique} disabled style={{ background: '#F5F5F5', color: '#333', cursor: 'not-allowed' }} />
-              <div style={{ fontSize: 11, color: '#999', marginTop: 3 }}>{tx('Défini à l\'inscription (Kbis) — non modifiable')}</div>
+              <input type="text" value={statutJuridique} disabled style={{ background: 'var(--tv-bg, #F5F5F5)', color: '#333', cursor: 'not-allowed' }} />
+              <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginTop: 3 }}>{tx('Défini à l\'inscription (Kbis) — non modifiable')}</div>
             </div>
 
             <div className="dv-row">
-              <div className="dv-fg"><label>{tx('Raison sociale')}{' '}<span className="req">*</span></label><input type="text" value={companyName} disabled style={{ background: '#F5F5F5', color: '#333', cursor: 'not-allowed' }} /></div>
-              <div className="dv-fg"><label>{tx('SIRET')}{' '}<span className="req">*</span></label><input type="text" value={companySiret} disabled style={{ background: '#F5F5F5', color: '#333', cursor: 'not-allowed' }} /></div>
+              <div className="dv-fg"><label>{tx('Raison sociale')}{' '}<span className="req">*</span></label><input type="text" value={companyName} disabled style={{ background: 'var(--tv-bg, #F5F5F5)', color: '#333', cursor: 'not-allowed' }} /></div>
+              <div className="dv-fg"><label>{tx('SIRET')}{' '}<span className="req">*</span></label><input type="text" value={companySiret} disabled style={{ background: 'var(--tv-bg, #F5F5F5)', color: '#333', cursor: 'not-allowed' }} /></div>
             </div>
-            <div style={{ fontSize: 11, color: '#999', marginTop: -8, marginBottom: 10 }}>{tx('Raison sociale et SIRET verrouillés — données issues du Kbis')}</div>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginTop: -8, marginBottom: 10 }}>{tx('Raison sociale et SIRET verrouillés — données issues du Kbis')}</div>
             <div className="dv-row col1">
               <div className="dv-fg"><label>{tx('Adresse siège social')}{' '}<span className="req">*</span></label><input type="text" placeholder={tx('Adresse complète')} value={companyAddress} onChange={(e) => setCompanyAddress(e.target.value)} /></div>
             </div>
@@ -2548,10 +459,10 @@ export default function DevisFactureFormBTP({
                 lib/tva-calculator.ts. */}
             <div className="dv-row col1" style={{ marginTop: 4 }}>
               <div className="dv-fg" role="group" aria-labelledby="regime-tva-label">
-                <span id="regime-tva-label" style={{ display: 'block', fontSize: 11, fontWeight: 500, color: '#666', marginBottom: 4 }}>
+                <span id="regime-tva-label" className="libelle-champ" style={{ display: 'block', fontSize: 11, fontWeight: 500, color: '#666', marginBottom: 4 }}>
                   {tx('Régime TVA du document')}{' '}<span className="req">*</span>
                 </span>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                <div className="devbtp-choix" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
                   {[
                     { value: 'classique' as const, label: 'TVA classique', sub: 'Assujetti normal' },
                     { value: 'autoliquidation_btp' as const, label: 'Autoliquidation BTP', sub: 'Sous-traitance, art. 283, 2 nonies CGI' },
@@ -2564,7 +475,7 @@ export default function DevisFactureFormBTP({
                         flex: 1,
                         minWidth: 180,
                         padding: '10px 12px',
-                        border: `1px solid ${regimeTva === opt.value ? '#1a1a1a' : '#E0E0E0'}`,
+                        border: `1px solid ${regimeTva === opt.value ? '#1a1a1a' : 'var(--tv-border, #E0E0E0)'}`,
                         borderRadius: 8,
                         background: regimeTva === opt.value ? '#1a1a1a' : '#fff',
                         color: regimeTva === opt.value ? '#fff' : '#333',
@@ -2582,6 +493,7 @@ export default function DevisFactureFormBTP({
                 </div>
                 {regimeTva === 'autoliquidation_btp' && (
                   <div
+                    className="devbtp-alerte devbtp-alerte-jaune"
                     style={{
                       marginTop: 10,
                       padding: '10px 12px',
@@ -2600,14 +512,15 @@ export default function DevisFactureFormBTP({
                 )}
                 {regimeValidationErrors.length > 0 && (
                   <div
+                    className="devbtp-alerte"
                     style={{
                       marginTop: 8,
                       padding: '8px 12px',
-                      background: '#FFEBEE',
+                      background: 'var(--tv-red-bg, #FFEBEE)',
                       border: '1px solid #EF5350',
                       borderRadius: 8,
                       fontSize: 11,
-                      color: '#B71C1C',
+                      color: 'var(--tv-red, #B71C1C)',
                       lineHeight: 1.5,
                     }}
                   >
@@ -2625,7 +538,7 @@ export default function DevisFactureFormBTP({
               <div className="dv-row col1" style={{ marginTop: 4 }}>
                 <div className="dv-fg">
                   <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
-                    {tx('Cadre de sous-traitance')}{' '}<span style={{ color: '#888', fontWeight: 400, fontSize: 11 }}>{tx('(facultatif, recommandé)')}</span>
+                    {tx('Cadre de sous-traitance')}{' '}<span style={{ color: 'var(--tv-text-mid, #888)', fontWeight: 400, fontSize: 11 }}>{tx('(facultatif, recommandé)')}</span>
                   </label>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                     <div className="dv-fg">
@@ -2647,7 +560,7 @@ export default function DevisFactureFormBTP({
                       />
                     </div>
                   </div>
-                  <div style={{ fontSize: 10, color: '#666', marginTop: 6 }}>
+                  <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #666)', marginTop: 6 }}>
                     {tx('Ces informations caractérisent la sous-traitance (loi n° 75-1334) et apparaissent sur le devis. Le donneur d\'ordre est automatiquement renseigné depuis le client. Si laissé vide, le PDF utilise l\'adresse d\'intervention comme maître d\'ouvrage final.')}
                   </div>
                 </div>
@@ -2663,7 +576,7 @@ export default function DevisFactureFormBTP({
               <div className="dv-fg">
                 <label>{tx('Capital social')}{' '}{statutAvecCapitalSocial(statutJuridique)
                   ? <span className="req">*</span>
-                  : <span style={{ color: '#999', fontWeight: 400 }}>{tx('(SARL/SAS/SA)')}</span>}
+                  : <span style={{ color: 'var(--tv-text-mid, #999)', fontWeight: 400 }}>{tx('(SARL/SAS/SA)')}</span>}
                 </label>
                 <input type="text" placeholder={tx('Ex : 10 000 €')} value={companyCapital} onChange={(e) => setCompanyCapital(e.target.value)} />
               </div>
@@ -2716,18 +629,13 @@ export default function DevisFactureFormBTP({
             <div className="dv-row">
               <div className="dv-fg">
                 <label>{tx('Type de client')}{' '}<span className="req">*</span></label>
-                <div style={{ display: 'flex', gap: 0, border: '1px solid #E0E0E0', borderRadius: 5, overflow: 'hidden', background: '#fff' }}>
+                <div className="devbtp-bascule" style={{ display: 'flex', gap: 0, border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 5, overflow: 'hidden', background: '#fff' }}>
                   {(['particulier', 'professionnel'] as const).map(t => (
-                    <button key={t} type="button" onClick={() => {
-                      setClientType(t)
-                      // Le champ SIRET n'est visible qu'en professionnel : un SIRET resté
-                      // caché ferait traiter le particulier en pro (sans rétractation).
-                      if (t === 'particulier') setClientSiret('')
-                    }} style={{
+                    <button key={t} type="button" onClick={() => changerTypeClient(t)} style={{
                       flex: 1, padding: '6px 12px', fontSize: 11, fontWeight: 600, cursor: 'pointer',
                       border: 'none', fontFamily: 'inherit', letterSpacing: '.2px', transition: 'all .15s',
                       background: clientType === t ? '#1a1a1a' : 'transparent',
-                      color: clientType === t ? '#fff' : '#888',
+                      color: clientType === t ? '#fff' : 'var(--tv-text-secondary, #888)',
                     }}>{t === 'particulier' ? tx('Particulier') : tx('Professionnel')}</button>
                   ))}
                 </div>
@@ -2772,6 +680,7 @@ export default function DevisFactureFormBTP({
                   <option value="Belgique">{tx('Belgique')}</option>
                   <option value="Suisse">{tx('Suisse')}</option>
                   <option value="Luxembourg">{tx('Luxembourg')}</option>
+                  <option value="Espagne">{tx('Espagne')}</option>
                   <option value="Autre">{tx('Autre')}</option>
                 </select>
               </div>
@@ -2846,7 +755,7 @@ export default function DevisFactureFormBTP({
             {docType === 'facture' && (
               <div className="dv-fg" style={{ marginBottom: '.85rem' }}>
                 <label>{tx('Type de facture')}{' '}<span className="req">*</span></label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8 }}>
+                <div className="devbtp-choix" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8 }}>
                   {(['standard', 'acompte', 'situation', 'avoir'] as const).map((st) => {
                     const labels = {
                       standard: { title: 'Facture standard', hint: 'Émise après prestation (cas général, art. 289 CGI)' },
@@ -2864,8 +773,8 @@ export default function DevisFactureFormBTP({
                         style={{
                           padding: '10px 12px',
                           borderRadius: 6,
-                          border: `1.5px solid ${isActive ? (isAvoir ? '#D32F2F' : 'var(--primary-yellow, #FFC107)') : '#E0E0E0'}`,
-                          background: isActive ? (isAvoir ? 'rgba(211, 47, 47, 0.06)' : 'rgba(255, 193, 7, 0.08)') : '#fff',
+                          border: `1.5px solid ${isActive ? (isAvoir ? 'var(--tv-red, #D32F2F)' : 'var(--tv-primary, var(--primary-yellow, #FFC107))') : 'var(--tv-border, #E0E0E0)'}`,
+                          background: isActive ? (isAvoir ? 'var(--tv-red-bg, rgba(211, 47, 47, 0.06))' : 'var(--tv-primary-bg, rgba(255, 193, 7, 0.08))') : '#fff',
                           cursor: 'pointer',
                           textAlign: 'left',
                           fontSize: 12,
@@ -2874,7 +783,7 @@ export default function DevisFactureFormBTP({
                         }}
                       >
                         <div style={{ marginBottom: 3 }}>{tx(labels[st].title)}</div>
-                        <div style={{ fontSize: 10, fontWeight: 400, color: '#999', lineHeight: 1.35 }}>{tx(labels[st].hint)}</div>
+                        <div style={{ fontSize: 10, fontWeight: 400, color: 'var(--tv-text-secondary, #999)', lineHeight: 1.35 }}>{tx(labels[st].hint)}</div>
                       </button>
                     )
                   })}
@@ -2934,15 +843,7 @@ export default function DevisFactureFormBTP({
                         max={100}
                         step="0.01"
                         value={acomptePourcentage ?? ''}
-                        onChange={(e) => {
-                          const v = e.target.value ? parseFloat(e.target.value) : undefined
-                          setAcomptePourcentage(v)
-                          // Si les lignes ont été mises à l'échelle dans cette session
-                          // (transition → acompte), on re-applique depuis les lignes
-                          // pleines mémorisées. Sinon le % reste une métadonnée (doc
-                          // déjà ouvert en acompte avec lignes déjà à la bonne échelle).
-                          if (acompteScaledRef.current && v != null) applyAcompteScale(v)
-                        }}
+                        onChange={(e) => changerPourcentageAcompte(e.target.value ? Number.parseFloat(e.target.value) : undefined)}
                         placeholder={tx('Ex : 30')}
                       />
                     </div>
@@ -2962,16 +863,16 @@ export default function DevisFactureFormBTP({
                       </div>
                     </div>
                     <div className="dv-fg" style={{ marginTop: 10, marginBottom: 0 }}>
-                      <label>{tx('Motif d\'annulation')}{' '}<span className="req">*</span> <span style={{ color: '#999', fontWeight: 'normal', fontSize: '11px' }}>{tx('(5–500 chars, preuve fiscale L123-22)')}</span></label>
+                      <label>{tx('Motif d\'annulation')}{' '}<span className="req">*</span> <span style={{ color: 'var(--tv-text-mid, #999)', fontWeight: 'normal', fontSize: '11px' }}>{tx('(5–500 chars, preuve fiscale L123-22)')}</span></label>
                       <textarea
                         rows={2}
                         value={avoirMotif}
                         onChange={(e) => setAvoirMotif(e.target.value)}
                         placeholder={tx('Ex : erreur de facturation client, retour matériel, sortie comptable annulée…')}
-                        style={{ width: '100%', resize: 'vertical', padding: 8, border: '1px solid #E0E0E0', borderRadius: 4, fontSize: 13, fontFamily: 'inherit' }}
+                        style={{ width: '100%', resize: 'vertical', padding: 8, border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 4, fontSize: 13, fontFamily: 'inherit' }}
                       />
                     </div>
-                    <div style={{ marginTop: 8, padding: '8px 10px', background: 'rgba(211, 47, 47, 0.05)', borderRadius: 4, fontSize: 11, color: '#7A1F1F', lineHeight: 1.4 }}>
+                    <div className="devbtp-alerte" style={{ marginTop: 8, padding: '8px 10px', background: 'var(--tv-red-bg, rgba(211, 47, 47, 0.05))', borderRadius: 4, fontSize: 11, color: 'var(--tv-red, #7A1F1F)', lineHeight: 1.4 }}>
                       {locale === 'pt' ? (
                         <><strong>Modo NOTA DE CRÉDITO:</strong> os preços unitários negativos são permitidos. O total final será negativo (crédito a favor do cliente). O documento indica a fatura de origem: {parentInvoiceNumber || 'FT-...'}.</>
                       ) : (
@@ -2999,8 +900,10 @@ export default function DevisFactureFormBTP({
               </div>
             </div>
             <div className="dv-fg" style={{ marginBottom: '.85rem' }}>
-              <label>{tx('Date de prestation')}{' '}<span style={{ color: '#999', fontWeight: 'normal', fontSize: '11px' }}>{tx('(optionnel — si vide : « À convenir » sur le PDF)')}</span></label>
-              <input type="date" value={prestationDate} onChange={(e) => setPrestationDate(e.target.value)} />
+              {/* Sur un devis, cette date est le début du chantier (01/12/2026) : le PDF l'imprime à côté du délai et
+                  Obras la reprend comme date de début de l'obra importée. Sur une facture : date de la prestation. */}
+              <label htmlFor="dv-date-prestation">{docType === 'devis' ? tx('Début du chantier') : tx('Date de prestation')}{' '}<span style={{ color: 'var(--tv-text-mid, #999)', fontWeight: 'normal', fontSize: '11px' }}>{tx('(optionnel — si vide : « À convenir » sur le PDF)')}</span></label>
+              <input id="dv-date-prestation" type="date" value={prestationDate} onChange={(e) => setPrestationDate(e.target.value)} />
             </div>
             <div className="dv-info-strip">
               <div className="ico">⚖️</div>
@@ -3016,6 +919,7 @@ export default function DevisFactureFormBTP({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '.85rem' }}>
               <input
                 type="text"
+                className="devbtp-titre-table"
                 value={linesName}
                 onChange={(e) => setLinesName(e.target.value.toUpperCase())}
                 title={tx('Cliquez pour renommer cette section')}
@@ -3054,11 +958,11 @@ export default function DevisFactureFormBTP({
                             style={{ paddingRight: 28 }} />
                           <button type="button" tabIndex={-1}
                             onClick={(e) => { e.stopPropagation(); setOpenPrestaDrop(openPrestaDrop === l.id ? null : l.id) }}
-                            style={{ position: 'absolute', right: 1, top: 1, bottom: 1, width: 26, background: 'none', border: 'none', borderLeft: '1px solid #E8E8E8', cursor: 'pointer', color: '#999', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            style={{ position: 'absolute', right: 1, top: 1, bottom: 1, width: 26, background: 'none', border: 'none', borderLeft: '1px solid #E8E8E8', cursor: 'pointer', color: 'var(--tv-text-mid, #999)', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             ▾
                           </button>
                           {openPrestaDrop === l.id && (
-                            <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, maxHeight: 220, overflowY: 'auto', background: '#fff', border: '1px solid #E8E8E8', borderRadius: 5, zIndex: 50, boxShadow: '0 4px 12px rgba(0,0,0,0.08)', marginTop: 2 }}>
+                            <div className="liste-suggestions" style={{ position: 'absolute', top: '100%', left: 0, right: 0, maxHeight: 220, overflowY: 'auto', background: '#fff', border: '1px solid #E8E8E8', borderRadius: 5, zIndex: 50, boxShadow: '0 4px 12px rgba(0,0,0,0.08)', marginTop: 2 }}>
                               {allServices.map((s) => (
                                 <div key={s.id}
                                   onClick={() => { selectMotif(l.id, s.id); setOpenPrestaDrop(null) }}
@@ -3066,7 +970,7 @@ export default function DevisFactureFormBTP({
                                   style={{ padding: '7px 10px', cursor: 'pointer', fontSize: 11, borderBottom: '1px solid #f5f5f5', transition: 'background .1s' }}
                                   onMouseEnter={(e) => (e.currentTarget.style.background = '#f7f7f5')}
                                   onMouseLeave={(e) => (e.currentTarget.style.background = '#fff')}>
-                                  {s.name}{s.price_ht ? ` — ${fmt(s.price_ht)}` : ''}
+                                  {nomEtPrixCatalogue(s)}
                                 </div>
                               ))}
                             </div>
@@ -3077,19 +981,19 @@ export default function DevisFactureFormBTP({
                           <input type="text" placeholder={tx('Description de la prestation…')} value={l.lineDetail || ''}
                             maxLength={500}
                             onChange={(e) => updateLine(l.id, { lineDetail: e.target.value })}
-                            style={{ width: '100%', marginTop: 4, border: '1px dashed #E0E0E0', borderRadius: 4, padding: '4px 8px', fontSize: 11, color: '#555', background: '#fafaf8' }} />
+                            className="devbtp-detail" style={{ width: '100%', marginTop: 4, border: '1px dashed var(--tv-border, #E0E0E0)', borderRadius: 4, padding: '4px 8px', fontSize: 11, color: '#555', background: '#fafaf8' }} />
                         )}
                         {/* Étapes — bloc toujours visible dès qu'une description existe (motif custom
                             ou prédéfini). Label "Étapes" + bouton "+ étape" affichés en permanence, comme
                             sur les custom tables, pour permettre d'ajouter la 1re étape sur un motif custom. */}
                         {(l.description || '').trim() && (
-                          <div style={{ marginTop: 8, fontSize: 12 }}>
-                            <div style={{ fontSize: 10, fontWeight: 700, color: '#888', letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 6 }}>{tx('Étapes')}</div>
+                          <div className="devbtp-etapes" style={{ marginTop: 8, fontSize: 12 }}>
+                            <div className="libelle-champ" style={{ fontSize: 10, fontWeight: 700, color: '#888', letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 6 }}>{tx('Étapes')}</div>
                             {(l.etapes || []).map((et, ei) => (
                               <div key={et.id} style={{ display: 'flex', alignItems: 'stretch', gap: 7, marginBottom: 6 }}>
                                 {/* Rectangle blanc : numéro + désignation (largeur totale, cohérent avec le motif du haut) */}
-                                <div style={{ flex: 1, display: 'flex', alignItems: 'center', background: '#fff', border: '1px solid #E0E0E0', borderRadius: 4, padding: '0 11px', minHeight: 34 }}>
-                                  <span style={{ color: '#999', fontSize: 12, fontWeight: 600, marginRight: 9, minWidth: 16 }}>{ei + 1}.</span>
+                                <div style={{ flex: 1, display: 'flex', alignItems: 'center', background: '#fff', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 4, padding: '0 11px', minHeight: 34 }}>
+                                  <span style={{ color: 'var(--tv-text-mid, #999)', fontSize: 12, fontWeight: 600, marginRight: 9, minWidth: 16 }}>{ei + 1}.</span>
                                   <input type="text" value={et.designation}
                                     maxLength={200}
                                     placeholder={tx('Ex : Diagnostic visuel')}
@@ -3101,18 +1005,18 @@ export default function DevisFactureFormBTP({
                                     }} />
                                 </div>
                                 <button type="button" aria-label={tx('Supprimer étape')}
-                                  style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: '#c00', padding: '0 4px' }}
+                                  style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: 'var(--tv-text-secondary, #c00)', padding: '0 4px' }}
                                   onClick={() => updateLine(l.id, { etapes: (l.etapes || []).filter((_, j) => j !== ei) })}>✕</button>
                               </div>
                             ))}
                             {(l.etapes?.length || 0) < 15 ? (
                               <button type="button"
-                                style={{ fontSize: 11, color: '#666', cursor: 'pointer', marginTop: 2, background: 'none', border: 'none', padding: 0, fontFamily: 'inherit', textDecoration: 'underline' }}
+                                style={{ fontSize: 11, color: 'var(--tv-text-secondary, #666)', cursor: 'pointer', marginTop: 2, background: 'none', border: 'none', padding: 0, fontFamily: 'inherit', textDecoration: 'underline' }}
                                 onClick={() => updateLine(l.id, { etapes: [...(l.etapes || []), { id: `etape_${Date.now()}`, ordre: (l.etapes?.length || 0) + 1, designation: '' }] })}>
                                 {tx('+ étape')}
                               </button>
                             ) : (
-                              <div style={{ fontSize: 11, color: '#999', marginTop: 2, fontStyle: 'italic' }}>
+                              <div style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginTop: 2, fontStyle: 'italic' }}>
                                 {tx('Maximum 15 étapes par prestation')}
                               </div>
                             )}
@@ -3163,6 +1067,7 @@ export default function DevisFactureFormBTP({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '.85rem', gap: 8 }}>
               <input
                 type="text"
+                className="devbtp-titre-table"
                 value={materialLinesName}
                 onChange={(e) => setMaterialLinesName(e.target.value.toUpperCase())}
                 title={tx('Cliquez pour renommer cette section')}
@@ -3206,11 +1111,11 @@ export default function DevisFactureFormBTP({
                             style={{ paddingRight: 28 }} />
                           <button type="button" tabIndex={-1}
                             onClick={(e) => { e.stopPropagation(); setOpenPrestaDrop(openPrestaDrop === -l.id ? null : -l.id) }}
-                            style={{ position: 'absolute', right: 1, top: 1, bottom: 1, width: 26, background: 'none', border: 'none', borderLeft: '1px solid #E8E8E8', cursor: 'pointer', color: '#999', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            style={{ position: 'absolute', right: 1, top: 1, bottom: 1, width: 26, background: 'none', border: 'none', borderLeft: '1px solid #E8E8E8', cursor: 'pointer', color: 'var(--tv-text-mid, #999)', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             ▾
                           </button>
                           {openPrestaDrop === -l.id && (
-                            <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, maxHeight: 220, overflowY: 'auto', background: '#fff', border: '1px solid #E8E8E8', borderRadius: 5, zIndex: 50, boxShadow: '0 4px 12px rgba(0,0,0,0.08)', marginTop: 2 }}>
+                            <div className="liste-suggestions" style={{ position: 'absolute', top: '100%', left: 0, right: 0, maxHeight: 220, overflowY: 'auto', background: '#fff', border: '1px solid #E8E8E8', borderRadius: 5, zIndex: 50, boxShadow: '0 4px 12px rgba(0,0,0,0.08)', marginTop: 2 }}>
                               {allMaterials.length > 0 ? allMaterials.map((s) => (
                                 <div key={s.id}
                                   onClick={() => { updateMaterialLine(l.id, { description: s.name, priceHT: s.price_ht || 0 }); setOpenPrestaDrop(null) }}
@@ -3218,10 +1123,10 @@ export default function DevisFactureFormBTP({
                                   style={{ padding: '7px 10px', cursor: 'pointer', fontSize: 11, borderBottom: '1px solid #f5f5f5', transition: 'background .1s' }}
                                   onMouseEnter={(e) => (e.currentTarget.style.background = '#f7f7f5')}
                                   onMouseLeave={(e) => (e.currentTarget.style.background = '#fff')}>
-                                  {s.name}{s.price_ht ? ` — ${fmt(s.price_ht)}` : ''}
+                                  {nomEtPrixCatalogue(s)}
                                 </div>
                               )) : (
-                                <div style={{ padding: '10px', fontSize: 11, color: '#999', textAlign: 'center' }}>{tx('Aucun matériau dans le catalogue')}</div>
+                                <div style={{ padding: '10px', fontSize: 11, color: 'var(--tv-text-mid, #999)', textAlign: 'center' }}>{tx('Aucun matériau dans le catalogue')}</div>
                               )}
                             </div>
                           )}
@@ -3287,6 +1192,7 @@ export default function DevisFactureFormBTP({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '.85rem', gap: 8 }}>
               <input
                 type="text"
+                className="devbtp-titre-table"
                 value={fraisLinesName}
                 onChange={(e) => setFraisLinesName(e.target.value.toUpperCase())}
                 title={tx('Cliquez pour renommer cette section')}
@@ -3372,6 +1278,7 @@ export default function DevisFactureFormBTP({
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '.85rem', gap: 8 }}>
                 <input
                   type="text"
+                  className="devbtp-titre-table"
                   value={tbl.name}
                   onChange={(e) => updateCustomTableName(tbl.id, e.target.value.toUpperCase())}
                   title={tx('Cliquez pour renommer cette section')}
@@ -3416,17 +1323,17 @@ export default function DevisFactureFormBTP({
                             <input type="text" placeholder={tx('Description de la prestation…')} value={l.lineDetail || ''}
                               maxLength={500}
                               onChange={(e) => updateCustomLine(tbl.id, l.id, { lineDetail: e.target.value })}
-                              style={{ width: '100%', marginTop: 4, border: '1px dashed #E0E0E0', borderRadius: 4, padding: '4px 8px', fontSize: 11, color: '#555', background: '#fafaf8' }} />
+                              className="devbtp-detail" style={{ width: '100%', marginTop: 4, border: '1px dashed var(--tv-border, #E0E0E0)', borderRadius: 4, padding: '4px 8px', fontSize: 11, color: '#555', background: '#fafaf8' }} />
                           )}
                           {/* Étapes optionnelles — bloc toujours visible dès qu'une description existe.
                               Cohérent avec le pattern de la table Services. */}
                           {(l.description || '').trim() && (
-                            <div style={{ marginTop: 8, fontSize: 12 }}>
-                              <div style={{ fontSize: 10, fontWeight: 700, color: '#888', letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 6 }}>{tx('Étapes')}</div>
+                            <div className="devbtp-etapes" style={{ marginTop: 8, fontSize: 12 }}>
+                              <div className="libelle-champ" style={{ fontSize: 10, fontWeight: 700, color: '#888', letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 6 }}>{tx('Étapes')}</div>
                               {(l.etapes || []).map((et, ei) => (
                                 <div key={et.id} style={{ display: 'flex', alignItems: 'stretch', gap: 7, marginBottom: 6 }}>
-                                  <div style={{ flex: 1, display: 'flex', alignItems: 'center', background: '#fff', border: '1px solid #E0E0E0', borderRadius: 4, padding: '0 11px', minHeight: 34 }}>
-                                    <span style={{ color: '#999', fontSize: 12, fontWeight: 600, marginRight: 9, minWidth: 16 }}>{ei + 1}.</span>
+                                  <div style={{ flex: 1, display: 'flex', alignItems: 'center', background: '#fff', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 4, padding: '0 11px', minHeight: 34 }}>
+                                    <span style={{ color: 'var(--tv-text-mid, #999)', fontSize: 12, fontWeight: 600, marginRight: 9, minWidth: 16 }}>{ei + 1}.</span>
                                     <input type="text" value={et.designation}
                                       maxLength={200}
                                       placeholder={tx('Ex : Pose des rails et montants')}
@@ -3438,18 +1345,18 @@ export default function DevisFactureFormBTP({
                                       }} />
                                   </div>
                                   <button type="button" aria-label={tx('Supprimer étape')}
-                                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: '#c00', padding: '0 4px' }}
+                                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: 'var(--tv-text-secondary, #c00)', padding: '0 4px' }}
                                     onClick={() => updateCustomLine(tbl.id, l.id, { etapes: (l.etapes || []).filter((_, j) => j !== ei) })}>✕</button>
                                 </div>
                               ))}
                               {(l.etapes?.length || 0) < 15 ? (
                                 <button type="button"
-                                  style={{ fontSize: 11, color: '#666', cursor: 'pointer', marginTop: 2, background: 'none', border: 'none', padding: 0, fontFamily: 'inherit', textDecoration: 'underline' }}
+                                  style={{ fontSize: 11, color: 'var(--tv-text-secondary, #666)', cursor: 'pointer', marginTop: 2, background: 'none', border: 'none', padding: 0, fontFamily: 'inherit', textDecoration: 'underline' }}
                                   onClick={() => updateCustomLine(tbl.id, l.id, { etapes: [...(l.etapes || []), { id: `etape_${Date.now()}`, ordre: (l.etapes?.length || 0) + 1, designation: '' }] })}>
                                   {tx('+ étape')}
                                 </button>
                               ) : (
-                                <div style={{ fontSize: 11, color: '#999', marginTop: 2, fontStyle: 'italic' }}>
+                                <div style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginTop: 2, fontStyle: 'italic' }}>
                                   {tx('Maximum 15 étapes par prestation')}
                                 </div>
                               )}
@@ -3489,10 +1396,11 @@ export default function DevisFactureFormBTP({
             <button
               type="button"
               onClick={() => setShowAddTableMenu(v => !v)}
-              style={{ padding: '8px 14px', fontSize: 12, fontWeight: 600, color: '#1a1a1a', background: '#fff', border: '1px dashed #E0E0E0', borderRadius: 6, cursor: 'pointer', fontFamily: 'inherit' }}
+              className="devbtp-ajout-table"
+              style={{ padding: '8px 14px', fontSize: 12, fontWeight: 600, color: '#1a1a1a', background: '#fff', border: '1px dashed var(--tv-border, #E0E0E0)', borderRadius: 6, cursor: 'pointer', fontFamily: 'inherit' }}
             >{tx('+ Ajouter une table')}</button>
             {showAddTableMenu && (
-              <div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 4, background: '#fff', border: '1px solid #E0E0E0', borderRadius: 6, boxShadow: '0 4px 12px rgba(0,0,0,0.08)', minWidth: 240, zIndex: 100 }}>
+              <div className="liste-suggestions" style={{ position: 'absolute', top: '100%', left: 0, marginTop: 4, background: '#fff', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, boxShadow: '0 4px 12px rgba(0,0,0,0.08)', minWidth: 240, zIndex: 100 }}>
                 {!materialLinesEnabled && (
                   <button
                     type="button"
@@ -3593,7 +1501,7 @@ export default function DevisFactureFormBTP({
             </div>
             <div className="dv-row">
               <div className="dv-fg">
-                <label>{tx('Taux des pénalités de retard')}{' '}<span className="req">*</span> <span style={{ color: '#999', fontWeight: 400 }}>{tx('(art. L. 441-10)')}</span></label>
+                <label>{tx('Taux des pénalités de retard')}{' '}<span className="req">*</span> <span style={{ color: 'var(--tv-text-mid, #999)', fontWeight: 400 }}>{tx('(art. L. 441-10)')}</span></label>
                 <input type="text" value={penaltyRate} onChange={(e) => setPenaltyRate(e.target.value)} />
               </div>
               <div className="dv-fg">
@@ -3602,7 +1510,7 @@ export default function DevisFactureFormBTP({
               </div>
             </div>
             <div className="dv-fg" style={{ marginBottom: '.85rem' }}>
-              <label>{tx('Escompte pour paiement anticipé')}{' '}<span className="req">*</span> <span style={{ color: '#999', fontWeight: 400 }}>{tx('(art. L. 441-9 — obligatoire même si nul)')}</span></label>
+              <label>{tx('Escompte pour paiement anticipé')}{' '}<span className="req">*</span> <span style={{ color: 'var(--tv-text-mid, #999)', fontWeight: 400 }}>{tx('(art. L. 441-9 — obligatoire même si nul)')}</span></label>
               <select value={escompte} onChange={(e) => setEscompte(e.target.value)}>
                 {ESCOMPTES.map((e) => <option key={e} value={e}>{tx(e)}</option>)}
               </select>
@@ -3611,7 +1519,9 @@ export default function DevisFactureFormBTP({
               <div className="ico">ℹ️</div>
               <div className="txt">
                 <div className="ttl">{tx('RIB & coordonnées bancaires')}</div>
-                <div className="sub">{tx('Le RIB sera ajouté automatiquement au pied du PDF (depuis vos paramètres entreprise).')}</div>
+                <div className="sub">{ribMasque
+                  ? tx('Le RIB ne sera pas ajouté : son affichage est décoché dans Mon profil.')
+                  : tx('Le RIB sera ajouté automatiquement au pied du PDF (depuis vos paramètres entreprise).')}</div>
               </div>
             </div>
           </div>
@@ -3624,25 +1534,7 @@ export default function DevisFactureFormBTP({
               <div className="txt">
                 <div className="ttl">{tx('Garanties légales applicables (mention automatique sur le PDF)')}</div>
                 <div className="sub">
-                  {(() => {
-                    const elig = getDecennaleEligibility(
-                      ((artisan as { categories?: string[] })?.categories) ?? ((artisan as { type_activite?: string })?.type_activite) ?? null,
-                    )
-                    // Portugal : les garanties des mentions légales portugaises plus bas (Código Civil), pas le droit français
-                    if (langueDoc === 'pt') {
-                      if (elig === 'never') return 'Prestação de serviços fora do âmbito do art. 1225.º do Código Civil. Responsabilidade contratual de direito comum (art. 798.º) · Garantia de vícios ocultos (art. 913.º).'
-                      if (elig === 'conditional') return 'Garantia de defeitos de construção (art. 1225.º, 5 anos) aplicável apenas em caso de execução de obra. Para prestações de manutenção: responsabilidade contratual de direito comum (art. 798.º).'
-                      return 'Garantia de defeitos de construção (5 anos, art. 1225.º do Código Civil Português) · Garantia legal de conformidade (Lei n.º 24/96) · Garantia de vícios ocultos (art. 913.º do Código Civil).'
-                    }
-                    if (elig === 'never') {
-                      return "Prestation de service hors champ d'application de l'art. 1792 C. civ. (garanties 1792 réservées aux ouvrages de construction). Responsabilité contractuelle de droit commun (art. 1231-1 C. civ.) · Garantie des vices cachés (art. 1641 C. civ.) sur les biens fournis."
-                    }
-                    if (elig === 'conditional') {
-                      return "Garanties 1792 applicables uniquement si l'intervention constitue un ouvrage : parfait achèvement (1 an, art. 1792-6) · biennale (2 ans, art. 1792-3) · décennale (10 ans, art. 1792). Sinon : responsabilité contractuelle de droit commun (art. 1231-1 C. civ.)."
-                    }
-                    // Garantie légale de conformité : Code de la consommation, client particulier seulement
-                    return `Garantie de parfait achèvement (1 an, art. 1792-6 C. civ.) · Garantie biennale de bon fonctionnement (2 ans, art. 1792-3) · Garantie décennale (10 ans, art. 1792) · ${clientType === 'particulier' ? 'Garantie légale de conformité (art. L. 217-3 C. conso.) · ' : ''}Garantie des vices cachés (art. 1641 C. civ.).`
-                  })()}
+                  {texteDesGaranties({ artisan, langueDoc, clientType })}
                 </div>
               </div>
             </div>
@@ -3662,7 +1554,7 @@ export default function DevisFactureFormBTP({
             {availableRapports.length > 0 ? (
               <>
                 <select value={attachedRapportId || ''} onChange={(e) => setAttachedRapportId(e.target.value || null)}
-                  style={{ width: '100%', padding: '8px 10px', border: '1px solid #e0e0dc', borderRadius: 5, fontSize: 12, marginBottom: 8 }}>
+                  className="devbtp-liste" style={{ width: '100%', padding: '8px 10px', border: '1px solid #e0e0dc', borderRadius: 5, fontSize: 12, marginBottom: 8 }}>
                   <option value="">{tx('— Aucun rapport joint —')}</option>
                   {availableRapports.map((r: Record<string, unknown>) => (
                     <option key={r.id as string} value={r.id as string}>
@@ -3680,17 +1572,17 @@ export default function DevisFactureFormBTP({
                   }
                   const st = statusMap[(r.status as string) || ''] || { label: r.status as string, color: '#e5e7eb' }
                   return (
-                    <div style={{ background: '#f7f7f5', border: '1px solid #e0e0dc', borderRadius: 6, padding: '10px 12px', fontSize: 12 }}>
+                    <div className="encadre-doux" style={{ background: '#f7f7f5', border: '1px solid #e0e0dc', borderRadius: 6, padding: '10px 12px', fontSize: 12 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                         <strong>{r.rapportNumber as string}</strong>
                         <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, background: st.color }}>{tx(st.label)}</span>
                       </div>
                       {r.motif ? <div style={{ color: '#444', marginBottom: 3 }}>{tx('Motif :')}{' '}{String(r.motif)}</div> : null}
-                      {r.interventionDate ? <div style={{ color: '#666' }}>{tx('Date :')}{' '}{String(r.interventionDate)} {r.startTime ? tx('de {heure}', { heure: String(r.startTime) }) : ''} {r.endTime ? tx('à {heure}', { heure: String(r.endTime) }) : ''}</div> : null}
-                      {r.siteAddress ? <div style={{ color: '#666' }}>{tx('Adresse :')}{' '}{String(r.siteAddress)}</div> : null}
-                      {r.travaux ? <div style={{ color: '#666', marginTop: 3 }}>{(Array.isArray(r.travaux) ? r.travaux : []).length}{' '}{tx('travaux réalisés')}</div> : null}
+                      {r.interventionDate ? <div style={{ color: 'var(--tv-text-mid, #666)' }}>{tx('Date :')}{' '}{String(r.interventionDate)} {r.startTime ? tx('de {heure}', { heure: String(r.startTime) }) : ''} {r.endTime ? tx('à {heure}', { heure: String(r.endTime) }) : ''}</div> : null}
+                      {r.siteAddress ? <div style={{ color: 'var(--tv-text-mid, #666)' }}>{tx('Adresse :')}{' '}{String(r.siteAddress)}</div> : null}
+                      {r.travaux ? <div style={{ color: 'var(--tv-text-mid, #666)', marginTop: 3 }}>{(Array.isArray(r.travaux) ? r.travaux : []).length}{' '}{tx('travaux réalisés')}</div> : null}
                       <button type="button" onClick={() => setAttachedRapportId(null)}
-                        style={{ marginTop: 6, fontSize: 11, color: '#c00', cursor: 'pointer', background: 'none', border: 'none', textDecoration: 'underline' }}>
+                        style={{ marginTop: 6, fontSize: 11, color: 'var(--tv-red, #c00)', cursor: 'pointer', background: 'none', border: 'none', textDecoration: 'underline' }}>
                         {tx('Retirer le rapport')}
                       </button>
                     </div>
@@ -3698,7 +1590,7 @@ export default function DevisFactureFormBTP({
                 })()}
               </>
             ) : (
-              <div style={{ fontSize: 12, color: '#888', fontStyle: 'italic' }}>{tx('Aucun rapport disponible. Créez d\'abord un rapport dans l\'onglet Rapports.')}</div>
+              <div className="aide-champ" style={{ fontSize: 12, color: 'var(--tv-text-mid, #888)', fontStyle: 'italic' }}>{tx('Aucun rapport disponible. Créez d\'abord un rapport dans l\'onglet Rapports.')}</div>
             )}
           </div>
 
@@ -3710,9 +1602,9 @@ export default function DevisFactureFormBTP({
               onClick={() => setDechetsExpanded(prev => !prev)}
             >
               <span>{tx('GESTION DES DÉCHETS DE CHANTIER')}</span>
-              <span style={{ fontSize: 12, color: '#888' }}>{dechetsExpanded ? tx('▲ Réduire') : tx('▼ Détails')}</span>
+              <span style={{ fontSize: 12, color: 'var(--tv-text-mid, #888)' }}>{dechetsExpanded ? tx('▲ Réduire') : tx('▼ Détails')}</span>
             </div>
-            <div style={{ fontSize: 11, color: '#666', marginBottom: 8 }}>
+            <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-secondary, #666)', marginBottom: 8 }}>
               {tx('Loi AGEC — décret n°2020-1817, art. D.541-45-1 C. env. Mention obligatoire sur devis BTP (rénovation, construction, démolition, jardinage). Pré-remplie avec valeurs raisonnables, ajustez selon le chantier.')}
             </div>
             {dechetsExpanded && (
@@ -3793,9 +1685,9 @@ export default function DevisFactureFormBTP({
           </div>
 
           {/* 13. PHOTOS CHANTIER */}
-          <div className="dv-section">
+          <div className="dv-section devbtp-photos">
             <div className="dv-section-t">{tx('JOINDRE DES PHOTOS CHANTIER')}</div>
-            <div style={{ fontSize: 12, color: '#666', marginBottom: '.4rem' }}>
+            <div className="aide-champ" style={{ fontSize: 12, color: 'var(--tv-text-secondary, #666)', marginBottom: '.4rem' }}>
               {tx('Photos géolocalisées et horodatées prises depuis l\'application mobile. Elles seront ajoutées en annexe du document PDF.')}
             </div>
             {photosLoading ? (
@@ -3820,13 +1712,13 @@ export default function DevisFactureFormBTP({
                     return (
                       <div key={photo.id} onClick={() => togglePhotoSelection(photo.id)}
                         style={{ position: 'relative', cursor: 'pointer', borderRadius: 6, overflow: 'hidden',
-                          border: isSelected ? '2px solid #FFC107' : '2px solid transparent', opacity: isSelected ? 1 : 0.7,
+                          border: isSelected ? '2px solid var(--tv-primary, #FFC107)' : '2px solid transparent', opacity: isSelected ? 1 : 0.7,
                           transition: 'all .15s' }}>
                         <NextImage src={photo.url} alt={photo.label || tx('Photo chantier')} width={200} height={80}
                           style={{ width: '100%', height: 80, objectFit: 'cover' }} unoptimized />
                         {isSelected && (
                           <div style={{ position: 'absolute', top: 4, right: 4, width: 18, height: 18, borderRadius: '50%',
-                            background: '#FFC107', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            background: 'var(--tv-primary, #FFC107)', display: 'flex', alignItems: 'center', justifyContent: 'center',
                             fontSize: 11, fontWeight: 700, color: '#fff' }}>✓</div>
                         )}
                         {photo.taken_at && (
@@ -3840,7 +1732,7 @@ export default function DevisFactureFormBTP({
                   })}
                 </div>
                 {selectedPhotoIds.size > 0 && (
-                  <div style={{ marginTop: 6, fontSize: 11, padding: '4px 10px', background: '#FFF8E1', borderRadius: 4, display: 'inline-block', color: '#92400E' }}>
+                  <div className="pastille-ronde" style={{ marginTop: 6, fontSize: 11, padding: '4px 10px', background: 'var(--tv-primary-bg, #FFF8E1)', borderRadius: 4, display: 'inline-block', color: '#92400E' }}>
                     📷 {locale === 'pt'
                       ? phrasePhotosAnnexePt(selectedPhotoIds.size)
                       : <>{selectedPhotoIds.size} photo{selectedPhotoIds.size > 1 ? 's' : ''} sélectionnée{selectedPhotoIds.size > 1 ? 's' : ''} — sera{selectedPhotoIds.size > 1 ? 'ont' : ''} ajoutée{selectedPhotoIds.size > 1 ? 's' : ''} en annexe PDF</>}
@@ -3848,7 +1740,7 @@ export default function DevisFactureFormBTP({
                 )}
               </>
             ) : (
-              <div style={{ fontSize: 12, color: '#999', fontStyle: 'italic' }}>
+              <div className="aide-champ" style={{ fontSize: 12, color: 'var(--tv-text-mid, #999)', fontStyle: 'italic' }}>
                 {tx('Aucune photo disponible. Prenez des photos depuis l\'application mobile (onglet Documents → Photos Chantier).')}
               </div>
             )}
@@ -3858,175 +1750,7 @@ export default function DevisFactureFormBTP({
           <div className="dv-section">
             <div className="dv-section-t">{locale === 'pt' ? 'MENÇÕES LEGAIS AUTOMÁTICAS' : 'MENTIONS LÉGALES AUTOMATIQUES'}</div>
             <div className="dv-mentions">
-
-              {/* ═══ 1. IDENTIFICATION — statut juridique ═══ */}
-              {langueDoc === 'pt' ? (
-                // Toute société lit sa forme, son capital et sa sede (avant : « Empresário em Nome Individual (ENI) »)
-                <>{mentionIdentificationBtp({ statut: statutJuridique, capital: companyCapital, registre: companyRCS, adresse: companyAddress, langue: 'pt' })}<br /></>
-              ) : (
-                <>
-                  {statutJuridique === 'Entreprise Individuelle (EI)' && (
-                    <>Entrepreneur individuel (EI) — Loi n°2022-172 du 14 février 2022 relative au statut de l&apos;entrepreneur individuel.<br /></>
-                  )}
-                  {statutJuridique === 'Auto-entrepreneur' && (
-                    <>Micro-entrepreneur — Dispensé d&apos;immatriculation au RCS/RM (art. L. 123-1-1 C. com.). TVA non applicable, article 293 B du CGI.<br /></>
-                  )}
-                  {(statutJuridique === 'SARL' || statutJuridique === 'EURL') && (
-                    <>{statutJuridique} au capital de {companyCapital || '[capital à renseigner]'} € — Immatriculée au {formaterImmatriculationRcs(companyRCS) || 'RCS [à renseigner]'}. Siège social : {companyAddress || '[adresse à renseigner]'}.<br /></>
-                  )}
-                  {(statutJuridique === 'SAS' || statutJuridique === 'SASU') && (
-                    <>{statutJuridique} au capital de {companyCapital || '[capital à renseigner]'} € — Immatriculée au {formaterImmatriculationRcs(companyRCS) || 'RCS [à renseigner]'}. Siège social : {companyAddress || '[adresse à renseigner]'}.<br /></>
-                  )}
-                  {statutJuridique === 'SA' && (
-                    <>SA au capital de {companyCapital || '[capital à renseigner]'} € — Immatriculée au {formaterImmatriculationRcs(companyRCS) || 'RCS [à renseigner]'}. Siège social : {companyAddress || '[adresse à renseigner]'}.<br /></>
-                  )}
-                  {/* Société portugaise vue en français : sa forme (Lda…), sans RCS français */}
-                  {statutPortugais(statutJuridique) && (
-                    <>{mentionIdentificationBtp({ statut: statutJuridique, capital: companyCapital, registre: companyRCS, adresse: companyAddress, langue: 'fr' })}<br /></>
-                  )}
-                </>
-              )}
-
-              {/* ═══ 2. TVA / IVA ═══ */}
-              {!tvaEnabled && langueDoc !== 'pt' && (
-                <>TVA non applicable, article 293 B du CGI (franchise en base de TVA).<br /></>
-              )}
-              {!tvaEnabled && langueDoc === 'pt' && (
-                <>IVA não aplicável, artigo 53.º do CIVA (regime de isenção).<br /></>
-              )}
-              {tvaEnabled && tvaNumber && (
-                <>{langueDoc === 'pt' ? 'NIF intracomunitário' : 'N° TVA intracommunautaire'} : {tvaNumber}.<br /></>
-              )}
-
-              {/* TVA taux réduit — remplace le CERFA supprimé en fév. 2025 (loi de finances 2025, art. 41) */}
-              {tvaEnabled && langueDoc !== 'pt' && totaux.tvaEntries.some(([taux]) => taux === 5.5) && (
-                <>Travaux de rénovation énergétique sur un logement achevé depuis plus de 2 ans, éligibles au taux réduit de 5,5 % (art. 278-0 bis A du CGI). Attestation remplacée par la présente mention (loi de finances 2025, art. 41).<br /></>
-              )}
-              {tvaEnabled && langueDoc !== 'pt' && totaux.tvaEntries.some(([taux]) => taux === 10) && (
-                <>Travaux d&apos;amélioration, transformation, aménagement ou entretien sur un logement achevé depuis plus de 2 ans, éligibles au taux réduit de 10 % (art. 279-0 bis du CGI). Attestation remplacée par la présente mention (loi de finances 2025, art. 41).<br /></>
-              )}
-
-              {/* ═══ 3. ASSURANCE — obligatoire BTP ═══ */}
-              {insuranceName && insuranceNumber && (
-                <>
-                  {langueDoc === 'pt' ? 'Seguro' : 'Assurance'}{' '}
-                  {insuranceType === 'rc_pro' ? 'RC Pro' : insuranceType === 'decennale' ? (langueDoc === 'pt' ? 'Decenal' : 'Décennale') : (langueDoc === 'pt' ? 'RC Pro + Decenal' : 'RC Pro + Décennale')}{' '}
-                  : {insuranceName}, {langueDoc === 'pt' ? 'apólice' : 'contrat'} n° {insuranceNumber}, {langueDoc === 'pt' ? 'cobertura' : 'couverture'} {insuranceCoverage || (langueDoc === 'pt' ? 'Portugal continental' : 'France métropolitaine')}.<br />
-                </>
-              )}
-
-              {/* ═══ 4. MENTIONS DEVIS ═══ */}
-              {docType === 'devis' && (
-                <>
-                  {langueDoc === 'pt' ? (
-                    <>
-                      Orçamento gratuito, conforme o artigo 8.º da Lei n.º 24/96 (Defesa do Consumidor).<br />
-                      Este orçamento é válido por {docValidity} dias a partir da data de emissão.<br />
-                      {executionDelayDays > 0 && (
-                        <>Prazo de execução estimado : {formatDelaiExecution(executionDelayDays, executionDelayType, 'pt')}.<br /></>
-                      )}
-                      Orçamento recebido antes da execução dos trabalhos.<br /><br />
-                    </>
-                  ) : (
-                    <>
-                      Devis gratuit — Conformément à l&apos;article L. 111-1 du Code de la consommation.<br />
-                      Ce devis est valable {docValidity} jours à compter de sa date d&apos;émission.<br />
-                      {executionDelayDays > 0 && (
-                        <>Délai d&apos;exécution estimé : {formatDelaiExecution(executionDelayDays, executionDelayType, 'fr')}.<br /></>
-                      )}
-                      Devis reçu avant l&apos;exécution des travaux — Arrêté du 24 janvier 2017 relatif à la publicité des prix des prestations de dépannage, réparation et entretien.<br /><br />
-                    </>
-                  )}
-                </>
-              )}
-
-              {/* ═══ 5. MENTIONS FACTURE ═══ */}
-              {docType === 'facture' && (
-                <>
-                  {langueDoc === 'pt' ? (
-                    <>
-                      Condições de pagamento : {txDoc(paymentDelay)}.<br />
-                      Penalidades por atraso : taxa de juro legal em vigor (Decreto-Lei n.º 62/2013).<br />
-                      Indemnização de cobrança : 40 € (apenas B2B, Decreto-Lei n.º 62/2013).<br />
-                      {escompte && <>{txDoc(escompte)}.<br /></>}
-                    </>
-                  ) : (
-                    <>
-                      Conditions de paiement : {paymentDelay}. Mode de règlement : {paymentMode}.<br />
-                      Pénalités de retard : {penaltyRate} (art. L. 441-10 C. com.).<br />
-                      Indemnité forfaitaire de recouvrement : {recoveryFee} (art. D. 441-5 C. com.).<br />
-                      {escompte && <>{escompte}.<br /></>}
-                    </>
-                  )}
-                </>
-              )}
-
-              {/* ═══ 6. ACCEPTATION ═══ */}
-              {docType === 'devis' && (
-                <>
-                  {langueDoc === 'pt' ? (
-                    <>ACEITAÇÃO : O PDF gerado inclui zona de assinatura do cliente e do prestador. Assinatura eletrónica conforme eIDAS igualmente proposta no envio.<br /><br /></>
-                  ) : (
-                    <>ACCEPTATION : Le PDF généré inclut une zone signature client + prestataire. La mention manuscrite « Bon pour accord » est recommandée mais non obligatoire (Cass. 1re civ., 30 oct. 2008). Signature électronique conforme eIDAS également proposée à l&apos;envoi.<br /><br /></>
-                  )}
-                </>
-              )}
-
-              {/* ═══ 7. DROIT DE RÉTRACTATION — FR uniquement, client particulier, contrat hors établissement ═══ */}
-              {/* Au Portugal, le droit de rétractation NE S'APPLIQUE PAS à la construction (DL 24/2014, art. 4.º, n.º 1, al. f) */}
-              {docType === 'devis' && langueDoc !== 'pt' && clientSiret.trim().length === 0 && (
-                <>
-                  DROIT DE RÉTRACTATION (contrat hors établissement) : Conformément à l&apos;article L. 221-18 du Code de la consommation, le client consommateur dispose d&apos;un délai de 14 jours calendaires à compter de la signature pour exercer son droit de rétractation, sans motif ni pénalité. Un formulaire-type de rétractation est joint au PDF (annexe art. R. 221-1 C. conso.).<br /><br />
-                  Aucun paiement ne peut être exigé avant l&apos;expiration d&apos;un délai de 7 jours à compter de la signature (art. L. 221-10 C. conso.), sauf travaux d&apos;entretien ou réparation demandés en urgence (plafond 200 € TTC pour pièces et fournitures).<br /><br />
-                </>
-              )}
-
-              {/* ═══ 8. GARANTIES LÉGALES BTP ═══ */}
-              {(() => {
-                const elig = getDecennaleEligibility(
-                  ((artisan as { categories?: string[] })?.categories) ?? ((artisan as { type_activite?: string })?.type_activite) ?? null,
-                )
-                if (langueDoc === 'pt') {
-                  if (elig === 'never') {
-                    return <>GARANTIAS : prestação de serviços fora do âmbito do art. 1225.º do Código Civil. Responsabilidade contratual de direito comum (art. 798.º) · Garantia de vícios ocultos (art. 913.º).<br /><br /></>
-                  }
-                  if (elig === 'conditional') {
-                    return <>GARANTIAS : garantia de defeitos de construção (art. 1225.º, 5 anos) aplicável apenas em caso de execução de obra. Para prestações de manutenção : responsabilidade contratual de direito comum (art. 798.º).<br /><br /></>
-                  }
-                  return <>GARANTIAS LEGAIS : garantia de defeitos de construção (5 anos, art. 1225.º do Código Civil Português). Garantia legal de conformidade (Lei n.º 24/96). Garantia de vícios ocultos (art. 913.º do Código Civil).<br /><br /></>
-                }
-                if (elig === 'never') {
-                  return <>PRESTATION DE SERVICE : hors champ d&apos;application de l&apos;art. 1792 C. civ. (garanties réservées aux ouvrages de construction). Responsabilité contractuelle de droit commun (art. 1231-1 C. civ.) · Garantie des vices cachés (art. 1641 C. civ.) applicable aux biens fournis.<br /><br /></>
-                }
-                if (elig === 'conditional') {
-                  return <>GARANTIES LÉGALES : applicables uniquement aux travaux constituant un ouvrage (art. 1792 C. civ.) — parfait achèvement (1 an, art. 1792-6), biennale (2 ans, art. 1792-3), décennale (10 ans, art. 1792). Prestations d&apos;entretien : responsabilité contractuelle de droit commun (art. 1231-1 C. civ.).<br /><br /></>
-                }
-                return <>GARANTIES LÉGALES : parfait achèvement (1 an), bon fonctionnement (2 ans), décennale (10 ans) — articles 1792 et suivants du Code civil. {clientType === 'particulier' ? <>Garantie légale de conformité (art. L. 217-3 C. conso.) et garantie des vices cachés (art. 1641 C. civ.).</> : <>Garantie des vices cachés (art. 1641 C. civ.).</>}<br /><br /></>
-              })()}
-
-              {/* ═══ 9. GESTION DES DÉCHETS — obligatoire BTP France depuis 01/07/2021 (loi AGEC) ═══ */}
-              {langueDoc !== 'pt' && docType === 'devis' && (
-                <>
-                  DÉCHETS DE CHANTIER (Décret n°2020-1817 du 29/12/2020, loi AGEC) : une estimation des quantités de déchets générés, les modalités de tri sur chantier, les points de collecte identifiés et les coûts associés à leur gestion sont détaillés dans le descriptif des prestations ou en annexe.<br /><br />
-                </>
-              )}
-
-              {/* ═══ 10. MÉDIATION / ENTIDADE RAL ═══ */}
-              {clientSiret.trim().length === 0 && (
-                <>
-                  {langueDoc === 'pt' ? (
-                    <>
-                      Resolução alternativa de litígios (Lei n.º 144/2015) : em caso de litígio, o cliente pode recorrer gratuitamente a uma entidade de resolução alternativa de litígios.
-                      {mediatorName && <> Entidade RAL : {mediatorName}{mediatorUrl ? ` — ${mediatorUrl}` : ''}.</>}
-                    </>
-                  ) : (
-                    <>
-                      Médiation de la consommation (art. L. 612-1 C. conso.) : en cas de litige, le client peut recourir gratuitement à un médiateur de la consommation.
-                      {mediatorName && <> Médiateur désigné : {mediatorName}{mediatorUrl ? ` — ${mediatorUrl}` : ''}.</>}
-                    </>
-                  )}
-                </>
-              )}
+              <MentionsLegalesBtp ed={ed} artisan={artisan} />
             </div>
           </div>
 
@@ -4057,7 +1781,7 @@ export default function DevisFactureFormBTP({
             </div>
             {/* Facture de solde : la remise porte sur les travaux, les acomptes déduits viennent après. */}
             {totaux.remise !== 0 && totaux.baseRemise !== totaux.subTotalBrut && (
-              <div style={{ fontSize: 10.5, color: '#888', marginTop: -2, paddingBottom: 4 }}>
+              <div className="aide-champ" style={{ fontSize: 10.5, color: 'var(--tv-text-mid, #888)', marginTop: -2, paddingBottom: 4 }}>
                 {tx('calculée sur')}{' '}{fmt(Math.abs(totaux.baseRemise))}{' '}{tx('de travaux, avant déduction des acomptes')}
               </div>
             )}
@@ -4126,7 +1850,7 @@ export default function DevisFactureFormBTP({
               {saving ? tx('Enregistrement…') : tx('Enregistrer brouillon')}
             </button>
             {lastAutosaveAt && !saving && (
-              <div style={{ fontSize: 10, color: '#4CAF50', textAlign: 'center', marginTop: '-.2rem', marginBottom: '.4rem' }}>
+              <div style={{ fontSize: 10, color: 'var(--tv-green, #4CAF50)', textAlign: 'center', marginTop: '-.2rem', marginBottom: '.4rem' }}>
                 {tx('✓ Brouillon enregistré automatiquement')}
               </div>
             )}
@@ -4158,19 +1882,11 @@ export default function DevisFactureFormBTP({
               {clientDbLoading ? (
                 <div style={{ textAlign: 'center', padding: '2rem', color: '#999', fontSize: 12 }}>{tx('Chargement…')}</div>
               ) : clientDb.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '2rem', color: '#999', fontSize: 12 }}>
+                <div className="etat-vide" style={{ textAlign: 'center', padding: '2rem', color: '#999', fontSize: 12 }}>
                   {tx('Aucun client trouvé. Créez vos clients depuis l\'onglet Clients.')}
                 </div>
               ) : (
-                clientDb
-                  .filter((c) => {
-                    if (!clientDbSearch.trim()) return true
-                    const q = clientDbSearch.toLowerCase()
-                    return (c.name || '').toLowerCase().includes(q)
-                      || (c.email || '').toLowerCase().includes(q)
-                      || (c.siret || '').toLowerCase().includes(q)
-                  })
-                  .slice(0, 30)
+                clientsTrouves()
                   .map((c) => (
                     <div key={c.id} className="picker-item" onClick={() => selectClient(c)}>
                       <div className="nm">{c.name}</div>
@@ -4193,10 +1909,10 @@ export default function DevisFactureFormBTP({
       {newTableModal.open && (
         <div className="dvbtp-modal-ov" onClick={() => setNewTableModal(m => ({ ...m, open: false }))}>
           <div className="dvbtp-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
-            <h3 style={{ marginTop: 0, marginBottom: 6, fontSize: 16, color: '#1a1a1a' }}>
+            <h3 className="fen-rapide-titre" style={{ marginTop: 0, marginBottom: 6, fontSize: 16, color: '#1a1a1a' }}>
               {tx('Nouvelle table «')}{' '}{tx(newTableModal.catLabel)} »
             </h3>
-            <p style={{ fontSize: 12, color: '#666', marginTop: 0, marginBottom: 14 }}>
+            <p className="aide-champ" style={{ fontSize: 12, color: 'var(--tv-text-mid, #666)', marginTop: 0, marginBottom: 14 }}>
               {tx('Donnez un nom à votre nouvelle section (ex : Électricité, Plomberie, Peinture…).')}
             </p>
             <input
@@ -4206,42 +1922,23 @@ export default function DevisFactureFormBTP({
               maxLength={60}
               onChange={(e) => setNewTableModal(m => ({ ...m, name: e.target.value }))}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && newTableModal.name.trim()) {
-                  const cat = newTableModal.cat
-                  setCustomTables(prev => [...prev, {
-                    id: `ct_${Date.now()}_${Math.random().toString(36).slice(2,7)}`,
-                    name: newTableModal.name.trim().toUpperCase(),
-                    category: cat,
-                    lines: [{ id: 1, description: '', qty: 1, unit: cat === 'labor' ? 'f' : 'u', priceHT: 0, tvaRate: tauxTvaTableAjoutee, totalHT: 0 }],
-                  }])
-                  setNewTableModal(m => ({ ...m, open: false, name: '' }))
-                } else if (e.key === 'Escape') {
-                  setNewTableModal(m => ({ ...m, open: false }))
-                }
+                if (e.key === 'Enter' && newTableModal.name.trim()) creerTable()
+                else if (e.key === 'Escape') setNewTableModal(m => ({ ...m, open: false }))
               }}
               placeholder={tx('Ex : Électricité')}
-              style={{ width: '100%', padding: '10px 12px', border: '1px solid #E0E0E0', borderRadius: 6, fontSize: 14, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }}
+              style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, fontSize: 14, outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }}
             />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+            <div className="devbtp-pied" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
               <button
                 type="button"
                 onClick={() => setNewTableModal(m => ({ ...m, open: false }))}
-                style={{ padding: '8px 16px', border: '1px solid #E0E0E0', borderRadius: 6, background: '#fff', color: '#555', fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit' }}
+                style={{ padding: '8px 16px', border: '1px solid var(--tv-border, #E0E0E0)', borderRadius: 6, background: '#fff', color: '#555', fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit' }}
               >{tx('Annuler')}</button>
               <button
                 type="button"
                 disabled={!newTableModal.name.trim()}
-                onClick={() => {
-                  const cat = newTableModal.cat
-                  setCustomTables(prev => [...prev, {
-                    id: `ct_${Date.now()}_${Math.random().toString(36).slice(2,7)}`,
-                    name: newTableModal.name.trim().toUpperCase(),
-                    category: cat,
-                    lines: [{ id: 1, description: '', qty: 1, unit: cat === 'labor' ? 'f' : 'u', priceHT: 0, tvaRate: tauxTvaTableAjoutee, totalHT: 0 }],
-                  }])
-                  setNewTableModal(m => ({ ...m, open: false, name: '' }))
-                }}
-                style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: newTableModal.name.trim() ? '#FFC107' : '#F0F0F0', color: newTableModal.name.trim() ? '#1a1a1a' : '#999', fontSize: 13, fontWeight: 600, cursor: newTableModal.name.trim() ? 'pointer' : 'not-allowed', fontFamily: 'inherit' }}
+                onClick={creerTable}
+                style={{ padding: '8px 16px', border: 'none', borderRadius: 6, background: newTableModal.name.trim() ? 'var(--tv-primary-fill, #FFC107)' : 'var(--tv-bg, #F0F0F0)', color: newTableModal.name.trim() ? '#1a1a1a' : 'var(--tv-text-mid, #999)', fontSize: 13, fontWeight: 600, cursor: newTableModal.name.trim() ? 'pointer' : 'not-allowed', fontFamily: 'inherit' }}
               >{tx('Créer la table')}</button>
             </div>
           </div>
@@ -4263,4 +1960,3 @@ export default function DevisFactureFormBTP({
     </div>
   )
 }
-

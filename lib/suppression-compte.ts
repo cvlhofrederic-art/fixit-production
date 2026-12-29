@@ -24,7 +24,7 @@ export function langueSuppression(locale: string | null | undefined): LangueSupp
  * La page « Mes données » envoie-t-elle la demande de suppression de ce compte, avec la confirmation que la route
  * DELETE /api/user/delete-account exige ? Oui pour tout compte (particulier, artisan, société BTP et ses salariés,
  * autres comptes pro), qui reçoit alors la réponse de la route et ses refus (devis ou factures à conserver, référence
- * restante, compte AJ Signalement géré par son cabinet). Non pour :
+ * restante, compte Vitfix Signal géré par son cabinet). Non pour :
  * - un administrateur en « vue en tant que » (app_metadata._original_role) : ce n'est pas son compte ;
  * - un syndic (rôles « syndic… ») et le super admin : la suppression emporterait la comptabilité des copropriétés, que le
  *   contrôle des documents de la route ne couvre pas encore (décision C16 du 17/11/2026, à traiter dans un lot à part).

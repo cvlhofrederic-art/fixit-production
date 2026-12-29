@@ -715,8 +715,10 @@ describe('Reprise des pièces auprès de l’ancien syndic : second modèle (lis
     // « pratique » n'est pas un délai (reprise.ts : sans délai légal).
     expect(instructions('cles')).toBe('Base : pratique · sans délai légal')
     expect(instructions('immatriculation')).toBe('Base : CCH art. L. 711-1 · sans délai légal')
-    // Règle ancien-syndic-etat-comptes : certitude A_CONFIRMER dans delais-legaux.ts.
-    expect(instructions('comptes')).toBe("Base : L. 1965 art. 18-2 · délai légal cité : deux mois après le délai d'un mois (à confirmer)")
+    // Règle ancien-syndic-etat-comptes : certitude A_CONFIRMER dans delais-legaux.ts ; libellé de J67, R29 (reprise.ts).
+    expect(instructions('comptes')).toBe(
+      "Base : L. 1965 art. 18-2 · délai légal cité : 2 mois après l'expiration du délai d'un mois (cessation + 3 mois, lecture du moteur, à confirmer)",
+    )
     for (const etape of modeleReprise().etapes) expect(etape.instructions).not.toMatch(/délai : (pratique|apurement)/)
   })
 

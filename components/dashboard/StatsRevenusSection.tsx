@@ -6,10 +6,14 @@ import { formatPrice } from '@/lib/utils'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { useThemeVars } from './useThemeVars'
 import ResumeActivite from '@/components/stats/ResumeActivite'
+import { noteArtisan } from '@/lib/note-artisan'
 import { docRevenueHT } from '@/lib/stats-doc-total'
+import { recetteHorsTaxe } from '@/lib/prix-client'
+import { lireDateLocale } from '@/lib/agenda/dates'
 import {
-  documentsPourSynthese, estAnnule, estDevisSigne, estDuType, estFacturePayee, facturesDuChiffreAffaires,
+  documentsPourSynthese, estAnnule, estDevisSigne, estDuType,
 } from '@/lib/documents/liste-effective'
+import { chiffresDesFactures, totalHT } from '@/lib/documents/encaissements'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
 
 async function downloadCsv(type: 'clients' | 'bookings' | 'revenue', errorMsg = 'Erreur lors de l\'export') {
@@ -31,131 +35,10 @@ async function downloadCsv(type: 'clients' | 'bookings' | 'revenue', errorMsg = 
 
 type OrgRole = 'artisan' | 'pro_societe' | 'pro_conciergerie' | 'pro_gestionnaire'
 
-/* ═══════════════════════════════════════════════════════
-   Pilotage banner — monthly financial summary
-   Fetches BTP rentability + charges fixes via /api/btp
-   ═══════════════════════════════════════════════════════ */
-interface PilotageData {
-  caTotal: number
-  chargesTotal: number
-  netPoche: number
-  margePct: number
-  alertes: string[]
-}
-
-function usePilotageData() {
-  const [pilotageData, setPilotageData] = useState<PilotageData | null>(null)
-  const isPt = useLocale() === 'pt'
-
-  useEffect(() => {
-    async function fetchPilotage() {
-      try {
-        const [rentaRes, chargesRes] = await Promise.all([
-          fetch('/api/btp?table=rentabilite'),
-          fetch('/api/btp?table=charges_fixes'),
-        ])
-
-        if (!rentaRes.ok || !chargesRes.ok) return
-
-        const rentaJson = await rentaRes.json() as { rentabilite?: Array<{ ca_reel?: number; benefice_net?: number; chantier_nom?: string; nom?: string }> }
-        const chargesJson = await chargesRes.json() as { charges_fixes?: Array<{ montant_mensuel?: number; montant?: number }> }
-
-        const rentabilite = rentaJson.rentabilite || []
-        const chargesFixes = chargesJson.charges_fixes || []
-
-        const now = new Date()
-        const currentMonth = now.getMonth()
-        const currentYear = now.getFullYear()
-
-        // Try to filter by current month if rows have a date field; fall back to all rows
-        const rentaRows = rentabilite.filter((r) => {
-          const d = (r as Record<string, unknown>).mois || (r as Record<string, unknown>).date || (r as Record<string, unknown>).created_at
-          if (!d || typeof d !== 'string') return true // no date column — include all
-          const parsed = new Date(d)
-          return parsed.getMonth() === currentMonth && parsed.getFullYear() === currentYear
-        })
-        const rowsToUse = rentaRows.length > 0 ? rentaRows : rentabilite
-
-        const caTotal = rowsToUse.reduce((s, r) => s + (r.ca_reel || 0), 0)
-        const chargesFromView = rowsToUse.reduce((s, r) => {
-          const b = r.benefice_net ?? 0
-          const ca = r.ca_reel ?? 0
-          return s + Math.max(ca - b, 0)
-        }, 0)
-        const chargesFixesMonthly = chargesFixes.reduce((s, c) => s + (c.montant_mensuel ?? c.montant ?? 0), 0)
-        const chargesTotal = chargesFromView + chargesFixesMonthly
-        const netPoche = caTotal - chargesTotal
-        const margePct = caTotal > 0 ? (netPoche / caTotal) * 100 : 0
-
-        const alertes: string[] = rowsToUse
-          .filter((r) => (r.benefice_net ?? 0) < 0)
-          .map((r) => {
-            const nom = r.chantier_nom || r.nom || (isPt ? 'Obra' : 'Chantier')
-            return isPt
-              ? `${nom}: margem negativa (${formatPrice(r.benefice_net ?? 0)})`
-              : `${nom} — marge négative (${formatPrice(r.benefice_net ?? 0)})`
-          })
-
-        setPilotageData({ caTotal, chargesTotal, netPoche, margePct, alertes })
-      } catch {
-        // Silent — don't show broken banner
-      }
-    }
-
-    fetchPilotage()
-  }, [isPt])
-
-  return pilotageData
-}
-
-function PilotageBanner() {
-  const { t } = useTranslation()
-  const locale = useLocale()
-  const pilotageData = usePilotageData()
-
-  if (!pilotageData) return null
-
-  const dateLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
-  const monthLabel = new Date().toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })
-
-  return (
-    <div className="bg-white rounded-xl shadow-sm border p-4 mb-4">
-      <h3 className="text-sm font-semibold text-gray-500 mb-3 capitalize">{monthLabel}</h3>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div>
-          <div className="text-xs text-gray-500">{t('proDash.stats.caFacture')}</div>
-          <div className="text-lg font-bold">{formatPrice(pilotageData.caTotal)}</div>
-        </div>
-        <div>
-          <div className="text-xs text-gray-500">{t('proDash.stats.chargesTotales')}</div>
-          <div className="text-lg font-bold text-red-600">{formatPrice(pilotageData.chargesTotal)}</div>
-        </div>
-        <div>
-          <div className="text-xs text-gray-500">{t('proDash.stats.netPoche')}</div>
-          <div className="text-lg font-bold text-green-600">{formatPrice(pilotageData.netPoche)}</div>
-        </div>
-        <div>
-          <div className="text-xs text-gray-500">{t('proDash.stats.marge')}</div>
-          <div className={`text-lg font-bold ${
-            pilotageData.margePct > 15 ? 'text-green-600' :
-            pilotageData.margePct >= 5 ? 'text-orange-500' : 'text-red-600'
-          }`}>
-            {pilotageData.margePct.toFixed(1)}%
-          </div>
-        </div>
-      </div>
-      {pilotageData.alertes.length > 0 && (
-        <div className="mt-3 space-y-1">
-          {pilotageData.alertes.map((alerte, i) => (
-            <div key={i} className="text-xs text-amber-700 bg-amber-50 rounded px-2 py-1">
-              ⚠️ {alerte}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
+/* Bandeau « Pilotage » retiré le 06/12/2026 (décision « méthode pro ») : il lisait /api/btp sans jeton (401 à chaque
+   affichage, rien ne s'est jamais montré, ni pour une société ni pour un artisan) et ses chiffres mêlaient le mois en
+   cours et tout l'historique des obras. Côté BTP, les chiffres justes du mois sont dans Rentabilidade et Contabilidade ;
+   côté artisan, rien n'est retiré de ce qui s'affichait. */
 
 interface StatsRevenusSectionProps {
   artisan: import('@/lib/types').Artisan
@@ -196,9 +79,9 @@ export default function StatsRevenusSection({
      V22 layout — artisan and other roles
      ═══════════════════════════════════════════ */
   if (activePage === 'stats') {
+    const note = noteArtisan(artisan)
     return (
       <div>
-        <PilotageBanner />
         <div className="v22-page-header">
           <div>
             <div className="v22-page-title">{'📊'} {t('proDash.stats.title')}</div>
@@ -220,7 +103,7 @@ export default function StatsRevenusSection({
             </div>
             <div className="v22-stat">
               <div className="v22-stat-label">{t('proDash.stats.noteMoyenne')}</div>
-              <div className="v22-stat-val">{artisan?.rating_avg || '5.0'}/5</div>
+              <div className="v22-stat-val">{note === null ? '—' : `${note}/5`}</div>
               <div className="v22-stat-delta v22-up">{'⭐'} {artisan?.rating_count || 0} {t('proDash.home.avis')}</div>
             </div>
             <div className="v22-stat">
@@ -234,17 +117,16 @@ export default function StatsRevenusSection({
     )
   }
 
-  // activePage === 'revenus'
+  // activePage === 'revenus' : l'argent encaissé, TVA comprise, comme la colonne « Montant TTC » et le résumé d'activité.
   return (
     <div>
-      <PilotageBanner />
       <ExportHeader t={t} />
       <div style={{ padding: '20px' }}>
         <ResumeActivite />
         <div className="v22-stats" style={{ marginBottom: '20px' }}>
           <div className="v22-stat">
             <div className="v22-stat-label">{t('proDash.stats.totalEncaisse')}</div>
-            <div className="v22-stat-val" style={{ color: tv.green }}>{formatPrice(totalRevenue, locale)}</div>
+            <div className="v22-stat-val" style={{ color: tv.green }}>{formatPrice(completedBookings.reduce((s, b) => s + (b.price_ttc || 0), 0), locale)}</div>
             <div className="v22-stat-delta v22-up">{completedBookings.length} {t('proDash.stats.interventionsTerminees')}</div>
           </div>
           <div className="v22-stat v22-stat-yellow">
@@ -440,7 +322,12 @@ function PageHeader({ title, subtitle, actionLabel, onAction }: { title: string;
    Uses Supabase bookings when available, falls back to
    localStorage documents/chantiers for demo accounts.
    ═══════════════════════════════════════════════════════ */
-interface LocalDoc { docType: string; docNumber?: string; docDate?: string; status?: string; total_ht_cents?: number; total_ttc_cents?: number; docTitle?: string; clientName?: string }
+interface LocalDoc {
+  docType: string; docNumber?: string; docDate?: string; status?: string; total_ht_cents?: number; total_ttc_cents?: number
+  docTitle?: string; clientName?: string
+  /** Acompte émis sur une facture : 'acompte' et le numéro de cette facture (lib/documents/encaissements.ts). */
+  factureSubType?: string; parentInvoiceNumber?: string
+}
 interface LocalExpense { amount?: string | number; date?: string; category?: string }
 
 /**
@@ -492,7 +379,7 @@ function documentsDuPerimetre(
  * de page, et « Factures en attente » retombait à 0 € pendant que le taux de recouvrement, lui, la comptait. Deux
  * chiffres de la même carte se contredisaient selon qu'on venait d'émettre ou qu'on avait rechargé.
  */
-function estFactureEnvoyee(statut: string | undefined): boolean {
+function estFactureEnvoyee(statut: string | null | undefined): boolean {
   return statut === 'envoye' || statut === 'pending'
 }
 
@@ -535,6 +422,13 @@ function useLocalStats(artisanId: string, documentsFournis?: readonly LocalDoc[]
   return { docs, expenses }
 }
 
+/**
+ * Hauteur de la plus haute barre du graphique « CA mensuel », en px : ses 160 px, moins le mois écrit dessous et la
+ * valeur écrite au-dessus. Jusqu'au 18/12/2026 la hauteur était en % d'une colonne sans hauteur définie, donc ignorée :
+ * toutes les barres faisaient 4 px (minHeight), dans les deux designs.
+ */
+const HAUTEUR_MAX_BARRE = 120
+
 function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, savedDocuments }: {
   bookings: import('@/lib/types').Booking[]
   totalRevenue: number
@@ -573,35 +467,43 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
     [chantiersBase],
   )
 
-  // Merge data: prefer Supabase bookings, fall back to localStorage documents
-  const hasBookings = bookings.length > 0
   // Les factures qui comptent dans un chiffre d'affaires : émises (les brouillons sont déjà hors de `docs`) et
   // NON ANNULÉES. Jusqu'au 26/11/2026 le graphe « CA mensuel » et le taux de recouvrement sommaient `factures`
   // sans filtre de statut : une facture annulée entrait donc dans le CA du mois et faisait baisser le
   // recouvrement, alors que le tableau des encaissements, juste à côté, l'écartait déjà. Deux chiffres du même
   // écran se contredisaient — invisible tant qu'un artisan lisait une clé vide.
+  // Une facture réglée par des acomptes émis sur elle (« → Acompte ») compte une seule fois : la facture porte le
+  // chiffre d'affaires, ses acomptes payés en sont les encaissements (lib/documents/encaissements.ts).
   const devis = docs.filter(d => estDuType(d, 'devis') && !estAnnule(d))
-  const factures = facturesDuChiffreAffaires(docs)
+  const { factures, facturesPayees } = chiffresDesFactures(docs, estFactureEnvoyee)
   const signedDevis = devis.filter(d => estDevisSigne(d.status))
-  const paidFactures = factures.filter(d => estFacturePayee(d.status))
 
-  // KPIs — computed from best available source
-  const caTotal = hasBookings
-    ? totalRevenue
-    : paidFactures.reduce((s, f) => s + docRevenueHT(f), 0)
-  const activeChantiers = hasBookings
-    ? bookings.filter(b => b.status === 'confirmed' || b.status === 'pending').length
-    // `chantiersBase.length > 0 ?` et non `chantiersActifs ||` : un décompte de ZÉRO est une réponse, pas une
-    // absence de réponse. Avec le `||`, une société dont tous les chantiers sont terminés retombait dans le
-    // repli et revoyait le nombre de devis signés sous l'étiquette « Chantiers actifs » — le défaut même que ce
-    // correctif supprime. Idem au premier rendu, le cache du hook étant froid.
-    : chantiersBase.length > 0 ? chantiersActifs : signedDevis.length
-  const totalOffers = hasBookings ? bookings.length : devis.length
-  const signedCount = hasBookings
-    ? bookings.filter(b => b.status === 'completed').length
-    : signedDevis.length
+  // Chaque chiffre se lit d'abord dans les documents (factures, devis, chantiers), et dans les rendez-vous seulement
+  // s'il n'y a aucun document de ce genre. Les deux ne s'additionnent jamais : une intervention facturée compterait deux
+  // fois. Jusqu'au 28/12/2026 les rendez-vous passaient d'abord : une seule demande, même en attente, cachait toutes les
+  // factures (0 € de chiffre d'affaires), tous les devis et tous les chantiers.
+  const avecRendezVous = bookings.length > 0
+  const caDesRendezVous = avecRendezVous && factures.length === 0
+  const tauxDesRendezVous = avecRendezVous && devis.length === 0
+  const rendezVousOuverts = bookings.filter(b => b.status === 'confirmed' || b.status === 'pending').length
+  const rendezVousTermines = bookings.filter(b => b.status === 'completed').length
+
+  // « CA facturé » : toutes les factures émises, payées ou non, comme le graphique du mois. Jusqu'au 28/12/2026 il ne
+  // comptait que l'argent encaissé, déjà montré par Revenus. La marge brute part du même chiffre.
+  const caTotal = caDesRendezVous ? totalRevenue : factures.reduce((s, f) => s + docRevenueHT(f), 0)
+  const travauxSansChantier = avecRendezVous ? rendezVousOuverts : signedDevis.length
+  // `chantiersBase.length > 0 ?` et non `chantiersActifs ||` : un décompte de ZÉRO est une réponse, pas une absence de
+  // réponse. Avec le `||`, une société dont tous les chantiers sont terminés retombait dans le repli et revoyait le nombre
+  // de devis signés sous l'étiquette « Chantiers actifs » — le défaut même que ce correctif supprime. Idem au premier
+  // rendu, le cache du hook étant froid.
+  const activeChantiers = chantiersBase.length > 0 ? chantiersActifs : travauxSansChantier
+  const totalOffers = tauxDesRendezVous ? bookings.length : devis.length
+  const signedCount = tauxDesRendezVous ? rendezVousTermines : signedDevis.length
   const tauxTransformation = totalOffers > 0 ? Math.round((signedCount / totalOffers) * 100) : 0
-  const panierMoyen = signedCount > 0 ? Math.round((hasBookings ? totalRevenue : signedDevis.reduce((s, d) => s + docRevenueHT(d), 0)) / signedCount) : 0
+  const ventes = signedDevis.length > 0
+    ? { nombre: signedDevis.length, montant: signedDevis.reduce((s, d) => s + docRevenueHT(d), 0) }
+    : { nombre: rendezVousTermines, montant: totalRevenue }
+  const panierMoyen = ventes.nombre > 0 ? Math.round(ventes.montant / ventes.nombre) : 0
 
   // Monthly revenue for last 6 months
   const now = new Date()
@@ -611,16 +513,17 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
     const monthLabel = d.toLocaleDateString(dateLocale, { month: 'short' })
     let rev = 0
-    if (hasBookings) {
+    if (caDesRendezVous) {
+      // Terminées seulement, comme « CA facturé » : ni les demandes en attente, ni les annulées.
       rev = bookings.filter(b => {
-        if (!b.booking_date) return false
-        const bd = new Date(b.booking_date)
+        if (b.status !== 'completed' || !b.booking_date) return false
+        const bd = lireDateLocale(b.booking_date)
         return bd.getMonth() === d.getMonth() && bd.getFullYear() === d.getFullYear()
-      }).reduce((s, b) => s + (b.price_ttc || 0), 0)
+      }).reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
     } else {
       rev = factures.filter(f => {
         if (!f.docDate) return false
-        const fd = new Date(f.docDate)
+        const fd = lireDateLocale(f.docDate)
         return fd.getMonth() === d.getMonth() && fd.getFullYear() === d.getFullYear()
       }).reduce((s, f) => s + docRevenueHT(f), 0)
     }
@@ -631,9 +534,9 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
   // Pie chart data — from devis by client/project
   const pieColors = ['#FFC107', '#FF9800', '#4CAF50', '#2196F3', '#9C27B0', '#E91E63']
   const pieData: { label: string; value: number }[] = []
-  if (hasBookings && services.length > 0) {
+  if (avecRendezVous && signedDevis.length === 0 && services.length > 0) {
     services.filter(s => s.active).slice(0, 6).forEach(s => {
-      const sRev = bookings.filter(b => b.services?.name === s.name).reduce((sum, b) => sum + (b.price_ttc || 0), 0)
+      const sRev = bookings.filter(b => b.status === 'completed' && b.services?.name === s.name).reduce((sum, b) => sum + recetteHorsTaxe(b, artisan), 0)
       pieData.push({ label: s.name, value: sRev })
     })
   } else {
@@ -641,7 +544,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
       pieData.push({ label: d.docTitle?.replace(/^.*?—\s*/, '') || (isPt ? 'Obra' : 'Chantier'), value: docRevenueHT(d) })
     })
   }
-  const pieTotal = pieData.reduce((s, p) => s + p.value, 0) || 1
+  const pieTotal = pieData.reduce((s, p) => s + p.value, 0)
 
   // Total dépenses
   const totalExpenses = expenses.reduce((s, e) => s + parseFloat(String(e.amount || 0)), 0)
@@ -655,11 +558,10 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
     cumPct += pct
     gradientCss += `${pieColors[i % pieColors.length]} ${start}% ${cumPct}%${i < pieData.length - 1 ? ',' : ''}`
   })
-  if (!gradientCss) gradientCss = '#e0e0e0 0% 100%'
+  if (pieTotal === 0) gradientCss = 'var(--tv-border, #e0e0e0) 0% 100%'
 
   return (
     <div className="v5-fade">
-      <PilotageBanner />
       <div className="v5-pg-t"><h1>{isPt ? 'Estatísticas' : 'Statistiques'}</h1><p>{isPt ? 'Análise da atividade de construção' : 'Analyse de l\'activité BTP'}</p></div>
 
       {/* 4 KPIs */}
@@ -667,7 +569,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
         <div className="v5-kpi hl">
           <div className="v5-kpi-l">{isPt ? 'Faturação total' : 'CA facturé'}</div>
           <div className="v5-kpi-v">{formatPrice(caTotal, locale)}</div>
-          <div className="v5-kpi-s">{paidFactures.length + factures.filter(f => estFactureEnvoyee(f.status)).length} {isPt ? 'faturas emitidas' : 'factures émises'}</div>
+          <div className="v5-kpi-s">{facturesPayees.length + factures.filter(f => estFactureEnvoyee(f.status)).length} {isPt ? 'faturas emitidas' : 'factures émises'}</div>
         </div>
         <div className="v5-kpi">
           <div className="v5-kpi-l">{isPt ? 'Obras ativas' : 'Chantiers actifs'}</div>
@@ -697,7 +599,7 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
               return (
                 <div key={i} className="ch-bar-i" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                   <div className="ch-bar" style={{
-                    height: `${Math.max(pct, 5)}%`,
+                    height: Math.max(pct, 5) * HAUTEUR_MAX_BARRE / 100,
                     width: '100%',
                     maxWidth: 40,
                     background: 'var(--v5-primary-yellow)',
@@ -730,11 +632,11 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
                 {formatPrice(pieTotal, locale).replace(/\s/g, '')}
               </div>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
+            <div className="stats-legende" style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 }}>
               {pieData.map((p, i) => (
                 <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <div style={{ width: 10, height: 10, borderRadius: 2, background: pieColors[i % pieColors.length], flexShrink: 0 }} />
-                  <span style={{ color: '#666' }}>{p.label} — {formatPrice(p.value, locale)}</span>
+                  <span style={{ color: 'var(--tv-text-mid, #666)' }}>{p.label} — {formatPrice(p.value, locale)}</span>
                 </div>
               ))}
             </div>
@@ -747,17 +649,17 @@ function StatsV5({ bookings, totalRevenue, services, artisan, locale, orgRole, s
         <div className="v5-card" style={{ marginTop: 16 }}>
           <div className="v5-st">{isPt ? 'Síntese financeira' : 'Synthèse financière'}</div>
           <div style={{ display: 'flex', gap: 16, padding: '12px 0', flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: '#f0fdf4', borderRadius: 8 }}>
+            <div className="tuile-chiffre" style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: 'var(--tv-green-light, #f0fdf4)', borderRadius: 8 }}>
               <div style={{ fontSize: 11, color: '#666' }}>{isPt ? 'Faturação total' : 'CA facturé'}</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#2E7D32' }}>{formatPrice(caTotal, locale)}</div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--tv-green, #2E7D32)' }}>{formatPrice(caTotal, locale)}</div>
             </div>
-            <div style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: '#fff7ed', borderRadius: 8 }}>
+            <div className="tuile-chiffre" style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: 'var(--tv-warn-bg, #fff7ed)', borderRadius: 8 }}>
               <div style={{ fontSize: 11, color: '#666' }}>{isPt ? 'Despesas' : 'Dépenses'}</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#E65100' }}>{formatPrice(totalExpenses, locale)}</div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--tv-warn-ink, #E65100)' }}>{formatPrice(totalExpenses, locale)}</div>
             </div>
-            <div style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: caTotal - totalExpenses > 0 ? '#f0fdf4' : '#fef2f2', borderRadius: 8 }}>
+            <div className="tuile-chiffre" style={{ flex: 1, minWidth: 140, padding: '12px 16px', background: caTotal - totalExpenses > 0 ? 'var(--tv-green-light, #f0fdf4)' : 'var(--tv-red-bg, #fef2f2)', borderRadius: 8 }}>
               <div style={{ fontSize: 11, color: '#666' }}>{isPt ? 'Margem bruta' : 'Marge brute'}</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: caTotal - totalExpenses > 0 ? '#2E7D32' : '#C62828' }}>
+              <div style={{ fontSize: 18, fontWeight: 700, color: caTotal - totalExpenses > 0 ? 'var(--tv-green, #2E7D32)' : 'var(--tv-red, #C62828)' }}>
                 {formatPrice(caTotal - totalExpenses, locale)} ({caTotal > 0 ? Math.round(((caTotal - totalExpenses) / caTotal) * 100) : 0}%)
               </div>
             </div>
@@ -784,57 +686,63 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
 }) {
   const aid = idStockageLocal(artisan)
   const { docs } = useLocalStats(aid, documentsDuPerimetre(savedDocuments, orgRole))
-  const hasBookings = completedBookings.length > 0 || pendingBookings.length > 0
 
   // Mêmes règles que dans StatsV5 : une facture annulée n'est pas un chiffre d'affaires, et « pending » est
-  // l'écriture en base de « envoye ».
-  const factures = facturesDuChiffreAffaires(docs)
-  const paidFactures = factures.filter(d => estFacturePayee(d.status))
-  const pendingFactures = factures.filter(d => estFactureEnvoyee(d.status))
+  // l'écriture en base de « envoye ». Et la même règle pour une facture réglée par des acomptes émis sur elle :
+  // facturée une fois, encaissée par ses acomptes payés puis pour son reste, en attente pour son reste seulement.
+  const { factures, encaissements, enAttente } = chiffresDesFactures(docs, estFactureEnvoyee)
+  // Les factures d'abord ; les rendez-vous seulement s'il n'y a aucune facture, comme dans StatsV5.
+  const parRendezVous = factures.length === 0 && (completedBookings.length > 0 || pendingBookings.length > 0)
 
-  const caYear = hasBookings ? totalRevenue : paidFactures.reduce((s, f) => s + docRevenueHT(f), 0)
-  const pendingAmount = hasBookings
-    ? pendingBookings.reduce((s, b) => s + (b.price_ttc || 0), 0)
-    : pendingFactures.reduce((s, f) => s + docRevenueHT(f), 0)
+  const pendingAmount = parRendezVous
+    ? pendingBookings.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
+    : totalHT(enAttente)
+  const nombreEnAttente = parRendezVous ? pendingBookings.length : enAttente.length
 
   const now = new Date()
   const currentMonth = now.getMonth()
   const currentYear = now.getFullYear()
 
+  // « CA <année> » : l'année en cours seulement. Le recouvrement, plus bas, porte sur tout l'historique.
+  const deLAnnee = (date?: string | null) => !!date && lireDateLocale(date).getFullYear() === currentYear
+  const caYear = parRendezVous
+    ? completedBookings.filter(b => deLAnnee(b.booking_date)).reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
+    : totalHT(encaissements.filter(({ document: f }) => deLAnnee(f.docDate)))
+
   let monthlyEncaissements = 0
   let monthlyCount = 0
-  if (hasBookings) {
+  if (parRendezVous) {
     const monthlyBk = completedBookings.filter(b => {
       if (!b.booking_date) return false
-      const bd = new Date(b.booking_date)
+      const bd = lireDateLocale(b.booking_date)
       return bd.getMonth() === currentMonth && bd.getFullYear() === currentYear
     })
-    monthlyEncaissements = monthlyBk.reduce((s, b) => s + (b.price_ttc || 0), 0)
+    monthlyEncaissements = monthlyBk.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
     monthlyCount = monthlyBk.length
   } else {
-    const monthlyFac = paidFactures.filter(f => {
+    const monthlyFac = encaissements.filter(({ document: f }) => {
       if (!f.docDate) return false
-      const fd = new Date(f.docDate)
+      const fd = lireDateLocale(f.docDate)
       return fd.getMonth() === currentMonth && fd.getFullYear() === currentYear
     })
-    monthlyEncaissements = monthlyFac.reduce((s, f) => s + docRevenueHT(f), 0)
+    monthlyEncaissements = totalHT(monthlyFac)
     monthlyCount = monthlyFac.length
   }
 
-  const totalBilled = hasBookings
-    ? bookings.reduce((s, b) => s + (b.price_ttc || 0), 0)
+  const totalBilled = parRendezVous
+    ? bookings.filter(b => b.status !== 'cancelled').reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0)
     : factures.reduce((s, f) => s + docRevenueHT(f), 0)
-  const totalPaid = hasBookings ? totalRevenue : paidFactures.reduce((s, f) => s + docRevenueHT(f), 0)
+  const totalPaid = parRendezVous ? totalRevenue : totalHT(encaissements)
   const recouvrementPct = totalBilled > 0 ? Math.round((totalPaid / totalBilled) * 100) : 100
 
-  // Recent encaissements — from bookings or factures
+  // Recent encaissements — from factures, or bookings when there is none
   type EncRow = { date: string; client: string; chantier: string; amount: number }
   const recentRows: EncRow[] = []
-  if (hasBookings) {
+  if (parRendezVous) {
     completedBookings.filter(b => b.price_ttc && b.price_ttc > 0)
       .sort((a, b) => new Date(b.booking_date || '').getTime() - new Date(a.booking_date || '').getTime())
       .slice(0, 10)
-      .forEach(b => recentRows.push({ date: b.booking_date || '', client: b.client_name || b.client_email || (locale === 'pt' ? 'Cliente' : 'Client'), chantier: b.services?.name || (locale === 'pt' ? 'Serviço' : 'Service'), amount: b.price_ttc || 0 }))
+      .forEach(b => recentRows.push({ date: b.booking_date || '', client: b.client_name || b.client_email || (locale === 'pt' ? 'Cliente' : 'Client'), chantier: b.services?.name || (locale === 'pt' ? 'Serviço' : 'Service'), amount: recetteHorsTaxe(b, artisan) }))
   } else {
     // Une facture n'est un encaissement qu'une fois PAYÉE, comme une réservation terminée ci-dessus : émise non
     // payée ou annulée, elle n'y figure pas.
@@ -843,17 +751,19 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
     // tableau était VIDE — il lisait une clé que rien n'écrit — et le réveiller tel quel y aurait affiché toutes
     // ses factures, l'annulée et l'émise non payée comprises, en vert et précédées d'un « + », comme de l'argent
     // encaissé. Il n'y avait donc aucun comportement à préserver, seulement un affichage faux à ne pas créer.
-    const encaissees = paidFactures
-    encaissees.sort((a, b) => new Date(b.docDate || '').getTime() - new Date(a.docDate || '').getTime())
+    //
+    // Une facture réglée par des acomptes émis sur elle : chaque acompte payé est une ligne, et la facture n'en est
+    // une que pour son reste (aucune si ses acomptes la couvrent).
+    const encaissees = [...encaissements]
+    encaissees.sort((a, b) => new Date(b.document.docDate || '').getTime() - new Date(a.document.docDate || '').getTime())
       .slice(0, 10)
-      .forEach(f => recentRows.push({ date: f.docDate || '', client: f.clientName || (locale === 'pt' ? 'Cliente' : 'Client'), chantier: f.docTitle || (locale === 'pt' ? 'Fatura' : 'Facture'), amount: docRevenueHT(f) }))
+      .forEach(({ document: f, montantHT }) => recentRows.push({ date: f.docDate || '', client: f.clientName || (locale === 'pt' ? 'Cliente' : 'Client'), chantier: f.docTitle || (locale === 'pt' ? 'Fatura' : 'Facture'), amount: montantHT }))
   }
 
   const dateLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
 
   return (
     <div className="v5-fade">
-      <PilotageBanner />
       <div className="v5-pg-t"><h1>{t('proDash.stats.revenusTitle')}</h1><p>{t('proDash.stats.revenusSubtitle')}</p></div>
 
       {/* 4 KPIs */}
@@ -871,7 +781,7 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
         <div className="v5-kpi">
           <div className="v5-kpi-l">{t('proDash.stats.facturesEnAttente')}</div>
           <div className="v5-kpi-v">{formatPrice(pendingAmount, locale)}</div>
-          <div className="v5-kpi-s">{hasBookings ? pendingBookings.length : pendingFactures.length} {(hasBookings ? pendingBookings.length : pendingFactures.length) > 1 ? t('proDash.stats.factures') : t('proDash.stats.facture')}</div>
+          <div className="v5-kpi-s">{nombreEnAttente} {nombreEnAttente > 1 ? t('proDash.stats.factures') : t('proDash.stats.facture')}</div>
         </div>
         <div className="v5-kpi">
           <div className="v5-kpi-l">{t('proDash.stats.recouvrement')}</div>
@@ -895,14 +805,14 @@ function RevenusV5({ bookings, completedBookings, pendingBookings, totalRevenue,
           <tbody>
             {recentRows.length > 0 ? recentRows.map((r, i) => (
               <tr key={`v5-enc-${i}`}>
-                <td>{r.date ? new Date(r.date).toLocaleDateString(dateLocale, { day: 'numeric', month: 'long' }) : '-'}</td>
+                <td>{r.date ? lireDateLocale(r.date).toLocaleDateString(dateLocale, { day: 'numeric', month: 'long' }) : '-'}</td>
                 <td>{r.client}</td>
                 <td>{r.chantier}</td>
-                <td style={{ fontWeight: 600, color: '#2E7D32' }}>+{formatPrice(r.amount, locale)}</td>
+                <td style={{ fontWeight: 600, color: 'var(--tv-green, #2E7D32)' }}>+{formatPrice(r.amount, locale)}</td>
               </tr>
             )) : (
               <tr>
-                <td colSpan={4} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>
+                <td className="etat-vide etat-vide-t" colSpan={4} style={{ textAlign: 'center', padding: '2rem', color: '#999' }}>
                   {t('proDash.home.aucuneActivite')}
                 </td>
               </tr>

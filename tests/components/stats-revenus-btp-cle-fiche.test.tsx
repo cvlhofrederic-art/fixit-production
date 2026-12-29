@@ -131,7 +131,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(MAINTENANT)
   localStorage.clear()
-  // Bandeau de pilotage : /api/btp indisponible dans le test, le bandeau ne s'affiche pas.
+  // Aucun appel réseau attendu (le bandeau « Pilotage » qui lisait /api/btp est retiré) : fetch répond 500 s'il l'est.
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })))
 })
 afterEach(() => {
@@ -144,11 +144,11 @@ afterEach(() => {
 })
 
 describe('Statistiques BTP — documents et dépenses lus sous l\'identifiant de la fiche', () => {
-  it('chiffre d\'affaires des factures payées, factures émises et devis de la société', () => {
+  it('chiffre d\'affaires facturé (payé ou non), factures émises et devis de la société', () => {
     ranger(ARTISAN.id)
     const { container } = monter('stats')
     const [ca, chantiers, taux] = indicateurs(container)
-    expect(ca).toBe(formatPrice(1200, 'fr'))
+    expect(ca).toBe(formatPrice(2000, 'fr'))
     // Facture payée + facture émise (statut de la base).
     expect(screen.getByText('2 factures émises')).toBeInTheDocument()
     expect(screen.getByText('1 devis au total')).toBeInTheDocument()
@@ -195,7 +195,7 @@ describe('Salarié invité — les chiffres viennent de la liste du tableau de b
     // Rien rangé : son navigateur ne porte aucun document de la société.
     const { container } = monter('stats', 'pro_societe', [FACTURE_PAYEE, FACTURE_EMISE, DEVIS_SIGNE])
     const [ca, , taux] = indicateurs(container)
-    expect(ca).toBe(formatPrice(1200, 'fr'))
+    expect(ca).toBe(formatPrice(2000, 'fr'))
     expect(screen.getByText('2 factures émises')).toBeInTheDocument()
     expect(screen.getByText('1 devis au total')).toBeInTheDocument()
     expect(taux).toBe('100%')
@@ -233,7 +233,7 @@ describe('Salarié invité — les chiffres viennent de la liste du tableau de b
   it('liste vide : le stockage est lu, comme avant (un écran monté avant la réponse du serveur)', () => {
     ranger(ARTISAN.id)
     const { container } = monter('stats', 'pro_societe', [])
-    expect(indicateurs(container)[0]).toBe(formatPrice(1200, 'fr'))
+    expect(indicateurs(container)[0]).toBe(formatPrice(2000, 'fr'))
   })
 })
 
@@ -371,7 +371,7 @@ describe('Artisan — lit sa fiche, garde sa source et ses règles de statut', (
   it('lit les documents rangés sous l\'identifiant de sa fiche', () => {
     ranger(ARTISAN.id)
     const { container } = monter('stats', 'artisan')
-    expect(indicateurs(container)[0]).toBe(formatPrice(1200, 'fr'))
+    expect(indicateurs(container)[0]).toBe(formatPrice(2000, 'fr'))
   })
 
   it('ne lit RIEN sous l\'identifiant du compte', () => {
@@ -422,5 +422,18 @@ describe('Artisan — lit sa fiche, garde sa source et ses règles de statut', (
     ranger(ARTISAN.id, [FACTURE_PAYEE, FACTURE_EMISE, FACTURE_ANNULEE])
     const { container } = monter('revenus', 'artisan')
     expect(clientsEncaisses(container)).toEqual(['SCI Les Tilleuls'])
+  })
+})
+
+describe('Bandeau « Pilotage » retiré (décision du 06/12/2026)', () => {
+  it('ni Statistiques ni Revenus n’appellent /api/btp sans jeton, pour une société comme pour un artisan', async () => {
+    const pages = [['stats', 'pro_societe'], ['revenus', 'pro_societe'], ['stats', 'artisan'], ['revenus', 'artisan']] as const
+    for (const [page, role] of pages) {
+      monter(page, role)
+      cleanup()
+    }
+    await Promise.resolve()
+    const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url))
+    expect(urls.filter(u => u.includes('/api/btp'))).toEqual([])
   })
 })

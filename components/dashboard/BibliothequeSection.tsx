@@ -276,7 +276,7 @@ export default function BibliothequeSection({ artisan, orgRole = 'artisan', navi
             <tbody>
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: '1.5rem', color: '#999' }}>
+                  <td className="etat-vide etat-vide-t" colSpan={8} style={{ textAlign: 'center', padding: '1.5rem', color: '#999' }}>
                     {t('proDash.bibliotheque.aucunElement')}
                   </td>
                 </tr>
@@ -308,7 +308,7 @@ export default function BibliothequeSection({ artisan, orgRole = 'artisan', navi
           </table>
         </div>
 
-        <div style={{ fontSize: 11, color: '#999', marginTop: 6 }}>
+        <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #999)', marginTop: 6 }}>
           {filtered.length} {t('proDash.bibliotheque.elementsAffiches')}
           {filtered.length > 0 && (isPt
             ? ` · ${t('proDash.bibliotheque.coutTotal')}: ${fmt(totalRevient)}`
@@ -359,7 +359,7 @@ export default function BibliothequeSection({ artisan, orgRole = 'artisan', navi
                     <input type="number" step="1" min="0" value={form.marge || ''} onChange={e => setForm(f => ({ ...f, marge: parseFloat(e.target.value) || 0 }))} className="v22-form-input" />
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', background: '#FAFAFA', borderRadius: 4, border: '1px solid #E8E8E8' }}>
+                <div className="encadre-doux" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', background: 'var(--tv-bg, #FAFAFA)', borderRadius: 4, border: '1px solid #E8E8E8' }}>
                   <span style={{ fontSize: 12, fontWeight: 500 }}>{t('proDash.bibliotheque.prixVenteHT')}</span>
                   <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{fmt(prixClient(form.rev, form.marge))}</span>
                 </div>
@@ -404,7 +404,7 @@ export default function BibliothequeSection({ artisan, orgRole = 'artisan', navi
           <button
             onClick={openCreate}
             className="px-3 py-1.5 text-sm font-medium text-black rounded whitespace-nowrap"
-            style={{ background: tv.primary, borderRadius: 4 }}
+            style={{ background: tv.primaryFill, borderRadius: 4 }}
           >
             {isSociete ? `+ ${t('proDash.bibliotheque.nouveauPoste')}` : `+ ${t('proDash.bibliotheque.nouvelOuvrage')}`}
           </button>
@@ -438,8 +438,8 @@ export default function BibliothequeSection({ artisan, orgRole = 'artisan', navi
               onClick={() => setCorpsFilter(c)}
               className="px-2.5 py-1 text-xs rounded-full border transition-colors"
               style={{
-                borderColor: corpsFilter === c ? tv.primary : tv.border,
-                backgroundColor: corpsFilter === c ? tv.primary : 'transparent',
+                borderColor: corpsFilter === c ? tv.primaryFill : tv.border,
+                backgroundColor: corpsFilter === c ? tv.primaryFill : 'transparent',
                 color: corpsFilter === c ? '#000' : tv.textMuted,
                 fontWeight: corpsFilter === c ? 600 : 400,
               }}

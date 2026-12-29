@@ -1,118 +1,22 @@
-import { NextResponse, type NextRequest } from 'next/server'
-import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
-import { getSecret } from '@/lib/env'
-import { GROQ_API_URL, GROQ_MODEL_PRIMARY } from '@/lib/constants'
-import { parametresRaisonnement } from '@/lib/ai/raisonnement'
+// POST /api/syndic/chatbot-whatsapp — DÉSACTIVÉE (constat du 01/12/2026) : réponse 410 fixe.
+//
+// La route répondait à tout appelant : aucun contrôle d'identité, seule une limite de 20 requêtes par minute et par
+// adresse IP, et le middleware laisse passer une requête sans en-tête Origin (un script). L'appelant écrivait aussi les
+// consignes du modèle (base de connaissances et contexte de l'immeuble lus dans le corps, sans taille bornée) : un
+// relais d'IA ouvert sur la clé Groq commune aux agents artisan et BTP, dont il pouvait épuiser le quota.
+// Aucun écran ne l'appelle : ModChatbot (Syndic v54) est une maquette statique, sans appel réseau, et
+// ChatbotWhatsAppSection n'est importé nulle part.
+//
+// La rouvrir demande un contrôle de l'appelant AVANT la lecture du corps et tout appel d'IA : session syndic
+// (getAuthUser + isSyndicRole, lib/auth-helpers) pour un essai depuis le tableau de bord, ou signature du fournisseur
+// WhatsApp (webhook, avec son propre format de message), plus des tailles bornées (Zod). L'ancien code est dans
+// l'historique git de ce fichier. Garde : tests/api/syndic-chatbot-whatsapp-desactive.test.ts.
+// Le corps n'est pas lu, rien n'est appelé, rien n'est journalisé (les relevés de Cloudflare comptent les appels).
+// Gestionnaire synchrone (Sonar S7503 : pas d'`async` sans `await`) : scripts/generate-api-docs.ts ne lit que les
+// gestionnaires `async`, la ligne de docs/api-reference.md est donc tenue à la main.
 
-const GROQ_URL = GROQ_API_URL
+import { NextResponse } from 'next/server'
 
-export async function POST(request: NextRequest) {
-  try {
-    const GROQ_API_KEY = await getSecret('GROQ_API_KEY')
-    const ip = getClientIP(request)
-    if (!(await checkRateLimit(`whatsapp_${ip}`, 20, 60_000))) return rateLimitResponse()
-
-    const { message, conversationHistory, knowledgeBase, buildingContext } = await request.json()
-
-    if (!message || typeof message !== 'string') {
-      return NextResponse.json({ error: 'Message required' }, { status: 400 })
-    }
-
-    if (!GROQ_API_KEY) {
-      return NextResponse.json({
-        reply: 'Obrigado pela sua mensagem. Um gestor irá responder em breve.',
-        intent: 'other' as const,
-        confidence: 0.5,
-        shouldCreateIncident: false,
-      })
-    }
-
-    const systemPrompt = `You are a helpful AI chatbot assistant for a condominium (copropriété) in Portugal.
-You respond in European Portuguese. You help residents with:
-- Reporting incidents (water leaks, electrical issues, elevator problems, etc.)
-- Payment questions (quotas, fund reserves, receipts)
-- General information (AG dates, regulation rules, contact info)
-- Complaints (noise, parking, common areas)
-
-IMPORTANT RULES:
-- Always respond in European Portuguese
-- Be concise but helpful (max 3-4 sentences)
-- If the resident reports a physical problem (leak, broken equipment, etc.), set shouldCreateIncident to true
-- If you're not confident about the answer, set confidence below 0.6
-
-Available knowledge base:
-${(knowledgeBase || []).map((k: { question: string; answer: string }) => `Q: ${k.question}\nA: ${k.answer}`).join('\n\n')}
-
-Building context: ${buildingContext || 'No specific building context available'}
-
-Respond in JSON format:
-{
-  "reply": "your response in Portuguese",
-  "intent": "incident|payment|info|complaint|ag|other",
-  "confidence": 0.0-1.0,
-  "shouldCreateIncident": true/false,
-  "suggestedIncidentTitle": "title if incident"
-}`
-
-    const messages = [
-      { role: 'system', content: systemPrompt },
-      ...(conversationHistory || []).map((m: { sender: string; content: string }) => ({
-        role: m.sender === 'resident' ? 'user' : 'assistant',
-        content: m.content,
-      })),
-      { role: 'user', content: message },
-    ]
-
-    const groqResponse = await fetch(GROQ_URL, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${GROQ_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: GROQ_MODEL_PRIMARY,
-        messages,
-        temperature: 0.3,
-        // gpt-oss raisonne avant de répondre : budget majoré et effort `low` (lib/ai/raisonnement.ts)
-        ...parametresRaisonnement(GROQ_MODEL_PRIMARY, 500),
-        response_format: { type: 'json_object' },
-      }),
-    })
-
-    if (!groqResponse.ok) {
-      return NextResponse.json({
-        reply: 'Obrigado pela sua mensagem. Um gestor irá responder em breve.',
-        intent: 'other',
-        confidence: 0.5,
-        shouldCreateIncident: false,
-      })
-    }
-
-    const data = await groqResponse.json()
-    const content = data.choices?.[0]?.message?.content || '{}'
-
-    try {
-      const parsed = JSON.parse(content)
-      return NextResponse.json({
-        reply: parsed.reply || 'Obrigado pela sua mensagem.',
-        intent: parsed.intent || 'other',
-        confidence: parsed.confidence || 0.5,
-        shouldCreateIncident: parsed.shouldCreateIncident || false,
-        suggestedIncidentTitle: parsed.suggestedIncidentTitle || null,
-      })
-    } catch {
-      return NextResponse.json({
-        reply: content,
-        intent: 'other',
-        confidence: 0.5,
-        shouldCreateIncident: false,
-      })
-    }
-  } catch (error) {
-    console.error('[chatbot-whatsapp] Error:', error)
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    )
-  }
+export function POST(): NextResponse {
+  return NextResponse.json({ error: 'Service indisponible' }, { status: 410 })
 }

@@ -413,3 +413,32 @@ describe('volume : limite par minute conservée, plafond par compte et par 24 he
     expect(h.envois).toHaveLength(0)
   })
 })
+
+// Document portugais (04/12/2026, « Fait au mieux méthode pro ») : le formulaire envoie la langue du PDF joint ; l'objet
+// et le message sont alors en portugais. Sans langue, ou « fr » : le message français d'avant.
+describe('langue du document joint', () => {
+  it('orçamento portugais : objet et message en PT-PT', async () => {
+    const res = await envoyer(corpsFormulaire({ langue: 'pt', docNumber: 'ORC-2026-004' }))
+    expect(res.status).toBe(200)
+    expect(envoi().subject).toBe('Orçamento ORC-2026-004 — Plomberie Martin')
+    expect(envoi().html).toContain('<p>Caro(a) Paul Petit,</p>')
+    expect(envoi().html).toContain('Segue em anexo o seu orçamento n.º ORC-2026-004 — Remplacement du chauffe-eau, no valor de 1 234,50 € TTC.')
+    expect(envoi().html).toContain('<p>Com os melhores cumprimentos,<br>Plomberie Martin<br>06 00 00 00 00</p>')
+    expect(envoi().html).not.toContain('Bonjour')
+  })
+
+  it('fatura portugaise : objet « Fatura … »', async () => {
+    await envoyer(corpsFormulaire({ langue: 'pt', docType: 'facture', docNumber: 'FT-2026-002' }))
+    expect(envoi().subject).toBe('Fatura FT-2026-002 — Plomberie Martin')
+    expect(envoi().html).toContain('Segue em anexo a sua fatura n.º FT-2026-002')
+  })
+
+  it('« fr » explicite : message français d\'avant ; langue inconnue : 400', async () => {
+    await envoyer(corpsFormulaire({ langue: 'fr' }))
+    expect(envoi().subject).toBe('Devis DEV-2026-012 — Plomberie Martin')
+    expect(envoi().html).toContain('<p>Bonjour Paul Petit,</p>')
+    const refus = await envoyer(corpsFormulaire({ langue: 'es' }))
+    expect(refus.status).toBe(400)
+    expect(refus.json.error).toBe('Langue du document inconnue : français (fr) ou portugais (pt).')
+  })
+})

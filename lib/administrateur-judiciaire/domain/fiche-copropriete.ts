@@ -36,6 +36,10 @@ export interface FicheCopropriete {
   /** Type de mandat (« Syndic judiciaire (art. 46) »…) ; vide : la fiche affiche le fondement du mandat. */
   typeMandat: string
   mandant: string
+  /**
+   * Gardé dans la base, plus affiché : la fiche « Détails » montre le statut du mandat (décision du 07/12/2026,
+   * #960 · c4 A).
+   */
   statutGestion: 'En gestion' | 'Sorti'
   dateEffet: string | null
   immatriculation: string

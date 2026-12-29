@@ -3,54 +3,21 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { signalerPlafondsAtteints } from '@/lib/hooks/use-btp-data'
-import {
-  LIBELLES_POSTES_DEPENSE, POSTES_DEPENSE, additionnerRepartitions, repartitionDepenses, type DepenseObra,
-  type PosteDepense, type RepartitionDepenses,
-} from '@/lib/btp/rentabilite-obra'
+import { lignesParObra, type PeriodeCompta } from '@/lib/btp/depenses-par-obra'
+import { LIBELLES_POSTES_DEPENSE, POSTES_DEPENSE, additionnerRepartitions, type DepenseObra, type PosteDepense } from '@/lib/btp/rentabilite-obra'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // DÉPENSES PAR OBRA — écran Contabilidade d'une société BTP (components/dashboard/ComptabiliteSection.tsx, branche
 // pro_societe seulement), demande de Frédéric du 29/11/2026 : « despesas Gasolina, despesas materiais et portagens…
 // comme ça on peut voir exactement où on a dépensé quoi par chantier ».
 // Lecture seule : les dépenses se saisissent dans la fiche de chaque obra (Obras, components/dashboard/btp/
-// DepensesObraEditeur.tsx) et sont enregistrées hors IVA récupérable (depenses_btp). Elles ne sont PAS ajoutées aux
+// DepensesObraEditeur.tsx) et sont enregistrées hors IVA récupérable (depenses_btp) ; les contas rattachées à une obra
+// s'y ajoutent à la lecture, hors IVA récupérable elles aussi (lib/btp/contas-obra.ts, 06/12/2026). Elles ne sont PAS ajoutées aux
 // charges de cet écran, qui a sa propre liste (stockage du navigateur) : les compter deux fois fausserait le résultat.
 // Seules les dépenses rattachées à une obra figurent ici : les autres (frais généraux repris de cette même liste du
 // navigateur, dépenses d'une obra supprimée) apparaîtraient deux fois sur l'onglet, sous un « s/ IVA » qu'elles n'ont
 // pas forcément (relecture adverse du 29/11/2026).
 // ═══════════════════════════════════════════════════════════════════════════════
-
-/** Période affichée par l'écran Contabilidade : une année, et un mois (0-11) ou un trimestre (0-3) s'il en a choisi un. */
-export interface PeriodeCompta { annee: number; mois?: number; trimestre?: number }
-
-/** Jour « AAAA-MM-JJ » de la période (lu tel quel, sans fuseau horaire). */
-export function dansLaPeriode(jour: string | null | undefined, p: PeriodeCompta): boolean {
-  if (!jour || !/^\d{4}-\d{2}-\d{2}/.test(jour)) return false
-  if (Number(jour.slice(0, 4)) !== p.annee) return false
-  const mois = Number(jour.slice(5, 7)) - 1
-  if (p.mois !== undefined) return mois === p.mois
-  if (p.trimestre !== undefined) return Math.floor(mois / 3) === p.trimestre
-  return true
-}
-
-/** Une ligne du tableau : une obra et la répartition de ses dépenses de la période. */
-export interface LigneObra { cle: string; titre: string; postes: RepartitionDepenses }
-
-/** Dépenses de la période rattachées à une obra, regroupées par obra, la plus dépensière d'abord. */
-export function lignesParObra(depenses: readonly DepenseObra[], titres: ReadonlyMap<string, string>, periode: PeriodeCompta): LigneObra[] {
-  const parObra = new Map<string, DepenseObra[]>()
-  for (const d of depenses) {
-    const cle = d.chantier_id || d.chantierId
-    if (!cle || !dansLaPeriode(d.date, periode)) continue
-    const liste = parObra.get(cle)
-    if (liste) liste.push(d)
-    else parObra.set(cle, [d])
-  }
-  return [...parObra.entries()]
-    .map(([cle, liste]) => ({ cle, titre: titres.get(cle) ?? '—', postes: repartitionDepenses(liste) }))
-    .filter(l => l.postes.total !== 0)
-    .sort((a, b) => b.postes.total - a.postes.total)
-}
 
 /** Titres des obras d'une liste de lignes (id, ou chantier_id pour la vue de rentabilité). */
 function titresDe(lignes: unknown, cleId: 'id' | 'chantier_id'): Array<[string, string]> {
@@ -134,10 +101,10 @@ export function DepensesParObra({ isPt, periode, onOuvrirObras }: Readonly<Props
   return (
     <div className="v5-card" style={{ marginBottom: '1rem' }}>
       <div className="v5-st" id="depenses-par-obra-titre">{isPt ? 'Despesas por obra (s/ IVA)' : 'Dépenses par chantier (HT)'}</div>
-      <div style={{ fontSize: 11, color: '#666', marginBottom: 8 }}>
+      <div className="aide-champ" style={{ fontSize: 11, color: 'var(--tv-text-mid, #666)', marginBottom: 8 }}>
         {isPt
-          ? 'Registadas na ficha de cada obra (Obras), sem o IVA dedutível. Não entram nos totais desta página.'
-          : 'Saisies dans la fiche de chaque chantier (Obras), hors TVA récupérable. Elles ne comptent pas dans les totaux de cette page.'}
+          ? 'Registadas na ficha de cada obra (Obras), com as contas da equipa ligadas a uma obra, sem o IVA dedutível. Não entram nos totais desta página.'
+          : 'Saisies dans la fiche de chaque chantier (Obras), avec les notes de frais de l’équipe rattachées à un chantier, hors TVA récupérable. Elles ne comptent pas dans les totaux de cette page.'}
         {boutonObras && (
           <>
             {' '}
@@ -147,12 +114,12 @@ export function DepensesParObra({ isPt, periode, onOuvrirObras }: Readonly<Props
       </div>
       {etat.phase === 'chargement' && <div style={{ fontSize: 12, color: '#999' }}>{isPt ? 'A carregar…' : 'Chargement…'}</div>}
       {etat.phase === 'echec' && (
-        <div style={{ fontSize: 12, color: '#C62828' }}>
+        <div style={{ fontSize: 12, color: 'var(--tv-red, #C62828)' }}>
           {isPt ? 'Não foi possível carregar as despesas das obras. Tente novamente dentro de momentos.' : 'Les dépenses des chantiers n’ont pas pu être chargées. Réessayez dans un instant.'}
         </div>
       )}
       {etat.phase === 'pret' && lignes.length === 0 && (
-        <div style={{ fontSize: 12, color: '#999' }}>{isPt ? 'Nenhuma despesa de obra neste período.' : 'Aucune dépense de chantier sur cette période.'}</div>
+        <div className="vide-court" style={{ fontSize: 12, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Nenhuma despesa de obra neste período.' : 'Aucune dépense de chantier sur cette période.'}</div>
       )}
       {lignes.length > 0 && (
         <div style={{ overflowX: 'auto' }}>

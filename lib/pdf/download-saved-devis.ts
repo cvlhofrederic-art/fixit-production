@@ -14,6 +14,8 @@
 import type { Locale } from '@/lib/i18n/config'
 import type { ProductLine, DevisAcompte, CustomTable, FraisAnnexeItem } from '@/lib/devis-types'
 import { supabase } from '@/lib/supabase'
+import { chargerRibProfil, type GenreDocument, type RibProfil } from '@/lib/rib-profil'
+import { dateDuDocument } from '@/lib/documents/date-facture'
 import { generateDevisPdfV3 } from '@/lib/pdf/devis-pdf-v3'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import { buildV2Input, type BuildV2InputParams } from '@/lib/pdf/build-v2-input'
@@ -29,6 +31,7 @@ import { dadosCertificacaoPdf, faturaInvoiceXpressDoDocumento } from '@/lib/invo
 import { completarQrInvoiceXpress } from '@/lib/invoicexpress/navegador'
 import { champsDocumentBtp } from '@/lib/devis-btp-libelles'
 import { renduComplet } from '@/lib/version-rendu'
+import { dateDuJourLocale } from '@/lib/documents/date-paiement'
 import { lignesDocumentArtisan, ventilationTvaDocumentArtisan } from '@/lib/totaux-artisan'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { traducteurPour } from '@/lib/i18n/context'
@@ -198,6 +201,12 @@ async function fetchFreshArtisanData(
 // ─── V2 path — design compact Vitfix Pro (identique à l'Aperçu) ────────────
 // `enregistrerBrut` : présent quand l'habillage PDF/A-3 a échoué ; le bouton de la ligne enregistre alors le PDF
 // brut par jsPDF (pdf.save), comme avant le téléchargement groupé.
+/** Titre des propriétés d'un PDF artisan portugais : « Orçamento », « Fatura », « Nota de crédito ». */
+function motTitrePt(doc: SavedDevis): string {
+  if (doc.docType !== 'facture') return 'Orçamento'
+  return doc.factureSubType === 'avoir' ? 'Nota de crédito' : 'Fatura'
+}
+
 async function produireFichierV2(
   doc: SavedDevis,
   ctx: DownloadContext,
@@ -310,7 +319,7 @@ async function produireFichierV2(
     // Henrri/EBP/Pennylane/Sage. Une facture déjà émise (sentAt présent) garde
     // sa date historique pour l'archivage probant (arrêté 22 mars 2017).
     docDate: (() => {
-      const today = new Date().toISOString().split('T')[0]
+      const today = dateDuJourLocale()
       const sentAt = (doc as { sentAt?: string }).sentAt
       if (doc.docType === 'facture' && !sentAt) return today
       return doc.docDate || today
@@ -362,6 +371,15 @@ async function produireFichierV2(
 
     // Flags
     isHorsEtablissement: doc.isHorsEtablissement ?? (doc.clientType === 'particulier'),
+
+    // Langue du document (04/12/2026) : celle de la fiche de l'artisan (pays de son activité, donc de ses mentions
+    // légales), à défaut celle de l'écran, comme le PDF BTP et la numérotation. Avant : toujours en français.
+    locale: langueDocumentsBtp(artisan, ctx.locale),
+    // Statut juridique, capital et immatriculation enregistrés avec le document (04/12/2026) : une société imprime sa
+    // mention, comme le formulaire et son Aperçu.
+    companyStatus: doc.companyStatus,
+    companyCapital: doc.companyCapital,
+    companyRCS: doc.companyRCS,
   })
 
   const { generateDevisPdfV2 } = await import('@/lib/pdf/devis-generator-v2')
@@ -377,9 +395,11 @@ async function produireFichierV2(
     ])
     const pdfArrayBuffer = pdf.output('arraybuffer') as ArrayBuffer
     const pdfBytes = new Uint8Array(pdfArrayBuffer)
-    const docTitle = doc.docType === 'facture'
-      ? `Facture ${doc.docNumber || ''}`
-      : `Devis ${doc.docNumber || ''}`
+    // Titre des propriétés du fichier, dans la langue du PDF (04/12/2026).
+    const motTitre = input.locale === 'pt'
+      ? motTitrePt(doc)
+      : (doc.docType === 'facture' ? 'Facture' : 'Devis')
+    const docTitle = `${motTitre} ${doc.docNumber || ''}`
     const wrapped = await wrapAsPdfA3(pdfBytes, {
       title: docTitle.trim(),
       author: input.artisan.nom,
@@ -416,8 +436,25 @@ async function downloadWithV2(doc: SavedDevis, ctx: DownloadContext): Promise<vo
 }
 
 // ─── V3 path — design BTP (inchangé, utilisé uniquement par pro_societe) ───
-// `action` : 'download' (bouton de la liste) ou 'fichier' (téléchargement groupé : rien n'est téléchargé ici,
-// le fichier final — Factur-X compris — est rendu à l'appelant).
+// `action` : 'download' (bouton de la liste), 'preview' (clic sur une facture émise, design final) ou 'fichier'
+// (téléchargement groupé : rien n'est téléchargé ici, le fichier final — Factur-X compris — est rendu à l'appelant).
+// RIB du profil lu une fois par téléchargement : chaque écran crée son contexte au clic, et les PDF d'un même lot
+// (téléchargement groupé) partagent le leur. Un lot d'anciens documents ne relit donc pas le RIB à chaque PDF.
+// Devis et factures à part : Mon profil peut masquer le RIB sur les uns et pas sur les autres.
+const ribParTelechargement: Record<GenreDocument, WeakMap<DownloadContext, Promise<RibProfil | null>>> = {
+  devis: new WeakMap(), facture: new WeakMap(),
+}
+
+function ribDuProfil(ctx: DownloadContext, genre: GenreDocument): Promise<RibProfil | null> {
+  const lus = ribParTelechargement[genre]
+  let rib = lus.get(ctx)
+  if (!rib) {
+    rib = chargerRibProfil(genre)
+    lus.set(ctx, rib)
+  }
+  return rib
+}
+
 async function genererAvecV3(
   doc: SavedDevis,
   ctx: DownloadContext,
@@ -445,20 +482,21 @@ async function genererAvecV3(
     try {
       const { data } = await supabase
         .from('profiles_artisan')
-        .select('paiement_modes, categories, type_activite, siret, company_address, rcs_number, share_capital, tva_intra, ape_code, legal_form, insurance_name, insurance_number, insurance_type, insurance_coverage, mediator_name, mediator_url, language')
+        .select('categories, type_activite, siret, company_address, rcs_number, share_capital, tva_intra, ape_code, legal_form, insurance_name, insurance_number, insurance_type, insurance_coverage, mediator_name, mediator_url, language')
         .eq('id', artisan.id)
         .single()
       if (data) {
         fiche = data as typeof fiche
         ficheLue = true
       }
-      const modes = (data?.paiement_modes as Array<{ type?: string; iban?: string; bic?: string; actif?: boolean }>) || []
-      const virement = modes.find(
-        (m) => m.type === 'virement' && m.actif !== false && (m.iban || '').trim().length > 0,
-      )
-      if (virement && !resolvedIban) {
-        resolvedIban = (virement.iban || '').trim()
-        resolvedBic = (virement.bic || '').trim()
+      // RIB : jamais lu dans la fiche, dont les moyens de paiement sont refusés aux comptes connectés. Même source que
+      // le formulaire BTP (/api/artisan-payment-info), qui contrôle le droit d'un salarié sur ceux de sa société.
+      if (!resolvedIban) {
+        const rib = await ribDuProfil(ctx, !doc.docType || doc.docType === 'devis' ? 'devis' : 'facture')
+        if (rib) {
+          resolvedIban = rib.iban
+          resolvedBic = rib.bic
+        }
       }
       if (Array.isArray(data?.categories)) artisanCategories = data.categories as string[]
       if (typeof data?.type_activite === 'string') artisanTypeActivite = data.type_activite as string
@@ -553,14 +591,9 @@ async function genererAvecV3(
     // Antidatage interdit (art. 1737-II CGI, pénalité jusqu'à 50 %) : pour une
     // facture brouillon, la date d'émission au PDF est la date de génération
     // (today). Aligné art. 289 CGI + pratique Henrri/EBP/Pennylane/Sage.
-    // Une facture déjà émise (sentAt) garde sa date historique (arrêté
+    // Une facture déjà émise garde sa date historique (arrêté
     // 22 mars 2017 — archivage probant).
-    docDate: (() => {
-      const today = new Date().toISOString().split('T')[0]
-      const sentAt = (doc as { sentAt?: string }).sentAt
-      if (doc.docType === 'facture' && !sentAt) return today
-      return doc.docDate || today
-    })(),
+    docDate: dateDuDocument(doc, dateDuJourLocale()),
     docValidity: doc.docValidity || 30,
     // prestationDate : si vide → reste vide → V3 affiche « À convenir ».
     // Avant : fallback sur doc.docDate (date du jour) → PDF affichait à tort
@@ -688,12 +721,9 @@ export async function downloadSavedDevis(doc: SavedDevis, ctx: DownloadContext):
   return downloadWithV2(doc, ctx)
 }
 
-/**
- * PDF BTP (V3) d'un document ENREGISTRÉ, téléchargé ou ouvert en aperçu. Sert au formulaire BTP pour une fatura
- * certifiée par InvoiceXpress : figée, elle s'imprime telle qu'émise, jamais depuis l'écran, qui reste modifiable.
- */
-export async function rendreDocumentEnregistreV3(doc: SavedDevis, ctx: DownloadContext, action: 'download' | 'preview'): Promise<void> {
-  await genererAvecV3(doc, { ...ctx, useBtpDesign: true }, action)
+/** Même PDF que `downloadSavedDevis`, ouvert dans un nouvel onglet ; téléchargé si le navigateur le refuse. Société BTP seulement. */
+export async function apercuSavedDevis(doc: SavedDevis, ctx: DownloadContext): Promise<void> {
+  await genererAvecV3(doc, ctx, 'preview')
 }
 
 /** Même PDF que `downloadSavedDevis`, rendu à l'appelant au lieu d'être téléchargé. */

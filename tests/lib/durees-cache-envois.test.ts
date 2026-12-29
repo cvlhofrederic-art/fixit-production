@@ -19,10 +19,15 @@ const CONSTANTES: Readonly<Record<string, string>> = { DUREE_CACHE_DEPOT, DUREE_
 /** Envois des fichiers d'un compte : un nouvel envoi hors de app/api/syndic/ doit se classer ici. */
 const ENVOIS_ATTENDUS = [
   'app/api/artisan-photos/route.ts',
+  // Documents d'obra pour l'équipe (18/12/2026), déposés depuis l'écran Obras.
+  'app/api/btp/documents-obra/route.ts',
+  'app/api/btp/documents-salaries/route.ts',
   'app/api/pro/register/finalize-artisan/route.ts',
   'app/api/pro/register/finalize/route.ts',
   'app/api/tracking/update/route.ts',
   'app/api/upload/route.ts',
+  // Justificatifs des contas BTP (04/12/2026), déposés pour les deux routes de app/api/btp/contas.
+  'lib/storage/contas-btp.ts',
   'lib/storage/images-artisan.ts',
 ]
 

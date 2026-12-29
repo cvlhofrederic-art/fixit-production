@@ -24,9 +24,9 @@ const DEFAULT_STRUCTURE: Array<{ id: string; name: string; namePt: string; modId
   { id: 'cat-commercial', name: 'Commercial', namePt: 'Comercial', modIds: ['pipeline', 'devis', 'dpgf', 'marches'] },
   { id: 'cat-facturation', name: 'Facturation', namePt: 'Faturação', modIds: ['factures', 'situations', 'garanties'] },
   { id: 'cat-achats', name: 'Sous-traitance & Achats', namePt: 'Subempreitada & Compras', modIds: ['sous_traitance', 'sous_traitance_offres', 'rfq_btp', 'marketplace_btp'] },
-  { id: 'cat-finances', name: 'Finances', namePt: 'Finanças', modIds: ['compta_btp', 'rentabilite', 'comptabilite'] },
+  { id: 'cat-finances', name: 'Finances', namePt: 'Finanças', modIds: ['compta_btp', 'rentabilite', 'comptabilite', 'contas'] },
   { id: 'cat-communication', name: 'Communication', namePt: 'Comunicação', modIds: ['messages', 'clients', 'portail_client'] },
-  { id: 'cat-admin', name: 'Administration', namePt: 'Administração', modIds: ['wallet', 'contrats', 'horaires'] },
+  { id: 'cat-admin', name: 'Administration', namePt: 'Administração', modIds: ['wallet', 'seguros', 'contrats', 'horaires'] },
   { id: 'cat-vitrine', name: 'Vitrine', namePt: 'Montra', modIds: ['portfolio', 'parrainage'] },
 ]
 
@@ -81,8 +81,18 @@ function remettreLesMasques(categories: ModCategory[], masques: readonly ModuleM
 }
 
 // Un module ajouté après coup se range à la fin de sa catégorie dans un état déjà enregistré. Ceux-ci se
-// placent juste après leur voisin : le dictionnaire reste sous l'estimation des matériaux, l'outillage sous le pointage.
-const PLACE_APRES: Readonly<Record<string, string>> = { [ID_MODULE_DICTIONNAIRE]: 'estimation_materiaux', outillage: 'pointage' }
+// placent juste après leur voisin : le dictionnaire reste sous l'estimation des matériaux, l'outillage sous le pointage,
+// les assurances (Seguros, 04/12/2026) sous la conformité.
+const PLACE_APRES: Readonly<Record<string, string>> = {
+  [ID_MODULE_DICTIONNAIRE]: 'estimation_materiaux', outillage: 'pointage', seguros: 'wallet',
+}
+
+// Rubrique d'un module dans l'organisation d'un compte neuf. Un module ajouté après coup s'y range aussi dans un état
+// déjà enregistré : sa catégorie déclarée ne donne pas toujours l'identifiant de la rubrique (« administration » est
+// la rubrique « cat-admin ») et, faute de mieux, il tombait dans « Compte », absente du menu (04/12/2026).
+const RUBRIQUE_PAR_DEFAUT: ReadonlyMap<string, string> = new Map(
+  DEFAULT_STRUCTURE.flatMap(cat => cat.modIds.map(id => [id, cat.id] as const)),
+)
 
 export function buildDefaultCategories(ALL_MODULES: ModuleDef[]): ModCategory[] {
   const byId = new Map(ALL_MODULES.map(m => [m.id, { ...m, label: m.label }]))
@@ -127,7 +137,8 @@ export function useModuleCategories(ALL_MODULES: ModuleDef[], compteId?: string)
   const cle = cleOrganisationMenu(compteId)
   const defaults = useMemo(() => buildDefaultCategories(ALL_MODULES), [ALL_MODULES])
   const [categories, setCategoriesState] = useState<ModCategory[]>(defaults)
-  const [ready, setReady] = useState(false)
+  /** Clé sous laquelle l'organisation rendue a été lue. */
+  const [cleLue, setCleLue] = useState<string | null>(null)
   /** Modules enregistrés qui n'existent pas dans cette langue : cachés, puis remis à leur place à l'enregistrement. */
   const masques = useRef<ModuleMasque[]>([])
 
@@ -191,7 +202,7 @@ export function useModuleCategories(ALL_MODULES: ModuleDef[], compteId?: string)
     if (missing.length > 0) {
       // Respecter la catégorie déclarée dans ALL_MODULES pour chaque module manquant
       for (const mod of missing) {
-        const targetCatId = 'cat-' + (mod.category === 'sous_traitance' ? 'achats' : mod.category)
+        const targetCatId = RUBRIQUE_PAR_DEFAUT.get(mod.id) ?? 'cat-' + (mod.category === 'sous_traitance' ? 'achats' : mod.category)
         let targetCat = base.find(c => c.id === targetCatId)
         if (!targetCat) {
           targetCat = base.find(c => c.id === 'cat-compte')
@@ -228,20 +239,24 @@ export function useModuleCategories(ALL_MODULES: ModuleDef[], compteId?: string)
         }),
     }))
     setCategoriesState(synced)
-    setReady(true)
+    setCleLue(cle)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cle])
 
-  const setCategories = useCallback((next: ModCategory[]) => {
+  /** Rend `false` si le navigateur n'a pas pu enregistrer (stockage plein ou bloqué). */
+  const setCategories = useCallback((next: ModCategory[]): boolean => {
     setCategoriesState(next)
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem(cle, JSON.stringify(remettreLesMasques(next, masques.current)))
       } catch (e) {
         console.warn('[storage] modules categories', e)
+        return false
       }
     }
+    return true
   }, [cle])
 
-  return { categories, setCategories, ready }
+  // Au rendu où l'identifiant du compte arrive, l'organisation est encore celle d'avant : pas prête.
+  return { categories, setCategories, ready: cleLue === cle }
 }

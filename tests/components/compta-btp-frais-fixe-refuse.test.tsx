@@ -101,4 +101,11 @@ describe('Compta BTP — ajout d’un frais fixe', () => {
     expect(champLibelle).toHaveValue('')
     expect(champMontant).toHaveValue(null)
   })
+
+  it('le bouton d’ajout, une icône seule, a un nom pour les lecteurs d’écran (18/12/2026)', async () => {
+    render(<ComptaBTPSection artisan={artisan} orgRole="pro_societe" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Frais fixes/ }))
+    const formulaire = screen.getByPlaceholderText('ex: Assurance décennale').parentElement?.parentElement
+    expect(formulaire?.querySelector(':scope > button')).toBe(screen.getByRole('button', { name: 'Ajouter ce frais' }))
+  })
 })

@@ -15,7 +15,7 @@ import { ETATS_RESOLUTION, type EtatResolution } from '@/lib/administrateur-judi
 
 /**
  * Alerte de l'art. 29-1 A de la loi du 10 juillet 1965 : information du conseil syndical et saisine du juge pour la
- * désignation d'un mandataire ad hoc (décision J7 de Hugo du 30/10/2026). Fonction pure, montants en CENTIMES ENTIERS,
+ * désignation d'un mandataire ad hoc (décision J7 du 30/10/2026). Fonction pure, montants en CENTIMES ENTIERS,
  * dates ISO (AAAA-MM-JJ), sans écran ni table : les sommes exigibles, les votes et la requête viennent de l'appelant.
  *
  * Le droit — 🟢 textes relus sur Légifrance le 30/10/2026 :
@@ -93,7 +93,7 @@ import { ETATS_RESOLUTION, type EtatResolution } from '@/lib/administrateur-judi
  * - syndic désigné par le président du tribunal judiciaire (D. 1967 art. 46) : il est le syndic, l'obligation lui
  *   incombe.
  *
- * Décisions de Hugo du 17/11/2026 (J67 du registre des décisions juridiques ; textes relus sur Légifrance le 17/11/2026) :
+ * Décisions du 17/11/2026 (J67 du registre des décisions juridiques ; textes relus sur Légifrance le 17/11/2026) :
  * - J67, R31 : période des sommes exigibles (le texte ne la fixe pas) : au dénominateur, les sommes devenues exigibles
  *   au cours de l'exercice clos (les provisions sont votées et appelées par exercice : art. 14-1, I ; art. 14-2-1, I) ;
  *   au numérateur, tous les impayés à la clôture, arriérés des exercices antérieurs compris, moins ceux du dernier mois
@@ -106,7 +106,7 @@ import { ETATS_RESOLUTION, type EtatResolution } from '@/lib/administrateur-judi
  *   lecture la plus prudente (plus de syndicats passent au seuil de 15 %). Le nombre saisi reste celui du seuil ; quand
  *   la liste des lots du syndicat est fournie, elle est comptée et l'écart est signalé (ecartLots).
  *
- * Décision J67, R30 de Hugo (17/11/2026 ; textes relus le 17/11/2026 : L. 1965 art. 29-1 A, 29-1 B et 29-1, I à III ;
+ * Décision J67, R30 (17/11/2026 ; textes relus le 17/11/2026 : L. 1965 art. 29-1 A, 29-1 B et 29-1, I à III ;
  * D. 1967 art. 46, 47, 61-2, 61-4, 61-5, 62-2, 62-7 et 62-11). Aucun texte ne règle le cas des administrateurs
  * provisoires : lecture déduite des textes, aConfirmer gardé (pas de texte) ; le résultat porte le régime et le cadre.
  * - administrateur provisoire de l'art. 29-1 (cadre « compte_rendu_au_juge ») : il a reçu tous les pouvoirs du syndic
@@ -450,23 +450,32 @@ const seuilApplicable = (nombreLots: number, parametres: ParametresAlerte291A): 
   nombreLots > parametres.lotsGrandeCopropriete ? parametres.seuilGrandeCoproprietePourcent : parametres.seuilPourcent
 
 /**
- * J67, R32 — lots de la liste du syndicat (un lot cité deux fois compte une fois) et écart avec le nombre saisi, qui reste
- * celui du seuil ; le seuil de la liste est dit quand il diffère. Liste vide : non fournie (une copropriété compte au
- * moins deux lots ; une liste pas encore chargée ne doit pas donner un faux écart).
+ * J67, R32 — lots de la liste du syndicat (un lot cité deux fois compte une fois) comparés au nombre saisi. Liste vide :
+ * non fournie (une copropriété compte au moins deux lots ; une liste pas encore chargée ne doit pas donner un faux écart).
+ * Comptage commun à l'alerte et à l'écran « Lots & copropriétaires » (décision du 18/12/2026).
+ */
+export function comparerNombreLots(nombreSaisi: number, lots: readonly { id: string }[]): { lotsDeLaListe: number | null; ecart: boolean } {
+  if (lots.length === 0) return { lotsDeLaListe: null, ecart: false }
+  const lotsDeLaListe = new Set(lots.map((lot) => lot.id)).size
+  return { lotsDeLaListe, ecart: lotsDeLaListe !== nombreSaisi }
+}
+
+/** Phrase de l'écart, la même pour l'alerte et pour l'écran « Lots & copropriétaires ». */
+export const phraseEcartNombreLots = (nombreSaisi: number, lotsDeLaListe: number): string =>
+  `Nombre de lots saisi : ${nombreSaisi} ; liste des lots du syndicat : ${lotsDeLaListe}. Tous les lots comptent, caves et parkings compris (L. 1965 art. 1, I, et art. 29-1 A, al. 1 ; J67, R32) : vérifier le nombre saisi.`
+
+/**
+ * J67, R32 — écart avec le nombre saisi, qui reste celui du seuil (comparerNombreLots, phraseEcartNombreLots) ; le seuil
+ * de la liste est dit quand il diffère.
  */
 function controleNombreLots(entree: EntreeAlerteMandataireAdHoc, parametres: ParametresAlerte291A): Pick<AlerteMandataireAdHoc, 'lotsDeLaListe' | 'ecartLots'> {
-  const lots = entree.lots ?? []
-  if (lots.length === 0) return { lotsDeLaListe: null, ecartLots: null }
-  const lotsDeLaListe = new Set(lots.map((lot) => lot.id)).size
-  if (lotsDeLaListe === entree.nombreLots) return { lotsDeLaListe, ecartLots: null }
+  const { lotsDeLaListe, ecart } = comparerNombreLots(entree.nombreLots, entree.lots ?? [])
+  if (lotsDeLaListe === null || !ecart) return { lotsDeLaListe, ecartLots: null }
   const seuilDeLaListe = seuilApplicable(lotsDeLaListe, parametres)
   const borne = `${lotsDeLaListe > parametres.lotsGrandeCopropriete ? 'plus de' : 'au plus'} ${parametres.lotsGrandeCopropriete} lots`
   const autreSeuil =
     seuilDeLaListe === seuilApplicable(entree.nombreLots, parametres) ? '' : ` Avec la liste, le seuil serait de ${seuilDeLaListe} % (${borne}).`
-  return {
-    lotsDeLaListe,
-    ecartLots: `Nombre de lots saisi : ${entree.nombreLots} ; liste des lots du syndicat : ${lotsDeLaListe}. Tous les lots comptent, caves et parkings compris (L. 1965 art. 1, I, et art. 29-1 A, al. 1 ; J67, R32) : vérifier le nombre saisi.${autreSeuil}`,
-  }
+  return { lotsDeLaListe, ecartLots: `${phraseEcartNombreLots(entree.nombreLots, lotsDeLaListe)}${autreSeuil}` }
 }
 
 function dernierExerciceClos(exercices: readonly ExerciceAlerte[], date: string): ExerciceAlerte | null {

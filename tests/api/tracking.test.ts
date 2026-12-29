@@ -68,7 +68,8 @@ vi.mock('@/lib/supabase-server', () => ({
 const { GET, DELETE } = await import('@/app/api/tracking/[token]/route')
 const { POST } = await import('@/app/api/tracking/update/route')
 
-const TOKEN = 'TRK-MH6V0ABC-X9ZQ' // gitleaks:allow — jeton de suivi factice (fixture de test, pas un secret)
+// Jeton de suivi factice au format émis (lib/security/tracking-token.ts), construit sans littéral à forte entropie.
+const TOKEN = `TRK-${'0123456789ABCDEF'.repeat(2)}`
 const OBJET = `${TOKEN}.json`
 const ARTISAN = '550e8400-e29b-41d4-a716-446655440000'
 const AUTRE = 'ffffffff-0000-4000-8000-000000000001'
@@ -128,9 +129,10 @@ describe('GET /api/tracking/[token] — page publique de suivi', () => {
   it.each([
     ['UUID (ancien motif)', '550e8400-e29b-41d4-a716-446655440000'],
     ['remontant', '../x'],
-    ['minuscules', 'TRK-mh6v0abc-x9zq'],
-    ['suffixe trop long', 'TRK-MH6V0ABC-X9ZQ1'],
-    ['avec extension', 'TRK-MH6V0ABC-X9ZQ.json'],
+    ['ancien format (horodatage + 4 caractères)', 'TRK-MH6V0ABC-X9ZQ'],
+    ['minuscules', TOKEN.toLowerCase()],
+    ['trop long', `${TOKEN}0`],
+    ['avec extension', `${TOKEN}.json`],
   ])('jeton %s → 400 Token invalide, aucune lecture Storage', async (_cas, token) => {
     const res = await lire(token)
     expect(res.status).toBe(400)
@@ -189,7 +191,7 @@ describe('POST /api/tracking/update — écriture de la session', () => {
     expect(JSON.parse(h.objets.get(OBJET)!).artisan_user_id).toBe(ARTISAN)
   })
 
-  it.each([['../x'], ['550e8400-e29b-41d4-a716-446655440000'], ['TRK-MH6V0ABC-X9ZQ/..']])('jeton %s → 400, rien écrit', async (token) => {
+  it.each([['../x'], ['550e8400-e29b-41d4-a716-446655440000'], [`${TOKEN}/..`], ['TRK-MH6V0ABC-X9ZQ']])('jeton %s → 400, rien écrit', async (token) => {
     const res = await mettreAJour(miseAJour({ token }))
     expect(res.status).toBe(400)
     expect(h.objets.size).toBe(0)

@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { usePortailClient } from '@/hooks/dashboard/usePortailClient'
 import { useLocale } from '@/lib/i18n/context'
 import { useBTPData } from '@/lib/hooks/use-btp-data'
 import { Users, ExternalLink, Mail, Phone, MapPin, HardHat, ToggleLeft, ToggleRight, Eye, Clock, ChevronDown, ChevronUp } from 'lucide-react'
@@ -16,26 +17,6 @@ interface ChantierItem {
   statut: string
   description: string
   equipe: string
-}
-
-interface PortalClient {
-  name: string
-  email: string
-  phone: string
-  address: string
-  type: 'particulier' | 'syndic' | 'societe'
-  chantiers: ChantierItem[]
-  portalActive: boolean
-  lastConsultation: string | null
-}
-
-// Contact info dérivé des champs du chantier (plus de données fictives hardcodées)
-function getContactFromChantier(ch: ChantierItem): { email: string; phone: string; type: 'particulier' | 'syndic' | 'societe' } {
-  const name = (ch.client || '').toLowerCase()
-  const type = name.includes('syndic') || name.includes('copro') ? 'syndic' as const
-    : name.includes('sci') || name.includes('sas') || name.includes('sarl') ? 'societe' as const
-    : 'particulier' as const
-  return { email: (ch as any).client_email || '', phone: (ch as any).client_phone || '', type }
 }
 
 function getTypeBadge(type: string, isPt: boolean): { label: string; cls: string } {
@@ -69,63 +50,7 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
   })
   const [expandedClient, setExpandedClient] = useState<string | null>(null)
 
-  // Build clients from chantiers
-  const clients: PortalClient[] = []
-  const clientMap = new Map<string, PortalClient>()
-
-  for (const ch of chantiers) {
-    if (!ch.client) continue
-    const existing = clientMap.get(ch.client)
-    if (existing) {
-      existing.chantiers.push(ch)
-    } else {
-      const contact = getContactFromChantier(ch)
-      const client: PortalClient = {
-        name: ch.client,
-        email: contact.email,
-        phone: contact.phone,
-        address: ch.adresse || '',
-        type: contact.type,
-        chantiers: [ch],
-        portalActive: portalStates[ch.client] || false,
-        lastConsultation: null,
-      }
-      clientMap.set(ch.client, client)
-      clients.push(client)
-    }
-  }
-
-  // Also sync to manual clients in localStorage
-  useEffect(() => {
-    if (clients.length === 0 || !artisanId) return
-    const storageKey = `fixit_manual_clients_${artisanId}`
-    let existing: any[] = []
-    try { existing = JSON.parse(localStorage.getItem(storageKey) || '[]') } catch { /* */ }
-
-    const existingNames = new Set(existing.map((c: any) => c.name))
-    let added = false
-
-    for (const client of clients) {
-      if (!existingNames.has(client.name)) {
-        existing.push({
-          id: `chantier_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-          name: client.name,
-          email: client.email,
-          phone: client.phone,
-          type: client.type === 'syndic' ? 'syndic' : client.type === 'societe' ? 'societe' : 'particulier',
-          mainAddress: client.address,
-          mainAddressLabel: isPt ? (client.type === 'societe' ? 'Sede social' : 'Domicílio') : (client.type === 'societe' ? 'Siège social' : 'Domicile'),
-          notes: isPt ? `Cliente proveniente das obras (${client.chantiers.map(c => c.titre).join(', ')})` : `Client issu des chantiers BTP (${client.chantiers.map(c => c.titre).join(', ')})`,
-          source: 'manual',
-        })
-        added = true
-      }
-    }
-
-    if (added) {
-      localStorage.setItem(storageKey, JSON.stringify(existing))
-    }
-  }, [clients.length, artisanId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const { clients } = usePortailClient({ artisanId, obras: chantiers, isPt })
 
   const togglePortal = (clientName: string) => {
     const updated = { ...portalStates, [clientName]: !portalStates[clientName] }
@@ -184,7 +109,7 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
       <div className="v5-sg2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.75rem', marginBottom: '1.25rem' }}>
         <div className="v5-card">
           <div className="v5-st">{isPt ? 'O que o cliente vê' : 'Ce que le client voit'}</div>
-          <div style={{ fontSize: 11, color: '#666', lineHeight: 1.8 }}>
+          <div className="pcli-explication" style={{ fontSize: 11, color: 'var(--tv-text, #666)', lineHeight: 1.8 }}>
             {isPt ? <>
               📊 <strong>Progresso</strong>: barra de avanço por lote, % global, próximas etapas<br/>
               📸 <strong>Fotos</strong>: galeria de fotos da obra, filtradas por fase<br/>
@@ -204,7 +129,7 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
         </div>
         <div className="v5-card">
           <div className="v5-st">{isPt ? 'Como funciona' : 'Comment ca fonctionne'}</div>
-          <div style={{ fontSize: 11, color: '#666', lineHeight: 1.8 }}>
+          <div className="pcli-explication" style={{ fontSize: 11, color: 'var(--tv-text, #666)', lineHeight: 1.8 }}>
             {isPt ? <>
               <strong>1.</strong> Ative o portal para um cliente (botão abaixo)<br/>
               <strong>2.</strong> Escolha os módulos visíveis pelo cliente<br/>
@@ -229,11 +154,11 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
 
       {clients.length === 0 ? (
         <div className="v5-card" style={{ padding: '2rem', textAlign: 'center' }}>
-          <Users size={36} style={{ color: '#ccc', marginBottom: 8 }} />
-          <p style={{ fontSize: 13, color: '#999' }}>{isPt ? 'Nenhum cliente associado às suas obras. Crie uma obra com nome de cliente para o ver aparecer aqui.' : 'Aucun client associe a vos chantiers. Creez un chantier avec un nom de client pour le voir apparaitre ici.'}</p>
+          <Users size={36} className="etat-vide-ic" style={{ color: '#ccc', marginBottom: 8 }} />
+          <p style={{ fontSize: 13, color: 'var(--tv-text-mid, #999)' }}>{isPt ? 'Nenhum cliente associado às suas obras. Crie uma obra com nome de cliente para o ver aparecer aqui.' : 'Aucun client associe a vos chantiers. Creez un chantier avec un nom de client pour le voir apparaitre ici.'}</p>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="pcli-clients" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {clients.map(client => {
             const isExpanded = expandedClient === client.name
             const isActive = portalStates[client.name] || false
@@ -250,9 +175,9 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
                   {/* Avatar */}
                   <div style={{
                     width: 40, height: 40, borderRadius: '50%',
-                    background: isActive ? '#E8F5E9' : '#F5F5F5',
+                    background: isActive ? 'var(--tv-green-light, #E8F5E9)' : 'var(--tv-bg, #F5F5F5)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 16, fontWeight: 700, color: isActive ? '#2E7D32' : '#999',
+                    fontSize: 16, fontWeight: 700, color: isActive ? 'var(--tv-green, #2E7D32)' : 'var(--tv-text-mid, #999)',
                     flexShrink: 0,
                   }}>
                     {client.name.charAt(0).toUpperCase()}
@@ -264,7 +189,7 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
                       <span style={{ fontWeight: 600, fontSize: 13 }}>{client.name}</span>
                       <span className={badge.cls} style={{ fontSize: 10 }}>{badge.label}</span>
                     </div>
-                    <div style={{ fontSize: 11, color: '#888', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <div className="pcli-sous-info" style={{ fontSize: 11, color: 'var(--tv-text-mid, #888)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><HardHat size={11} /> {client.chantiers.length} {isPt ? 'obra(s)' : 'chantier(s)'}</span>
                       <span style={{ color: '#555', fontWeight: 600 }}>{totalBudget.toLocaleString(isPt ? 'pt-PT' : 'fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })}</span>
                     </div>
@@ -277,22 +202,22 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
                     title={isActive ? (isPt ? 'Desativar o portal' : 'Desactiver le portail') : (isPt ? 'Ativar o portal' : 'Activer le portail')}
                   >
                     {isActive ? (
-                      <ToggleRight size={28} style={{ color: '#FFC107' }} />
+                      <ToggleRight size={28} style={{ color: 'var(--tv-toggle-on, #FFC107)' }} />
                     ) : (
-                      <ToggleLeft size={28} style={{ color: '#CCC' }} />
+                      <ToggleLeft size={28} style={{ color: 'var(--tv-toggle-off, #CCC)' }} />
                     )}
-                    <span style={{ fontSize: 10, color: isActive ? '#FFA000' : '#999', fontWeight: 600 }}>
+                    <span className="pcli-etat" style={{ fontSize: 10, color: isActive ? 'var(--tv-green, #FFA000)' : 'var(--tv-text-mid, #999)', fontWeight: 600 }}>
                       {isActive ? (isPt ? 'Ativo' : 'Actif') : (isPt ? 'Inativo' : 'Inactif')}
                     </span>
                   </div>
 
                   {/* Expand icon */}
-                  {isExpanded ? <ChevronUp size={16} style={{ color: '#999' }} /> : <ChevronDown size={16} style={{ color: '#999' }} />}
+                  {isExpanded ? <ChevronUp size={16} style={{ color: 'var(--tv-text-mid, #999)' }} /> : <ChevronDown size={16} style={{ color: 'var(--tv-text-mid, #999)' }} />}
                 </div>
 
                 {/* Expanded details */}
                 {isExpanded && (
-                  <div style={{ borderTop: '1px solid #F0F0F0', padding: '12px 16px', background: '#FAFAFA' }}>
+                  <div style={{ borderTop: '1px solid var(--tv-border, #F0F0F0)', padding: '12px 16px', background: 'var(--tv-bg, #FAFAFA)' }}>
                     {/* Contact info */}
                     <div style={{ display: 'flex', gap: 16, marginBottom: 12, flexWrap: 'wrap', fontSize: 12, color: '#555' }}>
                       {client.phone && <span><Phone size={12} style={{ verticalAlign: '-1px' }} /> {client.phone}</span>}
@@ -305,15 +230,15 @@ export default function PortailClientSection({ userId, artisanId, orgRole }: { u
                       {isPt ? `Obras associadas (${client.chantiers.length})` : `Chantiers associes (${client.chantiers.length})`}
                     </div>
                     {client.chantiers.map(ch => (
-                      <div key={ch.id} style={{
-                        background: '#fff', border: '1px solid #E8E8E8', borderRadius: 8,
+                      <div key={ch.id} className="encadre-doux" style={{
+                        background: '#fff', border: '1px solid var(--tv-border, #E8E8E8)', borderRadius: 8,
                         padding: '10px 12px', marginBottom: 6,
                       }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                           <span style={{ fontWeight: 600, fontSize: 12 }}>{ch.titre}</span>
                           <span className={STATUS_BADGE[ch.statut] || 'v5-badge v5-badge-gray'} style={{ fontSize: 10 }}>{isPt ? STATUT_PT[ch.statut] ?? ch.statut : ch.statut}</span>
                         </div>
-                        <div style={{ display: 'flex', gap: 12, fontSize: 11, color: '#888', flexWrap: 'wrap' }}>
+                        <div className="pcli-sous-info" style={{ display: 'flex', gap: 12, fontSize: 11, color: 'var(--tv-text-secondary, #888)', flexWrap: 'wrap' }}>
                           <span><MapPin size={10} style={{ verticalAlign: '-1px' }} /> {ch.adresse}</span>
                           <span><Clock size={10} style={{ verticalAlign: '-1px' }} /> {ch.dateDebut || '?'} → {ch.dateFin || '?'}</span>
                           <span>{formatBudget(ch.budget)}</span>

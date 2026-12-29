@@ -33,8 +33,9 @@ import { useSelectionDossier } from '@/lib/administrateur-judiciaire/selection'
  * (indemnitesSinistre), repères de délai (reperesDelaisSinistre) et état du délai de déclaration
  * (controlerDelaiDeclaration). La plupart des attentes lisent ce que rend le domaine ; quelques-unes fixent
  * volontairement le texte attendu (messages de l'état du délai, anomalie de chronologie). Entrées non enregistrées :
- * délai du contrat (minimum légal), courriers de déclaration (aucun), date de l'arrêté de catastrophe naturelle (pas de
- * repère). Décision #699 : aucun délai entre étapes affiché par défaut.
+ * délai du contrat (minimum légal), courriers de déclaration (aucun). La date de l'arrêté de catastrophe naturelle est un
+ * champ de la fiche (décision du 30/11/2026, partie C, F54 : sinistres-arrete-catnat-ecran.test.tsx) ; vide : pas de
+ * repère. Décision #699 : aucun délai entre étapes affiché par défaut.
  * Chronologie (controlerChronologieSinistre) signalée dans la synthèse dès l'ouverture, comme la maquette : la fiche ne
  * la montre qu'après un clic sur « Enregistrer ».
  */
@@ -269,7 +270,7 @@ describe('Synthèse — repères de délai, présentés comme des signaux', () =
   it('délai du contrat non enregistré : le repère est le minimum légal', () => {
     const f = fiche()
     expect(reperesDe(f).delaiDuContrat).toBe(false)
-    expect(bandeau(rendreSynthese(f)).textContent).toContain('(minimum légal, C. assur. L. 113-2, 4°)')
+    expect(bandeau(rendreSynthese(f)).textContent).toContain('(minimum légal, C. assur. art. L. 113-2, 4°)')
   })
 
   it('droit commun : un fondement déjà cité sous la même forme par le rappel n’est pas redit entre parenthèses (décision du 19/11, #759, point 20)', () => {
@@ -281,13 +282,35 @@ describe('Synthèse — repères de délai, présentés comme des signaux', () =
       const texte = bandeau(rendreSynthese(f)).textContent ?? ''
       expect(texte).toContain(avertissement)
       expect(texte).not.toContain(`${avertissement} (`)
-      // Une seule fois sous cette forme, dans le rappel ; l'autre forme (« C. assur. L. … ») relève du domaine.
-      for (const fondement of fondements) expect(texte.split(fondement)).toHaveLength(2)
+      // Deux fois, sous la même forme : dans la justification du repère et dans le rappel (textes du domaine) ; la
+      // parenthèse de l'écran ne le redit pas une troisième fois.
+      for (const fondement of fondements) expect(texte.split(fondement)).toHaveLength(3)
       cleanup()
     }
   })
 
-  it('dommages-ouvrage et catastrophe naturelle : fondements absents du texte, toujours ajoutés entre parenthèses', () => {
+  it('une seule forme pour citer le code des assurances, « C. assur. art. L. … » (accord du 30/11/2026, #759, point 20)', () => {
+    for (const type of ['Dégât des eaux', 'Vol', 'Vandalisme', 'Tempête, Grêles, Neiges', 'Dommages Ouvrage', 'Catastrophes naturelles', 'Loyers Impayés'] as const) {
+      const texte = rendreSynthese(fiche({ type })).textContent ?? ''
+      expect(texte).toMatch(/C\. assur\. art\. [LD]\. \d/)
+      expect(texte).not.toMatch(/C\. assur\. [LRDA]\. ?\d/)
+      cleanup()
+    }
+  })
+
+  it('sous le titre « repère indicatif », la justification dit « repère au JJ/MM/AAAA », plus « au plus tard le » (accord du 30/11/2026, #759, point 19)', () => {
+    const f = fiche({ dateDeclaration: null, dateExpertise: null, phase: 'Général', dateSurvenance: '2026-06-02' })
+    const alerte = bandeau(rendreSynthese(f))
+    expect(alerte.querySelector('b')?.textContent).toBe('Sinistre à déclarer, repère indicatif au 09/06/2026.')
+    expect(alerte.textContent).toContain('(minimum légal, C. assur. art. L. 113-2, 4°) : repère au 09/06/2026.')
+    cleanup()
+    for (const type of ['Dégât des eaux', 'Vol', 'Vandalisme', 'Tempête, Grêles, Neiges', 'Dommages Ouvrage', 'Catastrophes naturelles', 'Loyers Impayés'] as const) {
+      expect(rendreSynthese(fiche({ type })).textContent).not.toContain('au plus tard le')
+      cleanup()
+    }
+  })
+
+  it('dommages-ouvrage, et catastrophe naturelle sans date d’arrêté : fondements absents du texte, ajoutés entre parenthèses', () => {
     for (const type of ['Dommages Ouvrage', 'Catastrophes naturelles'] as const) {
       const f = fiche({ type, dateDeclaration: null, dateExpertise: null, phase: 'Général' })
       const { avertissement, fondements } = controle(f)
@@ -358,16 +381,66 @@ describe('Synthèse — chronologie signalée, comme la maquette', () => {
   })
 })
 
-// Point ouvert, hors de cette PR (domaine). « Date ISO invalide » est levée dès qu'une date CALCULÉE dépasse l'an 9999 :
-// ajouterMois et ajouterJours (dates.ts) rendent une année à cinq chiffres, que la relecture (decomposerDateIso) refuse.
+// Une date CALCULÉE au-delà de l'an 9999 levait « Date ISO invalide » pendant le rendu de la fiche : ajouterMois et
+// ajouterJours (dates.ts) rendent une année à cinq chiffres, que la relecture (decomposerDateIso) refuse.
 // - Prescription = survenance + 24 mois : survenance en 9998 ou après.
-// - Repère = connaissance + jours ouvrés : une connaissance de fin 9999, avec une survenance normale, suffit.
-// reperesDelaisSinistre lève pour tout type (sur la connaissance, sauf les dommages-ouvrage : aucun jour ouvré) ;
-// controlerDelaiDeclaration seulement pour le droit commun (ni dommages-ouvrage ni catastrophe naturelle).
-// Sur main, le même chemin existe dans « Détails », ou à la déclaration après ouverture du bloc Suivi (suggestion de
-// forclusion) ; avec cette PR, à la déclaration dès le type et la survenance. Correction à faire dans le domaine, avec
-// son test, proposée dans une tâche séparée.
-it.todo('date calculée au-delà de l’an 9999 (prescription ou repère) : le domaine ne lève plus, la synthèse s’affiche')
+// - Repère = connaissance + jours ouvrés : une connaissance de fin 9999, avec une survenance normale, suffisait.
+// - Catastrophe naturelle : publication de l'arrêté + 30 jours, depuis une publication de décembre 9999.
+// Corrigé dans le domaine par #757 (fusionnée le 20/11/2026) : une année après 2100 est une « année improbable », aucun
+// repère ne se calcule depuis une telle date (accord du 30/11/2026, #759, point 15). Ce test remplace le rappel « à
+// faire » gardé jusqu'à cette fusion.
+describe('Synthèse — date calculée au-delà de l’an 9999 (#757 ; #759, point 15)', () => {
+  const TYPES = ['Dégât des eaux', 'Vol', 'Vandalisme', 'Catastrophes naturelles', 'Loyers Impayés', 'Dommages Ouvrage'] as const
+  const DEPARTS: readonly { cas: string; surcharge: Partial<SaisieSinistre>; datee: RegExp }[] = [
+    { cas: 'survenance en 9998 (prescription en l’an 10000)', surcharge: { dateSurvenance: '9998-03-01' }, datee: /^Survenance datée du 01\/03\/9998/ },
+    { cas: 'survenance du 31/12/9999', surcharge: { dateSurvenance: '9999-12-31' }, datee: /^Survenance datée du 31\/12\/9999/ },
+    {
+      cas: 'connaissance de fin 9999, survenance normale (repère en l’an 10000)',
+      surcharge: { dateConnaissance: '9999-12-30' },
+      datee: /^Connaissance datée du 30\/12\/9999/,
+    },
+  ]
+
+  it.each(DEPARTS)('$cas : le domaine ne lève plus, la synthèse s’affiche sans repère ni prescription', ({ surcharge, datee }) => {
+    for (const type of TYPES) {
+      const f = fiche({ type, dateDeclaration: null, dateExpertise: null, phase: 'Général', ...surcharge })
+      expect(() => reperesDelaisSinistre(f)).not.toThrow()
+      expect(reperesDelaisSinistre(f)).toBeNull()
+      expect(() => controle(f)).not.toThrow()
+      expect(controle(f)).toMatchObject({ etat: 'sans_repere', declarationAuPlusTard: null })
+      const synthese = rendreSynthese(f)
+      expect(etapes(synthese)).toEqual(ETAPES)
+      const alerte = bandeau(synthese)
+      expect(alerte.querySelector('b')?.textContent).toBe(controle(f).message)
+      // Dommages-ouvrage et catastrophe naturelle sans date d'arrêté n'ont déjà pas de repère : leur titre le dit.
+      if (type !== 'Dommages Ouvrage' && type !== 'Catastrophes naturelles') {
+        expect(controle(f).message).toMatch(datee)
+        expect(controle(f).message).toMatch(/année improbable \(faute de frappe \?\)\. Pas de repère : corriger la date\.$/)
+      }
+      expect(alerte.textContent).not.toContain('Prescription, repère indicatif')
+      expect(alerte.textContent).not.toMatch(/10000/)
+      expect(alerte.textContent).toContain('jamais une déchéance')
+      cleanup()
+    }
+  })
+
+  it('catastrophe naturelle, arrêté publié en décembre 9999 (publication + 30 jours en l’an 10000) : même chose', () => {
+    const f = fiche({ type: 'Catastrophes naturelles', dateDeclaration: null, dateExpertise: null, phase: 'Général', datePublicationArreteCatNat: '9999-12-15' })
+    expect(() => reperesDelaisSinistre(f)).not.toThrow()
+    expect(controle(f)).toMatchObject({ etat: 'sans_repere', declarationAuPlusTard: null })
+    const alerte = bandeau(rendreSynthese(f))
+    expect(alerte.querySelector('b')?.textContent).toBe(
+      "Publication de l'arrêté datée du 15/12/9999 : année improbable (faute de frappe ?). Pas de repère : corriger la date.",
+    )
+    expect(alerte.textContent).not.toMatch(/10000/)
+  })
+
+  it('une date de suivi en 9999 ne lève pas non plus : aucun délai n’en part', () => {
+    const f = fiche({ dateExpertise: '9999-12-31' })
+    expect(() => rendreSynthese(f)).not.toThrow()
+    expect(etapeCourante(screen.getByRole('region', { name: 'Synthèse' }))).toBe('Expertise')
+  })
+})
 
 describe('Synthèse — délais entre étapes (décision #699)', () => {
   it('sans délai saisi par le cabinet : aucun délai affiché entre les étapes', () => {
@@ -473,6 +546,24 @@ describe('Synthèse — dans la fiche sinistre (démonstration)', () => {
     const synthese = boite.getByRole('region', { name: 'Synthèse' })
     expect(etapeCourante(synthese)).toBe('À déclarer')
     expect(bandeau(synthese).querySelector('b')?.textContent).toMatch(/^Sinistre à déclarer, repère indicatif au /)
+  })
+
+  it('« Détails », tous les blocs ouverts : une survenance tapée en 9998, puis une connaissance de fin 9999, ne font plus planter la fiche (#757)', () => {
+    rendreEcran()
+    ouvrirDetails('TL.00009')
+    const boite = within(dialogue())
+    const titre = () => bandeau(boite.getByRole('region', { name: 'Synthèse' })).querySelector('b')?.textContent
+    const survenance = boite.getByLabelText(/^Sinistre \(survenance\)/)
+    const initiale = (survenance as HTMLInputElement).value
+    fireEvent.change(survenance, { target: { value: '9998-03-01' } })
+    expect(titre()).toMatch(/^Survenance datée du 01\/03\/9998 : année improbable/)
+    // La fiche reste affichée, avec ses neuf blocs et le bloc Suivi (suggestion de forclusion : aucune).
+    expect(boite.getAllByRole('region')).toHaveLength(10)
+    expect(boite.getByLabelText('Forclusion')).toBeInTheDocument()
+    fireEvent.change(survenance, { target: { value: initiale } })
+    fireEvent.change(boite.getByLabelText(/^Connaissance/), { target: { value: '9999-12-30' } })
+    expect(titre()).toMatch(/^Connaissance datée du 30\/12\/9999 : année improbable/)
+    expect(boite.getAllByRole('region')).toHaveLength(10)
   })
 
   it('une date de déclaration modifiée change aussitôt l’état du délai, annoncé poliment', () => {

@@ -21,16 +21,16 @@ import type { StatutOrdreMission } from '@/lib/syndic/messagerie-pro'
 
 /**
  * Demandes d'intervention et ordres de service : modèle et cycle jusqu'à la facture (point 43 du bilan 2, partie domaine).
- * Fonctions pures, montants en CENTIMES ENTIERS, dates ISO, sans écran ni table : le branchement à l'écran Ordres de
- * service (ordres-prestataire.ts, SuiviPrestataire) et une éventuelle table Dexie attendent l'accord de Frédéric. La
- * facture de la demande (rapprochement, imputation, prévu comparé au facturé) est dans facture-demande.ts.
+ * Fonctions pures, montants en CENTIMES ENTIERS, dates ISO, sans écran : le branchement à l'écran Ordres de service
+ * (ordres-prestataire.ts, SuiviPrestataire) reste à faire ; la table « demandes » de la base locale est décidée (F74,
+ * ci-dessous). La facture de la demande (rapprochement, imputation, prévu comparé au facturé) est dans facture-demande.ts.
  *
  * Gestéam — 🟢 lu :
  * - tranche 14 et tranche 43 § 15 : la demande d'intervention et l'ordre de service sont UN SEUL objet, distingué par la
  *   Nature, qui est un modèle de document de sortie. Nature (22 entrées) : familles Interventions et Devis, puis 3
  *   « Demande devis », 10 « OS » (dont 4 variantes par gestionnaire ou agence, non relevées), 2 « Accord devis » et
  *   « Huissier - exécution forcée ». Le modèle d'OS peut exiger une pièce en retour (attestation, PV de réception).
- *   L'OS est souvent saisi après l'intervention (pratique de Hugo, tranche 14) : aucun ordre strict n'est imposé.
+ *   L'OS est souvent saisi après l'intervention (pratique du référent métier, tranche 14) : aucun ordre strict n'est imposé.
  * - tranche 34 : en-tête (Nature, statut, Demandé le, N° <mandat>.<plan>.<n°>, Entreprise, Dossier, Objet) ; onglet
  *   Suivi : Prix € TTC (montant, dont remise, TVA taux et base, « Associer un devis »), Ventilation (clé, analytique),
  *   Règlement (bouton « Contrôle déclaratif », Acompte €, Acompte échéance, bouton « Non facturé »), Intervention (Prévu
@@ -49,7 +49,8 @@ import type { StatutOrdreMission } from '@/lib/syndic/messagerie-pro'
  * - fondement de la demande : le syndic, donc l'administrateur provisoire qui en a les pouvoirs (L. 1965 art. 29-1), administre,
  *   conserve et entretient l'immeuble, et fait procéder d'urgence aux travaux de sauvegarde (L. 1965 art. 18 I) ;
  * - aucun texte n'impose d'exiger une attestation ou un PV de réception avant la clôture d'une demande : la pièce exigée
- *   est une RÈGLE DE GESTION du cabinet, bloquante ici à la clôture (🔴 à faire valider par Frédéric) ;
+ *   est une RÈGLE DE GESTION du cabinet, bloquante ici à la clôture, sauf clôture forcée avec un motif (Décision du
+ *   30/11/2026, questions produit, F73, ci-dessous) ;
  * - nature « Huissier - exécution forcée » : le syndic met en oeuvre les voies d'exécution sans autorisation d'AG, sauf la
  *   saisie en vue de la vente d'un lot (D. 1967 art. 55) ; la demande est rattachée au dossier contentieux qu'elle exécute ;
  * - contrôle déclaratif : vigilance (C. trav. art. L. 8222-1, R. 8222-1, D. 8222-5) et décennale (C. ass. art. L. 243-2),
@@ -61,7 +62,7 @@ import type { StatutOrdreMission } from '@/lib/syndic/messagerie-pro'
  *   18-1 A III), carnet d'entretien (L. 1965 art. 18 I ; décret 2001-477). Les seuils de l'art. 21 et l'avis de D. 1967
  *   art. 62-7 déclenchent le visa de l'ordre de service dans envoi-ordre-service.ts (point 44).
  *
- * Recommandations validées par Hugo le 17/11/2026 (J67 ; textes lus sur Légifrance le 17/11/2026) :
+ * Recommandations validées le 17/11/2026 (J67 ; textes lus sur Légifrance le 17/11/2026) :
  * - J67, R48 : la facture du commissaire de justice d'une exécution forcée se reporte au décompte du débiteur, pour la
  *   seule part « à la charge du débiteur » (L. 1965 art. 10-1, a ; CPCE art. L. 111-8), sous le poste « Frais de
  *   recouvrement (art. 10-1 a) : actes du commissaire de justice », avec quatre garde-fous (créance justifiée, pas de
@@ -98,6 +99,22 @@ import type { StatutOrdreMission } from '@/lib/syndic/messagerie-pro'
  *   (intervention_non_validee). Comportement en place depuis le 30/10/2026, confirmé ; le sens du bouton « Non facturé »
  *   de Gestéam reste une question à part (ci-dessous).
  *
+ * Décisions du 30/11/2026 (questions produit, section C.10, recommandations acceptées) :
+ * - Décision du 30/11/2026 (questions produit, F73) : le blocage par défaut est gardé, la clôture reste bloquée sans la
+ *   pièce exigée (piece_exigee_absente, bloquant : terminerDemande) ; un collaborateur peut forcer la clôture avec un
+ *   motif obligatoire (par exemple « pièce non reçue après relances »), tracé avec son auteur et la date
+ *   (terminerDemandeSansPiece, Demande.clotureForcee), et l'élément reste visible dans le suivi (demandesCloseesSansPiece).
+ *   Aucun texte n'impose la pièce (règle du cabinet) : un blocage sans sortie gèlerait la demande d'une entreprise qui ne
+ *   répond plus, et la trace garde la preuve du choix. 🔵 Déduit : le motif ne lève que la pièce, les autres blocages de
+ *   la clôture restent (intervention non réalisée ou contestée, facture absente, refus contradictoire, date de fin) ; la
+ *   clôture forcée ne s'emploie que si la pièce manque ; l'auteur est l'identifiant du collaborateur, jamais un nom ; la
+ *   demande close reste dans le suivi tant qu'elle porte sa clôture forcée (réception de la pièce après la clôture, et
+ *   branchement au suivi « à faire » : à décider, non codés) ;
+ * - Décision du 30/11/2026 (questions produit, F74) : une seule table « demandes », où la Nature distingue les devis et
+ *   les interventions, comme Gestéam (un seul objet : tranches 14 et 43) ; les tables « devis » et « interventions »,
+ *   vides, sont retirées dans la même version de la base (db/schema.ts, version 6 ; dépôt : db/repositories.ts,
+ *   repoDemandes). Ce module traite déjà un seul objet : deux tables obligeraient à copier les données de l'une à l'autre.
+ *
  * 🔵 Déduit (règles de ce module) :
  * - étape de chaque stade et avancement de la frise : voir AVANCEMENT_PAR_STADE ; « Refusée » arrête la frise à
  *   l'acceptation ; le statut « Accepté » vaut acceptation ;
@@ -123,7 +140,7 @@ import type { StatutOrdreMission } from '@/lib/syndic/messagerie-pro'
  * - comptes de l'arrêté du 14/03/2005 (art. 10, classe 4) : le 408 « Factures non parvenues » (travaux réalisés dont la
  *   facture n'est pas reçue) correspond aux interventions réalisées dont une facture est ATTENDUE (demandesNonFacturees,
  *   à la clôture de l'exercice) ; une demande marquée « Non facturé » (sansFacture : aucune facture attendue) ne donne
- *   aucune écriture au 408 — sauf si le bouton signifie « en attente de facture » (question 🔴 à Hugo ci-dessous) ;
+ *   aucune écriture au 408 — sauf si le bouton signifie « en attente de facture » (question 🔴 au référent métier ci-dessous) ;
  *   l'acompte versé correspond au 409 « Fournisseurs débiteurs » (avances et acomptes versés sur commande). Rien de
  *   comptable n'est écrit ici : à reprendre au point 29 ;
  * - contrôle déclaratif, MOMENT : le bouton est rangé au bloc Règlement (tranche 34, sens 🔵 « avant paiement ») ; les
@@ -137,23 +154,20 @@ import type { StatutOrdreMission } from '@/lib/syndic/messagerie-pro'
  *   l'entreprise de la demande seulement.
  *
  * 🔴 Non établi — questions :
- * - Hugo : « Proposition en cours » et « Proposition résident » relèvent-elles de l'étape Demandée (avant l'acceptation) ?
- * - Hugo : le bouton « Non facturé » de l'onglet Suivi marque-t-il la demande comme ne devant pas être facturée, ou
+ * - Référent métier : « Proposition en cours » et « Proposition résident » relèvent-elles de l'étape Demandée (avant l'acceptation) ?
+ * - Référent métier : le bouton « Non facturé » de l'onglet Suivi marque-t-il la demande comme ne devant pas être facturée, ou
  *   liste-t-il les demandes en attente de facture ?
- * - Hugo : le bouton « Contrôle déclaratif » du bloc Règlement de l'onglet Suivi contrôle-t-il l'entreprise avant l'envoi
+ * - Référent métier : le bouton « Contrôle déclaratif » du bloc Règlement de l'onglet Suivi contrôle-t-il l'entreprise avant l'envoi
  *   de l'ordre de service, ou avant le paiement ? (les deux moments sont offerts ici, au choix de l'appelant)
- * - Hugo : « Associer un devis » recopie-t-il le montant du devis dans le Prix € TTC (et sa base HT) ? (non supposé ici :
+ * - Référent métier : « Associer un devis » recopie-t-il le montant du devis dans le Prix € TTC (et sa base HT) ? (non supposé ici :
  *   le devis associé garde son propre montant)
- * - Hugo : « À traiter » (Codification/facture) désigne-t-il une facture enregistrée non comptabilisée, ou une pièce de la
+ * - Référent métier : « À traiter » (Codification/facture) désigne-t-il une facture enregistrée non comptabilisée, ou une pièce de la
  *   corbeille de numérisation non encore associée ?
- * - Hugo : les natures « Accord devis » et « Huissier - exécution forcée » sont-elles de la famille Interventions
+ * - Référent métier : les natures « Accord devis » et « Huissier - exécution forcée » sont-elles de la famille Interventions
  *   (classées ainsi ici) ?
- * - Hugo : les statuts « Accepté » / « Refusé » suivent-ils la réponse au devis, et les stades « Acceptée » / « Refusée »
+ * - Référent métier : les statuts « Accepté » / « Refusé » suivent-ils la réponse au devis, et les stades « Acceptée » / « Refusée »
  *   la réponse à l'OS ?
- * - Hugo : une demande peut-elle porter plusieurs factures (acompte puis solde) ? (admis ici)
- * - Frédéric : la pièce exigée en retour doit-elle bloquer la clôture de la demande ?
- * - Frédéric : faut-il une table Dexie `demandes` unique (un seul objet, distingué par la Nature) à la place des tables
- *   Devis et Intervention, jamais alimentées ?
+ * - Référent métier : une demande peut-elle porter plusieurs factures (acompte puis solde) ? (admis ici)
  */
 
 export const ETAPES_DEMANDE = ['Demandée', 'Acceptation', 'Réalisation', 'Facturation'] as const
@@ -266,7 +280,7 @@ export interface Demande {
   demandeLe: string
   /**
    * N° d'ordre de service : libre à la saisie (repris d'ailleurs), ou attribué dans la séquence du mandat au premier
-   * envoi de l'OS par numeroterAuPremierEnvoi (envoi-ordre-service.ts, point 44 ; décision de Hugo du 17/11/2026, J56).
+   * envoi de l'OS par numeroterAuPremierEnvoi (envoi-ordre-service.ts, point 44 ; décision du 17/11/2026, J56).
    */
   numero: string | null
   objet: string
@@ -291,6 +305,26 @@ export interface Demande {
   sansFacture: boolean
   /** Levées de la contestation (Décision du 20/11/2026, partie C, F71), de la plus ancienne à la plus récente ; absent : aucune. */
   leveesContestation?: LeveeContestation[]
+  /** Clôture forcée sans la pièce exigée (Décision du 30/11/2026, questions produit, F73) ; absent : clôture ordinaire, ou demande ouverte. */
+  clotureForcee?: ClotureForcee
+}
+
+/**
+ * Clôture forcée sans la pièce exigée en retour (Décision du 30/11/2026, questions produit, F73) : date, motif obligatoire,
+ * auteur (identifiant du collaborateur) et pièce qui manquait.
+ */
+export interface ClotureForcee {
+  le: string
+  motif: string
+  collaborateurId: string
+  pieceManquante: PieceExigee
+}
+
+/** Saisie de la clôture forcée (F73) : date de fin, motif obligatoire et collaborateur qui force la clôture. */
+export interface SaisieClotureForcee {
+  date: string
+  motif: string
+  collaborateurId: string
 }
 
 /** Sortie du stade « Contestée » : date, motif obligatoire et stade suivant (Décision du 20/11/2026, partie C, F71). */
@@ -744,11 +778,16 @@ function anomaliesFacturation(d: Demande, factures: readonly FactureDeDemande[])
 /** Demande refusée sans réalisation ni facture : rien à contrôler à la clôture. */
 const refuseeSansSuite = (d: Demande): boolean => estRefusee(d) && !realiseeOuFacturee(d)
 
+/** Pièce exigée par le modèle et pas encore reçue ; null : aucune pièce exigée, ou pièce reçue. */
+const pieceManquante = (d: Demande): PieceExigee | null =>
+  d.pieceExigee !== null && !d.piecesRecues.some((p) => p.nature === d.pieceExigee) ? d.pieceExigee : null
+
 /**
  * Contrôles avant la clôture. Une demande de devis, ou une demande refusée sans réalisation ni facture, se clôt sans
  * contrôle. Pour une intervention : refus contradictoire (refusée mais réalisée ou facturée, état que les fonctions de ce
  * module ne produisent pas : objet repris d'ailleurs, bloquant), pièce exigée par le modèle (règle de gestion du cabinet,
- * bloquante), réalisation (contestée, tant que la contestation n'est pas levée, ou non réalisée : bloquant ; réalisée non
+ * bloquante ; Décision du 30/11/2026, questions produit, F73 : blocage gardé, levé seulement par terminerDemandeSansPiece),
+ * réalisation (contestée, tant que la contestation n'est pas levée, ou non réalisée : bloquant ; réalisée non
  * validée : alerte), facture (absente : bloquant, sauf « Non facturé » ; non comptabilisée : alerte) — Décisions du
  * 20/11/2026 (partie C, F71 et F72).
  */
@@ -759,12 +798,13 @@ export function controlerCloture(d: Demande, factures: readonly FactureDeDemande
     anomalies.push(
       anomalie('refus_contradictoire', 'bloquant', 'Demande refusée mais réalisée ou facturée : lever le refus, ou détacher ses factures, avant la clôture.'),
     )
-  if (d.pieceExigee !== null && !d.piecesRecues.some((p) => p.nature === d.pieceExigee))
+  const manquante = pieceManquante(d)
+  if (manquante !== null)
     anomalies.push(
       anomalie(
         'piece_exigee_absente',
         'bloquant',
-        `Pièce exigée en retour absente (${LIBELLE_PIECE[d.pieceExigee]}) : règle de gestion du cabinet, à recevoir avant la clôture.`,
+        `Pièce exigée en retour absente (${LIBELLE_PIECE[manquante]}) : règle de gestion du cabinet, à recevoir avant la clôture, ou clôture forcée avec un motif (Décision du 30/11/2026, questions produit, F73).`,
       ),
     )
   return [...anomalies, ...anomaliesRealisation(d), ...anomaliesFacturation(d, factures)]
@@ -790,6 +830,48 @@ export function terminerDemande(d: Demande, factures: readonly FactureDeDemande[
   return { ...d, statut: 'Terminé', termineeLe: date }
 }
 
+/**
+ * Décision du 30/11/2026 (questions produit, F73) : clôture forcée d'une demande dont la pièce exigée en retour manque,
+ * avec un motif obligatoire, son auteur et la date, tracés (Demande.clotureForcee). Le motif ne lève que la pièce : tout
+ * autre blocage de la clôture refuse encore (controlerCloture). Pièce reçue, aucune pièce exigée, ou pièce qui ne bloque
+ * pas la clôture (demande refusée sans réalisation ni facture, que terminerDemande clôt sans contrôle) : rien à forcer,
+ * passer par terminerDemande ; une telle demande n'entre donc pas dans le suivi des pièces manquantes.
+ */
+export function terminerDemandeSansPiece(d: Demande, factures: readonly FactureDeDemande[], saisie: SaisieClotureForcee): Demande {
+  const { date } = saisie
+  if (!estDateIsoValide(date)) throw new Error(`Date de fin invalide (${date}) : AAAA-MM-JJ attendu.`)
+  verifierModifiable(d)
+  const manquante = pieceManquante(d)
+  if (manquante === null) throw new Error(`Demande ${d.id} : aucune pièce exigée ne manque, rien à forcer ; passer par terminerDemande.`)
+  const cloture = controlerCloture(d, factures)
+  if (!cloture.some((a) => a.code === 'piece_exigee_absente'))
+    throw new Error(
+      `Demande ${d.id} : la pièce exigée (${LIBELLE_PIECE[manquante]}) ne bloque pas la clôture de cette demande, rien à forcer ; passer par terminerDemande.`,
+    )
+  const motif = texteOuNull(saisie.motif)
+  if (motif === null)
+    throw new Error(
+      `Demande ${d.id} : clôture sans la pièce exigée (${LIBELLE_PIECE[manquante]}) ; motif obligatoire, par exemple « pièce non reçue après relances » (Décision du 30/11/2026, questions produit, F73).`,
+    )
+  const collaborateurId = texteOuNull(saisie.collaborateurId)
+  if (collaborateurId === null) throw new Error(`Demande ${d.id} : clôture forcée ; identifiant du collaborateur qui la force attendu.`)
+  verifierDateDeFin(d, date)
+  verifierSansBloquant(
+    cloture.filter((a) => a.code !== 'piece_exigee_absente'),
+    `Demande ${d.id} non terminée`,
+  )
+  return { ...d, statut: 'Terminé', termineeLe: date, clotureForcee: { le: date, motif, collaborateurId, pieceManquante: manquante } }
+}
+
+/**
+ * Demandes closes sans leur pièce exigée (Décision du 30/11/2026, questions produit, F73 : « l'élément reste visible dans
+ * le suivi »), de la clôture forcée la plus ancienne à la plus récente. Branchement au suivi « à faire » : à faire.
+ */
+export const demandesCloseesSansPiece = (demandes: readonly Demande[]): Demande[] =>
+  demandes
+    .filter((d): d is Demande & { clotureForcee: ClotureForcee } => d.clotureForcee !== undefined)
+    .sort((a, b) => a.clotureForcee.le.localeCompare(b.clotureForcee.le) || a.id.localeCompare(b.id))
+
 /** Fiche liée de la demande (onglet Demandes des fiches, point 47) : copropriété, entreprise, mandat et dossier. */
 export function ficheLieeDepuisDemande(d: Demande): FicheLiee {
   const rattachements: Rattachement[] = [creerRattachement('Copropriété', d.coproprieteId)]
@@ -800,7 +882,7 @@ export function ficheLieeDepuisDemande(d: Demande): FicheLiee {
   return { id: d.id, date: d.demandeLe, statut: d.statut, rattachements }
 }
 
-/** Moment du contrôle déclaratif : avant l'envoi de l'ordre de service, ou avant le règlement (🔵, 🔴 à Hugo). */
+/** Moment du contrôle déclaratif : avant l'envoi de l'ordre de service, ou avant le règlement (🔵, 🔴 au référent métier). */
 export const MOMENTS_CONTROLE_DECLARATIF = ['ordre_de_service', 'reglement'] as const
 export type MomentControleDeclaratif = (typeof MOMENTS_CONTROLE_DECLARATIF)[number]
 

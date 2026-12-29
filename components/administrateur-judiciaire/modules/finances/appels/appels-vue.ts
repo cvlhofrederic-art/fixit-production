@@ -25,7 +25,7 @@ import {
   type BornesExercice,
   type EcheanceAppelSuivie,
 } from '@/lib/administrateur-judiciaire/domain/echeancier-appels'
-import type { Tantiemes } from '@/lib/administrateur-judiciaire/domain/format'
+import { libelleLot as libelleLotDuDomaine, type Tantiemes } from '@/lib/administrateur-judiciaire/domain/format'
 import {
   controlerDroitsLot,
   positionsEnPlace,
@@ -44,7 +44,8 @@ import {
   type NatureEcheance,
   type SousComptes450,
 } from '@/lib/administrateur-judiciaire/domain/repartition-appels'
-import type { Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
+import { anomaliesClesDeLAppel } from '@/lib/administrateur-judiciaire/domain/saisie-cles'
+import type { Mouvement, Traitement } from '@/lib/administrateur-judiciaire/domain/traitements'
 
 /**
  * Vue de l'écran « Appels de fonds » en données réelles (plan des écrans, § 5.5 à 5.10) : calculs purs sur les tables
@@ -151,6 +152,12 @@ export interface VueAvisAppel {
 
 const nomLot = (lots: readonly LotAppel[], lotId: string | null): string => lots.find((l) => l.id === lotId)?.numero ?? lotId ?? '—'
 
+/**
+ * Libellé d'une carte de lot : « Lot 4 » pour le numéro « 4 ». Un numéro qui commence déjà par « Lot » ou « Lots » (« Lot 4 », « Lot12 », « LOTS 3-4 ») est
+ * écrit tel quel, sans redoubler le mot (« Lot Lot 4 »).
+ */
+export const libelleLot = (numero: string): string => libelleLotDuDomaine(numero.trim())
+
 const nomIdentite = (i: Pick<Identite, 'nom' | 'prenom'> | undefined): string => (i ? [i.nom, i.prenom].filter(Boolean).join(' ') : 'Identité inconnue')
 
 /** Montant saisi en euros (« 1 000,01 », « 12.5 ») → centimes entiers ; null s'il est illisible ou au-delà du centime. */
@@ -177,7 +184,7 @@ function texteAnomalie(a: AnomalieAppel, d: DonneesAppels, echeances: readonly E
   const echeance = echeances.find((e) => e.id === a.echeanceId)
   const libelle = echeance?.libelle ?? a.echeanceId
   const date = echeance ? dateIsoVersFr(echeance.exigibilite) : '—'
-  const lot = `Lot ${nomLot(d.lots, a.lotId)}`
+  const lot = libelleLot(nomLot(d.lots, a.lotId))
   switch (a.code) {
     case 'cle_inconnue':
       return `« ${libelle} » : clé de répartition inconnue (${echeance?.cleId ?? '—'}).`
@@ -301,6 +308,56 @@ function ecritureDe(avis: AvisAppels, d: DonneesAppels, c: ContexteAppel) {
   }
 }
 
+/** Nombre de comptes affichés quand l'aperçu de l'écriture est replié (décision du 02/12/2026). */
+export const COMPTES_APERCU_REPLIE = 3
+
+/** Ligne d'échéance d'un compte dans l'aperçu ; `cle` : identifiant de l'échéance (clé de rendu). */
+export interface DetailApercu {
+  cle: string
+  libelle: string
+  montantCentimes: number
+}
+
+export interface CompteApercu {
+  compte: string
+  totalCentimes: number
+  /** Une ligne par échéance ; vide quand l'appel n'en compte qu'une (la ligne du compte suffit). */
+  details: DetailApercu[]
+}
+
+export interface ApercuEcriture {
+  /** Débits, regroupés par numéro de compte, dans l'ordre de l'écriture. */
+  comptes: CompteApercu[]
+  /** Crédits, tels que l'écriture les porte : un par compte de contrepartie. */
+  contreparties: Omit<CompteApercu, 'details'>[]
+}
+
+const echeanceDuMouvement = (m: Mouvement): string | null => (m.origine?.type === 'appel' ? m.origine.appelId : null)
+
+/**
+ * Aperçu de l'écriture d'appel, pour l'affichage seulement (décision du 02/12/2026) : le total de chaque compte débité,
+ * puis une ligne par échéance. L'écriture n'est ni modifiée ni réordonnée : elle garde une ligne par compte et par
+ * échéance (traitementAppelDeFonds).
+ */
+export function apercuEcriture(ecriture: Traitement, echeances: readonly Pick<EcheanceAppelSuivie, 'id' | 'libelle'>[]): ApercuEcriture {
+  const debits = ecriture.mouvements.filter((m) => m.sens === 'debit')
+  const plusieursEcheances = new Set(debits.map(echeanceDuMouvement)).size > 1
+  const detailDe = (m: Mouvement): DetailApercu => {
+    const id = echeanceDuMouvement(m) ?? '—'
+    return { cle: id, libelle: echeances.find((e) => e.id === id)?.libelle ?? id, montantCentimes: m.montantCentimes }
+  }
+  const comptes = [...new Set(debits.map((m) => m.compte))].map((compte): CompteApercu => {
+    const lignes = debits.filter((m) => m.compte === compte)
+    return {
+      compte,
+      totalCentimes: lignes.reduce((s, m) => s + m.montantCentimes, 0),
+      details: plusieursEcheances ? lignes.map(detailDe) : [],
+    }
+  })
+  const contreparties = ecriture.mouvements.filter((m) => m.sens === 'credit').map((m) => ({ compte: m.compte, totalCentimes: m.montantCentimes }))
+  return { comptes, contreparties }
+}
+
 const VUE_VIDE: Omit<VueAvisAppel, 'echeances'> = {
   avis: null,
   anomalies: [],
@@ -348,7 +405,11 @@ export function vueAvisAppel(d: DonneesAppels, c: ContexteAppel): VueAvisAppel {
     echeances = echeancesAAppeler([...d.echeances], { jusquAu: c.jusquAu })
     if (echeances.length === 0) return { ...VUE_VIDE, echeances }
     const avis = avisDAppel({ echeances, cles: [...d.cles], positions: [...d.positions], comptes: [...d.comptes] })
-    const anomalies = avis.anomalies.map((a) => texteAnomalie(a, d, echeances))
+    const anomalies = [
+      ...avis.anomalies.map((a) => texteAnomalie(a, d, echeances)),
+      // Clé saisie à la main : total différent de la base déclarée, clé 001 libre sans tous les lots (relecture du 19/12/2026).
+      ...anomaliesClesDeLAppel({ aAppeler: echeances, cles: d.cles, lots: d.lots, echeances: d.echeances }),
+    ]
     if (anomalies.length > 0) return { ...VUE_VIDE, echeances, avis, anomalies, blocage: blocageDe(anomalies, [], echeances) }
     const ecriture = ecritureDe(avis, d, c)
     return { ...VUE_VIDE, echeances, avis, anomalies, ...ecriture, blocage: blocageDe([], ecriture.controleDate, echeances), ...contenuEtPrelevements(avis, d, c) }

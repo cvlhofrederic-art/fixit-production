@@ -5,7 +5,7 @@
 
 import { supabase } from '@/lib/supabase'
 import { NumerotationIndisponibleError } from '@/lib/emission-hors-serveur'
-import { prefixeSerie } from '@/lib/numerotation-prefixes'
+import { prefixeSerie, prefixesSerie } from '@/lib/numerotation-prefixes'
 
 export type DocSeriesType = 'devis' | 'facture' | 'avoir' | 'acompte'
 
@@ -18,7 +18,7 @@ export interface OptionsNumerotation {
   repliLocal?: boolean
   /**
    * Repli local d'un artisan dont la fiche est en portugais (fichePortugaise) : mêmes préfixes que le serveur (ORC-,
-   * FT-, FA-, NC-, migration 20261122b), au lieu de DEV-, FACT-, AC-, AV-.
+   * FT-, AD-, NC-, migrations 20261122b et 20261201), au lieu de DEV-, FACT-, AC-, AV-.
    */
   portugais?: boolean
   /**
@@ -33,8 +33,9 @@ export interface OptionsNumerotation {
 /**
  * Compteur localStorage — DERNIER recours (peut diverger entre devices).
  * Séries dédiées par type : DEV- (devis), FACT- (facture), AC- (acompte), AV- (avoir). Le serveur (next_doc_number) donne
- * ORC-, FT-, FA- et NC- à un compte dont une fiche est en portugais (migration 20261122b) ; ce repli, qui ne sert qu'aux
- * artisans, fait de même quand portugais est vrai (lib/numerotation-prefixes).
+ * ORC-, FT-, AD- et NC- à un compte dont une fiche est en portugais (migrations 20261122b et 20261201) ; ce repli, qui ne
+ * sert qu'aux artisans, fait de même quand portugais est vrai (lib/numerotation-prefixes). Le dernier numéro est cherché
+ * sous tous les préfixes de la série (AD- et l'ancien FA-) : le compteur du serveur, par type de document, continue.
  */
 export function localFallbackDocNumber(artisanId: string | undefined, docType: DocSeriesType, portugais = false): string {
   const year = new Date().getFullYear()
@@ -43,7 +44,7 @@ export function localFallbackDocNumber(artisanId: string | undefined, docType: D
     const docs = JSON.parse(localStorage.getItem(`fixit_documents_${artisanId}`) || '[]')
     const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisanId}`) || '[]')
     const all = [...docs, ...drafts]
-    const pattern = new RegExp(`^${prefix}-${year}-(\\d+)$`)
+    const pattern = new RegExp(`^(?:${prefixesSerie(docType, portugais).join('|')})-${year}-(\\d+)$`)
     const maxSeq = all
       .map((d: { docNumber?: string }) => d.docNumber?.match(pattern)?.[1])
       .filter(Boolean)

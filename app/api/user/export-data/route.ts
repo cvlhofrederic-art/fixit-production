@@ -3,8 +3,8 @@ import { supabaseAdmin } from '@/lib/supabase-server'
 import { getAuthUser } from '@/lib/auth-helpers'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
-import { exportGestionnaireDuCompteQr } from '@/lib/aj-signalement/serveur-compte'
-import { lireParValeursQr, lirePagesQr, tableAbsenteQr } from '@/lib/aj-signalement/serveur'
+import { exportGestionnaireDuCompteQr } from '@/lib/vitfixsignal/serveur-compte'
+import { lireParValeursQr, lirePagesQr, tableAbsenteQr } from '@/lib/vitfixsignal/serveur'
 
 export const maxDuration = 60
 
@@ -40,6 +40,14 @@ const TABLES_BTP_PAR_PROPRIETAIRE: ReadonlyArray<readonly [section: string, tabl
   // Agendas de la société et leurs réunions et rendez-vous (migration 20261129).
   ['agendas', 'agendas_btp'],
   ['evenements_agenda', 'evenements_agenda_btp'],
+  // Assurances des viaturas et de la société, avec leurs échéances (migration 20261204s).
+  ['seguros', 'seguros_btp'],
+  // Contas de l'équipe et la liste de leurs justificatifs (migration 20261204c ; les fichiers restent dans le seau).
+  // Décidé le 06/12/2026 : un salarié n'a pas d'export de ses contas ni de ses pointages à lui. Son employeur, la
+  // société, est le responsable du traitement (Vitfix le traite pour elle) : c'est elle qui répond à sa demande d'accès,
+  // avec cet export et, pour les photos, l'archive ZIP du mois de l'écran Contas.
+  ['contas', 'contas_btp'],
+  ['justificatifs_contas', 'contas_btp_fichiers'],
 ]
 
 /** Équipe de la société (ou fiche d'équipe d'un sous-compte), sans le jeton d'invitation, qui n'est jamais exporté. */
@@ -193,11 +201,11 @@ export async function GET(request: NextRequest) {
       .eq('user_id', userId)
       .maybeSingle()
 
-    // 12 bis. AJ Signalement (PR 2, SPEC § 2.10) : fiche (avec son bureau), attributions et journal d'un gestionnaire d'un
+    // 12 bis. Vitfix Signal (PR 2, SPEC § 2.10) : fiche (avec son bureau), attributions et journal d'un gestionnaire d'un
     // cabinet client ; section omise pour tout autre compte (export inchangé), et tant que les migrations manquent.
     // Bureau non lu (autre cause que la migration absente) : 503 au message générique, rien d'exporté ni journalisé.
-    const ajSignalement = await exportGestionnaireDuCompteQr(user)
-    if (!ajSignalement.ok) return ajSignalement.reponse
+    const vitfixSignal = await exportGestionnaireDuCompteQr(user)
+    if (!vitfixSignal.ok) return vitfixSignal.reponse
 
     // 12 ter. Société BTP (pro_societe) : sauvegarde du stockage du navigateur et tables du BTP. Les autres rôles gardent
     // leur export (règle n° 1 artisan / BTP).
@@ -241,7 +249,7 @@ export async function GET(request: NextRequest) {
         signalements: syndicSignalements,
         planning_events: syndicPlanningEvents,
       },
-      ...ajSignalement.champ,
+      ...vitfixSignal.champ,
       ...(donneesBtp ? { user_storage: donneesBtp.userStorage, btp: donneesBtp.btp } : {}),
     }
 

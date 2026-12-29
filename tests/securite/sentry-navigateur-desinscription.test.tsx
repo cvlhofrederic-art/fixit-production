@@ -1,6 +1,6 @@
 // tests/securite/sentry-navigateur-desinscription.test.tsx
 //
-// AJ Signalement, PR 3 (cahier § 7.5, § 8.1, § 8.2 « Journalisation : Sentry … jamais … de jeton » et « Jamais dans une
+// Vitfix Signal, PR 3 (cahier § 7.5, § 8.1, § 8.2 « Journalisation : Sentry … jamais … de jeton » et « Jamais dans une
 // URL : … jeton de la page (il est dans le fragment) ») — Sentry du NAVIGATEUR (instrumentation-client.ts, chargé par
 // Next sur toutes les pages, y compris la page sans coquille /<identifiant>/desinscription/).
 // Constat de la relecture 2 : la page efface le fragment (history.replaceState) ; l'intégration « breadcrumbs » du SDK
@@ -61,7 +61,7 @@ async function ouvrirPage(jeton: string, type: 'page' | 'un_clic'): Promise<void
   window.history.replaceState(null, '', `/${ID}/desinscription/#${jeton}`)
   stubLecture(type)
   await sentry()
-  const { default: Page } = await import('@/components/aj-signalement/DesinscriptionDiffusionQr')
+  const { default: Page } = await import('@/components/vitfixsignal/DesinscriptionDiffusionQr')
   render(<Page identifiant={ID} cabinet={{ langue: 'fr', contact: null }} />)
   await waitFor(() => expect(window.location.hash).toBe(''))
   await waitFor(() => expect(document.body.textContent).toContain('Résidence Exemple'))
@@ -126,6 +126,38 @@ describe('Sentry du navigateur : jamais un jeton de désinscription dans un envo
     expect(texte).toContain(`/${ID}/desinscription/`)
   })
 
+  // Une vraie transaction porte des objets internes du SDK (portées, client), en partie en lecture seule : l'effacement
+  // échouait dessus, et aucune transaction du navigateur n'arrivait chez Sentry (relecture du 26/12/2026).
+  it('vraie transaction (chargement d’une page de suivi) : elle part, jeton effacé', async () => {
+    const Sentry = await sentry()
+    Sentry.continueTrace({ sentryTrace: `${'1'.repeat(32)}-${'2'.repeat(16)}-1`, baggage: undefined }, () => {
+      Sentry.startSpan({ name: `/fr/tracking/TRK-${'e'.repeat(32)}/`, op: 'pageload', forceTransaction: true }, () => undefined)
+    })
+    await Sentry.flush(2000)
+    const tout = enveloppes.join('\n')
+    expect(tout).toContain('"type":"transaction"')
+    expect(tout).toContain('/fr/tracking/[jeton]/')
+    expect(tout).not.toContain('e'.repeat(32))
+  })
+
+  // Le SDK envoie la mesure d'une interaction (INP) seule, chemin de la page compris : ni beforeSend ni
+  // beforeSendTransaction ne la voient. Même fonction publique et même attribut que lui (relecture du 26/12/2026).
+  it('mesure d’interaction (envoyée seule, hors transaction) : jeton d’une offre ou d’un suivi effacé du chemin', async () => {
+    const Sentry = await sentry()
+    const jeton = 'e'.repeat(64)
+    Sentry.continueTrace({ sentryTrace: `${'1'.repeat(32)}-${'2'.repeat(16)}-1`, baggage: undefined }, () => {
+      for (const chemin of [`/pt/rfq/repondre/${jeton}/`, `/fr/tracking/TRK-${'e'.repeat(32)}/`]) {
+        Sentry.startInactiveSpan({ name: 'main > button', op: 'ui.interaction.click', attributes: { transaction: chemin }, experimental: { standalone: true } }).end()
+      }
+    })
+    await Sentry.flush(2000)
+    const tout = enveloppes.join('\n')
+    expect(tout).toContain('"type":"span"')
+    expect(tout).toContain('/pt/rfq/repondre/[jeton]/')
+    expect(tout).toContain('/fr/tracking/[jeton]/')
+    expect(tout).not.toContain('e'.repeat(32))
+  })
+
   it('réglages du projet inchangés (échantillonnage, Replay coupé) et caviardage des adresses e-mail toujours actif', async () => {
     const Sentry = await sentry()
     // Options telles que passées par instrumentation-client.ts (les clés de Replay ne sont pas dans le type du client).
@@ -138,5 +170,65 @@ describe('Sentry du navigateur : jamais un jeton de désinscription dans un envo
     const tout = enveloppes.join('\n')
     expect(tout).toContain('[EMAIL]')
     expect(tout).not.toContain('marie.dupont@exemple.test')
+  })
+
+  // Constat Signal'Eau (plan du 09/12/2026, tâche 5, correction du tour 1) : le jeton d'un lien du constat est dans le
+  // CHEMIN de la page de l'invité et des routes qu'elle appelle. Jeton aux longues suites de chiffres : effacé avant le
+  // caviardage des téléphones, sans quoi des morceaux (« fedcba ») resteraient.
+  it('constat : page de l’invité (jeton dans le chemin) et appel de la route du lien → aucun envoi ne porte le jeton', async () => {
+    const jeton = 'fedcba9876543210'.repeat(4)
+    window.history.replaceState(null, '', `/${ID}/constat/${jeton}/`)
+    const Sentry = await sentry()
+    Sentry.addBreadcrumb({
+      category: 'fetch', type: 'http', data: { method: 'POST', url: `/api/vitfixsignal/constat/liens/${jeton}/reponse/`, status_code: 500 },
+    })
+    Sentry.captureException(new Error(`échec de /api/vitfixsignal/constat/liens/${jeton}/reponse/`))
+    await Sentry.flush(2000)
+    const tout = enveloppes.join('\n')
+    expect(tout).toContain(`/${ID}/constat/[jeton]/`)                          // adresse de la page : chemin lisible
+    expect(tout).toContain('/api/vitfixsignal/constat/liens/[jeton]/reponse/')  // fil d'Ariane et exception
+    expect(tout).not.toContain(jeton)
+    expect(tout).not.toContain('fedcba')
+    window.history.replaceState(null, '', `/${ID}/desinscription/`)
+  })
+
+  // Vague de correction du lot 1 (10/12/2026) : le jeton est dans le FRAGMENT de l'adresse de la page de l'invité, que le
+  // SDK joint à request.url, et dans le corps de ses appels (jamais dans leur adresse).
+  it('constat : page de l’invité (jeton dans le fragment) et appels sans jeton dans l’adresse → aucun envoi ne porte le jeton', async () => {
+    const jeton = 'fedcba9876543210'.repeat(4)
+    window.history.replaceState(null, '', `/${ID}/constat/#${jeton}`)
+    const Sentry = await sentry()
+    Sentry.addBreadcrumb({ category: 'fetch', type: 'http', data: { method: 'POST', url: '/api/vitfixsignal/constat/liens/lire', status_code: 500 } })
+    Sentry.addBreadcrumb({ category: 'navigation', data: { from: `/${ID}/constat/#${jeton}`, to: `/${ID}/constat/` } })
+    Sentry.captureException(new Error('échec de /api/vitfixsignal/constat/liens/lire'))
+    await Sentry.flush(2000)
+    const tout = enveloppes.join('\n')
+    expect(tout).toContain(`/${ID}/constat/#[jeton]`)
+    expect(tout).toContain('/api/vitfixsignal/constat/liens/lire')
+    expect(tout).not.toContain(jeton)
+    expect(tout).not.toContain('fedcba')
+    window.history.replaceState(null, '', `/${ID}/desinscription/`)
+  })
+})
+
+// Pages communes du site : /pro/invite, /syndic/invite et /coproprietaire/invite reçoivent leur jeton dans la requête de
+// l'adresse (« ?token= »). Il suffit à ouvrir le compte de l'invité (autres adresses : tests/securite/secrets-adresse.test.ts).
+describe('Sentry du navigateur : jamais le jeton d’une invitation dans un envoi', () => {
+  it('page, lecture de l’invitation, provenance et navigation : aucun envoi ne le porte', async () => {
+    const jeton = 'Zq3-essai_'.repeat(4)
+    window.history.replaceState(null, '', `/fr/pro/invite?token=${jeton}`)
+    vi.spyOn(document, 'referrer', 'get').mockReturnValue(window.location.href)
+    const Sentry = await sentry()
+    Sentry.addBreadcrumb({ category: 'fetch', type: 'http', data: { method: 'GET', url: `/api/pro/invite?token=${jeton}`, status_code: 500 } })
+    Sentry.addBreadcrumb({ category: 'navigation', data: { from: `/fr/pro/invite?token=${jeton}`, to: '/fr/pro/dashboard/' } })
+    Sentry.captureException(new Error('écran d’invitation en échec'))
+    await Sentry.flush(2000)
+    const tout = enveloppes.join('\n')
+    expect(tout).toContain('écran d’invitation en échec')
+    expect(tout).toContain('/fr/pro/invite?token=[jeton]')
+    expect(tout).toContain('/api/pro/invite?token=[jeton]')
+    expect(tout).not.toContain(jeton)
+    vi.restoreAllMocks()
+    window.history.replaceState(null, '', '/')
   })
 })

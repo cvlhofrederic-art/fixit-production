@@ -1,6 +1,6 @@
 // tests/helpers/faux-supabase-btp.ts — faux client Supabase (service role) pour les tests de app/api/btp/route.ts.
 //
-// Simule ce que la route appelle : from(table) puis select / insert / update / upsert / delete, filtres eq, neq, in,
+// Simule ce que la route appelle : from(table) puis select / insert / update / upsert / delete, filtres eq, neq, in, or,
 // is et les comparaisons gte / gt / lte / lt, order (sans effet), limit, single / maybeSingle, et l'attente directe
 // de la requête (then). Les lignes vivent
 // dans `base.lignes` ; une erreur PostgREST se programme par table et par opération (`base.erreurs`), au besoin
@@ -37,8 +37,12 @@ export interface EntreeJournal {
   /** Filtres `.not(colonne, 'is', null)` : colonnes qui doivent être renseignées. */
   nonNul: string[]
   limite?: number
+  /** Filtres `.or('a.eq.x,b.eq.y')` : chaque groupe retient une ligne qui satisfait l'une de ses égalités. */
+  ou?: Array<Array<{ colonne: string; valeur: string }>>
   /** Colonnes demandées au `select`, pour les cas qui vérifient ce qui est lu (ou pas) en base. */
   colonnes?: string
+  /** Plage `.range(de, a)` (bornes comprises, comme PostgREST). */
+  plage?: [number, number]
 }
 
 export interface FauxBase {
@@ -54,6 +58,8 @@ export interface FauxBase {
     lever?: boolean
   }>
   journal: EntreeJournal[]
+  /** Lignes rendues au plus par une lecture, comme `max-rows` de PostgREST (1000 en production) ; sans limite si absent. */
+  maxLignes?: number
 }
 
 export function nouvelleBase(lignes: Record<string, Ligne[]> = {}): FauxBase {
@@ -81,6 +87,8 @@ function constructeur(base: FauxBase, table: string) {
   base.journal.push(entree)
   let colonnes = '*'
   let enTete = false
+  // `.select()` après une écriture : PostgREST rend les lignes écrites (ou retirées, pour un DELETE).
+  let rendreLignes = false
 
   // Une colonne absente de la ligne vaut NULL en base : `.is(colonne, null)` doit la retenir.
   const nulEnBase = (valeur: unknown) => valeur === null || valeur === undefined
@@ -106,6 +114,7 @@ function constructeur(base: FauxBase, table: string) {
     && Object.entries(entree.differentDe).every(([colonne, valeur]) =>
       !nulEnBase(ligne[colonne]) && ligne[colonne] !== valeur)
     && entree.nonNul.every(colonne => !nulEnBase(ligne[colonne]))
+    && (entree.ou ?? []).every(groupe => groupe.some(({ colonne, valeur }) => String(ligne[colonne]) === valeur))
     && dansLesBornes(ligne)
 
   const executer = (): Resultat => {
@@ -130,7 +139,9 @@ function constructeur(base: FauxBase, table: string) {
           trouvees = trouvees.map(l => ({ ...l, equipe_membres_btp: liens.filter(m => m.equipe_id === l.id).map(m => ({ membre_id: m.membre_id })) }))
         }
         const count = trouvees.length
+        if (entree.plage) trouvees = trouvees.slice(entree.plage[0], entree.plage[1] + 1)
         if (entree.limite !== undefined) trouvees = trouvees.slice(0, entree.limite)
+        if (base.maxLignes !== undefined) trouvees = trouvees.slice(0, base.maxLignes)
         return enTete ? { data: null, error: null, count } : { data: trouvees, error: null, count }
       }
       case 'insert': {
@@ -155,8 +166,9 @@ function constructeur(base: FauxBase, table: string) {
         return { data: [{ ...(existante ?? valeur) }], error: null }
       }
       case 'delete': {
+        const retirees = lignes.filter(correspond)
         base.lignes[table] = lignes.filter(l => !correspond(l))
-        return { data: null, error: null }
+        return { data: rendreLignes ? retirees.map(l => ({ ...l })) : null, error: null }
       }
     }
   }
@@ -172,6 +184,7 @@ function constructeur(base: FauxBase, table: string) {
 
   const b: Record<string, unknown> = {}
   b.select = (cols?: string, options?: { count?: string; head?: boolean }) => {
+    if (entree.operation !== 'select') rendreLignes = true
     if (cols) { colonnes = cols; entree.colonnes = cols }
     if (options?.head) enTete = true
     return b
@@ -190,11 +203,22 @@ function constructeur(base: FauxBase, table: string) {
     entree.nonNul.push(colonne)
     return b
   }
+  // Seule forme simulée : des égalités séparées par des virgules (« a.eq.x,b.eq.y »). Toute autre lève.
+  b.or = (filtre: string) => {
+    const groupe = filtre.split(',').map(morceau => {
+      const m = /^([a-z_]+)\.eq\.([^,]+)$/.exec(morceau)
+      if (!m) throw new Error(`faux Supabase : or(${filtre}) non simulé`)
+      return { colonne: m[1], valeur: m[2] }
+    })
+    ;(entree.ou ??= []).push(groupe)
+    return b
+  }
   for (const operateur of ['gte', 'gt', 'lte', 'lt'] as const) {
     b[operateur] = (colonne: string, valeur: unknown) => { entree.bornes.push({ colonne, operateur, valeur }); return b }
   }
   b.order = () => b
   b.limit = (n: number) => { entree.limite = n; return b }
+  b.range = (de: number, a: number) => { entree.plage = [de, a]; return b }
   b.single = async () => unique(false)
   b.maybeSingle = async () => unique(true)
   b.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(executer()).then(ok, ko)

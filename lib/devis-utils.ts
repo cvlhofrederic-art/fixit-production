@@ -68,6 +68,16 @@ export function isStableDocId(id: unknown): id is string {
 }
 
 /**
+ * Vrai si `id` est un identifiant HISTORIQUE de document : l'horodatage `Date.now()` des documents créés avant
+ * stableDocId(), que la conversion d'un devis en facture et le duplicata (hors société BTP) donnaient jusqu'au
+ * 19/12/2026. La synchro les retrouve par leur numéro ; la copie du navigateur enregistrée en base (raw_data.id)
+ * le porte.
+ */
+export function isLegacyDocId(id: unknown): id is string {
+  return typeof id === 'string' && /^\d{10,16}$/.test(id)
+}
+
+/**
  * Clé d'identité d'un document pour dédup / match / suppression côté UI :
  * `id` stable en priorité (un brouillon n'a PAS de numéro), fallback `docNumber`
  * pour les docs legacy sans id. Chaîne vide seulement si aucun des deux (ne
@@ -145,13 +155,74 @@ export function numeroPorteParUnAutreDocument(doc: DocumentIdentifiable, documen
   )
 }
 
+/** Brouillon (statut vide, 'brouillon' ou 'draft'), au sens du filtre des documents émis (isEmittedDoc, lib/document-sync.ts). */
+const estBrouillon = (d: unknown): boolean => {
+  const statut = (d as DocumentIdentifiable | null)?.status || ''
+  return !statut || statut === 'brouillon' || statut === 'draft'
+}
+
+type VersionDeBrouillon = {
+  status?: string | null; savedAt?: string | null; versionBrouillon?: number | null; chantierId?: string | null
+}
+
+/** Numéro de version d'un brouillon ; sa date d'enregistrement s'il date d'avant ce numéro (27/12/2026), 0 sans date. */
+export const numeroDeVersion = (d: unknown): number => {
+  const { versionBrouillon, savedAt } = (d ?? {}) as VersionDeBrouillon
+  return versionBrouillon || Date.parse(savedAt ?? '') || 0
+}
+
+/** Brouillon tel que la base l'a rendu : « draft » est son mot. Écrit ici, il est « brouillon » ; un duplicata n'a pas d'état. */
+export const brouillonDeLaBase = (d: unknown): boolean => ((d ?? {}) as VersionDeBrouillon).status === 'draft'
+
+/**
+ * Numéro de la version qui remplace celles-ci : l'heure de l'appareil, ou une seconde après elles quand cette heure retarde.
+ * Deux appareils n'ont pas la même, et la leur se corrige : une version tirée d'une autre a toujours un numéro plus grand.
+ */
+export const versionSuivante = (...remplacees: unknown[]): number => Math.max(Date.now(), ...remplacees.map((d) => numeroDeVersion(d) + 1000))
+
+/**
+ * La copie de ce navigateur est-elle plus récente que la base ? Seul un numéro plus grand le dit : à numéro égal, la base peut
+ * connaître un autre chantier ; sans numéro, la date de deux appareils ne dit pas quelle version est tirée de l'autre.
+ */
+const devanceLaBase = (copie: unknown, base: unknown): boolean => ((copie as VersionDeBrouillon).versionBrouillon || 0) > numeroDeVersion(base)
+
+/**
+ * Option BTP : de deux versions du même document, celle qui reste. L'entrante, sauf :
+ *  - un brouillon face au document ÉMIS de même identifiant. L'émission est sans retour (le serveur refuse le passage d'émis
+ *    à brouillon) : un brouillon en base face à la copie émise du navigateur est une émission dont l'enregistrement a échoué.
+ *    Le remplacer effaçait du navigateur le document émis (numéro consommé, PDF peut-être remis au client), et le renvoi des
+ *    avoirs restés hors base ne le retrouvait plus (relecture du 09/12/2026) ;
+ *  - un brouillon face à une version plus récente de lui-même. Page rechargée en pleine saisie, ou réseau coupé : la dernière
+ *    frappe n'existe que dans ce navigateur, et la version de la base la remplaçait. À l'inverse, la vieille copie de ce
+ *    navigateur revenait dans la liste après la version d'un autre appareil.
+ */
+const versionGardee = <T>(entrant: T, enPlace: T): T => {
+  const id = (entrant as DocumentIdentifiable | null)?.id
+  if (!id || id !== (enPlace as DocumentIdentifiable | null)?.id || !estBrouillon(entrant)) return entrant
+  if (!estBrouillon(enPlace)) return enPlace
+  if (brouillonDeLaBase(entrant)) {
+    if (brouillonDeLaBase(enPlace) || !devanceLaBase(enPlace, entrant)) return entrant
+    // L'écran Chantiers rattache un devis en base, sans passer par l'éditeur : la copie gardée l'en détacherait une fois rouverte.
+    const { chantierId } = entrant as VersionDeBrouillon
+    return chantierId ? { ...enPlace, chantierId } : enPlace
+  }
+  const reste = brouillonDeLaBase(enPlace) ? !devanceLaBase(entrant, enPlace) : numeroDeVersion(enPlace) > numeroDeVersion(entrant)
+  if (reste) return enPlace
+  // La même version, relue dans ce navigateur : le chantier que la liste tient de la base remplace celui de la copie. Une
+  // copie sans chantier n'en envoie aucun : elle laisse à la base le sien, qui a pu changer depuis.
+  const { chantierId } = enPlace as VersionDeBrouillon
+  const memeVersion = numeroDeVersion(enPlace) === numeroDeVersion(entrant)
+  return memeVersion && chantierId && (entrant as VersionDeBrouillon).chantierId ? { ...entrant, chantierId } : entrant
+}
+
 /**
  * Fusionne deux listes de documents par identité stable (docIdentityKey) :
  * `incoming` prime sur `existing` à clé égale, l'ordre de `existing` est
  * préservé, et les entrées de `incoming` absentes sont ajoutées. Les docs sans
  * identité ne sont jamais fusionnés (clé de repli unique). Mutualise la dédup
  * du merge cloud (dashboard) ET du refresh localStorage des listes V5.
- * Option `conserverIdsDistincts` (sociétés BTP) : voir OptionsFusionDocuments.
+ * Option `conserverIdsDistincts` (sociétés BTP) : voir OptionsFusionDocuments ; un brouillon n'y remplace jamais le
+ * document émis de même identifiant, ni une version plus récente de lui-même (versionGardee).
  */
 export function dedupeDocsByIdentity<T>(existing: T[], incoming: T[], options?: OptionsFusionDocuments): T[] {
   // Deux docs sont le MÊME document s'ils partagent un id stable OU un numéro
@@ -194,7 +265,8 @@ export function dedupeDocsByIdentity<T>(existing: T[], incoming: T[], options?: 
     const num = numOf(d)
     let idx = id && byId.has(id) ? byId.get(id)! : parNumero(num, id)
     if (idx >= 0) {
-      result[idx] = d // incoming prime à identité égale
+      // incoming prime à identité égale, sauf (option BTP) un brouillon face au document émis ou à une version plus récente
+      result[idx] = conserverIdsDistincts ? versionGardee(d, result[idx]) : d
     } else {
       idx = result.length
       result.push(d)

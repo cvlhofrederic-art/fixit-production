@@ -6,13 +6,12 @@ import {
   CATEGORIES, FR_REGIONS, DEPT_LABELS,
   getCategoryLabel, getCategoryEmoji, daysRemaining,
 } from './shared'
-import { METIER_CPV_MAP, resolveMetierKeys } from '@/lib/marches-cpv-mapping'
+import { annoncesDuMetier, categoriesAdmises } from '@/lib/marches/metiers'
+import type { TypeAnnonces } from '@/lib/marches/types'
+import { paysOuLangue } from '@/lib/btp/pays-societe'
+import type { Country } from '@/lib/config/companyTypes'
 
-// Union complète des valeurs marche_type :
-//   - 'publics' / 'prives'        → BTP Pro
-//   - 'sous_traitance' / 'client_direct' → Artisan
-//   - 'tous'                       → no-op
-export type MarcheTypeFilter = 'tous' | 'publics' | 'prives' | 'sous_traitance' | 'client_direct'
+export type MarcheTypeFilter = TypeAnnonces
 
 function urgencyTag(urgency: string, isPt: boolean) {
   switch (urgency) {
@@ -36,8 +35,24 @@ function publisherTag(type: string, isPt: boolean) {
   }
 }
 
+/** Filtre par région, propre aux marchés français, dans la langue de l'écran. */
+const TEXTES_REGION = {
+  fr: {
+    region: 'Région', toute: 'Toute la France', departements: 'Départements', tousLesDepartements: 'Tous les départements', nombre: 'départements',
+    choisir: 'Choisir tous', retirer: 'Tout désélectionner', valider: 'Valider', tous: 'tous',
+    enregistre: '✓ Enregistré', enregistrer: '💾 Enregistrer mes préférences',
+  },
+  pt: {
+    region: 'Região', toute: 'Toda a França', departements: 'Departamentos', tousLesDepartements: 'Todos os departamentos', nombre: 'departamentos',
+    choisir: 'Selecionar todos', retirer: 'Desmarcar todos', valider: 'Confirmar', tous: 'todos',
+    enregistre: '✓ Guardado', enregistrer: '💾 Guardar as minhas preferências',
+  },
+} as const
+
 interface BrowseTabViewProps {
   isPt: boolean
+  /** Pays des marchés cherchés (sans lui, celui de la langue) : les régions n'existent que pour la France. */
+  pays?: Country
   locale: string
   marches: any[]
   loading: boolean
@@ -73,32 +88,20 @@ interface BrowseTabViewProps {
 }
 
 export default function BrowseTabView({
-  isPt, locale, marches, loading, scanning, scanResults, scanMeta, scanError,
+  isPt, pays, locale, marches, loading, scanning, scanResults, scanMeta, scanError,
   showScanResults, alerts, prefsLoaded, marchesOptIn,
   filterCategory, filterRegion, filterDepartments, filterMarcheType, hidePublicMarches = false, isArtisan = false, prefsSaved,
   onFilterCategoryChange, onFilterRegionChange, onFilterDepartmentsChange, onFilterMarcheTypeChange,
   onScanMarches, onSaveGeoPrefs, onSelectMarche, onGoToSettings, artisanMetiers = [],
 }: BrowseTabViewProps) {
+  const marchesFrancais = paysOuLangue(pays, isPt) === 'FR'
+  const textesRegion = TEXTES_REGION[isPt ? 'pt' : 'fr']
   const [deptDropdownOpen, setDeptDropdownOpen] = useState(false)
   const deptDropdownRef = useRef<HTMLDivElement>(null)
 
   // ── Filtrage par corps de métier de l'artisan ──
   // Résout les entrées (clés métier, categoryIds, labels) vers les categoryIds UI autorisés.
-  const allowedCategoryIds = React.useMemo(() => {
-    if (!artisanMetiers || artisanMetiers.length === 0) return null // null = pas de filtre
-    const allowed = new Set<string>()
-    const metierKeys = resolveMetierKeys(artisanMetiers)
-    for (const key of metierKeys) {
-      const m = METIER_CPV_MAP[key]
-      if (m) m.categoryIds.forEach(c => allowed.add(c))
-    }
-    // Accepter aussi les categoryIds directement fournis
-    for (const input of artisanMetiers) {
-      const lower = input.toLowerCase().trim()
-      if (CATEGORIES.some(c => c.id === lower)) allowed.add(lower)
-    }
-    return allowed.size > 0 ? allowed : null
-  }, [artisanMetiers])
+  const allowedCategoryIds = React.useMemo(() => categoriesAdmises(artisanMetiers), [artisanMetiers])
 
   // Catégories filtrées pour le dropdown
   const visibleCategories = React.useMemo(() => {
@@ -107,10 +110,7 @@ export default function BrowseTabView({
   }, [allowedCategoryIds])
 
   // Marchés privés filtrés par corps de métier
-  const filteredMarches = React.useMemo(() => {
-    if (!allowedCategoryIds) return marches
-    return marches.filter(m => !m.category || allowedCategoryIds.has(m.category))
-  }, [marches, allowedCategoryIds])
+  const filteredMarches = React.useMemo(() => annoncesDuMetier(marches, allowedCategoryIds), [marches, allowedCategoryIds])
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -235,9 +235,9 @@ export default function BrowseTabView({
             </div>
 
             {/* Région filter (FR only) */}
-            {!isPt && (
+            {marchesFrancais && (
               <div>
-                <label className="v22-form-label">Région</label>
+                <label className="v22-form-label">{textesRegion.region}</label>
                 <select
                   value={filterRegion}
                   onChange={e => {
@@ -246,7 +246,7 @@ export default function BrowseTabView({
                   }}
                   className="v22-form-input"
                 >
-                  <option value="">Toute la France</option>
+                  <option value="">{textesRegion.toute}</option>
                   {FR_REGIONS.map(r => (
                     <option key={r.id} value={r.id}>{r.label}</option>
                   ))}
@@ -255,10 +255,10 @@ export default function BrowseTabView({
             )}
 
             {/* Département dropdown with checkboxes (FR only, when region selected) */}
-            {!isPt && filterRegion && (
+            {marchesFrancais && filterRegion && (
               <div style={{ position: 'relative' }} ref={deptDropdownRef}>
                 <label className="v22-form-label">
-                  Départements {filterDepartments.length > 0 && <span style={{ color: '#f59e0b', fontWeight: 700 }}>({filterDepartments.length})</span>}
+                  {textesRegion.departements} {filterDepartments.length > 0 && <span style={{ color: 'var(--tv-primary, #f59e0b)', fontWeight: 700 }}>({filterDepartments.length})</span>}
                 </label>
                 <button
                   type="button"
@@ -272,10 +272,10 @@ export default function BrowseTabView({
                 >
                   <span style={{ fontSize: 12, color: filterDepartments.length > 0 ? '#1a1a1a' : '#9ca3af', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {filterDepartments.length === 0
-                      ? 'Tous les départements'
+                      ? textesRegion.tousLesDepartements
                       : filterDepartments.length <= 2
                         ? filterDepartments.map(d => DEPT_LABELS[d]?.split(' - ')[1] || d).join(', ')
-                        : `${filterDepartments.length} départements`}
+                        : `${filterDepartments.length} ${textesRegion.nombre}`}
                   </span>
                   <span style={{ fontSize: 10, marginLeft: 6, color: '#9ca3af' }}>{deptDropdownOpen ? '▲' : '▼'}</span>
                 </button>
@@ -291,9 +291,9 @@ export default function BrowseTabView({
                       <button
                         type="button"
                         onClick={() => onFilterDepartmentsChange(FR_REGIONS.find(r => r.id === filterRegion)?.depts || [])}
-                        style={{ fontSize: 11, color: '#f59e0b', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                        style={{ fontSize: 11, color: 'var(--tv-primary, #f59e0b)', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
                       >
-                        Choisir tous
+                        {textesRegion.choisir}
                       </button>
                       <span style={{ color: '#d1d5db' }}>|</span>
                       <button
@@ -301,7 +301,7 @@ export default function BrowseTabView({
                         onClick={() => onFilterDepartmentsChange([])}
                         style={{ fontSize: 11, color: '#6b7280', fontWeight: 500, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
                       >
-                        Tout désélectionner
+                        {textesRegion.retirer}
                       </button>
                     </div>
                     <div style={{ maxHeight: 200, overflowY: 'auto' }}>
@@ -314,7 +314,7 @@ export default function BrowseTabView({
                             style={{
                               display: 'flex', alignItems: 'center', gap: 8,
                               padding: '7px 12px', cursor: 'pointer', fontSize: 12,
-                              background: isSelected ? '#fffbeb' : 'transparent',
+                              background: isSelected ? 'var(--tv-primary-bg, #fffbeb)' : 'transparent',
                               borderBottom: '1px solid #f9fafb',
                             }}
                             onMouseEnter={e => { if (!isSelected) (e.currentTarget as HTMLElement).style.background = '#f9fafb' }}
@@ -323,8 +323,8 @@ export default function BrowseTabView({
                             <div
                               style={{
                                 width: 15, height: 15, borderRadius: 3, flexShrink: 0,
-                                border: isSelected ? '2px solid #f59e0b' : '2px solid #d1d5db',
-                                background: isSelected ? '#f59e0b' : '#fff',
+                                border: isSelected ? '2px solid var(--tv-primary, #f59e0b)' : '2px solid #d1d5db',
+                                background: isSelected ? 'var(--tv-primary, #f59e0b)' : '#fff',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                                 transition: 'all 0.15s',
                               }}
@@ -349,11 +349,11 @@ export default function BrowseTabView({
                         onClick={() => setDeptDropdownOpen(false)}
                         style={{
                           width: '100%', padding: '6px 0', borderRadius: 6, border: 'none',
-                          background: '#FFC107', color: '#1a1a1a',
+                          background: 'var(--tv-primary-fill, #FFC107)', color: '#1a1a1a',
                           fontWeight: 700, fontSize: 12, cursor: 'pointer',
                         }}
                       >
-                        Valider ({filterDepartments.length || 'tous'})
+                        {textesRegion.valider} ({filterDepartments.length || textesRegion.tous})
                       </button>
                     </div>
                   </div>
@@ -383,7 +383,7 @@ export default function BrowseTabView({
                   disabled={scanning}
                   style={{
                     padding: '8px 20px', borderRadius: 8, border: 'none',
-                    background: scanning ? '#d4a017' : '#FFC107', color: '#1a1a1a',
+                    background: scanning ? 'var(--tv-primary-fill-hover, #d4a017)' : 'var(--tv-primary-fill, #FFC107)', color: '#1a1a1a',
                     cursor: scanning ? 'not-allowed' : 'pointer',
                     fontWeight: 600, fontSize: 13,
                     display: 'flex', alignItems: 'center', gap: 6,
@@ -399,7 +399,7 @@ export default function BrowseTabView({
                   )}
                 </button>
               )}
-              {!isPt && (
+              {marchesFrancais && (
                 <button
                   type="button"
                   onClick={onSaveGeoPrefs}
@@ -411,7 +411,7 @@ export default function BrowseTabView({
                     transition: 'all 0.2s',
                   }}
                 >
-                  {prefsSaved ? '✓ Enregistré' : '💾 Enregistrer mes préférences'}
+                  {prefsSaved ? textesRegion.enregistre : textesRegion.enregistrer}
                 </button>
               )}
             </div>
@@ -427,11 +427,11 @@ export default function BrowseTabView({
       )}
 
       {!isArtisan && filterMarcheType !== 'prives' && scanResults.length > 0 && (
-        <div className="v22-card" style={{ marginBottom: 14, border: '2px solid #FFC107' }}>
+        <div className="v22-card" style={{ marginBottom: 14, border: '2px solid var(--tv-primary-border, #FFC107)' }}>
           <div className="v22-card-head" style={{ background: '#fffbeb' }}>
             <div className="v22-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              📡 {isPt ? 'Concursos públicos encontrados' : 'Marchés publics scannés'}
-              <span style={{ background: '#FFC107', color: '#1a1a1a', padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700 }}>
+              <span className="emoji-retro emoji-titre">📡</span> {isPt ? 'Concursos públicos encontrados' : 'Marchés publics scannés'}
+              <span style={{ background: 'var(--tv-primary-fill, #FFC107)', color: '#1a1a1a', padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700 }}>
                 {scanResults.length} {isPt ? (scanResults.length === 1 ? 'resultado' : 'resultados') : 'résultats'}
               </span>
             </div>
@@ -444,9 +444,9 @@ export default function BrowseTabView({
           <div style={{ padding: 0 }}>
             {scanMeta && (
               <div style={{ padding: '8px 14px', background: '#f8f9fa', borderBottom: '1px solid var(--v22-border)', fontSize: 11, color: 'var(--v22-text-muted)', display: 'flex', gap: 16 }}>
-                {!isPt && <span>🇫🇷 BOAMP: {(scanMeta.sources?.boamp || 0) + (scanMeta.sources?.marches_online || 0)}</span>}
+                {marchesFrancais && <span>🇫🇷 BOAMP: {(scanMeta.sources?.boamp || 0) + (scanMeta.sources?.marches_online || 0)}</span>}
                 <span>🇪🇺 TED: {scanMeta.sources?.ted || 0}</span>
-                {isPt && <span>🇵🇹 BASE.gov: {scanMeta.sources?.base_gov || 0}</span>}
+                {!marchesFrancais && <span>🇵🇹 BASE.gov: {scanMeta.sources?.base_gov || 0}</span>}
                 {(scanMeta.sources?.stored || 0) > 0 && <span>{isPt ? '📋 Sites e câmaras municipais' : '📋 Sites+Mairies'}: {scanMeta.sources.stored}</span>}
                 <span>{isPt ? '📊 Analisados' : '📊 Scannés'}: {scanMeta.totalScanned}</span>
               </div>
@@ -471,7 +471,7 @@ export default function BrowseTabView({
                   {/* Score circle */}
                   <div style={{
                     minWidth: 44, height: 44, borderRadius: '50%',
-                    background: priority === 'high' ? '#FFC107' : priority === 'medium' ? '#e5e7eb' : '#f3f4f6',
+                    background: priority === 'high' ? 'var(--tv-primary-fill, #FFC107)' : priority === 'medium' ? '#e5e7eb' : '#f3f4f6',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     fontWeight: 700, fontSize: 14, color: priority === 'high' ? '#1a1a1a' : '#374151',
                     border: priority === 'high' ? '2px solid #d97706' : '1px solid #d1d5db',
@@ -697,7 +697,7 @@ export default function BrowseTabView({
                         onClick={e => e.stopPropagation()}
                         style={{
                           padding: '6px 14px', borderRadius: 6, border: 'none',
-                          background: '#FFC107', color: '#1a1a1a', fontSize: 11, fontWeight: 600,
+                          background: 'var(--tv-primary-fill, #FFC107)', color: '#1a1a1a', fontSize: 11, fontWeight: 600,
                           textDecoration: 'none', whiteSpace: 'nowrap', display: 'inline-block',
                         }}
                       >
@@ -709,7 +709,7 @@ export default function BrowseTabView({
                         disabled={isFull}
                         style={{
                           padding: '6px 14px', borderRadius: 6, border: 'none',
-                          background: isFull ? '#e5e7eb' : '#FFC107', color: '#1a1a1a',
+                          background: isFull ? '#e5e7eb' : 'var(--tv-primary-fill, #FFC107)', color: '#1a1a1a',
                           fontSize: 11, fontWeight: 600, cursor: isFull ? 'not-allowed' : 'pointer',
                           whiteSpace: 'nowrap',
                         }}

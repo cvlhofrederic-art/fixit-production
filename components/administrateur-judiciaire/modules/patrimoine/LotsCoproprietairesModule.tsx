@@ -14,6 +14,7 @@ import {
   LienFiche,
 } from '@/components/administrateur-judiciaire/modules/patrimoine/FicheCompteCoproprietaire'
 import { FicheLotDetail } from '@/components/administrateur-judiciaire/modules/patrimoine/FicheLotDetail'
+import { LotsReel } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/LotsReel'
 import { DataTable } from '@/components/administrateur-judiciaire/ui/DataTable'
 import { EmptyState } from '@/components/administrateur-judiciaire/ui/EmptyState'
 import { FormModal, type ChampFormModal, type ValeursFormModal } from '@/components/administrateur-judiciaire/ui/FormModal'
@@ -23,9 +24,10 @@ import { PageHead } from '@/components/administrateur-judiciaire/ui/PageHead'
 import { Panel } from '@/components/administrateur-judiciaire/ui/Panel'
 import { Pill } from '@/components/administrateur-judiciaire/ui/Pill'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
-import { formatEurosCentimes } from '@/lib/administrateur-judiciaire/domain/format'
+import { formatEurosCentimes, formatTantiemesTexte } from '@/lib/administrateur-judiciaire/domain/format'
 import { champCoproprieteChoisie, titreListeVide, useCoproChoisie } from '@/components/administrateur-judiciaire/ui/copro-choisie'
 import { codeDeNomCopro, filtrerParCopro } from '@/lib/administrateur-judiciaire/domain/selection-copropriete'
+import { MODE_ACTIF } from '@/lib/administrateur-judiciaire/mode'
 import { useCoproCourante } from '@/lib/administrateur-judiciaire/selection'
 
 /** Champs du locataire, communs à l'ajout d'un copropriétaire et à la modification de la fiche. */
@@ -123,7 +125,7 @@ function champsModification(coproprietaire: CoproprietaireDemo): ChampFormModal[
  * ouvre un récapitulatif simulé ; « Ajouter un copropriétaire » ouvre une FormModal sans validation suivie d'un toast
  * « Simulation ».
  */
-export function LotsCoproprietairesModule() {
+function LotsCoproprietairesDemo() {
   const { push } = useToast()
   const [ajoutOuvert, setAjoutOuvert] = useState(false)
   const [modifies, setModifies] = useState<Record<string, CoproprietaireDemo>>({})
@@ -188,7 +190,7 @@ export function LotsCoproprietairesModule() {
           },
           {
             icon: 'doc',
-            num: '10 000',
+            num: '10\u00A0000',
             lbl: 'Tantièmes (total)',
             sub: 'clé de répartition générale',
           },
@@ -237,7 +239,7 @@ export function LotsCoproprietairesModule() {
                       fontSize: 12,
                     }}
                   >
-                    {coproprietaire.tantiemes}
+                    {formatTantiemesTexte(coproprietaire.tantiemes)}
                   </span>
                 ),
               },
@@ -293,7 +295,7 @@ export function LotsCoproprietairesModule() {
           },
           {
             label: 'Tantièmes',
-            placeholder: 'ex. 350/10000',
+            placeholder: 'ex. 350/10\u00A0000',
           },
           {
             label: 'Téléphone',
@@ -393,4 +395,12 @@ export function LotsCoproprietairesModule() {
       />
     </>
   )
+}
+
+/**
+ * Écran « Lots & copropriétaires » : en données réelles, l'écran branché sur la base locale (lots/LotsReel.tsx, décision du
+ * 18/12/2026) ; en démonstration, l'écran d'origine ci-dessus, simulé, inchangé.
+ */
+export function LotsCoproprietairesModule() {
+  return MODE_ACTIF === 'reel' ? <LotsReel /> : <LotsCoproprietairesDemo />
 }

@@ -3,12 +3,18 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { SERVICES, CITIES } from '@/lib/data/seo-pages-data'
 import { PHONE_PT } from '@/lib/constants'
-import { pluralizarServico as pluralizar } from '@/lib/seo/pt-pluralize'
+import { nomeEmFrase, pluralizarServico as pluralizar, servicoUrgente, umProfissional } from '@/lib/seo/pt-pluralize'
 import { ogImageMeta } from '@/lib/og'
-import { tituloPertoDeMim, descricaoPertoDeMim, nomeDistrito, nosDistritos, METIERS_URGENCIA, URGENCIAS_FRASE } from '@/lib/seo/pt-meta'
+import { tituloPertoDeMim, descricaoPertoDeMim, nomeDistrito, concelhosDaGrelha, METIERS_URGENCIA, URGENCIAS_FRASE, emConcelho, nomeServicoNaCidade } from '@/lib/seo/pt-meta'
 import { grafo, noFilAriane, noServicoRegional } from '@/lib/seo/pt-schemas'
-import { metodoPara } from '@/lib/seo/pt-provas-locais'
-import { servicosDistritoLigados } from '@/lib/data/pt-servicos-distrito'
+import { fotosEquipaPara, metodoPara } from '@/lib/seo/pt-provas-locais'
+import { imagemPartilhaChantiers, imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
+import { serialiserJsonLd } from '@/lib/seo/json-ld'
+import { nosZonaServico, servicosDistritoLigados } from '@/lib/data/pt-servicos-distrito'
+import GaleriaTrabalhosEquipa from '@/components/seo/GaleriaTrabalhosEquipa'
+
+/** Chemin d'un hub, clé des photos des travaux de l'équipe qu'il affiche (data/seo/local-proof.json, `fotos_equipa`). */
+const caminhoHub = (slug: string) => `/pt/perto-de-mim/${slug}/`
 
 // ─────────────────────────────────────────────────────────────
 // HUB MÉTIER : /pt/perto-de-mim/{metier}/ (21 pages)
@@ -43,7 +49,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       siteName: 'VITFIX',
       locale: 'pt_PT',
       type: 'website',
-      images: ogImageMeta({ title, locale: 'pt' }),
+      // Photo réelle des travaux de l'équipe quand le hub en affiche (JPEG de partage), sinon la bannière générique.
+      images: imagemPartilhaChantiers(fotosEquipaPara(caminhoHub(slug))) ?? ogImageMeta({ title, locale: 'pt' }),
     },
     twitter: { card: 'summary_large_image', title, description },
     alternates: { canonical: `https://vitfix.io/pt/perto-de-mim/${slug}/` },
@@ -74,17 +81,21 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
   if (!service) notFound()
 
   const displayName = service.name
+  const profissional = umProfissional(displayName)
+  // Question de prix du métier, affichée avec sa réponse (pas sa première question : poda-arvores et faz-tudo n'ouvrent pas sur le prix).
+  const faqPreco = service.faqs.find(f => /quanto custa/i.test(f.question))
   const otherServices = SERVICES.filter(s => s.slug !== service.slug)
   const metodo = metodoPara(service.slug)
+  const fotosEquipa = fotosEquipaPara(caminhoHub(service.slug))
   const paginasDistrito = servicosDistritoLigados(service.slug)
   // Une seule page de district : phrase propre au service, lien au titre de la page (la zone y est dite une fois).
   // Plusieurs : la phrase commune dit la zone, chaque lien ne donne que le service (pas de distritos répétés dans les ancres).
   const umaPaginaDistrito = paginasDistrito.length === 1
   const urgencyTexto = service.urgencyText.replace(/\s*em \{city\}/g, '').replace(/\{city\}/g, 'Portugal')
 
-  const waText = `Olá! Preciso de ${displayName.toLowerCase()} perto de mim. Podem ajudar?`
+  const waText = `Olá! Preciso de ${profissional} perto de mim. Podem ajudar?`
   const waHref = `https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(waText)}`
-  const waUrgText = `URGÊNCIA! Preciso de ${displayName.toLowerCase()} urgente perto de mim. Podem vir rapidamente?`
+  const waUrgText = `URGÊNCIA! Preciso de ${servicoUrgente(displayName)} perto de mim. Podem vir rapidamente?`
   const waUrgHref = `https://wa.me/${PHONE_PT.replace('+', '')}?text=${encodeURIComponent(waUrgText)}`
 
   // JSON-LD : un `Service` fourni par l'entité unique (#business) dans les 22 concelhos, plus le fil
@@ -96,6 +107,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
       nome: `${displayName} perto de mim`,
       serviceType: displayName,
       descricao: descricaoPertoDeMim(displayName, service.slug),
+      imagem: imagemPrincipalChantiers(fotosEquipa),
     }),
     noFilAriane([
       { name: 'VITFIX', url: 'https://vitfix.io/pt/' },
@@ -106,7 +118,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
 
   return (
     <div className="min-h-screen bg-warm-gray">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLd) }} />
 
       {/* ── HERO ── */}
       <section
@@ -114,7 +126,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
         style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}
       >
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-text-muted">
+          <nav aria-label="Trilho de navegação" className="mb-6 text-sm text-text-muted">
             <Link href="/pt/" className="hover:text-yellow transition">VITFIX</Link>
             <span className="mx-2">/</span>
             <Link href="/pt/perto-de-mim/" className="hover:text-yellow transition">Perto de Mim</Link>
@@ -132,7 +144,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
           </h1>
 
           <p className="text-lg text-text-muted max-w-2xl mb-8 leading-relaxed">
-            Encontre {pluralizar(displayName)} verificados perto de si em {CITIES.length} concelhos dos distritos do Porto, Braga e Aveiro. Orçamento grátis, sem compromisso.
+            Encontre {pluralizar(displayName)} verificados perto de si em {concelhosDaGrelha()}. Orçamento grátis, sem compromisso.
             {service.slug === 'canalizador' ? ' No Norte de Portugal, o canalizador é também chamado de picheleiro.' : ''}
             {/* Lot 1 SEO PT : même phrase que la description, visible (métiers d'urgence seulement). */}
             {METIERS_URGENCIA.has(service.slug) ? ` ${URGENCIAS_FRASE}` : ''}
@@ -170,10 +182,10 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
       <section className="py-14 md:py-18">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-3">
-            {displayName} perto de si, escolha o seu concelho
+            {displayName} perto de si: escolha o seu concelho
           </h2>
           <p className="text-text-muted mb-8 max-w-2xl">
-            Selecione o seu concelho para ver a página de {displayName.toLowerCase()} na sua zona.
+            Selecione o seu concelho para ver a página de {nomeEmFrase(displayName)} na sua zona.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {CITIES.map(c => (
@@ -191,7 +203,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
                   <p>Distrito {nomeDistrito(c.distrito)}</p>
                 </div>
                 <span className="inline-flex items-center gap-1 mt-3 text-xs font-semibold text-yellow">
-                  {displayName} em {c.name}
+                  {nomeServicoNaCidade(service, c)} {emConcelho(c.name)}
                   <svg width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
                 </span>
               </Link>
@@ -200,7 +212,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
           {paginasDistrito.length > 0 && (
             <div className="mt-10">
               <p className="text-text-muted mb-4 max-w-2xl">
-                {umaPaginaDistrito ? paginasDistrito[0].chamadaHub : `Serviços da própria equipa VITFIX ${nosDistritos(paginasDistrito[0].distritos)}:`}
+                {umaPaginaDistrito ? paginasDistrito[0].chamadaHub : `Serviços da própria equipa VITFIX ${nosZonaServico(paginasDistrito[0])}:`}
               </p>
               <div className="flex flex-wrap gap-3">
                 {paginasDistrito.map(pd => (
@@ -224,7 +236,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
         <section id="metodo" className="py-14 md:py-18 bg-white">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-4">
-              Como a VITFIX trabalha: {displayName.toLowerCase()}
+              Como a VITFIX trabalha: {nomeEmFrase(displayName)}
             </h2>
             <p className="text-dark/85 leading-relaxed max-w-3xl whitespace-pre-line">{metodo}</p>
           </div>
@@ -235,7 +247,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
       <section className="py-14 md:py-18">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-8">
-            O que faz um {displayName.toLowerCase()} perto de si?
+            O que faz {profissional} perto de si?
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {service.features.map((feature, i) => (
@@ -247,6 +259,10 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
           </div>
         </div>
       </section>
+
+      {/* ── TRAVAUX DE L'ÉQUIPE : photos réelles sans lieu, juste sous les travaux du métier, loin de la grille des villes
+          (une photo ne doit pas se lire comme prise dans l'une d'elles). Section blanche entre deux grises ; rien sans photo. ── */}
+      <GaleriaTrabalhosEquipa fotos={fotosEquipa} />
 
       {/* ── URGENCY BLOCK ── */}
       <section id="urgencia" className="py-12 md:py-16">
@@ -263,7 +279,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
                   <span className="text-yellow font-bold text-sm uppercase tracking-wider">Urgência</span>
                 </div>
                 <h3 className="font-display text-xl md:text-2xl font-bold text-white mb-2">
-                  Precisa de {displayName.toLowerCase()} urgente?
+                  Precisa de {servicoUrgente(displayName)}?
                 </h3>
                 <p className="text-white/70 max-w-lg leading-relaxed text-[0.93rem]">{urgencyTexto}</p>
                 {service.urgency.whenToCall.length > 0 && (
@@ -283,7 +299,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
                   style={{ background: '#25D366', boxShadow: '0 6px 24px rgba(37,211,102,0.4)' }}
                 >
                   <WaSvg />
-                  WhatsApp, Urgência
+                  WhatsApp: urgência
                 </a>
                 <a
                   href={`tel:${PHONE_PT}`}
@@ -324,12 +340,12 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
       <section className="py-14 md:py-18">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-8">
-            Perguntas frequentes, {displayName} perto de mim
+            Perguntas frequentes: {displayName} perto de mim
           </h2>
           <div className="space-y-4">
             <details className="group rounded-2xl border border-border/50 bg-white overflow-hidden">
               <summary className="flex items-center justify-between gap-4 p-5 cursor-pointer list-none font-display font-bold text-dark hover:text-yellow transition select-none">
-                <span className="text-[0.95rem]">Como encontrar um {displayName.toLowerCase()} perto de mim?</span>
+                <span className="text-[0.95rem]">Como encontrar {profissional} perto de mim?</span>
                 <span className="flex-shrink-0 w-6 h-6 rounded-full bg-yellow/15 flex items-center justify-center text-yellow text-sm font-bold group-open:rotate-45 transition-transform">+</span>
               </summary>
               <div className="px-5 pb-5 text-[0.93rem] text-dark/80 leading-relaxed">
@@ -347,15 +363,14 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
                   &ldquo;Picheleiro&rdquo; é o nome regional no Norte de Portugal para o que no resto do país se chama &ldquo;canalizador&rdquo;. É exatamente o mesmo profissional: fugas de água, desentupimentos, reparação de esquentadores e caldeiras, instalações de canalização.
                 </div>
               </details>
-            ) : (
+            ) : faqPreco && (
               <details className="group rounded-2xl border border-border/50 bg-white overflow-hidden">
                 <summary className="flex items-center justify-between gap-4 p-5 cursor-pointer list-none font-display font-bold text-dark hover:text-yellow transition select-none">
-                  <span className="text-[0.95rem]">Quanto custa um {displayName.toLowerCase()} perto de mim?</span>
+                  <span className="text-[0.95rem]">{faqPreco.question.replace(' em {city}', '')}</span>
                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-yellow/15 flex items-center justify-center text-yellow text-sm font-bold group-open:rotate-45 transition-transform">+</span>
                 </summary>
                 <div className="px-5 pb-5 text-[0.93rem] text-dark/80 leading-relaxed">
-                  {/* La question de prix du métier, pas sa première question (poda-arvores et faz-tudo n'ouvrent pas sur le prix). */}
-                  {(service.faqs.find(f => /quanto custa/i.test(f.question))?.answer || 'O custo varia conforme o tipo de serviço e a complexidade do trabalho. Na VITFIX, o orçamento é sempre gratuito e sem compromisso.').replace(/\{city\}/g, 'Portugal')}
+                  {faqPreco.answer.replace(/\{city\}/g, 'Portugal')}
                 </div>
               </details>
             )}
@@ -367,7 +382,7 @@ export default async function HubMetierPage({ params }: { params: Promise<{ slug
       <section className="py-16 md:py-20 bg-white">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2.2rem)] font-extrabold tracking-tight mb-4">
-            Precisa de um {displayName.toLowerCase()} perto de si?
+            Precisa de {profissional} perto de si?
           </h2>
           <p className="text-text-muted mb-8 max-w-md mx-auto">
             Contacte-nos diretamente. Orçamento gratuito, sem compromisso.

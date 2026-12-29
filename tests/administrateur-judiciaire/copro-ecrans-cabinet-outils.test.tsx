@@ -173,8 +173,10 @@ describe('Circuit de validation — selon la copropriété choisie', () => {
       'Rapport intermédiaire art. 29-1 — Les Tilleuls',
     ])
     expect(indicateur('À vérifier')).toBe('2')
-    expect(indicateur('À valider & signer')).toBe('1')
-    expect(indicateur('Validés')).toBe('0')
+    // Décision du 02/12/2026 (#927 · 5 A) : la requête en prorogation, déposée le 20/04/2026, est validée et signée
+    // (avant : « Vérifié (juriste) », donc 1 à valider et 0 validé).
+    expect(indicateur('À valider & signer')).toBe('0')
+    expect(indicateur('Validés')).toBe('1')
     expect(indicateur('Actes au circuit')).toBe('3')
     choisir('VM')
     expect(actes()).toEqual(["Notification d'ordonnance — Villa Montaigne"])
@@ -207,7 +209,7 @@ describe('Rapport mensuel (route « ppt ») — selon la copropriété choisie',
     expect(useSelectionDossier.getState().code).toBeNull()
     const document = generer(push)
     expect(document.meta).toBe('Période : mai 2026 · 4 copropriétés')
-    expect(document.lines).toContainEqual({ k: 'Budget voté', v: '490 000 €' })
+    expect(document.lines).toContainEqual({ k: 'Budget voté', v: '490\u00a0000\u00a0€' })
   })
 
   it('copropriété choisie : aperçu et rapport de cette seule copropriété ; le sélecteur choisit partout', () => {

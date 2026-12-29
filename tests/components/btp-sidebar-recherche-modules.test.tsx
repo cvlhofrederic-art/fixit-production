@@ -6,6 +6,8 @@
 // Règle n° 1 (artisan vs BTP) : la barre latérale artisan ne reçoit pas ce champ.
 
 import React from 'react'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 
@@ -51,6 +53,9 @@ interface OptionsMontage {
   proCanAccess?: (id: string) => boolean
   /** Ouvrier, chef de chantier, conducteur de travaux : menu réduit à la matrice (25/11/2026). */
   salarieDeTerrain?: boolean
+  /** Sous-compte d'une société : « Mon espace salarié » (04/12/2026), avec ses documents pas encore ouverts. */
+  espaceSalarie?: boolean
+  nouveauxDocuments?: number
 }
 
 async function monter(options: OptionsMontage = {}) {
@@ -78,6 +83,8 @@ async function monter(options: OptionsMontage = {}) {
         dynamicCategories={options.rubriques ? options.rubriques(parDefaut) : parDefaut}
         definitionsModules={modules}
         salarieDeTerrain={options.salarieDeTerrain}
+        espaceSalarie={options.espaceSalarie}
+        nouveauxDocuments={options.nouveauxDocuments}
       />,
     )
     demonter = rendu.unmount
@@ -105,6 +112,21 @@ describe('Barre latérale BTP — le menu, hors recherche', () => {
     }
     expect(screen.getByText('Déconnexion')).toBeVisible()
     expect(screen.queryByText('Aucun module trouvé')).toBeNull()
+  })
+
+  it('« Mon espace salarié » : pour un salarié seulement, avec ses documents pas encore ouverts', async () => {
+    const gerant = await monter()
+    expect(screen.queryByRole('button', { name: /Mon espace salarié/ })).toBeNull()
+    gerant.demonter()
+    for (const salarieDeTerrain of [false, true]) {
+      const { navigateTo, demonter } = await monter({ isProGerant: false, espaceSalarie: true, nouveauxDocuments: 2, salarieDeTerrain })
+      const bouton = screen.getByRole('button', { name: /Mon espace salarié/ })
+      expect(bouton).toBeVisible()
+      expect(bouton.textContent).toContain('2')
+      fireEvent.click(bouton)
+      expect(navigateTo).toHaveBeenLastCalledWith('espace_salarie')
+      demonter()
+    }
   })
 
   it('les trois entrées du bloc Compte ouvrent leur page', async () => {
@@ -299,7 +321,7 @@ describe('Barre latérale BTP — recherche de modules', () => {
   it('rubrique : « finances » affiche les modules de la rubrique Finances', async () => {
     const { champ } = await monter()
     saisir(champ, 'finances')
-    expect(modulesAffiches()).toEqual(['Compta Intelligente', 'Rentabilité Chantier', 'Comptabilité'])
+    expect(modulesAffiches()).toEqual(['Compta Intelligente', 'Rentabilité Chantier', 'Comptabilité', 'Notes de frais'])
   })
 
   it('description et mots-clés en dernier recours : tva, paramètres, accueil, faq', async () => {
@@ -402,14 +424,21 @@ describe('Barre latérale BTP — recherche de modules', () => {
     expect(champ).not.toHaveFocus()
   })
 
-  it('passage au menu réduit (≤ 768 px) pendant une saisie : la recherche est refermée', async () => {
+  it('passage au menu réduit (sous 48rem) pendant une saisie : la recherche est refermée', async () => {
     let surChangement: ((evenement: { matches: boolean }) => void) | undefined
-    vi.stubGlobal('matchMedia', vi.fn(() => ({
+    const matchMedia = vi.fn((_requete: string) => ({
       matches: false,
       addEventListener: (_type: string, ecouteur: typeof surChangement) => { surChangement = ecouteur },
       removeEventListener: vi.fn(),
-    })))
+    }))
+    vi.stubGlobal('matchMedia', matchMedia)
     const { champ } = await monter()
+    // Même requête que le bloc de la feuille qui masque le champ : sinon, à la limite (768 px), le champ se masquerait
+    // sans que la recherche soit refermée, ou l'inverse.
+    const css = readFileSync(join(process.cwd(), 'app/(commun)/pro/dashboard/dashboard-v5.css'), 'utf8')
+    const debut = css.indexOf(`@media ${matchMedia.mock.calls[0][0]} {`)
+    expect(debut).toBeGreaterThan(0)
+    expect(css.slice(debut, css.indexOf('\n}', debut))).toContain('.v5-sb:not(.v5-sb-ouvert) .v5-sb-rech { display: none; }')
     saisir(champ, 'fact')
     expect(modulesAffiches()).toEqual(['Factures'])
     act(() => { surChangement?.({ matches: false }) }) // retour au grand écran : rien à faire
@@ -489,23 +518,24 @@ describe('Barre latérale BTP — ce qu’un salarié voit du menu', () => {
 
   // Décision de Frédéric du 25/11/2026 : « Les salariés doivent uniquement recevoir les alertes météo, le chantier
   // qui les concerne, et surtout le pointage ». Le menu entier, bloc « Compte » compris, ne montre rien d'autre que
-  // ces trois écrans, « Mon profil » (son mot de passe) et « Aide ».
-  it('un salarié de terrain ne voit que le pointage, ses chantiers, la météo, son profil et l’aide', async () => {
+  // ces trois écrans, « Mon profil » (son mot de passe) et « Aide ». Le 04/12/2026, il y ajoute les notes de frais :
+  // « quand mes employés vont acheter il faut qu'ils puissent mettre les photos facture reçu péage ».
+  it('un salarié de terrain ne voit que le pointage, ses chantiers, la météo, ses notes de frais, son profil et l’aide', async () => {
     await monter({ isProGerant: false, proCanAccess: salarieDeTerrain, salarieDeTerrain: true })
-    expect(new Set(modulesAffiches())).toEqual(new Set(['Pointage équipes', 'Chantiers', 'Météo chantiers', 'Mon profil', 'Aide']))
+    expect(new Set(modulesAffiches())).toEqual(new Set(['Pointage équipes', 'Chantiers', 'Météo chantiers', 'Notes de frais', 'Mon profil', 'Aide']))
   })
 
   // Le dictionnaire de matériaux, ouvert à tous les employés le 26/11/2026, n'existe qu'au Portugal
   // (lib/dictionnaire-materiaux/disponibilite.ts) : au menu en portugais seulement, et c'est voulu.
   it('en portugais, avec le dictionnaire de matériaux', async () => {
     await monter({ isPt: true, isProGerant: false, proCanAccess: salarieDeTerrain, salarieDeTerrain: true })
-    expect(new Set(modulesAffiches())).toEqual(new Set(['Registo de horas', 'Obras', 'Meteorologia', 'Dicionário de materiais', 'O meu perfil', 'Ajuda']))
+    expect(new Set(modulesAffiches())).toEqual(new Set(['Registo de horas', 'Obras', 'Meteorologia', 'Dicionário de materiais', 'Contas', 'O meu perfil', 'Ajuda']))
   })
 
   it('un encarregado voit en plus « Ferramentas e viaturas », juste sous le registo de horas', async () => {
     await monter({ isPt: true, isProGerant: false, proCanAccess: chefDeChantier, salarieDeTerrain: true })
     const affiches = modulesAffiches()
-    expect(new Set(affiches)).toEqual(new Set(['Registo de horas', 'Ferramentas e viaturas', 'Obras', 'Meteorologia', 'Dicionário de materiais', 'O meu perfil', 'Ajuda']))
+    expect(new Set(affiches)).toEqual(new Set(['Registo de horas', 'Ferramentas e viaturas', 'Obras', 'Meteorologia', 'Dicionário de materiais', 'Contas', 'O meu perfil', 'Ajuda']))
     expect(affiches.indexOf('Ferramentas e viaturas')).toBe(affiches.indexOf('Registo de horas') + 1)
   })
 
@@ -581,6 +611,6 @@ describe('Barre latérale BTP — ce qu’un salarié voit du menu', () => {
       isModuleEnabled: (id: string) => id !== 'meteo' && id !== 'pointage',
       rubriques: (parDefaut) => parDefaut.map(cat => ({ ...cat, modules: cat.modules.map(m => ({ ...m, on: m.id !== 'chantiers' })) })),
     })
-    expect(new Set(modulesAffiches())).toEqual(new Set(['Pointage équipes', 'Chantiers', 'Météo chantiers', 'Mon profil', 'Aide']))
+    expect(new Set(modulesAffiches())).toEqual(new Set(['Pointage équipes', 'Chantiers', 'Météo chantiers', 'Notes de frais', 'Mon profil', 'Aide']))
   })
 })

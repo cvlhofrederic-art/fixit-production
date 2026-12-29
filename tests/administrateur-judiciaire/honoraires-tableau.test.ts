@@ -380,7 +380,7 @@ describe('tableau des honoraires — en-tête : le tableau n’est pas le compte
   })
 
   it('J67, R5 : frais à part de la rémunération (choix confirmé), jamais facturés sans ordonnance, annexe « frais et débours » ; plus de 🔴', () => {
-    expect(texte).not.toMatch(/🔴 \(Hugo\) Administration provisoire : les frais/)
+    expect(texte).not.toMatch(/🔴 \(le référent métier\) Administration provisoire : les frais/)
     const decision = item('- J67, R5 (recommandation L1-09)')
     expect(decision).toMatch(/ne sont pas remboursés automatiquement au cabinet/)
     expect(decision).toMatch(/Choix actuel confirmé : le tableau les cumule à part de la rémunération \(facturablesParCategorie\), sans rien en déduire/)
@@ -389,7 +389,7 @@ describe('tableau des honoraires — en-tête : le tableau n’est pas le compte
     expect(decision).toMatch(/61-1-5, III,\s+al\. 2, pour les seuls droits proportionnels au-delà de 75 000 € HT/)
     // J72 concilie R5 et R6 : plus de choix « resté ouvert » ; la dépense du syndicat (a) n'est pas un élément du cabinet
     expect(decision).not.toMatch(/reste ouvert/)
-    expect(decision).toMatch(/J72 \(décision de Hugo du 18\/11\/2026\) : \(a\) .*dépense du syndicat.*Contrôle coûts.*hors des facturables/)
+    expect(decision).toMatch(/J72 \(décision du 18\/11\/2026\) : \(a\) .*dépense du syndicat.*Contrôle coûts.*hors des facturables/)
     expect(decision).toMatch(/\(b\) .*frais du cabinet.*annexe « frais et débours ».*honoraires-sinistre\.ts/)
   })
 
@@ -471,12 +471,18 @@ describe('tableau des honoraires — émoluments taxés, perçus et restant à p
     expect(etat.signalements).toEqual([expect.stringMatching(/^Rétribution ret-2 .*sans ordonnance enregistrée.*règle professionnelle 900\.2/)])
   })
 
-  it('perçu au-delà du taxé : restant négatif, signalé à vérifier', () => {
-    const etat = etatDeFinDeMission('mandat-2026', { regime: 'ap291', nbLots: 600 }, [], facturesDuMandat, [])
-    expect(etat.emoluments.Rémunération.resteAPercevoirHtCentimes).toBe(-250_000)
+  it.each([
+    ['600 lots, ni droit fixe ni ordonnance', 600, 0, /2\s500,00/],
+    // droit fixe dû sans ordonnance (D. 1967 art. 61-1-5, I) : il compte dans le montant fixé
+    ['120 lots, droit fixe sans ordonnance', 120, 150_000, /1\s000,00/],
+  ])('perçu au-delà du montant fixé (%s) : restant négatif, signalé à vérifier', (_cas, nbLots, droitFixe, exces) => {
+    const etat = etatDeFinDeMission('mandat-2026', { regime: 'ap291', nbLots }, [], facturesDuMandat, [])
+    expect(etat.emoluments.Rémunération).toMatchObject({ droitFixeHtCentimes: droitFixe, resteAPercevoirHtCentimes: droitFixe - 250_000 })
     expect(etat.signalements).toEqual([
-      expect.stringMatching(/^Rémunération : perçu au-delà du taxé \(2\s500,00\s€ HT\), à vérifier/),
-      expect.stringMatching(/^Frais : perçu au-delà du taxé \(100,00\s€ HT\), à vérifier/),
+      expect.stringMatching(
+        new RegExp(`^Rémunération : perçu au-delà du montant fixé \\(${exces.source}\\s€ HT\\), à vérifier\\.$`),
+      ),
+      expect.stringMatching(/^Frais : perçu au-delà du montant fixé \(100,00\s€ HT\), à vérifier\.$/),
     ])
   })
 

@@ -41,7 +41,7 @@ describe('délai d’un mois à compter de la demande (J67, R24)', () => {
     expect(() => limiteACompterDeLaDemande({ objet: 'autre' as never, dateeDu: '2026-11-03', recueLe: null })).toThrow(/objet de la demande inconnu/i)
   })
 
-  it('en-tête : J67, R24, règle de gestion ; champs de l’étape après #741 et enregistrement à brancher', () => {
+  it('en-tête : J67, R24, règle de gestion ; dates portées par l’étape et enregistrement à brancher', () => {
     const { texte } = enTeteDuModule('delai-a-compter-de-la-demande')
     expect(texte).toContain('J67, R24')
     expect(texte).toMatch(/règle de GESTION/)

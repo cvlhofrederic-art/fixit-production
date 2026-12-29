@@ -7,6 +7,7 @@ import type { Chantier, PrazoCidade, PrecoMetier } from '@/lib/seo/pt-provas-loc
 import type { PerguntaServico, ServicoDistrito } from '@/lib/data/pt-servicos-distrito'
 import { mesPorExtenso } from '@/lib/seo/pt-provas-locais'
 import { grafo, noFilAriane } from '@/lib/seo/pt-schemas'
+import { serialiserJsonLd } from '@/lib/seo/json-ld'
 import { PHONE_PT } from '@/lib/constants'
 import { TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
 
@@ -39,11 +40,11 @@ export function CabecalhoServico({ noServico, migalhas, icon, selo, titulo, intr
   const jsonLd = grafo(noServico, noFilAriane(migalhas))
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLd) }} />
 
       <section className="relative overflow-hidden pt-16 pb-14 md:pt-20 md:pb-18" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-text-muted">
+          <nav aria-label="Trilho de navegação" className="mb-6 text-sm text-text-muted">
             {migalhas.slice(0, -1).map((m) => (
               <Fragment key={m.url}>
                 <Link href={m.url.replace('https://vitfix.io', '')} className="hover:text-yellow transition">{m.name}</Link>

@@ -326,6 +326,20 @@ describe('gérant — affectations', () => {
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('mise à jour de la base'))
   })
 
+  it('activation sans réseau, en portugais : c’est dit, sans promettre de nouvel essai', async () => {
+    etat.locale = 'pt'
+    vi.mocked(globalThis.fetch).mockImplementation(async (_url, init) => {
+      if (init?.method === 'POST') throw new TypeError('réseau coupé')
+      return new Response(JSON.stringify(contexte), { status: 200 })
+    })
+    render(<PointageGeoSection artisan={artisan} orgRole="pro_societe" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Atribuições' }))
+    fireEvent.click(screen.getByLabelText(/Informei os meus trabalhadores/))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Ativar para a minha empresa' })) })
+    expect(toast.error).toHaveBeenCalledWith('Sem rede: nada foi registado. Verifique a ligação e tente de novo.')
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
   it('migration non appliquée : interrupteur indisponible, employés non affectables un par un, équipes toujours', async () => {
     contexte.reglageDisponible = false
     contexte.affectationIndividuelle = false

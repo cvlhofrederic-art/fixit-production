@@ -40,6 +40,24 @@ export function carteDocumentsLies(
   return carte
 }
 
+/** Document proposé pour y rattacher un rapport : s'y ajoutent son enregistrement (ordre de la liste) et son type. */
+export interface DocumentALier extends DocumentLie {
+  savedAt?: string
+  docType?: string
+}
+
+/** Devis et factures proposés pour y rattacher un rapport : ceux qui ont un numéro, brouillons compris, le dernier d'abord. */
+export function documentsALier(documents: readonly DocumentALier[] | undefined, idStockage: string | undefined): DocumentALier[] {
+  try {
+    return documentsPourSynthese<DocumentALier>(documents, idStockage, true)
+      .filter(d => d.docNumber)
+      .sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''))
+  } catch {
+    // Document abîmé dans le navigateur : la liste reste vide, la référence peut toujours s'écrire à la main.
+    return []
+  }
+}
+
 /**
  * Libellé d'un lien : le document retrouvé s'il l'est, la référence enregistrée sinon.
  *

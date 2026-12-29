@@ -2,8 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import type { User } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/supabase-server'
-import { getAuthUser, getUserRole, isProGerant, societeDunAutreCompte } from '@/lib/auth-helpers'
-import { resoudreSocieteDuCompte } from '@/lib/btp/perimetre-compte'
+import { getAuthUser } from '@/lib/auth-helpers'
 import { ENTETES_PERIMETRE_ILLISIBLE, PerimetreIllisible } from '@/lib/btp/titulaire-documents'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { logger } from '@/lib/logger'
@@ -17,13 +16,11 @@ import {
   heureLocale,
   instantArrivee,
   instantDepart,
-  membreDuCompte,
   normaliserEmail,
   noteDepartApresCoupure,
   reperesArrivee,
   type ContextePointage,
   type MembreBtp,
-  type ResolutionMembre,
   type StatutCompte,
 } from '@/lib/btp/pointage-regles'
 import {
@@ -31,14 +28,13 @@ import {
   changementsCloture,
   changementsSansHeures,
   clore,
-  lireDonneesSociete,
   ouvrirPointage,
   pointagePourEcran,
   pointagesOuverts,
   regulariserOublis,
-  type DonneesSociete,
   type Ligne,
 } from '@/lib/btp/pointage-serveur'
+import { lireContexteDuCompte, type ContexteDuCompte as Contexte } from '@/lib/btp/contexte-compte-serveur'
 import { empreinteJeton, nouveauJeton } from '@/lib/btp/pointage-arriere-plan'
 import { ecritDe } from '@/lib/btp/pointage-rejeu'
 
@@ -83,37 +79,10 @@ const corpsSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('appareil_retirer'), appareil: z.string().uuid() }),
 ])
 
-interface Contexte extends DonneesSociete {
-  gerant: boolean
-  resolution: ResolutionMembre
-}
-
 const refus = (status: number, error: string) => NextResponse.json({ error }, { status })
 /** Droits du compte momentanément invérifiables (panne) : 503, code lu par l'écran, à réessayer (28/11/2026). */
 const refusPerimetreIllisible = () =>
   NextResponse.json({ error: 'perimetre_illisible' }, { status: 503, headers: ENTETES_PERIMETRE_ILLISIBLE })
-
-/**
- * Société du compte (gérant : lui-même ; sous-compte actif : sa société), ses employés, chantiers en cours, équipes
- * et l'interrupteur du pointage automatique. null pour un compte qui n'est pas une société BTP.
- * `panneToleree` : une ligne d'équipe illisible est traitée comme avant le 27/11/2026, comme une ligne absente, au lieu
- * de lever une erreur. Seul « Couper » le demande.
- */
-async function lireContexte(user: User, panneToleree = false): Promise<Contexte | null> {
-  const role = getUserRole(user)
-  if (role !== 'pro_societe' && role !== 'super_admin') return null
-  const resolution = await resoudreSocieteDuCompte(user, supabaseAdmin)
-  // Ligne d'équipe illisible (panne) : erreur à réessayer. Le salarié recevait « compte non relié à une fiche
-  // employé », sur l'écran où s'ouvre son appli (signalement du 27/11/2026).
-  if (resolution.etat === 'illisible' && !panneToleree) throw new PerimetreIllisible()
-  const societeId = resolution.etat === 'resolue' ? resolution.societeId : user.id
-  // Co-gérant rattaché à une autre société sans ligne d'équipe active (désactivé) : la résolution retombe sur lui ; il
-  // n'a pas de société à son nom, et il y aurait écrit des réglages de pointage (25/11/2026). Un salarié désactivé
-  // garde sa réponse vide d'avant (aucune donnée de la société).
-  if (isProGerant(user) && societeDunAutreCompte(user) && societeId === user.id) return null
-  const donnees = await lireDonneesSociete(societeId)
-  return { ...donnees, gerant: isProGerant(user), resolution: membreDuCompte(donnees.membres, user.email) }
-}
 
 /**
  * Pour le gérant : chaque employé actif a-t-il un compte de connexion actif, une invitation en attente, ou rien ?
@@ -244,7 +213,7 @@ export async function GET(request: NextRequest) {
   if (!(await checkRateLimit(`btp_pointage_get_${user.id}`, 60, 60_000))) return rateLimitResponse()
 
   try {
-    const ctx = await lireContexte(user)
+    const ctx = await lireContexteDuCompte(user)
     if (!ctx) return refus(403, 'Accès réservé aux sociétés BTP')
     const membre = ctx.resolution.statut === 'relie' ? ctx.resolution.membre : null
     const maintenant = Date.now()
@@ -352,7 +321,7 @@ export async function POST(request: NextRequest) {
 
   try {
     // « Couper » tolère une ligne d'équipe illisible, comme avant le 27/11/2026 : il ne touche que ce téléphone-là.
-    const ctx = await lireContexte(user, corps.action === 'appareil_retirer')
+    const ctx = await lireContexteDuCompte(user, corps.action === 'appareil_retirer')
     if (!ctx) return refus(403, 'Accès réservé aux sociétés BTP')
     if (corps.action === 'reglage_auto') return await reglerPointageAuto(ctx, user, corps.actif, corps.confirmation)
     // Couper le pointage en arrière-plan reste possible même sans fiche employé reliée (compte détaché entre-temps) ;

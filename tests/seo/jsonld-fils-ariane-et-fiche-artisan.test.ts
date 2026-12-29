@@ -193,6 +193,37 @@ describe('fiche artisan /fr/artisan/<id>/', () => {
     expect(metadata.alternates?.canonical).toBe('https://vitfix.io/fr/artisan/plomberie-durand/')
   })
 
+  // Les prestations par jour sont rangées à la fin de la présentation : elles partaient dans la description publique
+  // (résultats de recherche, partages), relevé en ligne le 23/12/2026.
+  it.each([
+    ['fr', 'Plomberie Durand, artisan Plombier à Marseille.'],
+    ['pt', 'Plomberie Durand, Plombier em Marseille.'],
+  ])('fiche %s : la présentation est publiée sans le réglage des prestations par jour', async (language, parDefaut) => {
+    const { generateMetadata } = await charger()
+    const descriptions = async (bio: string) => {
+      lecture.reponse = { ok: true, lignes: [{ ...ARTISAN, language, bio }] }
+      const { description, openGraph } = await generateMetadata({ params: params('plomberie-durand') })
+      return [description, openGraph?.description]
+    }
+    const reglage = '<!--DS:{"1":["id-exemple"]}-->'
+    expect(await descriptions(`Dépannage. ${reglage}`)).toEqual(['Dépannage.', 'Dépannage.'])
+    expect((await descriptions(reglage))[0]).toContain(parDefaut)
+  })
+
+  // Description d'une fiche sans présentation : elle annonçait la moyenne même quand la fiche n'a aucun avis.
+  it.each([
+    ['fr', 'Plomberie Durand, artisan Plombier à Marseille. Réservez en ligne sur Vitfix.', '- Note : 4.9/5 (12 avis)'],
+    ['pt', 'Plomberie Durand, Plombier em Marseille. Reserve online no VITFIX.', '- Nota: 4.9/5 (12 avaliações)'],
+  ])('fiche %s : la note n’est annoncée que si la fiche a des avis', async (language, sansAvis, note) => {
+    const { generateMetadata } = await charger()
+    const description = async (rating_count: number) => {
+      lecture.reponse = { ok: true, lignes: [{ ...ARTISAN, language, rating_avg: 4.9, rating_count }] }
+      return (await generateMetadata({ params: params('plomberie-durand') })).description
+    }
+    expect(await description(0)).toBe(sansAvis)
+    expect(await description(12)).toContain(note)
+  })
+
   it('fil d’Ariane FR : /fr/ → /fr/recherche/ → fiche', async () => {
     const { default: ArtisanLayout } = await charger()
     lecture.reponse = { ok: true, lignes: [ARTISAN] }

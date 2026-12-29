@@ -6,7 +6,13 @@ import {
   type MotifControlePno,
   type ReglagesPnoCabinet,
 } from '@/lib/administrateur-judiciaire/domain/assurance-pno-lots'
-import { etapeRecouvrementContentieux, type DossierContentieux } from '@/lib/administrateur-judiciaire/domain/contentieux'
+import {
+  CONSIGNE_ECHEANCIER_IMPAYE,
+  echeanceImpayeeASignaler,
+  etapeRecouvrementContentieux,
+  relancesGeleesParSurendettement,
+  type DossierContentieux,
+} from '@/lib/administrateur-judiciaire/domain/contentieux'
 import { dateLimiteResiliation, factureEnRetard, type FacturationContrat } from '@/lib/administrateur-judiciaire/domain/contrats-facturation'
 import {
   ajouterJours,
@@ -95,11 +101,16 @@ import type { StatutAssemblee, StatutContrat, TypeContrat } from '@/lib/data/ref
  * 🔴 Signalés `aConfirmer` : échéances légales dont la certitude n'est pas TEXTE ; déclaration d'un sinistre de type
  * « Vandalisme » ou « Bris de glace » (un vol a pu y être rangé) ; déclaration d'un sinistre « Charges Impayées »,
  * « Loyers Impayés » (assurance crédit possible, L. 111-1 : prescription aussi) ou « Catastrophes naturelles » (délai
- * propre), avec sa raison (sinistres.REGIMES_A_CONFIRMER) ; les dommages-ouvrage n'y sont plus : règle propre, sans
- * marque (J67, R52). Les 21 jours francs de convocation (décompte de votes-ag.ts) sont confirmés (J5).
+ * propre) tant que la date de publication de l'arrêté n'est pas saisie, avec sa raison (sinistres.REGIMES_A_CONFIRMER) ;
+ * les dommages-ouvrage n'y sont plus : règle propre, sans marque (J67, R52). Les 21 jours francs de convocation
+ * (décompte de votes-ag.ts) sont confirmés (J5).
  * Sinistres (J67, R49) : déclaration « au plus tard », prescription « au plus tôt », échéances du suivi sans marque
- * (sinistres.reperesDelaisSinistre, C. assur. L. 113-2, 4°, L. 114-1 et L. 114-2) ; le contrat peut allonger le délai de
- * déclaration, jamais modifier la durée de la prescription (L. 114-3).
+ * (sinistres.reperesDelaisSinistre, C. assur. art. L. 113-2, 4°, L. 114-1 et L. 114-2) ; le contrat peut allonger le
+ * délai de déclaration, jamais modifier la durée de la prescription (L. 114-3). Catastrophe naturelle (décision du
+ * 30/11/2026, partie C, F54) : la date de publication de l'arrêté, champ facultatif de la fiche, donne l'échéance
+ * « publication + 30 jours » (C. assur. art. L. 125-2 et D. 125-6), sans marque ; vide, l'élément « à déclarer » reste
+ * daté de la connaissance + cinq jours ouvrés, « à confirmer », libellé « catastrophe naturelle : déclarer dès la
+ * connaissance (D. 125-6) ; date de l'arrêté à saisir ».
  * 🔵 Contentieux (réglage Gestéam : « Commandement depuis n », « Non réglés depuis n », « Soldés ») : les n jours sont des
  * réglages de GESTION du cabinet (DELAIS_SUIVI_CONTENTIEUX, modifiables), jamais des délais légaux ; les délais des voies
  * d'exécution relèvent du moteur de délais. Relances « non réglé » et « soldé, à clore » et échéancier impayé : dossiers
@@ -117,7 +128,7 @@ import type { StatutAssemblee, StatutContrat, TypeContrat } from '@/lib/data/ref
  * la règle du week-end comme les autres natures ; N (JOURS_SUIVI_ETAPE_AUTOMATIQUE) est un réglage de GESTION du
  * cabinet, jamais un délai légal ; le critère Gestéam « Relance d'étape » en est rapproché sans certitude. Une étape à
  * faire sans aucune date (ni « à faire le », ni alerte, ni limite ; J76) remonte au suivi, marquée « sans délai », jamais
- * en retard (proposition de Hugo du 19/11/2026, à valider par Frédéric) ; 🔵 choix de codage, à valider aussi : chaque
+ * en retard (proposition du 19/11/2026, à valider par Frédéric) ; 🔵 choix de codage, à valider aussi : chaque
  * jour à la date de référence, jamais avant sa création ; une étape automatique sans date n'y remonte que par sa relance
  * (pas de doublon) (modeles-etapes.ts, question n° 6).
  * 🔵 Demandes (point 46, relance-demandes.ts ; Gestéam tranche 38, blocs « Dem. interv. » et « Demandes devis », critère
@@ -125,7 +136,7 @@ import type { StatutAssemblee, StatutContrat, TypeContrat } from '@/lib/data/ref
  * d'intervention au délai de relance de l'entreprise ; date de relance saisie sur l'OS (relancesOsDues, point 44) ;
  * demandes en cours au-delà du seuil d'alerte ou au maximum de l'entreprise. Délais et seuils : réglages de GESTION,
  * aucun texte de la loi de 1965 ni du décret de 1967 (relevé du 03/11/2026). Critère « En cours » des deux blocs : non
- * codé (🔴 date et demandes visées à préciser par Hugo).
+ * codé (🔴 date et demandes visées à préciser par le référent métier).
  * Décision du 20/11/2026 (partie C, F90) : pendant l'exécution d'un marché d'au moins 5 000 € HT, un élément « à faire »
  * tous les six mois depuis la conclusion pour demander l'attestation de vigilance à jour (famille « demandes », nature
  * « vigilance_semestrielle », depuisVigilanceMarches, qui rend vigilance-entreprises.verificationVigilanceDue sans la
@@ -552,7 +563,7 @@ export function depuisEcheancesLegales(items: { mandatId: string; echeance: Eche
 
 /**
  * 21 jours francs entre la première présentation de la convocation et la réunion, au décompte de controlerConvocation
- * (votes-ag.ts) : présentation 22 jours avant la réunion au plus tard. Décompte confirmé par Hugo le 30/10/2026 (J5).
+ * (votes-ag.ts) : présentation 22 jours avant la réunion au plus tard. Décompte confirmé le 30/10/2026 (J5).
  */
 const JOURS_PRESENTATION_AVANT_AG = 22
 
@@ -607,8 +618,8 @@ function dateEtapeSansDelai(etape: { id: string; creeeLe?: string }, aujourdhui:
 /**
  * Étape à faire : à la plus proche de « à faire le », de son alerte et de sa limite, pour son réalisateur. Sans aucune
  * de ces dates (J76 : aucun délai par défaut ; étape enchaînée ou instanciée sans délai saisi) : émise, libellé marqué
- * « sans délai », même nature « à faire » (les réglages qui la suivent l'affichent), jamais en retard (proposition de
- * Hugo du 19/11/2026, à valider par Frédéric). 🔵 Choix de codage, à valider aussi : datée de la date de référence, due
+ * « sans délai », même nature « à faire » (les réglages qui la suivent l'affichent), jamais en retard (proposition
+ * du 19/11/2026, à valider par Frédéric). 🔵 Choix de codage, à valider aussi : datée de la date de référence, due
  * le jour même, chaque jour, jamais avant sa création (dateEtapeSansDelai) ; l'élément se recalcule à chaque date de
  * référence. Une étape automatique sans date n'est pas émise ici : sa relance à N jours la suit déjà
  * (depuisEtapesAutomatiques ; J20, tranche 43), sans doublon. À valider : pour son validateur.
@@ -910,13 +921,21 @@ const A_DECLARER_DES_LA_CONNAISSANCE = 'à déclarer dès la connaissance (L. 11
 
 /**
  * Sans délai (dommages-ouvrage sans délai de la police, J67, R52) : à déclarer dès la connaissance ; sinon date « au plus
- * tard » (J67, R49), ou repère à confirmer avec sa raison quand le minimum légal n'est pas sûr (relecture).
+ * tard » (J67, R49), ou repère à confirmer avec sa raison quand le minimum légal n'est pas sûr (relecture). Catastrophe
+ * naturelle dont la fiche porte la date de publication de l'arrêté (décision du 30/11/2026, partie C, F54) : date « au
+ * plus tard » trente jours après cette publication ; sans cette date, repère à confirmer, « date de l'arrêté à saisir ».
+ * Un délai du contrat qui mène plus loin que ces trente jours n'est pas tu : même date, suivie de « à confirmer » et de
+ * « le contrat peut accorder plus », mention que garde le droit commun (relecture du 01/12/2026).
  */
 const delaiADeclarer = (reperes: ReperesDelaisSinistre): string => {
   if (reperes.desLaConnaissance) return A_DECLARER_DES_LA_CONNAISSANCE
   const date = dateIsoVersFr(reperes.declarationAuPlusTard)
+  if (reperes.publicationArrete !== null) {
+    const auPlusTard = `à déclarer au plus tard le ${date} (${DELAIS_ASSURANCE_SINISTRE.declarationCatastropheNaturelleJours} jours après la publication de l'arrêté du ${dateIsoVersFr(reperes.publicationArrete)} ; C. assur. art. L. 125-2 et D. 125-6)`
+    return reperes.declarationAConfirmer === null ? auPlusTard : `${auPlusTard} — à confirmer, ${reperes.declarationAConfirmer}`
+  }
   if (reperes.declarationAConfirmer !== null) return `repère de déclaration du ${date} à confirmer, ${reperes.declarationAConfirmer}`
-  const delai = reperes.delaiDuContrat ? 'délai du contrat ; C. assur. L. 113-2, 4°' : 'minimum légal, C. assur. L. 113-2, 4° ; le contrat peut accorder plus'
+  const delai = reperes.delaiDuContrat ? 'délai du contrat ; C. assur. art. L. 113-2, 4°' : 'minimum légal, C. assur. art. L. 113-2, 4° ; le contrat peut accorder plus'
   return `à déclarer au plus tard le ${date} (${delai})`
 }
 
@@ -940,17 +959,19 @@ const libelleADeclarer = (libelle: string, fiche: FicheSinistre, reperes: Repere
 
 /** Libellé « prescription au plus tôt » (J67, R49), suivi de la raison s'il reste à confirmer (garantie impayés). */
 const libellePrescription = (libelle: string, reperes: ReperesDelaisSinistre): string =>
-  `${libelle} — prescription au plus tôt le ${dateIsoVersFr(reperes.prescription)} (C. assur. L. 114-1 ; peut être repoussée par une interruption, L. 114-2)` +
+  `${libelle} — prescription au plus tôt le ${dateIsoVersFr(reperes.prescription)} (C. assur. art. L. 114-1 ; peut être repoussée par une interruption, L. 114-2)` +
   (reperes.prescriptionAConfirmer === null ? '' : ` — à confirmer, ${reperes.prescriptionAConfirmer}`)
 
 /**
  * Sinistre en cours : déclaration au plus tard tant qu'il n'est pas déclaré, et prescription au plus tôt (sinistres.ts) —
  * deux échéances (J67, R49) : le contrat peut allonger le délai de déclaration, jamais la durée de la prescription
- * (C. assur. L. 114-3). Restent `aConfirmer` : la déclaration d'un type sous lequel un vol a pu être rangé (J67, R49) ;
- * relecture de R49, celle d'un type au délai propre ou non établi (garantie impayés, catastrophe naturelle) et la
- * prescription de la garantie impayés (sinistres.REGIMES_A_CONFIRMER). Dommages-ouvrage, règle propre (J67, R52), sans
- * marque : sans délai de la police, élément « à déclarer » daté du jour de la connaissance, sans repère de cinq jours
- * ouvrés ; avec un délai de la police, ce délai.
+ * (C. assur. art. L. 114-3). Restent `aConfirmer` : la déclaration d'un type sous lequel un vol a pu être rangé (J67, R49) ;
+ * relecture de R49, celle d'un type au délai propre ou non établi (garantie impayés, catastrophe naturelle sans date de
+ * publication de l'arrêté) et la prescription de la garantie impayés (sinistres.REGIMES_A_CONFIRMER). Catastrophe
+ * naturelle dont la fiche porte cette date (F54) : échéance « publication + 30 jours », sans marque, sauf un délai du
+ * contrat qui mène plus loin (même échéance, « à confirmer » : le contrat peut accorder plus). Dommages-ouvrage,
+ * règle propre (J67, R52), sans marque : sans délai de la police, élément « à déclarer » daté du jour de la
+ * connaissance, sans repère de cinq jours ouvrés ; avec un délai de la police, ce délai.
  * Indemnité différée non réglée : à réclamer depuis le règlement de l'indemnité immédiate (à défaut le rapport, la
  * déclaration, la survenance) ; c'est un suivi de gestion, pas un repère légal. Sans date de suivi, une phase saisie qui
  * suit la déclaration garde l'élément « à déclarer » (même critère du réglage), libellé « déclaration non datée … : à
@@ -1000,6 +1021,8 @@ export function depuisSinistres(
 export interface DelaisSuiviContentieux {
   joursApresCommandement: number
   joursSansReglement: number
+  /** Décision du 30/11/2026 (F44) : tolérance avant l'alerte « échéancier impayé » ; absente : 0 jour. Pas un délai légal. */
+  joursToleranceEcheancier?: number
 }
 
 /** 🔵 Valeurs par défaut de GESTION, modifiables par le cabinet ; aucune n'est un délai légal. */
@@ -1023,9 +1046,13 @@ export interface ContentieuxSuivi {
 
 /**
  * Contentieux ouvert : suite à donner n jours après le commandement, sauf dossier soldé. Dossier de recouvrement :
- * échéancier du débiteur impayé, à la première échéance échue non soldée ; soldé (solde connu ≤ 0) mais non clos : à
+ * échéancier du débiteur impayé, à la première échéance échue non soldée (contentieux.echeanceImpayeeASignaler : après
+ * le délai de tolérance du cabinet, sauf échéancier dénoncé ou relances gelées par le surendettement ; décisions du
+ * 30/11/2026, F44 et F46) ; soldé (solde connu ≤ 0) mais non clos : à
  * clore ; sinon relance n jours après le dernier règlement (ou l'ouverture), sauf échéancier en cours et respecté. Solde
- * inconnu : ni relance ni clôture. Un dossier clos ne donne rien.
+ * inconnu : ni relance ni clôture. Un dossier clos ne donne rien. F46 : tant que court la suspension née de la
+ * recevabilité du surendettement (contentieux.relancesGeleesParSurendettement), ni suite au commandement ni relance
+ * « aucun règlement depuis » : les dettes gelées ne sont plus relancées ; un dossier soldé reste à clore.
  */
 export function depuisContentieux(
   items: ContentieuxSuivi[],
@@ -1045,7 +1072,8 @@ export function depuisContentieux(
     const solde = soldeDuCentimes ?? (dossier.montantDemandeCentimes > 0 ? dossier.montantDemandeCentimes : null)
     const solde0 = solde !== null && solde <= 0
     const { commandement } = dossier.jalons
-    if (commandement && !solde0)
+    const gele = relancesGeleesParSurendettement(dossier, aujourdhui)
+    if (commandement && !solde0 && !gele)
       elements.push(
         elementSuivi('contentieux', 'suite_commandement', `${id}:suite_commandement`, {
           ...champs,
@@ -1054,12 +1082,12 @@ export function depuisContentieux(
         }),
       )
     if (etapeRecouvrementContentieux(dossier) === null) return elements
-    const impayee = echeancier?.respecte === false ? echeancier.echeances.find((e) => e.date < aujourdhui && e.payeCentimes < e.montantCentimes) : undefined
+    const impayee = echeanceImpayeeASignaler(dossier, echeancier, aujourdhui, delais.joursToleranceEcheancier)
     if (impayee)
       elements.push(
         elementSuivi('contentieux', 'echeancier_impaye', `${id}:echeancier_impaye`, {
           ...champs,
-          libelle: `${libelle} — échéancier impayé depuis le ${dateIsoVersFr(impayee.date)}`,
+          libelle: `${libelle} — échéancier impayé depuis le ${dateIsoVersFr(impayee.date)} : ${CONSIGNE_ECHEANCIER_IMPAYE}`,
           date: impayee.date,
         }),
       )
@@ -1073,7 +1101,7 @@ export function depuisContentieux(
           date: depuis,
         }),
       )
-    else if (!(echeancier?.respecte === true && echeancier.prochaine !== null))
+    else if (!gele && !(echeancier?.respecte === true && echeancier.prochaine !== null))
       elements.push(
         elementSuivi('contentieux', 'non_regle', `${id}:non_regle`, {
           ...champs,

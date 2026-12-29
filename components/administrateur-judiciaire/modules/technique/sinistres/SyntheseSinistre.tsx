@@ -31,8 +31,10 @@ import {
  * - Calculée sur la saisie en cours du formulaire (ficheDeSynthese), comme les points d'attention ; absente (fiche
  *   null) sans type ni survenance, ou sur une date illisible.
  * - Entrées non enregistrées, repli prévu par le domaine : délai du contrat absent (minimum légal) ; aucun courrier de
- *   déclaration rattaché (contrôle sur la date saisie) ; date de l'arrêté de catastrophe naturelle absente (pas de
- *   repère). Leur enregistrement reste à brancher.
+ *   déclaration rattaché (contrôle sur la date saisie). Leur enregistrement reste à brancher.
+ * - Catastrophe naturelle (décision du 30/11/2026, partie C, F54) : la date de publication de l'arrêté est un champ
+ *   facultatif de la fiche, que le domaine lit sur elle ; remplie : repère « publication + 30 jours » et sa
+ *   justification ; vide : « Pas de repère ».
  * - Les repères sont des signaux, jamais une déchéance : l'avertissement du contrôle du délai est toujours affiché.
  * - Chronologie signalée dès l'ouverture, comme la maquette (Alert « warn ») : la fiche ne la montre qu'après un clic
  *   sur « Enregistrer » (résumé des erreurs), et l'état du délai peut se lire sur une date que la chronologie refuse.
@@ -71,10 +73,14 @@ const euros = (centimes: number): string => formatEurosCentimes(centimes / 100)
 /**
  * Avertissement du contrôle, suivi entre parenthèses de ses fondements qu'il ne cite pas déjà sous la même forme
  * (décision du 19/11, #759, point 20). Droit commun : le rappel cite déjà « C. assur. art. L. 113-2, 4° », la parenthèse
- * disparaît. L'autre forme (« C. assur. L. … ») vient du domaine et n'est pas comparée ici.
+ * disparaît. Le domaine ne cite plus le code que sous cette forme (accord du 30/11/2026, #759, point 20).
+ * Catastrophe naturelle datée : la justification du repère cite déjà ces articles, la parenthèse disparaît (décision du
+ * 02/12/2026, #910 point 11) ; sans date, pas de justification : la parenthèse reste la seule citation complète.
  */
-function avertissementEtFondements(controle: ControleDelaiDeclaration): string {
-  const nonCites = controle.fondements.filter((fondement) => !controle.avertissement.includes(fondement))
+function avertissementEtFondements(controle: ControleDelaiDeclaration, dejaCites: readonly string[] = []): string {
+  const nonCites = controle.fondements.filter(
+    (fondement) => !controle.avertissement.includes(fondement) && !dejaCites.includes(fondement),
+  )
   return nonCites.length === 0 ? controle.avertissement : `${controle.avertissement} (${nonCites.join(' · ')})`
 }
 
@@ -94,7 +100,7 @@ function lignesReperes(reperes: ReperesDelaisSinistre | null, controle: Controle
     reperes.volPossible
       ? `Repère à confirmer : ${DELAIS_ASSURANCE_SINISTRE.declarationVolJoursOuvres} jours ouvrés s'il y a eu vol.`
       : null,
-    avertissementEtFondements(controle),
+    avertissementEtFondements(controle, memeRepere && reperes.publicationArrete !== null ? reperes.fondements : []),
     `Prescription, repère indicatif : ${reperes.justificationPrescription}`,
     reperes.prescriptionAConfirmer === null ? null : `Prescription à confirmer : ${reperes.prescriptionAConfirmer}.`,
   ]

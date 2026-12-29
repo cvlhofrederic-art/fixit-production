@@ -1,60 +1,16 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Image from 'next/image'
 import { toast } from 'sonner'
-import { supabase } from '@/lib/supabase'
-import { subscribeWithReconnect } from '@/lib/realtime-reconnect'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
-import { coteDuMessage, lireDocumentPro, type DocumentPro } from '@/lib/messagerie-pro'
+import { coteDuMessage, lireDocumentPro } from '@/lib/messagerie-pro'
+import { useMessagerie, type Message, type Refus } from '@/hooks/dashboard/useMessagerie'
 import { useThemeVars } from './useThemeVars'
 import CarteDocumentPro from './messagerie/CarteDocumentPro'
 import EnvoiDocumentPro from './messagerie/EnvoiDocumentPro'
 import type { DocumentEnregistre } from './messagerie/documents-enregistres'
 import { surActivationClavier } from '@/lib/a11y/activation-clavier'
-
-const getToken = async () => (await supabase.auth.getSession()).data.session?.access_token || ''
-const authHeader = async (): Promise<Record<string, string>> => {
-  const t = await getToken()
-  return t ? { Authorization: `Bearer ${t}` } : {}
-}
-
-// ═══ TYPES ═══
-
-type Conversation = {
-  id: string
-  artisan_id: string
-  contact_id: string
-  contact_type: 'particulier' | 'pro'
-  contact_name: string
-  contact_avatar: string
-  last_message_at: string
-  last_message_preview: string
-  unread_count: number
-  created_at: string
-}
-
-type Message = {
-  id: string
-  conversation_id: string
-  sender_id: string
-  type: 'text' | 'ordre_mission' | 'photo' | 'voice' | 'system'
-  content: string
-  ordre_mission?: {
-    titre: string
-    adresse: string
-    date_souhaitee: string
-    description: string
-    urgence: 'basse' | 'normale' | 'haute' | 'urgente'
-    statut: 'en_attente' | 'accepte' | 'refuse' | 'en_cours' | 'termine'
-    mission_id?: string
-    arrival_time?: string
-  }
-  /** metadata.cote ('artisan' | 'donneur_ordre') et metadata.document : cf. lib/messagerie-pro.ts */
-  metadata: Record<string, unknown>
-  read: boolean
-  created_at: string
-}
 
 type Props = {
   artisan: { id: string; user_id: string; company_name?: string }
@@ -67,6 +23,13 @@ type Props = {
 }
 
 // ═══ CONFIG ═══
+
+const MOT_DU_REFUS: Readonly<Record<Refus, string>> = {
+  // Client particulier sans rendez-vous, donc sans endroit où lire la réponse.
+  'sans rendez-vous': 'proDash.messagerie.clientSansRendezVous',
+  envoi: 'proDash.messagerie.erreurEnvoiMessage',
+  action: 'proDash.messagerie.erreurActionOrdre',
+}
 
 const getUrgenceConfig = (isPt: boolean): Record<string, { label: string; tagClass: string }> => ({
   basse:   { label: isPt ? 'Baixa' : 'Basse',     tagClass: 'v22-tag v22-tag-gray' },
@@ -118,20 +81,6 @@ function getAvatarColor(name: string) {
   return AVATAR_COLORS[idx]
 }
 
-/** Même contenu (réponse du polling identique à l'affichage) : l'état garde sa référence. */
-function memeContenu(a: unknown[], b: unknown[]): boolean {
-  return a.length === b.length && JSON.stringify(a) === JSON.stringify(b)
-}
-
-/** Cache local de la messagerie (affichage immédiat au retour) ; quota plein ou stockage bloqué : ignoré. */
-function ecrireCache(cle: string, valeur: unknown) {
-  try {
-    localStorage.setItem(cle, JSON.stringify(valeur))
-  } catch (e) {
-    console.warn('[messagerie] cache local indisponible', e)
-  }
-}
-
 function getClientTypeBadge(contactType: string, t: (key: string) => string) {
   const TYPES_CLIENT = getTypesClient(t)
   const config = TYPES_CLIENT[contactType] || TYPES_CLIENT.particulier
@@ -149,180 +98,29 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
   const dateFmtLocale = isPt ? 'pt-PT' : 'fr-FR'
   const URGENCE_CONFIG = getUrgenceConfig(isPt)
   const STATUT_CONFIG = getStatutConfig(isPt)
-  const CONV_CACHE_KEY = `fixit_messagerie_convs_${artisan.id}`
-  const MSG_CACHE_KEY_PREFIX = `fixit_messagerie_msgs_${artisan.id}_`
+  const {
+    conversations, ouverte: activeConv, ouvrir: setActiveConv, messages, chargement: loading, envoiEnCours: sending,
+    nonLusParticuliers: unreadClients, nonLusPro: unreadPro, envoyerTexte, envoyerDocument, agirSurOrdre,
+  } = useMessagerie({ artisan, onConversationRead, signaler: (refus) => toast.error(t(MOT_DU_REFUS[refus])) })
 
   const [tab, setTab] = useState<'all' | 'clients' | 'donneurs'>('all')
-  const [conversations, setConversations] = useState<Conversation[]>(() => {
-    try { return JSON.parse(localStorage.getItem(CONV_CACHE_KEY) || '[]') } catch { return [] }
-  })
-  const [activeConv, setActiveConv] = useState<Conversation | null>(null)
-  const [messages, setMessages] = useState<Message[]>([])
   const [inputValue, setInputValue] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [sending, setSending] = useState(false)
-  const [unreadClients, setUnreadClients] = useState(0)
-  const [unreadPro, setUnreadPro] = useState(0)
   const [search, setSearch] = useState('')
   const [filterUnread, setFilterUnread] = useState<'all' | 'unread'>('all')
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const pollConvRef = useRef<NodeJS.Timeout | null>(null)
-  const pollMsgRef = useRef<NodeJS.Timeout | null>(null)
-  // Rappel du parent (cloche) lu par référence : une nouvelle fonction à chaque rendu du parent ne
-  // doit pas relancer l'ouverture de la conversation (rechargement + spinner).
-  const onConversationReadRef = useRef(onConversationRead)
-  useEffect(() => { onConversationReadRef.current = onConversationRead })
 
   // ── Popup heure d'arrivée + durée ──
   const [showTimePickerForMsg, setShowTimePickerForMsg] = useState<string | null>(null)
   const [arrivalTime, setArrivalTime] = useState('09:00')
   const [durationHours, setDurationHours] = useState(2)
 
-  // ── Charger les conversations (toutes : particulier + pro) et les compteurs non-lus ──
-  // Mêmes deux requêtes pour la liste et les compteurs. Une réponse en erreur (429, 500…) ne
-  // remplace jamais la liste affichée ni le cache : avant, `{ error }` vidait la liste (clignotement).
-  const loadConversations = useCallback(async () => {
-    try {
-      const h = await authHeader()
-      const [clientsRes, proRes] = await Promise.all([
-        fetch(`/api/pro/messagerie?artisan_user_id=${artisan.user_id}&contact_type=particulier`, { headers: h }),
-        fetch(`/api/pro/messagerie?artisan_user_id=${artisan.user_id}&contact_type=pro`, { headers: h }),
-      ])
-      if (!clientsRes.ok || !proRes.ok) {
-        console.warn('[messagerie] conversations non rechargées', clientsRes.status, proRes.status)
-        return
-      }
-      const [clientsData, proData] = await Promise.all([clientsRes.json(), proRes.json()])
-      const clients: Conversation[] = Array.isArray(clientsData.conversations) ? clientsData.conversations : []
-      const pros: Conversation[] = Array.isArray(proData.conversations) ? proData.conversations : []
-      const allConvs = [...clients, ...pros]
-        .sort((a: Conversation, b: Conversation) => new Date(b.last_message_at).getTime() - new Date(a.last_message_at).getTime())
-      // Liste inchangée : même référence, aucun nouveau rendu.
-      setConversations(prev => (memeContenu(prev, allConvs) ? prev : allConvs))
-      setUnreadClients(clients.reduce((sum: number, c: Conversation) => sum + (c.unread_count || 0), 0))
-      setUnreadPro(pros.reduce((sum: number, c: Conversation) => sum + (c.unread_count || 0), 0))
-      ecrireCache(CONV_CACHE_KEY, allConvs)
-    } catch (e) {
-      console.error('[messagerie] load conversations error:', e)
-      try {
-        const cached = localStorage.getItem(CONV_CACHE_KEY)
-        if (cached) setConversations(JSON.parse(cached))
-      } catch { /* ignore */ }
-    }
-  }, [artisan.user_id, CONV_CACHE_KEY])
-
-  // ── Charger les messages d'une conversation ──
-  // silent (polling 5 s, Realtime, après un envoi) : ni indicateur de chargement, ni rechargement de
-  // la liste des conversations ou de la cloche — elles ont leur propre polling (8 s). Avant, chaque
-  // tick relançait 4 requêtes de plus, atteignait la limite de débit et l'erreur vidait la liste.
-  // `indicateur` : afficher le spinner (ouverture d'une conversation sans messages en cache).
-  const loadMessages = useCallback(async (convId: string, silent = false, indicateur = !silent) => {
-    if (indicateur) setLoading(true)
-    try {
-      const res = await fetch(`/api/pro/messagerie?artisan_user_id=${artisan.user_id}&conversation_id=${convId}`, { headers: await authHeader() })
-      // Réponse en erreur : on garde les messages affichés et le cache.
-      if (!res.ok) {
-        console.warn('[messagerie] messages non rechargés', res.status)
-        return
-      }
-      const data = await res.json()
-      if (Array.isArray(data.messages)) {
-        const recus = data.messages as Message[]
-        setMessages(prev => (memeContenu(prev, recus) ? prev : recus))
-        ecrireCache(MSG_CACHE_KEY_PREFIX + convId, recus)
-        if (!silent) {
-          loadConversations()
-          onConversationReadRef.current?.()
-        }
-      }
-    } catch (e) {
-      console.error('[messagerie] load messages error:', e)
-      try {
-        const cached = localStorage.getItem(MSG_CACHE_KEY_PREFIX + convId)
-        if (cached) setMessages(JSON.parse(cached))
-      } catch { /* ignore */ }
-    } finally {
-      if (indicateur) setLoading(false)
-    }
-  }, [artisan.user_id, loadConversations, MSG_CACHE_KEY_PREFIX])
-
   // ── Envoyer un message texte ──
   const sendMessage = async () => {
     if (!inputValue.trim() || !activeConv || sending) return
-    setSending(true)
     const content = inputValue.trim()
     setInputValue('')
-
-    const tempMsg: Message = {
-      id: `temp-${Date.now()}`,
-      conversation_id: activeConv.id,
-      sender_id: artisan.user_id,
-      type: 'text',
-      content,
-      metadata: { cote: 'artisan' },
-      read: true,
-      created_at: new Date().toISOString(),
-    }
-    setMessages(prev => [...prev, tempMsg])
-
-    try {
-      const h = await authHeader()
-      const res = await fetch('/api/pro/messagerie', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...h },
-        body: JSON.stringify({
-          artisan_user_id: artisan.user_id,
-          contact_id: activeConv.contact_id,
-          sender_id: artisan.user_id,
-          contact_type: activeConv.contact_type,
-          contact_name: artisan.company_name || 'Artisan',
-          content,
-          type: 'text',
-          metadata: { cote: 'artisan' },
-        }),
-      })
-      if (!res.ok) toast.error(t('proDash.messagerie.erreurEnvoiMessage'))
-      // Sans spinner (le message temporaire reste affiché) ; la liste reprend l'aperçu du message.
-      await loadMessages(activeConv.id, true)
-      loadConversations()
-    } catch (e) {
-      console.error('[messagerie] send error:', e)
-      toast.error(t('proDash.messagerie.erreurEnvoiMessage'))
-    } finally {
-      setSending(false)
-    }
-  }
-
-  // ── Envoyer un document (devis / rapport / facture) au donneur d'ordre ──
-  // Message 'text' + metadata.document (contrat : lib/messagerie-pro.ts). false = échec,
-  // le formulaire reste ouvert et affiche l'erreur.
-  const envoyerDocument = async (piece: DocumentPro, contenu: string): Promise<boolean> => {
-    if (!activeConv || activeConv.contact_type !== 'pro') return false
-    try {
-      const h = await authHeader()
-      const res = await fetch('/api/pro/messagerie', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...h },
-        body: JSON.stringify({
-          artisan_user_id: artisan.user_id,
-          contact_id: activeConv.contact_id,
-          sender_id: artisan.user_id,
-          contact_type: 'pro',
-          contact_name: artisan.company_name || 'Artisan',
-          content: contenu,
-          type: 'text',
-          metadata: { cote: 'artisan', document: piece },
-        }),
-      })
-      if (!res.ok) return false
-      await loadMessages(activeConv.id, true)
-      loadConversations()
-      return true
-    } catch (e) {
-      console.error('[messagerie] send document error:', e)
-      return false
-    }
+    await envoyerTexte(content)
   }
 
   // ── Action ordre de mission ──
@@ -333,28 +131,7 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
       return
     }
 
-    try {
-      const h = await authHeader()
-      const res = await fetch('/api/pro/messagerie', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', ...h },
-        body: JSON.stringify({
-          message_id: messageId,
-          action,
-          artisan_user_id: artisan.user_id,
-          artisan_name: artisan.company_name || 'Artisan',
-          ...(extraData || {}),
-        }),
-      })
-      if (!res.ok) toast.error(t('proDash.messagerie.erreurActionOrdre'))
-      if (activeConv) {
-        await loadMessages(activeConv.id, true)
-        loadConversations()
-      }
-    } catch (e) {
-      console.error('[messagerie] ordre action error:', e)
-      toast.error(t('proDash.messagerie.erreurActionOrdre'))
-    }
+    await agirSurOrdre(messageId, action, extraData)
   }
 
   // ── Confirmer acceptation avec heure d'arrivée + durée ──
@@ -369,75 +146,6 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
 
   // ── Effects ──
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
-
-  // ── Polling conversations (+ compteurs non-lus) toutes les 8s, en pause quand l'onglet est caché (lot 8 Sentry) ──
-  useEffect(() => {
-    loadConversations()
-    pollConvRef.current = setInterval(() => {
-      if (document.hidden) return
-      loadConversations()
-    }, 8000)
-    return () => { if (pollConvRef.current) clearInterval(pollConvRef.current) }
-  }, [loadConversations])
-
-  // ── Polling messages de la conversation active toutes les 5s ──
-  useEffect(() => {
-    if (!activeConv) return
-    let enCache = false
-    try {
-      const cached = localStorage.getItem(MSG_CACHE_KEY_PREFIX + activeConv.id)
-      if (cached) {
-        setMessages(JSON.parse(cached))
-        enCache = true
-      }
-    } catch (e) {
-      console.warn('[messagerie] cache local illisible', e)
-    }
-    // Pas de cache : jamais les messages de la conversation précédente sous ce contact.
-    if (!enCache) setMessages([])
-    // Ouverture : spinner seulement sans messages en cache (sinon le cache reste affiché).
-    loadMessages(activeConv.id, false, !enCache)
-    pollMsgRef.current = setInterval(() => {
-      if (document.hidden) return
-      loadMessages(activeConv.id, true)
-    }, 5000)
-    return () => { if (pollMsgRef.current) clearInterval(pollMsgRef.current) }
-  }, [activeConv?.id, loadMessages, MSG_CACHE_KEY_PREFIX])
-
-  // ── Supabase Realtime ──
-  useEffect(() => {
-    const channel = supabase
-      .channel(`messagerie_${artisan.user_id}`)
-      .on('postgres_changes', {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'conversation_messages',
-      }, (payload) => {
-        const newMsg = payload.new as Message
-        // Messages du donneur d'ordre seulement (les miens arrivent par loadMessages) — par
-        // côté et non par sender_id : en démo le syndic peut être le même compte.
-        if (activeConv && newMsg.conversation_id === activeConv.id && coteDuMessage(newMsg, activeConv.artisan_id || artisan.user_id) !== 'artisan') {
-          setMessages(prev => {
-            if (prev.some(m => m.id === newMsg.id)) return prev
-            return [...prev, newMsg]
-          })
-        }
-        loadConversations()
-      })
-      .on('postgres_changes', {
-        event: 'UPDATE',
-        schema: 'public',
-        table: 'conversation_messages',
-      }, () => {
-        if (activeConv) loadMessages(activeConv.id, true)
-      })
-
-    subscribeWithReconnect(channel, (status, err) => {
-      console.error(`[MessagerieArtisan] Realtime ${status}:`, err)
-    })
-
-    return () => { supabase.removeChannel(channel) }
-  }, [artisan.user_id, activeConv, loadConversations, loadMessages])
 
   // ── Format helpers ──
   const formatDate = (iso: string) => {
@@ -517,8 +225,8 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
               className={`v7-msg-tab ${tab === tabKey ? 'active' : ''}`}
             >
               {tabKey === 'all' ? t('proDash.messagerie.tabTous') : tabKey === 'clients' ? t('proDash.messagerie.tabParticulier') : t('proDash.messagerie.tabPro')}
-              {tabKey === 'clients' && unreadClients > 0 && <span style={{ marginLeft: 4, fontSize: 10, fontWeight: 700 }}>{unreadClients}</span>}
-              {tabKey === 'donneurs' && unreadPro > 0 && <span style={{ marginLeft: 4, fontSize: 10, fontWeight: 700 }}>{unreadPro}</span>}
+              {tabKey === 'clients' && unreadClients > 0 && <span className="msg-compteur" style={{ marginLeft: 4, fontSize: 10, fontWeight: 700 }}>{unreadClients}</span>}
+              {tabKey === 'donneurs' && unreadPro > 0 && <span className="msg-compteur" style={{ marginLeft: 4, fontSize: 10, fontWeight: 700 }}>{unreadPro}</span>}
             </button>
           ))}
         </div>
@@ -526,7 +234,7 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
         {/* ── Liste des conversations ── */}
         <div className="v7-msg-list">
           {filteredConversations.length === 0 ? (
-            <div style={{ height: '100%', minHeight: 280, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '.4rem', padding: '2rem 1rem', color: '#CCC' }}>
+            <div className="v7-msg-vide" style={{ height: '100%', minHeight: 280, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '.4rem', padding: '2rem 1rem', color: '#CCC' }}>
               <span style={{ fontSize: 28, opacity: 0.5 }}>{'\uD83D\uDCAC'}</span>
               <span style={{ fontSize: 12, fontWeight: 600, color: '#CCC' }}>{search.trim() ? t('proDash.messagerie.aucunResultat') : t('proDash.messagerie.aucuneConversation')}</span>
               <span style={{ fontSize: 11, color: '#DDD', textAlign: 'center', lineHeight: 1.5 }}>
@@ -549,7 +257,7 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
                   onKeyDown={surActivationClavier(() => setActiveConv(conv))}
                   className={`v7-msg-item ${isSelected ? 'active' : ''}`}
                 >
-                  <div className="v7-msg-av" style={{ background: avatarCol.bg, color: avatarCol.color }}>
+                  <div className="v7-msg-av" style={{ background: `var(--tv-avatar-bg, ${avatarCol.bg})`, color: `var(--tv-avatar-text, ${avatarCol.color})` }}>
                     {initials}
                   </div>
                   <div className="v7-msg-body">
@@ -580,7 +288,7 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
             <div style={{ height: 38, flexShrink: 0, borderBottom: '1px solid transparent' }} />
             <div style={{ height: 33, flexShrink: 0, borderBottom: '1px solid transparent' }} />
             {/* empty state centré, identique à gauche */}
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '.65rem', padding: '2rem', color: '#CCC' }}>
+            <div className="v7-msg-vide" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '.65rem', padding: '2rem', color: '#CCC' }}>
               <span style={{ fontSize: 28, opacity: 0.5 }}>{'\uD83D\uDCAC'}</span>
               <span style={{ fontSize: 13, fontWeight: 600, color: '#BBB' }}>{t('proDash.messagerie.aucunMessage')}</span>
               <span style={{ fontSize: 11, color: '#CCC', textAlign: 'center', maxWidth: 220, lineHeight: 1.6 }}>{t('proDash.messagerie.selectionnezConversation')}</span>
@@ -591,7 +299,7 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
             {/* ── Header conversation ── */}
             <div className="v7-msg-header">
               <button onClick={() => setActiveConv(null)} className="v7-msg-back">{'\u2190'}</button>
-              <div className={isV5 ? 'v5-msg-av' : 'v22-msg-header-avatar'} style={{ background: getAvatarColor(activeConv.contact_name || '').bg, color: getAvatarColor(activeConv.contact_name || '').color, border: 'none' }}>
+              <div className={isV5 ? 'v5-msg-av' : 'v22-msg-header-avatar'} style={{ background: `var(--tv-avatar-bg, ${getAvatarColor(activeConv.contact_name || '').bg})`, color: `var(--tv-avatar-text, ${getAvatarColor(activeConv.contact_name || '').color})`, border: 'none' }}>
                 {(activeConv.contact_name || '?').split(' ').map(w => w.charAt(0).toUpperCase()).slice(0, 2).join('')}
               </div>
               <div>
@@ -648,7 +356,7 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
               {/* Quick templates */}
               <div style={{ display: 'flex', gap: 4, padding: '4px 12px', flexWrap: 'wrap' }}>
                 {quickTemplates.map(txt => (
-                  <button key={txt} onClick={() => setInputValue(txt)} className="btn btn-sm" style={{ fontSize: 9 }}>
+                  <button key={txt} onClick={() => setInputValue(txt)} className="btn btn-sm msg-puce" style={{ fontSize: 9 }}>
                     {txt}
                   </button>
                 ))}
@@ -752,7 +460,7 @@ export default function MessagerieArtisan({ artisan, orgRole, onConversationRead
                   ))}
                 </div>
                 {/* Résumé */}
-                <div style={{
+                <div className="encadre-doux" style={{
                   marginTop: 8,
                   textAlign: 'center',
                   fontSize: 11,
@@ -811,7 +519,7 @@ function MessageBubble({ msg, isOwn, contactName, contactType, artisanName, onOr
         <span className={isV5 ? 'v5-msg-tx' : 'v22-msg-system-text'} style={isV5 ? { fontSize: 11, color: 'var(--text-muted)' } : {}}>
           {msg.content}
           <br />
-          <span style={{ fontSize: 9, color: tv.textMuted }}>{time}</span>
+          <span className="msg-heure" style={{ fontSize: 9, color: tv.textMuted }}>{time}</span>
         </span>
       </div>
     )
@@ -848,7 +556,7 @@ function MessageBubble({ msg, isOwn, contactName, contactType, artisanName, onOr
               {msg.content}
             </div>
           )}
-          <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+          <span className="msg-heure" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
             {time}
             {isOwn && msg.read && ' \u2713\u2713'}
           </span>
@@ -1000,7 +708,7 @@ function OrdreMissionCard({ msg, isOwn, onAction, onProposerDevis, contactName, 
 
         {/* Timestamp */}
         <div style={{ padding: '0 14px 8px', textAlign: 'right' }}>
-          <span style={{ fontSize: 10, color: tv.textMuted }}>
+          <span className="msg-heure" style={{ fontSize: 10, color: tv.textMuted }}>
             {new Date(msg.created_at).toLocaleTimeString(dateFmtLocale, { hour: '2-digit', minute: '2-digit' })}
           </span>
         </div>

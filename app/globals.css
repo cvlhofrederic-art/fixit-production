@@ -1578,14 +1578,25 @@ p, li, span, td {
 }
 
 /* ── Design System — Focus states (accessibilité) ─────────── */
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
+/* Sauf dans .vfx (design final de l'espace société), qui a ses propres contours et garde les angles de ses liens. */
+button:focus-visible:where(:not(.vfx, .vfx *)),
+a:focus-visible:where(:not(.vfx, .vfx *)),
+input:focus-visible:where(:not(.vfx, .vfx *)),
+select:focus-visible:where(:not(.vfx, .vfx *)),
+textarea:focus-visible:where(:not(.vfx, .vfx *)) {
   outline: 2px solid #FFC107;
   outline-offset: 2px;
   border-radius: 4px;
+}
+/* Champ fichier masqué (.sr-only) dans son étiquette-bouton (Mon profil : photo, logo) : l'étiquette, positionnée,
+   le contient (sinon le champ, en position absolue, se place hors du conteneur qui défile, et le focus n'y amène pas
+   la page) et prend son contour, à la couleur du nouveau design s'il est actif (--dn-ink). */
+label:has(> input[type="file"].sr-only) {
+  position: relative;
+}
+label:has(> input[type="file"].sr-only:focus-visible) {
+  outline: 2px solid var(--dn-ink, #FFC107);
+  outline-offset: 2px;
 }
 
 /* ── Touch device minimum targets (WCAG 2.5.8) ─────────── */

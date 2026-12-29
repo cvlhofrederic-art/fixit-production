@@ -1,10 +1,11 @@
-import Image from 'next/image'
 import Link from 'next/link'
+import FotoObra from '@/components/seo/FotoObra'
+import { imagemPrincipalChantiers } from '@/lib/seo/fotos-obras'
 import { CITIES } from '@/lib/data/seo-pages-data'
 import type { Fonte, ServicoConcelho } from '@/lib/data/pt-servicos-concelho'
 import { PHONE_PT } from '@/lib/constants'
 import { ADRESSE_PT_TEXTE, TELEFONE_PT_TEXTE } from '@/lib/seo/entite-pt'
-import { descricaoServicoConcelho, nomeDistrito } from '@/lib/seo/pt-meta'
+import { deConcelho, descricaoServicoConcelho, emConcelho, nomeDistrito } from '@/lib/seo/pt-meta'
 import { noServicoLocal } from '@/lib/seo/pt-schemas'
 import { chantiersPara, mesPorExtenso, prazoPara, precosPara } from '@/lib/seo/pt-provas-locais'
 import { BotoesContacto, CabecalhoServico, TITULO_SECCAO, detalhesChantier, fraseChantier, frasePrazo, frasePreco, migalhasServicos } from '@/components/seo/servico-distrito-partilhado'
@@ -76,21 +77,22 @@ export default function PaginaServicoConcelho({ servico }: Readonly<{ servico: S
           serviceType: servico.tipoServico,
           descricao: descricaoServicoConcelho(servico),
           city,
+          imagem: imagemPrincipalChantiers(chantiers),
         })}
         migalhas={migalhasServicos({ name: servico.h1, url: urlPagina })}
         icon={servico.icon}
-        selo={`${servico.nome} · Concelho de ${city.name}, distrito ${nomeDistrito(city.distrito)}`}
+        selo={`${servico.nome} · Concelho ${deConcelho(city.name)}, distrito ${nomeDistrito(city.distrito)}`}
         titulo={servico.h1}
         intro={servico.intro.join(' ')}
         waHref={waHref}
-        selos={['Equipa VITFIX', 'Orçamento grátis', `Todo o concelho de ${city.name}`]}
+        selos={['Equipa VITFIX', 'Orçamento grátis', `Todo o concelho ${deConcelho(city.name)}`]}
         prazo={prazo}
       />
 
       {/* ── PRESTATIONS (confirmées par le propriétaire) ── */}
       <section id="servicos" className={`py-12 md:py-16${fundo('servicos')}`}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className={`${TITULO_SECCAO} mb-6`}>O que fazemos em {city.name}</h2>
+          <h2 className={`${TITULO_SECCAO} mb-6`}>O que fazemos {emConcelho(city.name)}</h2>
           <CartoesTexto itens={servico.servicos} cartao={cartao('servicos')} />
           <p className="mt-6 text-[0.93rem] text-dark/85 leading-relaxed max-w-3xl"><strong>Equipamento:</strong> {servico.equipamento}</p>
           {servico.naoFazemos.length > 0 && (
@@ -128,16 +130,12 @@ export default function PaginaServicoConcelho({ servico }: Readonly<{ servico: S
       {chantiers.length > 0 && (
         <section id="chantiers" className={`py-12 md:py-16${fundo('chantiers')}`}>
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-            <h2 className={`${TITULO_SECCAO} mb-2`}>Trabalhos realizados no concelho de {city.name}</h2>
+            <h2 className={`${TITULO_SECCAO} mb-2`}>Trabalhos realizados no concelho {deConcelho(city.name)}</h2>
             <p className="text-text-muted text-sm mb-6 max-w-2xl">Intervenções reais da equipa.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {chantiers.map((c, i) => (
                 <article key={`${c.mes}-${i}`} className={`rounded-2xl ${cartao('chantiers')} border border-border/40 overflow-hidden`}>
-                  {c.foto && c.foto_alt && (
-                    <div className="relative w-full aspect-[4/3] bg-warm-gray">
-                      <Image src={c.foto} alt={c.foto_alt} fill sizes="(min-width: 1024px) 472px, (min-width: 768px) 50vw, 100vw" className="object-cover" />
-                    </div>
-                  )}
+                  {c.foto && c.foto_alt && <FotoObra foto={c.foto} alt={c.foto_alt} />}
                   <div className="p-5 text-sm text-dark/85 leading-relaxed space-y-1">
                     <p className="font-semibold text-dark">{fraseChantier(c)}</p>
                     {detalhesChantier(c).map((d) => (
@@ -233,9 +231,9 @@ export default function PaginaServicoConcelho({ servico }: Readonly<{ servico: S
             {' · '}
             <Link href="/pt/contacto/" className="underline decoration-yellow underline-offset-2">Contactos</Link>
           </p>
-          <h3 className="font-display text-xl font-bold mb-4">Serviços relacionados em {city.name}</h3>
+          <h3 className="font-display text-xl font-bold mb-4">Serviços relacionados {emConcelho(city.name)}</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {[...servico.ligacoes, { href: `/pt/cidade/${city.slug}/`, titulo: `Todos os serviços em ${city.name}`, texto: 'Canalização, eletricidade, obras e os restantes serviços da VITFIX no concelho.' }].map((l) => (
+            {[...servico.ligacoes, { href: `/pt/cidade/${city.slug}/`, titulo: `Todos os serviços ${emConcelho(city.name)}`, texto: 'Canalização, eletricidade, obras e os restantes serviços da VITFIX no concelho.' }].map((l) => (
               <Link
                 key={l.href}
                 href={l.href}

@@ -183,7 +183,7 @@ describe('demandes en cours, en attente de l’entreprise (🔵)', () => {
     ])
   })
 
-  it('stades « Proposition en cours » et « Proposition résident » : en attente de l’entreprise (choix retenu, 🔴 question à Hugo)', () => {
+  it('stades « Proposition en cours » et « Proposition résident » : en attente de l’entreprise (choix retenu, 🔴 question au référent métier)', () => {
     for (const stade of ['Proposition en cours', 'Proposition résident'] as const)
       expect(attendEntreprise(changerStade(intervention(), stade, { date: '2026-10-02' }))).toBe(true)
   })
@@ -531,8 +531,25 @@ describe('en-tête du module', () => {
     expect(texte).toContain('intervention : ni date de réalisation, ni stade Réalisée, Contestée ou Validée, ni facture rattachée')
   })
 
-  it('stades « Proposition en cours » et « Proposition résident » : nommés dans la règle et question à Hugo', () => {
+  it('Décision du 30/11/2026 (questions produit, F75) : les valeurs par défaut des relances ne sont plus une question', () => {
+    const questions = texte.slice(texte.indexOf('🔴 Non établi'))
+    expect(questions).not.toContain('valeurs par défaut de nouvelleFicheEntreprise')
+    expect(texte).toContain('Décision du 30/11/2026 (questions produit, F75) :')
+    expect(texte).toContain('devis : 8 jours, 5, 4 ; interventions : 3 jours, 10, 8')
+    expect(texte).toContain('« valeurs par défaut du cabinet, à ajuster »')
+  })
+
+  it('Décision du 30/11/2026 (questions produit, F76) : au maximum de demandes en cours, seulement alerter ; plus une question', () => {
+    const questions = texte.slice(texte.indexOf('🔴 Non établi'))
+    expect(questions).not.toContain("doit-il BLOQUER l'attribution")
+    expect(texte).toContain('Décision du 30/11/2026 (questions produit, F76) : seulement alerter')
+    expect(texte).toContain('« bloquer au-delà du maximum », désactivé par défaut')
+    expect(source).not.toContain('🔴 blocage au-delà du maximum')
+    expect(source).toContain('Toujours une alerte (Décision du 30/11/2026, questions produit, F76)')
+  })
+
+  it('stades « Proposition en cours » et « Proposition résident » : nommés dans la règle et question au référent métier', () => {
     expect(texte).toContain('les stades « Proposition en cours » et « Proposition résident » comptent donc comme en attente')
-    expect(texte).toContain('Hugo : pendant les stades « Proposition en cours » et « Proposition résident »')
+    expect(texte).toContain('Référent métier : pendant les stades « Proposition en cours » et « Proposition résident »')
   })
 })

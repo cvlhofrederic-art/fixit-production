@@ -307,9 +307,9 @@ describe('modules BTP du tableau de bord pro en portugais (pt-PT)', () => {
     expect(tudo).toContain('Gerente: acesso total e gestão das contas. Só o gerente titular cria ou retira gerentes.')
     // Droits par défaut des rôles de terrain depuis le 25/11/2026 : leurs obras, la météo et le pointage ; le
     // responsable de chantier vérifie en plus l'outillage de ses obras chaque vendredi (26/11/2026).
-    expect(tudo).toContain('Encarregado: por defeito, só as suas obras (consulta), a meteorologia, o registo de horas, o dicionário de materiais e a verificação das ferramentas e viaturas à sexta-feira.')
-    expect(tudo).toContain('Diretor de obra: por defeito, só as suas obras (consulta), a meteorologia, o registo de horas, o dicionário de materiais e a verificação das ferramentas e viaturas à sexta-feira.')
-    expect(tudo).toContain('Operário: por defeito, só as suas obras (consulta), a meteorologia, o registo de horas e o dicionário de materiais.')
+    expect(tudo).toContain('Encarregado: por defeito, só as suas obras (consulta), a meteorologia, o registo de horas, as suas contas, o dicionário de materiais e a verificação das ferramentas e viaturas à sexta-feira.')
+    expect(tudo).toContain('Diretor de obra: por defeito, só as suas obras (consulta), a meteorologia, o registo de horas, as suas contas, o dicionário de materiais e a verificação das ferramentas e viaturas à sexta-feira.')
+    expect(tudo).toContain('Operário: por defeito, só as suas obras (consulta), a meteorologia, o registo de horas, as suas contas e o dicionário de materiais.')
     expect(tudo).toContain('o botão « Editar » de cada membro')
     expect([...c.querySelectorAll('tbody button')].map(b => b.textContent)).toContain('Editar')
     expect(ecartsPortugais(c)).toEqual([])
@@ -574,6 +574,8 @@ describe('les mêmes modules en français : textes inchangés', () => {
     await pause()
     expect(texte(c)).toContain('Sous-traitance & Appels d\'offres')
     expect(texte(c)).toContain('+ Nouveau DC4')
+    // Sous-traitant en attente d'agrément : « En attente », comme le compteur ; « Brouillon » jusqu'au 18/12/2026.
+    expect([...c.querySelectorAll('tbody span.v5-badge')].map(b => texte(b).trim())).toEqual(['En attente', 'Accepté'])
     cliquer(c.querySelector('tbody button.v5-btn-p.v5-btn-sm'))
     await pause()
     const [fiche] = await lireFichiers()

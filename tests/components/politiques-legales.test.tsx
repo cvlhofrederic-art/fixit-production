@@ -1,8 +1,8 @@
 // tests/components/politiques-legales.test.tsx
 //
-// Politiques communes aux pages FR (app/(commun)) et PT : components/legal/PolitiqueConfidentialite.tsx (les deux pages
+// Politiques communes à plusieurs langues : components/legal/PolitiqueConfidentialite.tsx (FR, PT et EN ; les trois pages
 // listent les mêmes sous-traitants, Cloudflare en hébergeur, Groq, Tavily et OpenRouter compris) et
-// components/legal/PolitiqueCookies.tsx (en-têtes de colonnes du tableau en <th>).
+// components/legal/PolitiqueCookies.tsx (FR et PT ; en-têtes de colonnes du tableau en <th>).
 // getServerTranslation simulé : t() renvoie la clé.
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -15,6 +15,8 @@ import PolitiqueConfidentialite from '@/components/legal/PolitiqueConfidentialit
 import PolitiqueCookies from '@/components/legal/PolitiqueCookies'
 import ConfidentialitePage from '@/app/(commun)/confidentialite/page'
 import PrivacidadePage from '@/app/pt/privacidade/page'
+import PrivacyPage from '@/app/en/privacy/page'
+import en from '@/locales/en.json'
 import fr from '@/locales/fr.json'
 import pt from '@/locales/pt.json'
 
@@ -32,15 +34,15 @@ describe('PolitiqueConfidentialite', () => {
     const html = renderToStaticMarkup(await PolitiqueConfidentialite())
     expect(html).toMatch(/<ul[^>]*><li>privacy\.protection\.subProcessorCloudflare<\/li>/)
     expect(html).not.toMatch(/vercel/i)
-    for (const [langue, textes] of Object.entries({ fr, pt })) {
+    for (const [langue, textes] of Object.entries({ fr, pt, en })) {
       expect(textes.privacy.protection.p1, langue).toContain('Cloudflare')
       expect(textes.privacy.protection.subProcessorCloudflare, langue).toMatch(/^Cloudflare \(/)
       expect(JSON.stringify(textes.privacy), langue).not.toMatch(/vercel/i)
     }
   })
 
-  it('pages : /fr/confidentialite/ et /pt/privacidade/ rendent la même politique, sans option', () => {
-    for (const page of [ConfidentialitePage(), PrivacidadePage()]) {
+  it('pages : /fr/confidentialite/, /pt/privacidade/ et /en/privacy/ rendent la même politique, sans option', () => {
+    for (const page of [ConfidentialitePage(), PrivacidadePage(), PrivacyPage()]) {
       expect(page.type).toBe(PolitiqueConfidentialite)
       expect(page.props).toEqual({})
     }

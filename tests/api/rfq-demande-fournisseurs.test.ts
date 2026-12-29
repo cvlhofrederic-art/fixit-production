@@ -184,6 +184,52 @@ describe('création ordinaire par une société (inchangée)', () => {
   })
 })
 
+// 26/12/2026 : la base de production ne contient que les cinq fournisseurs d'exemple des migrations 025 et
+// 20260612000005. Les demandes d'une société partaient à ces adresses, puis l'écran annonçait « envoyée ».
+describe('fournisseurs d’exemple : aucun e-mail', () => {
+  const exemples = (): Ligne[] => [
+    { id: 'e1', name: 'Pro Matériaux France', email: 'devis@promateriaux.fr' },
+    { id: 'e2', name: 'BTP Fournitures Pro', email: ' Contact@BTPfournitures.fr ' },
+    { id: 'e3', name: 'Distrib Pro Bâtiment', email: 'rfq@distribpro.fr' },
+    { id: 'e4', name: 'Materiais Pro Portugal', email: 'orcamentos@materiaispro.pt' },
+    { id: 'e5', name: 'Fornecedor BTP PT', email: 'contacto@fornecedorbtp.pt' },
+  ]
+
+  it('eux seuls en base : la demande est enregistrée, rien ne part et la réponse le dit', async () => {
+    h.fournisseurs = exemples()
+    const res = await creer(corpsEcran())
+    expect(res.status).toBe(201)
+    expect(res.json).toMatchObject({ itemCount: 2, fournisseurs: 0, envois: 0 })
+    expect(insertionsDe('rfqs')).toHaveLength(1)
+    expect(insertionsDe('rfq_items')).toHaveLength(1)
+    expect(insertionsDe('offers')).toHaveLength(0)
+    expect(h.envois).toHaveLength(0)
+  })
+
+  it('un vrai fournisseur ajouté : la demande part à lui seul', async () => {
+    h.fournisseurs = [...exemples(), { id: 'f1', name: 'Matériaux Pro', email: 'devis@fournisseur-un.test' }, { id: 'f2', name: 'Sans adresse', email: null }]
+    const res = await creer(corpsEcran())
+    expect(res.json).toMatchObject({ fournisseurs: 1, envois: 1 })
+    expect(insertionsDe('offers')[0].donnees).toEqual([expect.objectContaining({ supplier_id: 'f1' })])
+    expect(h.envois.map((e) => (e as Envoi).to)).toEqual(['devis@fournisseur-un.test'])
+  })
+
+  it('les mêmes adresses que dans les migrations', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { estFournisseurReel } = await import('@/lib/rfq-fournisseurs')
+    const migration = readFileSync('supabase/migrations/20260612000005_tables_droppees_restaurees.sql', 'utf8')
+    const adresses = [...migration.slice(migration.indexOf('INSERT INTO public.suppliers')).matchAll(/'([^'\s@]+@[^'\s@]+)'/g)].map(([, adresse]) => adresse)
+    expect(adresses).toHaveLength(5)
+    expect(adresses.filter((email) => estFournisseurReel({ email }))).toEqual([])
+  })
+
+  it('l’envoi échoue chez Resend : la réponse ne compte que ce qui est parti', async () => {
+    const { sendEmail } = await import('@/lib/email')
+    vi.mocked(sendEmail).mockResolvedValueOnce({ success: false, error: 'refus' }).mockRejectedValueOnce(new Error('coupure'))
+    expect((await creer(corpsEcran())).json).toMatchObject({ fournisseurs: 2, envois: 0 })
+  })
+})
+
 describe('compte : réservé aux sociétés', () => {
   it.each(['artisan', 'client', 'particulier', 'syndic', 'coproprio', ''])(
     'rôle « %s » : 403, rien n\'est enregistré, aucun e-mail', async (role) => {

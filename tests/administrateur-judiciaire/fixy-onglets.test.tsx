@@ -11,6 +11,7 @@ import { useDonneesStore } from '@/lib/administrateur-judiciaire/db/donnees-stor
 import { viderBaseLocale } from '@/lib/administrateur-judiciaire/db/reset'
 import { initialiserBaseDemo } from '@/lib/administrateur-judiciaire/db/seed-demo'
 import { CLE_STOCKAGE_MODE } from '@/lib/administrateur-judiciaire/mode'
+import { ouvrirLesDeuxNiveauxIA } from './aide-niveaux-ia'
 
 /**
  * Écran Fixy à deux onglets, comme Tempo (demande de Frédéric) :
@@ -23,6 +24,7 @@ const etat = () => useDonneesStore.getState()
 
 /** Base vidée, mode démo, jeu de démonstration inséré, store rechargé. */
 async function reinitialiser(): Promise<void> {
+  ouvrirLesDeuxNiveauxIA()
   localStorage.removeItem(CLE_STOCKAGE_MODE)
   await viderBaseLocale()
   await initialiserBaseDemo()
@@ -96,7 +98,8 @@ describe('Fixy — onglet « Assistant » par défaut (page d\'accueil de la maq
   afterEach(() => vi.unstubAllGlobals())
 
   it('une suggestion remplit le champ ; sans IA joignable, l\'envoi affiche la réponse type de Fixy', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'ia_indisponible' }, { status: 503 })))
+    const appel = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ error: 'ia_indisponible' }, { status: 503 }))
+    vi.stubGlobal('fetch', appel)
     await monter('fixy')
     const champ = screen.getByRole('textbox', { name: 'Question à Fixy — Assistant du mandat' }) as HTMLInputElement
     expect(screen.getByRole('button', { name: 'Envoyer' })).toBeDisabled()
@@ -112,6 +115,8 @@ describe('Fixy — onglet « Assistant » par défaut (page d\'accueil de la maq
     fireEvent.change(champ, { target: { value: 'Fais le point opérationnel du Clos des Vignes' } })
     fireEvent.submit(champ.closest('form') as HTMLFormElement)
     expect(await screen.findByText(/^Point opérationnel du Clos des Vignes : 48 lots/)).toBeInTheDocument()
+    // La réponse type ne vient pas de l'IA : son tour n'est pas renvoyé (« OTIS », qu'elle cite, ferait refuser la question).
+    expect(JSON.parse(String(appel.mock.calls.at(-1)?.[1]?.body)).historique).toEqual([])
   })
 
   it('avec l\'IA : envoie la question, l\'historique et les données de la base, puis affiche la réponse mise en forme', async () => {

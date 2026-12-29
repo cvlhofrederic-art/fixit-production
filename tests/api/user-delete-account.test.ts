@@ -1,7 +1,7 @@
 // tests/api/user-delete-account.test.ts
 //
 // DELETE /api/user/delete-account (RGPD art. 17, libre-service : une session et confirmation: 'DELETE_MY_ACCOUNT').
-// PR 2, lot 6 (SPEC § 2.10, RG-26) : le compte d'un gestionnaire AJ Signalement est géré par son employeur, le cabinet
+// PR 2, lot 6 (SPEC § 2.10, RG-26) : le compte d'un gestionnaire Vitfix Signal est géré par son employeur, le cabinet
 // (responsable de traitement ; VitFix est sous-traitant, art. 28). Pour un compte gestionnaire_signalement, ou un compte
 // relié à une fiche, la route REFUSE avant toute suppression : 403 demande_au_cabinet ; la fiche est seulement datée
 // (effacement_demande_le), la demande journalisée (gestionnaire.effacement_demande, acteur : lui-même) et le super admin
@@ -89,27 +89,27 @@ vi.mock('next/server', async (importOriginal) => {
   }
 })
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), withScope: vi.fn() }))
-vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/aj-signalement-invitation')).clientInvitationQr }))
-vi.mock('@/lib/supabase-server-component', async () => (await import('../helpers/aj-signalement-routes')).mockCookies())
-vi.mock('@/lib/auth-helpers', async () => (await import('../helpers/aj-signalement-routes')).mockAuth())
-vi.mock('@/lib/rate-limit', async () => (await import('../helpers/aj-signalement-routes')).mockLimites())
-vi.mock('@/lib/email', async () => (await import('../helpers/aj-signalement-routes')).mockEmail())
+vi.mock('@/lib/supabase-server', async () => ({ supabaseAdmin: (await import('../helpers/vitfixsignal-invitation')).clientInvitationQr }))
+vi.mock('@/lib/supabase-server-component', async () => (await import('../helpers/vitfixsignal-routes')).mockCookies())
+vi.mock('@/lib/auth-helpers', async () => (await import('../helpers/vitfixsignal-routes')).mockAuth())
+vi.mock('@/lib/rate-limit', async () => (await import('../helpers/vitfixsignal-routes')).mockLimites())
+vi.mock('@/lib/email', async () => (await import('../helpers/vitfixsignal-routes')).mockEmail())
 vi.mock('@/lib/logger', async () => {
-  const { simulQr } = await import('../helpers/aj-signalement-routes')
+  const { simulQr } = await import('../helpers/vitfixsignal-routes')
   return { logger: { ...simulQr.logger, withTenant: () => simulQr.logger } }
 })
 
-const { baseQr, simulerProductionAvant1111Qr, simulerProductionAvant1112Qr } = await import('../helpers/aj-signalement-base')
-const { messagesEnvoyesQr, reinitialiserSimulQr, requeteQr, simulQr, texteJournalServeurQr } = await import('../helpers/aj-signalement-routes')
-const { authQr, clientInvitationQr, reinitialiserAuthQr } = await import('../helpers/aj-signalement-invitation')
+const { baseQr, simulerProductionAvant1111Qr, simulerProductionAvant1112Qr } = await import('../helpers/vitfixsignal-base')
+const { messagesEnvoyesQr, reinitialiserSimulQr, requeteQr, simulQr, texteJournalServeurQr } = await import('../helpers/vitfixsignal-routes')
+const { authQr, clientInvitationQr, reinitialiserAuthQr } = await import('../helpers/vitfixsignal-invitation')
 const { appelsStockageQr, objetsQr, poserObjetQr, reinitialiserStockageQr, stockageQr } = await import('../helpers/stockage-simule')
-const A = await import('../helpers/aj-signalement-acces')
+const A = await import('../helpers/vitfixsignal-acces')
 const { COLONNES_PROFILES_ARTISAN_PRODUCTION } = await import('../helpers/colonnes-profiles-artisan')
 const { DELETE } = await import('@/app/api/user/delete-account/route')
-const { reinitialiserReplisQr } = await import('@/lib/aj-signalement/serveur')
+const { reinitialiserReplisQr } = await import('@/lib/vitfixsignal/serveur')
 
 const CLIENT = { id: '0c000000-0000-4000-8000-000000000001', email: 'client@exemple.test', app_metadata: { role: 'client' } }
-const MESSAGE = 'Votre compte AJ Signalement est géré par votre employeur : adressez votre demande au cabinet.'
+const MESSAGE = 'Votre compte Vitfix Signal est géré par votre employeur : adressez votre demande au cabinet.'
 
 const supprimer = (corps: unknown = { confirmation: 'DELETE_MY_ACCOUNT' }) => DELETE(requeteQr('/api/user/delete-account', 'DELETE', corps))
 const suppressions = () => baseQr.etat.ecritures.filter((e) => e.op === 'delete')
@@ -262,6 +262,7 @@ describe('décision C16 : syndic, super admin et « vue en tant que » refusés 
   const FICHE_C16 = '0e000000-0000-4000-8000-0000000000f1'
   const SOCIETE_C16 = '0e000000-0000-4000-8000-000000000002'
   const EMAIL = 'compte@exemple.test'
+  const JETON_C16 = `TRK-${'0'.repeat(29)}C16` // format émis : « TRK- » puis 32 caractères hexadécimaux
   const connecterC16 = (appMetadata: Record<string, unknown>) => {
     simulQr.user = { id: ID, email: EMAIL, app_metadata: appMetadata }
     authQr.comptes = [{ id: ID, email: EMAIL, app_metadata: { ...appMetadata }, user_metadata: {} }]
@@ -272,8 +273,8 @@ describe('décision C16 : syndic, super admin et « vue en tant que » refusés 
     baseQr.etat.tables.profiles_artisan = [{ id: FICHE_C16, user_id: ID }]
     poserObjetQr('artisan-photos', `${FICHE_C16}/chantier.jpg`)
     poserObjetQr('artisan-documents', `${ID}/kbis/piece-kbis.pdf`)
-    poserObjetQr('tracking', 'TRK-MIH2K3L4-AB12.json', { contenu: JSON.stringify({ artisan_user_id: ID }) })
-    poserObjetQr('tracking', `proprietaires/${ID}/TRK-MIH2K3L4-AB12`, { contenu: '{}' })
+    poserObjetQr('tracking', `${JETON_C16}.json`, { contenu: JSON.stringify({ artisan_user_id: ID }) })
+    poserObjetQr('tracking', `proprietaires/${ID}/${JETON_C16}`, { contenu: '{}' })
   })
 
   it.each([
@@ -636,6 +637,8 @@ function fichiersArtisan(): { siens: ParSeau; autres: ParSeau } {
 }
 
 const ilYA = (heures: number) => new Date(Date.now() - heures * 3_600_000).toISOString()
+/** Jeton de suivi au format émis (lib/security/tracking-token.ts) : « TRK- » puis 32 caractères hexadécimaux. */
+const jetonSuivi = (n: number) => `TRK-${String(n).padStart(32, '0')}`
 const sessionSuivi = (proprietaire?: string) => JSON.stringify({
   token: 'TRK', lat: 48.85, lng: 2.35, status: 'en_route', artisan_nom: 'Artisan Exemple', mission_adresse: '1 rue de l’Exemple',
   ...(proprietaire ? { artisan_user_id: proprietaire } : {}),
@@ -697,7 +700,7 @@ describe('fichiers du compte dans le stockage : relevés avant toute écriture, 
       ['sous-dossier en erreur', () => { stockageQr.echecs.push({ op: 'list', seau: AD, prefixe: `${ARTISAN.id}/kbis` }) }],
       ['index du suivi GPS illisible', () => { stockageQr.echecs.push({ op: 'list', seau: SUIVI }) }],
       ['session de suivi du compte illisible', () => {
-        poserSession('TRK-MIH2K3L4-AB12', ARTISAN.id)
+        poserSession(jetonSuivi(1), ARTISAN.id)
         stockageQr.echecs.push({ op: 'download', seau: SUIVI })
       }],
     ])('relevé impossible (%s) : 503 fichiers_non_verifies, rien n’est effacé, ni compte, ni ligne, ni fichier', async (_cas, panne) => {
@@ -858,12 +861,12 @@ describe('fichiers du compte dans le stockage : relevés avant toute écriture, 
     })
 
     it('suivi GPS : ses sessions partent avec leur entrée d’index, quel que soit leur âge ; aucune session d’un autre compte n’est lue', async () => {
-      const sienne = 'TRK-MIH2K3L4-AB12'
-      const ancienne = 'TRK-MH000001-GH78' // 30 jours
-      const autreCompte = 'TRK-MIH2K3L5-CD34'
-      const sansProprietaire = 'TRK-MIH2K3L6-EF56'
-      const avantIndex = 'TRK-MH000002-JK90' // écrite avant l'index : rien ne la rattache au compte
-      const reprise = 'TRK-MIH2K3L7-MN12' // son entrée, mais la session est à un autre compte
+      const sienne = jetonSuivi(1)
+      const ancienne = jetonSuivi(2) // 30 jours
+      const autreCompte = jetonSuivi(3)
+      const sansProprietaire = jetonSuivi(4)
+      const avantIndex = jetonSuivi(5) // écrite avant l'index : rien ne la rattache au compte
+      const reprise = jetonSuivi(6) // son entrée, mais la session est à un autre compte
       poserSession(sienne, ARTISAN.id)
       poserSession(ancienne, ARTISAN.id, { heures: 30 * 24 })
       poserSession(autreCompte, AUTRE_ARTISAN)
@@ -886,7 +889,7 @@ describe('fichiers du compte dans le stockage : relevés avant toute écriture, 
 
     it('suivi GPS saturé par les sessions d’un autre compte : aucune n’est lue, tous les fichiers du compte partent (200)', async () => {
       const { autres } = fichiersArtisan()
-      for (let i = 0; i < 300; i += 1) poserSession(`TRK-${String(i).padStart(8, '0')}-AB12`, AUTRE_ARTISAN)
+      for (let i = 0; i < 300; i += 1) poserSession(jetonSuivi(i), AUTRE_ARTISAN)
       const res = await supprimer()
       expect(res.status).toBe(200)
       for (const seau of [PP, AD, AP]) expect(objetsQr(seau), seau).toEqual(attendus(seau, autres))
@@ -898,7 +901,7 @@ describe('fichiers du compte dans le stockage : relevés avant toute écriture, 
     // Contrôle final du 27/11/2026 : avec 330 sessions, 126 restaient, 100 nommées dans l'alerte, et leurs entrées d'index
     // partaient toutes : 26 sessions ne gardaient plus aucune trace du compte.
     it.each([260, 330])('%i sessions du compte, au-delà du plafond : 207, chaque session restée garde son entrée d’index et figure dans l’alerte', async (nombre) => {
-      for (let i = 0; i < nombre; i += 1) poserSession(`TRK-${String(i).padStart(8, '0')}-AB12`, ARTISAN.id)
+      for (let i = 0; i < nombre; i += 1) poserSession(jetonSuivi(i), ARTISAN.id)
       const res = await supprimer()
       expect(res.status).toBe(207)
       const restees = objetsQr(SUIVI).filter((c) => c.endsWith('.json'))
@@ -917,7 +920,7 @@ describe('fichiers du compte dans le stockage : relevés avant toute écriture, 
     })
 
     it('lot de sessions refusé par le stockage : la session et son entrée d’index restent, toutes deux nommées dans l’alerte (207)', async () => {
-      const sienne = 'TRK-MIH2K3L4-AB12'
+      const sienne = jetonSuivi(1)
       poserSession(sienne, ARTISAN.id)
       stockageQr.echecs.push({ op: 'remove', seau: SUIVI, prefixe: 'TRK-' })
       const res = await supprimer()
@@ -1260,6 +1263,73 @@ describe('signalement au support : un e-mail, envoyé avant la réponse, dès qu
     expect(res.status).toBe(500)
     expect(effacements()).toEqual([])
     expect(signalements()).toEqual([])
+  })
+})
+
+// ── Copropriétaire ou locataire : la fiche de son lot est au syndic et reste, son accès est refermé (26/12/2026) ──
+// Sans cela, l'écran du syndic annonçait « Accès activé » pour un compte disparu, sans moyen de l'inviter de nouveau.
+
+describe('résident : son compte part, la fiche de son lot reste au syndic, accès refermé', () => {
+  const EMAIL = 'resident@exemple.test'
+  const lot = (id: string, champs: Record<string, unknown>) => ({
+    id, cabinet_id: 'cabinet-exemple', immeuble: 'Résidence Exemple', nom_proprietaire: 'Exemple', email_proprietaire: null,
+    email_locataire: null, acces_portail: false, acces_portail_locataire: false, ...champs,
+  })
+  const connecterResident = (role: string) => {
+    const compte = { id: '0c000000-0000-4000-8000-000000000003', email: EMAIL, app_metadata: { role } }
+    A.connecterQr(compte)
+    authQr.comptes = [{ ...compte, user_metadata: {} }]
+  }
+  /** Accès ouverts, par lot : propriétaire, puis locataire. */
+  const acces = () => Object.fromEntries(baseQr.table('syndic_coproprios').map((l) => [l.id, [l.acces_portail, l.acces_portail_locataire]]))
+
+  beforeEach(() => {
+    baseQr.etat.tables.profiles_artisan = []
+    baseQr.etat.tables.syndic_coproprios = [
+      lot('deux-occupants', { email_proprietaire: EMAIL, acces_portail: true, email_locataire: EMAIL, acces_portail_locataire: true }),
+      lot('autre-lot', { cabinet_id: 'autre-cabinet', email_proprietaire: 'Resident@Exemple.test', acces_portail: true }),
+      lot('voisin', { email_proprietaire: 'voisin@exemple.test', acces_portail: true, acces_portail_locataire: true }),
+    ]
+  })
+
+  // Un copropriétaire invité aussi comme locataire d'un autre lot garde son rôle : ses deux accès sont ouverts.
+  it.each(['coproprio', 'locataire'])('%s : tout accès de son adresse est refermé, propriétaire et locataire ; les fiches restent entières (200)', async (role) => {
+    connecterResident(role)
+    const avant = structuredClone(baseQr.table('syndic_coproprios'))
+    expect((await supprimer()).status).toBe(200)
+    expect(acces()).toEqual({ 'deux-occupants': [false, false], 'autre-lot': [false, false], voisin: [true, true] })
+    const sansAcces = (l: Record<string, unknown>) => ({ ...l, acces_portail: null, acces_portail_locataire: null })
+    expect(baseQr.table('syndic_coproprios').map(sansAcces)).toEqual(avant.map(sansAcces))
+  })
+
+  it('autre rôle à la même adresse, ou suppression refusée par la base : aucune fiche n’est touchée', async () => {
+    connecterResident('client')
+    expect((await supprimer()).status).toBe(200)
+    connecterResident('coproprio')
+    authQr.echecs.deleteUser = 'Database error deleting user'
+    expect((await supprimer()).status).toBe(500)
+    expect(baseQr.ecrituresDe('syndic_coproprios', 'update')).toEqual([])
+  })
+
+  it.each([['lecture', 1], ['écriture', 2]])('%s des lots du propriétaire en panne : son accès de locataire est refermé quand même ; 207, le support est prévenu', async (_cas, rang) => {
+    connecterResident('coproprio')
+    echecALaRequete('syndic_coproprios', rang)
+    expect((await supprimer()).status).toBe(207)
+    expect(acces()).toMatchObject({ 'deux-occupants': [true, false], 'autre-lot': [true, false] })
+    expect(contexteAlerte()).toMatchObject({ tables: ['syndic_coproprios.acces_portail'] })
+  })
+
+  it('exception inattendue : 207 aussi, et la suite de la suppression n’est pas interrompue', async () => {
+    connecterResident('coproprio')
+    const lire = baseQr.client.from
+    const espion = vi.spyOn(baseQr.client, 'from').mockImplementation((table, rappel) => {
+      if (table === 'syndic_coproprios') throw new Error('panne inattendue')
+      return lire(table, rappel)
+    })
+    onTestFinished(() => { espion.mockRestore() })
+    expect((await supprimer()).status).toBe(207)
+    expect(contexteAlerte()).toMatchObject({ tables: ['syndic_coproprios.acces_portail'] })
+    expect(baseQr.ecrituresDe('syndic_emails_analysed', 'delete')).toHaveLength(1)
   })
 })
 

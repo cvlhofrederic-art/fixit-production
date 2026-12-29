@@ -121,6 +121,14 @@ describe('/api/estimation/ai-extract-and-compute', () => {
     expect(h.extraire).not.toHaveBeenCalled()
   })
 
+  it('société BTP : recettes du pays, textes dans la langue de l’écran', async () => {
+    await POST(requete({ ...DEMANDE, country: 'PT', locale: 'fr' }))
+    expect(h.extraire).toHaveBeenLastCalledWith(DEMANDE.description, undefined, { country: 'PT', trades: undefined, langue: 'fr' })
+    h.limite.mockImplementation(async (cle) => !cle.startsWith('estim_ai_user_'))
+    expect(await erreurDe(await POST(requete({ ...DEMANDE, country: 'PT', locale: 'fr' })))).toMatch(/^Trop d’analyses/)
+    expect(await erreurDe(await POST(requete({ ...DEMANDE, country: 'FR', locale: 'pt' })))).toMatch(/^Demasiadas análises/)
+  })
+
   it('extrait puis calcule les matériaux', async () => {
     const reponse = await POST(requete(DEMANDE))
     expect(reponse.status).toBe(200)

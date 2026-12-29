@@ -2,51 +2,38 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { PHONE_PT } from '@/lib/constants'
+import { CITIES } from '@/lib/data/seo-pages-data'
+import { emConcelho, nomeServicoNaCidade } from '@/lib/seo/pt-meta'
 
-// ── Price data per service ──
-
-interface PriceRow {
-  service: string
-  price: string
-  note?: string
-}
+// ── Données des guides : ce qui fait varier le prix, sans tableau (aucun prix sans source, décision du 19/12/2026) ──
 
 interface PriceGuideData {
   slug: string
   name: string
   icon: string
   intro: string
-  prices: PriceRow[]
   factors: string[]
   regionContext: string
   faqs: { question: string; answer: string }[]
-  relatedCities: { name: string; slug: string }[]
   // Cartes « Artigos relacionados » : `label` = titre affiché, `slug` = article
   // publié de BLOG_ARTICLES (lib/data/seo-pages-data.ts) ; null = hub /pt/blog/
   // quand aucun article publié ne traite le sujet.
   relatedBlogs: { label: string; slug: string | null }[]
 }
 
+// Villes liées, les mêmes dans tous les guides.
+const CIDADES = [
+  { name: 'Marco de Canaveses', slug: 'marco-de-canaveses' },
+  { name: 'Penafiel', slug: 'penafiel' },
+  { name: 'Amarante', slug: 'amarante' },
+]
+
 const PRICE_GUIDES: Record<string, PriceGuideData> = {
   canalizador: {
     slug: 'canalizador',
     name: 'Canalizador',
     icon: '\uD83D\uDEBF',
-    intro: 'Os preços de canalização na região do Tâmega e Sousa variam consoante o tipo de intervenção. Desde uma simples reparação de torneira até à substituição completa de uma banheira por base de duche, apresentamos os valores de referência praticados por profissionais verificados na zona de Marco de Canaveses, Penafiel e Amarante.',
-    prices: [
-      { service: 'Deslocação e diagnóstico', price: '30 - 50€' },
-      { service: 'Reparação de torneira', price: '40 - 80€' },
-      { service: 'Substituição de torneira', price: '60 - 120€' },
-      { service: 'Reparação de autoclismo', price: '30 - 70€' },
-      { service: 'Desentupimento simples', price: '60 - 120€' },
-      { service: 'Desentupimento com maquinaria', price: '120 - 250€' },
-      { service: 'Reparação de fuga visível', price: '50 - 100€' },
-      { service: 'Pesquisa de fuga oculta', price: '100 - 250€' },
-      { service: 'Substituir banheira por base de duche', price: '1200 - 2500€' },
-      { service: 'Reparação de esquentador', price: '60 - 150€' },
-      { service: 'Revisão anual esquentador', price: '50 - 80€' },
-      { service: 'Instalação de máquina de lavar', price: '40 - 80€' },
-    ],
+    intro: 'O preço de um serviço de canalização na região do Tâmega e Sousa depende do tipo de intervenção. Desde uma simples reparação de torneira até à substituição completa de uma banheira por base de duche, explicamos o que faz variar o orçamento dos profissionais verificados na zona de Marco de Canaveses, Penafiel e Amarante.',
     factors: [
       'Tipo de intervenção (reparação vs. substituição completa)',
       'Urgência do serviço (intervenções fora de horário custam mais)',
@@ -55,34 +42,29 @@ const PRICE_GUIDES: Record<string, PriceGuideData> = {
       'Acessibilidade das canalizações (paredes, pavimentos)',
       'Deslocação do profissional até ao local',
     ],
-    regionContext: 'Um desentupimento simples custa, em regra, entre 60 e 120€. A deslocação e o diagnóstico situam-se entre 30 e 50€ na maioria dos casos.',
+    regionContext: 'Cada intervenção é diferente: um desentupimento simples não se compara com uma pesquisa de fuga oculta com equipamento especializado. Por isso este guia não dá preços de tabela: o profissional avalia o trabalho e apresenta um orçamento gratuito e detalhado antes de começar.',
     faqs: [
       {
         question: 'Quanto custa chamar um canalizador para uma urgência?',
-        answer: 'Uma intervenção urgente de canalização (fuga de água, rotura) custa entre 80 e 200€ na região do Tâmega e Sousa, dependendo da gravidade e do horário. Fora do horário normal (após as 20h ou fins de semana), pode ser aplicada uma taxa adicional de 30-50€.',
+        answer: 'Depende da gravidade (fuga de água, rotura), do trabalho a fazer e do horário: fora do horário normal (à noite ou ao fim de semana), uma intervenção urgente custa mais. Peça o orçamento antes da intervenção.',
       },
       {
         question: 'O diagnóstico é cobrado mesmo se não fizer a reparação?',
-        answer: 'Sim, a deslocação e diagnóstico tem um custo entre 30 e 50€. No entanto, muitos profissionais da VITFIX incluem este valor no orçamento final caso o cliente aceite o serviço de reparação.',
+        answer: 'Depende do profissional: a deslocação e o diagnóstico podem ter um custo, que muitos profissionais da VITFIX incluem no orçamento final caso o cliente aceite a reparação. Confirme-o ao marcar a visita.',
       },
       {
         question: 'Quanto custa substituir uma banheira por um poliban?',
-        answer: 'A substituição de uma banheira por base de duche (poliban) custa entre 1200 e 2500€ na região. O preço inclui a remoção da banheira, preparação do espaço, instalação da base de duche, torneira e revestimentos. O valor depende dos materiais escolhidos e da complexidade da instalação.',
+        answer: 'O preço depende dos materiais escolhidos (base de duche, resguardo, revestimentos) e da complexidade da instalação. Inclui, em regra, a remoção da banheira, a preparação do espaço, a instalação da base de duche, a torneira e os revestimentos. O orçamento é gratuito e detalhado.',
       },
       {
         question: 'Com que frequência devo fazer a revisão do esquentador?',
-        answer: 'Recomenda-se uma revisão anual do esquentador, com um custo médio entre 50 e 80€. Esta revisão inclui a limpeza, verificação de segurança e ajuste da combustão. Um esquentador bem mantido dura mais tempo e consome menos gás.',
+        answer: 'Recomenda-se uma revisão anual do esquentador. Esta revisão inclui a limpeza, a verificação de segurança e o ajuste da combustão. Um esquentador bem mantido dura mais tempo e consome menos gás.',
       },
     ],
-    relatedCities: [
-      { name: 'Marco de Canaveses', slug: 'marco-de-canaveses' },
-      { name: 'Penafiel', slug: 'penafiel' },
-      { name: 'Amarante', slug: 'amarante' },
-    ],
     relatedBlogs: [
-      { label: 'como desentupir canos', slug: 'cano-entupido-como-resolver' },
-      { label: 'poupar agua casa', slug: null },
-      { label: 'sinais fuga agua', slug: 'fuga-agua-como-agir' },
+      { label: 'Como Desentupir Canos', slug: 'cano-entupido-como-resolver' },
+      { label: 'Poupar Água em Casa', slug: null },
+      { label: 'Sinais de Fuga de Água', slug: 'fuga-agua-como-agir' },
     ],
   },
 
@@ -90,54 +72,36 @@ const PRICE_GUIDES: Record<string, PriceGuideData> = {
     slug: 'eletricista',
     name: 'Eletricista',
     icon: '\u26A1',
-    intro: 'Os preços de serviços elétricos na região do Tâmega e Sousa dependem da complexidade da intervenção. Desde a substituição de uma tomada até à instalação de painéis solares, apresentamos os valores de referência praticados por eletricistas verificados em Marco de Canaveses, Penafiel e Amarante.',
-    prices: [
-      { service: 'Deslocação e diagnóstico', price: '40 - 80€' },
-      { service: 'Substituição de tomada/interruptor', price: '30 - 60€', note: 'por unidade' },
-      { service: 'Instalação de ponto de luz', price: '40 - 80€' },
-      { service: 'Trocar quadro elétrico completo', price: '300 - 600€' },
-      { service: 'Instalação de disjuntor diferencial', price: '80 - 150€' },
-      { service: 'Diagnóstico de curto-circuito', price: '50 - 100€' },
-      { service: 'Certificação instalação elétrica', price: '150 - 300€' },
-      { service: 'Instalação de ar condicionado', price: '300 - 600€' },
-      { service: 'Instalação de painel solar', price: '500 - 1200€' },
-    ],
+    intro: 'O preço dos serviços elétricos na região do Tâmega e Sousa depende da complexidade da intervenção. Desde a substituição de uma tomada até à instalação de painéis solares, explicamos o que faz variar o orçamento dos eletricistas verificados em Marco de Canaveses, Penafiel e Amarante.',
     factors: [
       'Complexidade da instalação elétrica existente',
       'Necessidade de certificação ou relatório técnico',
       'Tipo de equipamento a instalar (básico vs. premium)',
       'Extensão da cablagem necessária',
       'Conformidade com normas de segurança em vigor',
-      'Acesso ao quadro elétrico e canalizações técnicas',
+      'Acesso ao quadro elétrico e às canalizações técnicas',
     ],
-    regionContext: 'A certificação elétrica, obrigatória para venda ou arrendamento de imóveis, situa-se entre 150 e 300€.',
+    // Plus de certification électrique dite obligatoire pour vendre ou louer : affirmation sans source, retirée comme sur les
+    // pages Porto par l'audit SEO de décembre 2026 (règle 0.2), ici et dans la FAQ.
+    regionContext: 'O preço de um trabalho elétrico depende da dimensão e do estado da instalação. Como qualquer outro trabalho, é orçamentado gratuitamente e sem compromisso.',
     faqs: [
       {
         question: 'Quanto custa trocar o quadro elétrico de uma casa?',
-        answer: 'A substituição completa de um quadro elétrico custa entre 300 e 600€ na região do Tâmega e Sousa. O preço depende do número de circuitos, da necessidade de cablagem adicional e do tipo de disjuntores instalados. Inclui geralmente os materiais e mão de obra.',
-      },
-      {
-        question: 'Preciso de certificação elétrica para vender a minha casa?',
-        answer: 'Sim, a certificação da instalação elétrica é obrigatória para a venda ou arrendamento de imóveis em Portugal. O custo da certificação situa-se entre 150 e 300€ e inclui a inspeção completa da instalação, emissão do certificado e eventual relatório de anomalias.',
+        answer: 'O preço da substituição de um quadro elétrico depende do número de circuitos, da necessidade de cablagem adicional e do tipo de disjuntores instalados. Inclui geralmente os materiais e a mão de obra. O orçamento é gratuito e detalhado.',
       },
       {
         question: 'Quanto custa instalar ar condicionado?',
-        answer: 'A instalação de um sistema de ar condicionado custa entre 300 e 600€ (apenas mão de obra e instalação). O preço varia consoante o tipo de equipamento (split, multi-split), a localização da unidade exterior e a necessidade de furações ou cablagem adicional. O equipamento é cobrado à parte.',
+        answer: 'O preço da instalação varia consoante o tipo de equipamento (split, multi-split), a localização da unidade exterior e a necessidade de furações ou cablagem adicional. O orçamento é gratuito e distingue a instalação do equipamento.',
       },
       {
         question: 'Vale a pena instalar painéis solares na região?',
-        answer: 'A instalação de painéis solares custa entre 500 e 1200€ (mão de obra). A região do Tâmega e Sousa tem boa exposição solar; o retorno do investimento depende do consumo da casa e da potência instalada, e deve constar do orçamento.',
+        answer: 'A região do Tâmega e Sousa tem boa exposição solar; o retorno do investimento depende do consumo da casa e da potência instalada, e deve constar do orçamento, com o preço da instalação.',
       },
     ],
-    relatedCities: [
-      { name: 'Marco de Canaveses', slug: 'marco-de-canaveses' },
-      { name: 'Penafiel', slug: 'penafiel' },
-      { name: 'Amarante', slug: 'amarante' },
-    ],
     relatedBlogs: [
-      { label: 'seguranca eletrica casa', slug: null },
-      { label: 'certificacao eletrica', slug: null },
-      { label: 'paineis solares portugal', slug: null },
+      { label: 'Segurança Elétrica em Casa', slug: null },
+      { label: 'Certificação Elétrica', slug: null },
+      { label: 'Painéis Solares em Portugal', slug: null },
     ],
   },
 
@@ -145,55 +109,40 @@ const PRICE_GUIDES: Record<string, PriceGuideData> = {
     slug: 'pintor',
     name: 'Pintor',
     icon: '\uD83C\uDFA8',
-    intro: 'Os preços de pintura na região do Tâmega e Sousa variam consoante a área, o tipo de superfície e os acabamentos escolhidos. Apresentamos os valores de referência praticados por pintores profissionais verificados em Marco de Canaveses, Penafiel e Amarante.',
-    // Aucun prix de façade (décision du propriétaire du 23/10/2026, « Pas de prix, devis ») : la peinture de façade est
-    // chiffrée sur devis après visite, page /pt/servicos/renovacao-de-fachadas/ (voir regionContext).
-    prices: [
-      { service: 'Pintura interior por m\u00B2', price: '5 - 10€/m\u00B2' },
-      { service: 'Pintura de divisão (12-15m\u00B2)', price: '150 - 300€' },
-      { service: 'Pintura apartamento T2 completo', price: '800 - 1500€' },
-      { service: 'Tratamento anti-humidade + pintura', price: '15 - 25€/m\u00B2' },
-      { service: 'Lacagem de portas (unidade)', price: '40 - 80€' },
-      { service: 'Aplicação de massa corrida', price: '5 - 8€/m\u00B2' },
-      { service: 'Aplicação de estuque', price: '10 - 18€/m\u00B2' },
-      { service: 'Pintura de teto', price: '6 - 12€/m\u00B2' },
-    ],
+    intro: 'O preço de uma pintura na região do Tâmega e Sousa varia consoante a área, o tipo de superfície e os acabamentos escolhidos. Explicamos o que faz variar o orçamento dos pintores profissionais verificados em Marco de Canaveses, Penafiel e Amarante.',
+    // Aucun prix (décision du propriétaire du 19/12/2026, après celle du 23/10/2026 sur la façade, « Pas de prix, devis ») :
+    // la peinture de façade est chiffrée sur devis après visite, page /pt/servicos/renovacao-de-fachadas/ (voir regionContext).
     factors: [
       'Área total a pintar (m\u00B2)',
       'Estado das paredes (necessidade de preparação ou reparação)',
-      'Tipo de tinta escolhida (acrílica, esmalte, epoxy)',
+      'Tipo de tinta escolhida (acrílica, esmalte, epóxi)',
       'Número de demãos necessárias',
       'Trabalho em altura (andaimes para fachadas)',
       'Tratamentos adicionais (anti-humidade, impermeabilização)',
     ],
-    regionContext: 'A pintura completa de um apartamento T2 fica entre 800 e 1500€, incluindo preparação de superfícies e duas demãos de tinta. A pintura de fachadas exteriores não tem preço de tabela: depende da área, do acesso (andaime ou acesso por corda), do estado do reboco e das infiltrações. A equipa VITFIX faz uma visita e envia um orçamento gratuito (página Renovação de fachadas, nos distritos do Porto, Braga e Aveiro).',
+    regionContext: 'A pintura de um apartamento depende da área, do estado das paredes e do número de demãos. A pintura de fachadas exteriores não tem preço de tabela: depende da área, do acesso (andaime ou acesso por corda), do estado do reboco e das infiltrações. A equipa VITFIX faz uma visita e envia um orçamento gratuito (página Renovação de fachadas, nos distritos do Porto, Braga e Aveiro).',
     faqs: [
       {
         question: 'Quanto custa pintar um apartamento T2?',
-        answer: 'A pintura completa de um apartamento T2 (sala, quartos, cozinha, casa de banho e corredores) custa entre 800 e 1500€ na região do Tâmega e Sousa. O preço inclui a preparação das superfícies, aplicação de primário e duas demãos de tinta. Não inclui o tratamento de humidades ou reparações estruturais.',
+        answer: 'O preço da pintura completa de um apartamento T2 (sala, quartos, cozinha, casa de banho e corredores) depende da área, do estado das superfícies e da tinta escolhida. Inclui, em regra, a preparação das superfícies, a aplicação de primário e duas demãos de tinta; o tratamento de humidades e as reparações estruturais são orçamentados à parte.',
       },
       {
         question: 'A tinta está incluída no preço?',
-        answer: 'Depende do profissional. Alguns pintores incluem a tinta no orçamento, enquanto outros cobram separadamente. Na VITFIX, recomendamos pedir um orçamento detalhado que discrimine mão de obra e materiais. Em média, a tinta de qualidade custa entre 20 e 50€ por lata de 15L.',
+        answer: 'Depende do profissional. Alguns pintores incluem a tinta no orçamento, enquanto outros cobram separadamente. Na VITFIX, recomendamos pedir um orçamento detalhado que discrimine mão de obra e materiais.',
       },
       {
         question: 'Quanto tempo demora a pintar uma divisão?',
-        answer: 'A pintura de uma divisão de 12-15m\u00B2 demora geralmente 1 a 2 dias, incluindo a preparação (proteção do chão, fita de pintor) e duas demãos. O tempo pode aumentar se for necessário reparar fissuras, aplicar massa corrida ou tratar humidades.',
+        answer: 'A pintura de uma divisão de 12-15m\u00B2 demora geralmente 1 a 2 dias, incluindo a preparação (proteção do chão, fita de pintor) e duas demãos. O tempo pode aumentar se for necessário reparar fissuras, aplicar massa de acabamento ou tratar humidades.',
       },
       {
         question: 'Como tratar a humidade antes de pintar?',
-        answer: 'O tratamento anti-humidade antes da pintura custa entre 15 e 25€/m\u00B2 e inclui a limpeza do bolor, aplicação de produto anti-fungos, impermeabilização e pintura final com tinta anti-humidade. É essencial tratar a causa da humidade (infiltração, condensação) antes de pintar.',
+        answer: 'O tratamento anti-humidade antes da pintura inclui a limpeza do bolor, a aplicação de produto antifungos, a impermeabilização e a pintura final com tinta anti-humidade; o preço depende da área e do estado da parede. É essencial tratar a causa da humidade (infiltração, condensação) antes de pintar.',
       },
     ],
-    relatedCities: [
-      { name: 'Marco de Canaveses', slug: 'marco-de-canaveses' },
-      { name: 'Penafiel', slug: 'penafiel' },
-      { name: 'Amarante', slug: 'amarante' },
-    ],
     relatedBlogs: [
-      { label: 'como escolher tinta', slug: null },
-      { label: 'preparar paredes pintura', slug: null },
-      { label: 'humidade paredes solucoes', slug: 'humidade-parede-causas-reparacao' },
+      { label: 'Como Escolher Tinta', slug: null },
+      { label: 'Preparar Paredes para a Pintura', slug: null },
+      { label: 'Humidade nas Paredes: Soluções', slug: 'humidade-parede-causas-reparacao' },
     ],
   },
 }
@@ -212,8 +161,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!guide) return {}
 
   // Phase 1 SEO PT : marque une fois (template du layout).
-  const title = `Tabela de preços de ${guide.name.toLowerCase()} 2026 na região do Porto`
-  const description = `Consulte os preços de referência de ${guide.name.toLowerCase()} em 2026 na região do Porto e do Tâmega e Sousa: ${guide.prices.length} serviços com valores mínimos e máximos. Orçamento grátis.`
+  const title = `Preço de um ${guide.name.toLowerCase()}: o que conta no orçamento`
+  const description = `O que faz variar o preço de um ${guide.name.toLowerCase()} na região do Porto e do Tâmega e Sousa, e como pedir um orçamento grátis e detalhado, sem compromisso.`
 
   return {
     title,
@@ -252,7 +201,7 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
         itemListElement: [
           { '@type': 'ListItem', position: 1, name: 'VITFIX', item: 'https://vitfix.io/pt/' },
           { '@type': 'ListItem', position: 2, name: 'Preços', item: 'https://vitfix.io/pt/precos/' },
-          { '@type': 'ListItem', position: 3, name: `Preços ${guide.name}`, item: `https://vitfix.io/pt/precos/${slug}/` },
+          { '@type': 'ListItem', position: 3, name: `Preços de ${guide.name.toLowerCase()}`, item: `https://vitfix.io/pt/precos/${slug}/` },
         ],
       },
     ],
@@ -266,22 +215,22 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
       <section className="relative overflow-hidden pt-16 pb-14 md:pt-20 md:pb-18" style={{ background: 'linear-gradient(135deg, rgba(255,214,0,0.08) 0%, #fff 40%, #F5F3EF 100%)' }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Breadcrumb */}
-          <nav aria-label="Breadcrumb" className="mb-6 text-sm text-text-muted">
+          <nav aria-label="Trilho de navegação" className="mb-6 text-sm text-text-muted">
             <Link href="/pt/" className="hover:text-yellow transition">VITFIX</Link>
             <span className="mx-2">/</span>
             <Link href="/pt/precos/" className="hover:text-yellow transition">Preços</Link>
             <span className="mx-2">/</span>
-            <span className="text-dark font-medium">Preços {guide.name}</span>
+            <span className="text-dark font-medium">Preços de {guide.name.toLowerCase()}</span>
           </nav>
 
           {/* Badge */}
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-yellow/10 border border-yellow/25 text-sm font-semibold mb-5">
             <span className="text-lg">{guide.icon}</span>
-            <span className="text-dark">{guide.name} · Preços 2026</span>
+            <span className="text-dark">{guide.name} · Orçamento grátis</span>
           </div>
 
           <h1 className="font-display text-[clamp(2rem,4.5vw,3.2rem)] font-extrabold tracking-tight leading-[1.1] text-dark mb-4">
-            Tabela de Preços {guide.name} 2026
+            Preço de um {guide.name.toLowerCase()}: o que conta no orçamento
           </h1>
           <p className="text-lg text-text-muted max-w-2xl mb-8 leading-relaxed">
             {guide.intro}
@@ -316,51 +265,10 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
 
           {/* Trust indicators */}
           <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-text-muted">
-            <span className="flex items-center gap-1.5"><span className="text-yellow">✓</span> Preços atualizados 2026</span>
             <span className="flex items-center gap-1.5"><span className="text-yellow">✓</span> Profissionais verificados</span>
             <span className="flex items-center gap-1.5"><span className="text-yellow">✓</span> Orçamento grátis</span>
             <span className="flex items-center gap-1.5"><span className="text-yellow">✓</span> Sem compromisso</span>
           </div>
-        </div>
-      </section>
-
-      {/* -- PRICE TABLE -- */}
-      <section className="py-14 md:py-18">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-3">
-            Tabela de preços, {guide.name}
-          </h2>
-          <p className="text-text-muted mb-8 max-w-2xl">
-            Valores de referência praticados na região do Tâmega e Sousa. Os preços incluem mão de obra e podem variar consoante a complexidade do trabalho.
-          </p>
-
-          <div className="overflow-x-auto rounded-2xl border border-border/50 bg-white">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-border/50">
-                  <th className="px-6 py-4 font-display font-bold text-dark text-[0.93rem]">Serviço</th>
-                  <th className="px-6 py-4 font-display font-bold text-dark text-[0.93rem] text-right">Preço indicativo</th>
-                </tr>
-              </thead>
-              <tbody>
-                {guide.prices.map((row, i) => (
-                  <tr key={i} className={`border-b border-border/30 last:border-b-0 ${i % 2 === 0 ? 'bg-white' : 'bg-warm-gray/50'}`}>
-                    <td className="px-6 py-4 text-[0.93rem] text-dark">
-                      {row.service}
-                      {row.note && <span className="ml-2 text-xs text-text-muted">({row.note})</span>}
-                    </td>
-                    <td className="px-6 py-4 text-[0.93rem] font-semibold text-dark text-right whitespace-nowrap">
-                      {row.price}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <p className="mt-4 text-xs text-text-muted">
-            * Preços indicativos atualizados em 2026. Valores podem variar consoante a complexidade, urgência e materiais. Peça sempre um orçamento personalizado.
-          </p>
         </div>
       </section>
 
@@ -390,7 +298,7 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
           <div className="flex items-center gap-3 mb-3">
             <span className="text-2xl">📍</span>
             <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight text-dark">
-              Preços na região do Tâmega e Sousa
+              Orçamento na região do Tâmega e Sousa
             </h2>
           </div>
           <div className="p-6 md:p-8 bg-white rounded-2xl border border-border/50 mt-6">
@@ -405,7 +313,7 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
               {guide.name} nas principais cidades
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {guide.relatedCities.map(city => (
+              {CIDADES.map(city => (
                 <Link
                   key={city.slug}
                   href={`/pt/servicos/${guide.slug}-${city.slug}/`}
@@ -413,7 +321,7 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
                 >
                   <span className="text-xl">{guide.icon}</span>
                   <div>
-                    <span className="font-semibold text-dark group-hover:text-yellow transition-colors">{guide.name} em {city.name}</span>
+                    <span className="font-semibold text-dark group-hover:text-yellow transition-colors">{nomeServicoNaCidade(guide, CITIES.find((c) => c.slug === city.slug) ?? { distrito: '' })} {emConcelho(city.name)}</span>
                     <span className="block text-xs text-text-muted">Ver profissionais</span>
                   </div>
                 </Link>
@@ -431,10 +339,10 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
             <div className="relative">
               <span className="text-4xl mb-4 block">💰</span>
               <h3 className="font-display text-xl md:text-2xl font-bold text-dark mb-3">
-                Quer um orçamento exato?
+                Quer saber o preço do seu trabalho?
               </h3>
               <p className="text-text-muted mb-6 max-w-lg mx-auto leading-relaxed">
-                Os preços indicados são valores de referência. Para um orçamento personalizado e sem compromisso, contacte um dos nossos profissionais verificados.
+                Cada trabalho é diferente. Para um orçamento personalizado, gratuito e sem compromisso, contacte um dos nossos profissionais verificados.
               </p>
               <Link
                 href="/pt/pesquisar/"
@@ -452,7 +360,7 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
       <section className="py-14 md:py-18 bg-white">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-[clamp(1.5rem,3vw,2rem)] font-bold tracking-tight mb-3">
-            Perguntas frequentes, Preços {guide.name}
+            Perguntas frequentes: preços de {guide.name.toLowerCase()}
           </h2>
           <p className="text-text-muted mb-8">
             Respostas às dúvidas mais comuns sobre os preços de serviços de {guide.name.toLowerCase()}.
@@ -490,7 +398,7 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
                   <span className="text-lg">{guide.icon}</span>
                   <span className="text-xs font-semibold uppercase tracking-wider text-yellow">Guia</span>
                 </div>
-                <h3 className="font-display font-bold text-dark group-hover:text-yellow transition-colors mb-2 capitalize">
+                <h3 className="font-display font-bold text-dark group-hover:text-yellow transition-colors mb-2">
                   {blog.label}
                 </h3>
                 <p className="text-sm text-text-muted">Ler artigo completo</p>
@@ -516,8 +424,8 @@ export default async function PrecosServicePage({ params }: { params: Promise<{ 
                   className="p-6 bg-warm-gray rounded-2xl border border-border/50 hover:border-yellow hover:shadow-md transition-all group text-center"
                 >
                   <span className="text-3xl block mb-3">{other.icon}</span>
-                  <span className="font-display font-bold text-dark group-hover:text-yellow transition-colors">Preços {other.name}</span>
-                  <span className="block text-sm text-text-muted mt-1">Ver tabela completa</span>
+                  <span className="font-display font-bold text-dark group-hover:text-yellow transition-colors">Preços de {other.name.toLowerCase()}</span>
+                  <span className="block text-sm text-text-muted mt-1">Ver o guia</span>
                 </Link>
               )
             })}

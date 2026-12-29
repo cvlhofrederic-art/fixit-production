@@ -5,6 +5,11 @@ import { naviguerVers } from '@/components/administrateur-judiciaire/shell/navig
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { DataTable } from '@/components/administrateur-judiciaire/ui/DataTable'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
+import {
+  IndicateursMandat,
+  StatutEtIndicateurs,
+  teinteStatutMandat,
+} from '@/components/administrateur-judiciaire/ui/IndicateursMandat'
 import { Kpis } from '@/components/administrateur-judiciaire/ui/Kpis'
 import { LigneCleValeur } from '@/components/administrateur-judiciaire/ui/LigneCleValeur'
 import { ListeEcheancesLegales } from '@/components/administrateur-judiciaire/ui/ListeEcheancesLegales'
@@ -257,9 +262,12 @@ export function Fiche360CoproprieteModule() {
           <LigneCleValeur
             k="Statut"
             v={
-              <Pill kind={vue.pill || 'navy'} noDot>
-                {vue.statut || '·'}
-              </Pill>
+              <StatutEtIndicateurs>
+                <Pill kind={teinteStatutMandat({ statut: vue.statut, pill: vue.pill || 'navy' })} noDot>
+                  {vue.statut || '·'}
+                </Pill>
+                <IndicateursMandat copro={vue} />
+              </StatutEtIndicateurs>
             }
           />
           {echeances.anomalies.map((anomalie, index) => (

@@ -17,6 +17,9 @@ const etat = vi.hoisted(() => ({
   tables: {} as Record<string, unknown[]>,
   vide: [] as unknown[],
   locale: 'fr',
+  /** Ce que rend la lecture des assurances du Painel (même objet d'un rendu à l'autre), et l'argument de chaque appel. */
+  seguros: null as unknown,
+  appelsSeguros: [] as boolean[],
 }))
 
 // Comme le vrai hook (état React), la simulation rend le même tableau d'un rendu à l'autre : un tableau neuf à chaque
@@ -28,6 +31,12 @@ vi.mock('@/lib/hooks/use-btp-data', () => ({
       if (etat.rendus > 100) throw new Error('boucle de rendu de l’accueil')
     }
     return { items: etat.tables[table] ?? etat.vide }
+  },
+}))
+vi.mock('@/components/dashboard/btp/seguros/useSegurosAccueil', () => ({
+  useSegurosAccueil: (actif: boolean) => {
+    etat.appelsSeguros.push(actif)
+    return actif ? etat.seguros : null
   },
 }))
 vi.mock('@/lib/i18n/context', () => ({
@@ -89,7 +98,7 @@ function proprietes(orgRole: Proprietes['orgRole'], documentsEnregistres?: unkno
     artisan, orgRole,
     bookings: [demandeEnAttente, interventionFaite], services: [],
     pendingBookings: [demandeEnAttente], completedBookings: [interventionFaite],
-    totalRevenue: 300, firstName: 'Essai',
+    firstName: 'Essai',
     navigateTo, setActivePage,
     setShowNewRdv: vi.fn(), setShowDevisForm: vi.fn(), setShowFactureForm: vi.fn(),
     openDevisForm: vi.fn(), openFactureForm: vi.fn(), setSidebarOpen: vi.fn(), openNewMotif: vi.fn(),
@@ -114,6 +123,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: MAINTENANT })
   etat.rendus = 0
   etat.locale = 'fr'
+  etat.seguros = null
+  etat.appelsSeguros = []
   etat.tables = {
     chantiers,
     membres: [{ id: 'm1', prenom: 'Ana', nom: 'Silva', type_compte: 'ouvrier', actif: true }],
@@ -192,6 +203,15 @@ describe('accueil BTP (pro_societe) — tuiles', () => {
   })
 })
 
+describe('numéro de semaine', () => {
+  // Le 1er janvier 2027 est un vendredi : la semaine 1 commence le lundi 4.
+  it('société et artisan : semaine du calendrier', async () => {
+    vi.setSystemTime(new Date(2027, 0, 4, 12, 0, 0))
+    expect(texte((await afficher(proprietes('pro_societe'))).container)).toContain('Semaine 1, janvier 2027')
+    expect(texte((await afficher(proprietes('artisan'))).container)).toContain('Semaine 1, janvier 2027')
+  })
+})
+
 describe('accueil BTP (pro_societe) — alertes', () => {
   it('brouillon sans numéro nommé sans référence ; facture en brouillon : chantier terminé toujours signalé', async () => {
     const { container } = await afficher(proprietes('pro_societe', documents))
@@ -233,7 +253,8 @@ describe('accueil BTP (pro_societe) — alertes', () => {
     expect(lilas?.style.color).toBe('')
     expect(alertesAffichees(container).some(a => a.includes('Immeuble Lilas'))).toBe(false)
     expect(texte(martin)).not.toBe('Toiture Martin') // suivi du signe d'avertissement
-    expect(martin?.style.color).toBe('rgb(198, 40, 40)')
+    // Rouge du nouveau design par le jeton --tv-red ; le rouge d'avant (#C62828) en repli, donc inchangé en Rétro.
+    expect(martin?.style.color).toBe('var(--tv-red, #C62828)')
   })
 
   it('samedi chômé après une fin le vendredi : ni alerte ni ligne en retard (le retard commence lundi)', async () => {
@@ -253,6 +274,15 @@ describe('accueil BTP (pro_societe) — alertes', () => {
     expect(alertesAffichees(sansListe.container)).toContain('Villa Dupré — chantier terminé, facture non envoyée (Mme Dupré)')
   })
 
+  it('restes de l’ancien bouton Démo dans le navigateur : effacés avant le calcul, jamais montrés', () => {
+    localStorage.setItem('fixit_messagerie_convs_art-1', JSON.stringify([{ id: 'demo-conv-1', unread_count: 2, other_user_name: 'Client de démonstration' }]))
+    localStorage.setItem('fixit_wallet_art-1', JSON.stringify({ rc_pro: { name: 'RC Pro', expiryDate: '2026-11-20' } }))
+    // Dès le premier affichage : l'accueil n'est pas recalculé tant qu'aucune donnée ne change.
+    const { container } = render(<HomeSection {...proprietes('pro_societe', [])} />)
+    expect(alertesAffichees(container).join(' ')).not.toMatch(/démonstration|rc pro/)
+    expect(localStorage.getItem('fixit_wallet_art-1')).toBeNull()
+  })
+
   it('erreur pendant le calcul : journalisée, les alertes déjà calculées et celles de conformité restent affichées', async () => {
     const erreurs = vi.spyOn(console, 'error').mockImplementation(() => {})
     localStorage.setItem('fixit_wallet_art-1', JSON.stringify({ attestation_urssaf: { name: 'Attestation URSSAF', expiryDate: '2026-11-20' } }))
@@ -265,6 +295,71 @@ describe('accueil BTP (pro_societe) — alertes', () => {
     expect(alertes.some(a => a.startsWith('attestation urssaf — expire dans'))).toBe(true)
     expect(erreurs).toHaveBeenCalledWith(expect.stringContaining('[accueil BTP]'), expect.any(Error))
     erreurs.mockRestore()
+  })
+})
+
+describe('accueil BTP (pro_societe) — assurances (module Seguros, 05/12/2026)', () => {
+  const seguro = (id: string, echeance: string, assureur: string) => ({
+    id, categorie: 'vehicule', viaturaId: 'v1', objet: null, typeAssurance: 'tiers', assureur, numeroPolice: null,
+    dateDebut: null, echeance, prime: null, periodicite: 'annuelle', intermediaire: null, notes: null, renouveleLe: null,
+  })
+  const contexte = (seguros: unknown[]) => ({
+    disponible: true, gestion: true, aujourdhui: '2026-11-14',
+    viaturas: [{ id: 'v1', nom: 'Carrinha', reference: 'AA-00-BB', retiree: false }], seguros,
+  })
+
+  it('assurance expirée et assurance à renouveler : deux lignes en tête, rouge puis orange, qui mènent à Seguros', async () => {
+    etat.seguros = contexte([seguro('a', '2026-11-20', 'Allianz'), seguro('v', '2026-11-10', 'Fidelidade'), seguro('ok', '2027-03-01', 'AXA')])
+    const { container } = await afficher(proprietes('pro_societe', [documents[0]]))
+    const lignes = [...container.querySelectorAll<HTMLElement>('.v5-al')]
+    expect(alertesAffichees(container).slice(0, 2)).toEqual([
+      'Assurance expirée : Carrinha (AA-00-BB), Fidelidade — expirée depuis 4 jours',
+      'Assurance à renouveler : Carrinha (AA-00-BB), Allianz — dans 6 jours',
+    ])
+    expect(lignes[0].className).toContain('err')
+    expect(lignes[1].className).toContain('warn')
+    fireEvent.click(lignes[0])
+    expect(navigateTo).toHaveBeenLastCalledWith('seguros')
+  })
+
+  it('en portugais', async () => {
+    etat.locale = 'pt'
+    etat.seguros = contexte([seguro('a', '2026-11-14', 'Allianz')])
+    const { container } = await afficher(proprietes('pro_societe', [documents[0]]))
+    expect(alertesAffichees(container)[0]).toBe('Seguro a renovar: Carrinha (AA-00-BB), Allianz — vence hoje')
+  })
+
+  it('les assurances lues après l’ouverture du Painel s’y ajoutent (comme la vraie lecture, qui rend d’abord null)', async () => {
+    const props = proprietes('pro_societe', [documents[0]])
+    const vue = await afficher(props)
+    expect(texte(vue.container)).not.toContain('Assurance')
+    etat.seguros = contexte([seguro('v', '2026-11-10', 'Fidelidade')])
+    vue.rerender(<HomeSection {...props} />)
+    await attendre(20)
+    expect(alertesAffichees(vue.container)[0]).toBe('Assurance expirée : Carrinha (AA-00-BB), Fidelidade — expirée depuis 4 jours')
+  })
+
+  it('tout est à jour, ou rien n’a été lu : aucune ligne d’assurance', async () => {
+    etat.seguros = contexte([seguro('ok', '2027-03-01', 'AXA')])
+    const { container, unmount } = await afficher(proprietes('pro_societe', [documents[0]]))
+    expect(texte(container)).not.toMatch(/Assurance|Seguro/)
+    unmount()
+    etat.seguros = null
+    const vue = await afficher(proprietes('pro_societe', [documents[0]]))
+    expect(texte(vue.container)).not.toMatch(/Assurance|Seguro/)
+  })
+
+  it('la lecture des assurances n’est lancée que pour le BTP pro (règle n° 1)', async () => {
+    etat.seguros = contexte([seguro('v', '2026-11-10', 'Fidelidade')])
+    const { container } = await afficher(proprietes('artisan', documents))
+    expect(etat.appelsSeguros.length).toBeGreaterThan(0)
+    expect(etat.appelsSeguros.every(actif => actif === false)).toBe(true)
+    expect(texte(container)).not.toContain('Assurance')
+  })
+
+  it('la page affiche bien la section seguros pour le BTP pro', () => {
+    const sourcePage = readFileSync(resolve(process.cwd(), 'app/(commun)/pro/dashboard/page.tsx'), 'utf8')
+    expect(sourcePage).toMatch(/activePage === 'seguros' && orgRole === 'pro_societe'/)
   })
 })
 

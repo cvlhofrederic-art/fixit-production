@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import { ogImageMeta } from '@/lib/og'
+import { imagemPartilhaChantiers } from '@/lib/seo/fotos-obras'
 import PaginaServicoDistrito from '@/components/seo/PaginaServicoDistrito'
-import { TRABALHOS_VERTICAIS } from '@/lib/data/pt-servicos-distrito'
+import { TRABALHOS_VERTICAIS, chantiersExibidosDistrito } from '@/lib/data/pt-servicos-distrito'
 import { descricaoServicoDistrito, tituloServicoDistrito } from '@/lib/seo/pt-meta'
 
 // Page de district « trabalhos verticais » (gel A0 levé par le propriétaire le 20/10/2026, faits confirmés du 20 au
@@ -19,7 +20,8 @@ export const metadata: Metadata = {
     siteName: 'VITFIX',
     locale: 'pt_PT',
     type: 'website',
-    images: ogImageMeta({ title, locale: 'pt' }),
+    // Photo du chantier réel le plus récent s'il y en a une, sinon l'image générique (lib/seo/fotos-obras.ts).
+    images: imagemPartilhaChantiers(chantiersExibidosDistrito(servico)) ?? ogImageMeta({ title, locale: 'pt' }),
   },
   twitter: { card: 'summary_large_image', title, description },
   alternates: { canonical: `https://vitfix.io/pt/servicos/${servico.slug}/` },
