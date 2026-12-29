@@ -25,7 +25,7 @@ import ServiceCityPage from '@/app/pt/servicos/[slug]/page'
 import HubMetierPage from '@/app/pt/perto-de-mim/[slug]/page'
 import { BLOG_ARTICLES, CITIES, SERVICES, getAllPageCombos, type BlogArticle } from '@/lib/data/seo-pages-data'
 import { emConcelho } from '@/lib/seo/pt-artigos'
-import { comAuditoriaSeo, comFactosCidades, comPrecosSemFonte, sitemapsPt } from '@/lib/sitemap-pt-pages'
+import { comAuditoriaSeo, comFactosCidades, comFotosEquipa, comPrecosSemFonte, sitemapsPt } from '@/lib/sitemap-pt-pages'
 import { DATA_AUDITORIA_SEO, DATA_ENUNCIADOS_CORRIGIDOS, DATA_FONTES_BLOG, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO } from '@/lib/seo/pt-datas'
 
 const BASE = 'https://vitfix.io'
@@ -323,10 +323,10 @@ describe('lastmod', () => {
     expect(alteradas(g.paginas)).toEqual(['/pt/mapa-do-site/', '/pt/precos/', '/pt/precos/canalizador/', '/pt/precos/eletricista/', '/pt/precos/pintor/', '/pt/simulador-orcamento/'])
     expect(alteradas(g.blog)).toEqual(['/pt/blog/'])
     // Le sitemap donne à chacune cette date, sauf aux pages changées depuis : l’index du blog (introductions), le simulateur
-    // (avantages fiscaux de sa FAQ), les pages ville et les introductions dont un fait a été corrigé (comFactosCidades).
+    // (avantages fiscaux de sa FAQ), les pages ville et les introductions dont un fait a été corrigé (comFactosCidades), les hubs aux photos plus récentes.
     const alteradasDepois: Readonly<Record<string, string>> = { '/pt/blog/': DATA_FONTES_BLOG, '/pt/simulador-orcamento/': DATA_REGRAS_DIREITO }
     const todas = Object.values(g).flat()
-    for (const u of todas.filter((x) => comPrecosSemFonte(chemin(x), '') === DATA_PRECOS_SEM_FONTE)) expect(u.lastModified, chemin(u)).toBe(alteradasDepois[chemin(u)] ?? comFactosCidades(chemin(u), DATA_PRECOS_SEM_FONTE))
+    for (const u of todas.filter((x) => comPrecosSemFonte(chemin(x), '') === DATA_PRECOS_SEM_FONTE)) expect(u.lastModified, chemin(u)).toBe(alteradasDepois[chemin(u)] ?? comFotosEquipa(chemin(u), comFactosCidades(chemin(u), DATA_PRECOS_SEM_FONTE)))
     // Articles : par leur dateModified. Treize des 23 ont changé depuis : huit d’introduction (DATA_FONTES_BLOG,
     // pt-blog-fontes.test.ts), deux de règle de droit (DATA_REGRAS_DIREITO) et trois d’énoncé faux
     // (DATA_ENUNCIADOS_CORRIGIDOS, pt-regras-direito.test.ts).
