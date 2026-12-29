@@ -138,9 +138,11 @@ describe('assistant : tout sur l’année en cours, comme la route l’écrit à
     const deLAnnee = cartes(page)
     choisirAnnee(page, 2026)
     expect(cartes(page)).toEqual(deLAnnee)
-    expect(deLAnnee.slice(0, 2)).toEqual([3 * montant, 200].map((v) => new Intl.NumberFormat(langue === 'pt' ? 'pt-PT' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(v).replaceAll(/[\u00a0\u202f]/g, ' ')))
+    // Une société récupère la TVA de ses achats : 200 € payés lui coûtent leur montant hors taxe.
+    const cout = Math.round(200 * 100 * 1000 / montant) / 100
+    expect(deLAnnee.slice(0, 2)).toEqual([3 * montant, cout].map((v) => new Intl.NumberFormat(langue === 'pt' ? 'pt-PT' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(v).replaceAll(/[\u00a0\u202f]/g, ' ')))
     const contexte = await contexteEnvoye()
-    expect(contexte).toMatchObject({ annualCA: 3 * montant, totalExpenses: 200, completedCount: 2 })
+    expect(contexte).toMatchObject({ annualCA: 3 * montant, totalExpenses: cout, completedCount: 2 })
     expect(contexte.annualCAHT).toBeCloseTo(3000, 8)
     expect(contexte.quarterData.map(Math.round)).toEqual([1000, 2000, 0, 0])
   })
