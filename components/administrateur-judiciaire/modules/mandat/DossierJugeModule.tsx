@@ -15,6 +15,7 @@ import {
   composerAideMemoireAudience,
   composerRapportJuge,
 } from '@/lib/administrateur-judiciaire/domain/actes/dossier-juge'
+import { qualiteMandataire } from '@/lib/administrateur-judiciaire/domain/actes/entete-cabinet'
 import { dateIsoVersFr } from '@/lib/administrateur-judiciaire/domain/dates'
 import type { EcheanceCalculee } from '@/lib/administrateur-judiciaire/domain/delais-legaux'
 import { badgeStatutEcheance } from '@/lib/administrateur-judiciaire/domain/echeances-affichage'
@@ -49,7 +50,8 @@ export function DossierJugeModule() {
     regime = fiche ? regimeDepuisFondement(fiche.vue.fondement) : null,
     ouvrirDocument = (nature: DocumentDossierJuge) => {
       if (!fiche) return
-      const qualite = regime === 'ap291' || regime === 'ap47' ? 'Administrateur provisoire' : 'Syndic judiciaire'
+      // Régime non reconnu : « Mandataire de justice » (réponse du référent métier du 28/12/2026, #1089 · 7 A)
+      const qualite = qualiteMandataire(fiche.vue)
       push(
         nature === 'rapport'
           ? {

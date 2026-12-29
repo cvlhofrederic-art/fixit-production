@@ -51,6 +51,19 @@ const FONDEMENT_MISSION_PAR_REGIME: Record<Regime, string> = {
   ap291: 'les articles 29-1 et suivants de la loi du 10 juillet 1965 (copropriété en difficulté)',
 }
 
+/**
+ * Note de la fiche d'une mission. Régime non reconnu (fondement vide, mandat ad hoc, administrateur ad hoc de l'art. 49) :
+ * les fonctions du syndic ne sont pas citées, la note renvoie à l'ordonnance (réponse du référent métier du 28/12/2026,
+ * #1089 · 7 A).
+ */
+const noteMission = (regime: Regime | null, fondement: string): string => {
+  if (regime)
+    return `Mission fondée sur ${FONDEMENT_MISSION_PAR_REGIME[regime]}. Le syndic exerce les fonctions des articles 18 à 18-2 de la loi de 1965.`
+  const saisi = fondement.trim()
+  const debut = saisi ? `Mission fondée sur le fondement indiqué : ${saisi}.` : 'Fondement à compléter.'
+  return `${debut} Mission et pouvoirs : ceux que fixe l'ordonnance de désignation.`
+}
+
 /** Échéance dans les 90 jours à venir (jour même inclus). */
 const estEcheanceProche = (copro: CoproprieteAffichee): boolean => {
   const jours = joursAvantDateFr(copro.echeance)
@@ -99,7 +112,7 @@ const ficheMission = (copro: CoproprieteAffichee): FicheMission => {
   return {
     title: copro.nom,
     icon: 'scale',
-    footnote: `Mission fondée sur ${(regime && FONDEMENT_MISSION_PAR_REGIME[regime]) || 'le fondement indiqué : ' + copro.fondement}. Le syndic exerce les fonctions des articles 18 à 18-2 de la loi de 1965.`,
+    footnote: noteMission(regime, copro.fondement),
     fields: [
       {
         k: 'Tribunal',
