@@ -16,8 +16,8 @@ interface TextesDeclaration {
   /** Libellés des deux postes de dépense qui citent une assurance ou un métier du pays. */
   assurance: string
   comptable: string
-  /** Cotisations sociales estimées sur le chiffre d'affaires, dans le résumé de l'assistante. */
-  cotisations: { libelle: string; taux: number; net: string; partNette: number }
+  /** Cotisations sociales estimées, et ce qui reste après elles, dans le résumé de l'assistante. */
+  cotisations: { libelle: string; net: string }
   /** Avertissement sous l'assistante. */
   avertissement: string
 }
@@ -30,13 +30,13 @@ export const TEXTES_DECLARATION: ParPays<TextesDeclaration> = {
     fr: {
       titre: (periode) => `Déclaration TVA — CA3 ${periode}`, portail: PORTAIL_FR, deposer: 'Déposer CA3',
       assurance: 'Assurance (RC Pro, décennale…)', comptable: 'Expert-comptable & juridique',
-      cotisations: { libelle: 'URSSAF estimé', taux: 0.212, net: 'Net estimé', partNette: 0.771 },
+      cotisations: { libelle: 'URSSAF estimé', net: 'Net estimé' },
       avertissement: 'ℹ️ Léa fournit des informations indicatives basées sur vos données Vitfix. Pour des conseils fiscaux engageant votre responsabilité, consultez un expert-comptable agréé.',
     },
     pt: {
       titre: (periode) => `Declaração de IVA francesa (CA3): ${periode}`, portail: PORTAIL_FR, deposer: 'Submeter a CA3',
       assurance: 'Seguros (RC Prof., garantia decenal…)', comptable: 'Expert-comptable (contabilista) & jurídico',
-      cotisations: { libelle: 'URSSAF est. (21,2%)', taux: 0.212, net: 'Resultado est.', partNette: 0.771 },
+      cotisations: { libelle: 'URSSAF est. (21,2%)', net: 'Resultado est.' },
       avertissement: 'ℹ️ Léa fornece informações indicativas baseadas nos seus dados Vitfix. Para aconselhamento fiscal vinculativo, consulte um expert-comptable (contabilista em França).',
     },
   },
@@ -44,17 +44,31 @@ export const TEXTES_DECLARATION: ParPays<TextesDeclaration> = {
     fr: {
       titre: (periode) => `Déclaration périodique de TVA (Portugal) : ${periode}`, portail: PORTAIL_PT, deposer: 'Déposer la déclaration',
       assurance: 'Assurance (RC Pro, accidents du travail…)', comptable: 'Comptable (contabilista certificado) & juridique',
-      cotisations: { libelle: 'Séc. sociale est. (21,4 %)', taux: 0.214, net: 'Résultat est.', partNette: 0.786 },
+      cotisations: { libelle: 'Séc. sociale est. (21,4 % de 70 %)', net: 'Résultat est.' },
       avertissement: 'ℹ️ Léa fournit des informations indicatives basées sur vos données Vitfix. Pour des conseils fiscaux engageant votre responsabilité, consultez un contabilista certificado (comptable au Portugal).',
     },
     pt: {
       titre: (periode) => `Declaração de IVA: ${periode}`, portail: PORTAIL_PT, deposer: 'Submeter declaração',
       assurance: 'Seguros (RC Prof., responsabilidade…)', comptable: 'Contabilista (TOC/ROC) & jurídico',
-      cotisations: { libelle: 'Seg. Social est. (21,4%)', taux: 0.214, net: 'Resultado est.', partNette: 0.786 },
-      avertissement: 'ℹ️ Léa fornece informações indicativas baseadas nos seus dados Fixit. Para aconselhamento fiscal vinculativo, consulte um TOC/ROC certificado.',
+      cotisations: { libelle: 'Seg. Social est. (21,4% de 70%)', net: 'Resultado est.' },
+      avertissement: 'ℹ️ A Léa fornece informações indicativas baseadas nos seus dados Vitfix. Para aconselhamento fiscal vinculativo, consulte um contabilista certificado.',
     },
   },
 }
+
+/** TVA d'un artisan : il la facture, ou pas (lib/documents/ventes-comptables.ts, `regimeDeTva`). Le titre commence par son émoji. */
+export const TVA_DE_L_ARTISAN = {
+  fr: {
+    titre: '📋 Assujetti à la TVA',
+    message: 'Vos factures portent la TVA : vous la reversez à l\'État et vous récupérez celle de vos achats professionnels.',
+    pasFacturee: 'Sur cette période, vous ne facturez pas la TVA : celle de vos achats ne se récupère pas.',
+  },
+  pt: {
+    titre: '📋 Sujeito a IVA (regime normal)',
+    message: 'As suas faturas incluem IVA: deve entregá-lo ao Estado e pode deduzir o das suas compras profissionais.',
+    pasFacturee: 'Neste período não fatura IVA: o das suas compras não se recupera.',
+  },
+} as const
 
 /** Catégorie d'une dépense saisie dans la Comptabilité : clé enregistrée, et ses mots. */
 interface CategorieDeDepense {

@@ -76,6 +76,14 @@ describe('Comptabilidade : vérification du seuil d\'IVA', () => {
   })
 })
 
+/** Chiffres joints à une question posée à Léa. */
+async function contexteDeLea(assistant: string) {
+  fireEvent.click(screen.getByRole('button', { name: assistant }))
+  await act(async () => { window.dispatchEvent(new CustomEvent('lea-ask', { detail: 'Mon chiffre du mois ?' })) })
+  const lea = fetchMock.mock.calls.find(([url]) => url === '/api/comptable-ai')
+  return JSON.parse(String(lea?.[1]?.body)).financialContext
+}
+
 describe('Comptabilité : chiffre d’affaires hors taxe d’une demande', () => {
   // Montant compté en recette : price_ttc, le haut de l'estimation, comme avant.
   it.each([
@@ -84,8 +92,10 @@ describe('Comptabilité : chiffre d’affaires hors taxe d’une demande', () =>
     ['sans TVA, prestation au seul maximum : le montant payé', 'fr', { legal_form: 'EI', language: 'fr' }, { price_ht: 0, price_ttc: 180 }, 180],
   ] as const)('artisan, %s', async (_cas, langue, fiche, montants, attendu) => {
     const appels = await appelsApres('artisan', langue, fiche, montants)
-    const check = appels.find(([url]) => url === '/api/tva/check')
-    expect(JSON.parse(String(check?.[1]?.body)).ca_ht).toBeCloseTo(attendu, 10)
+    // « Vous devez facturer la TVA » : seulement à qui ne la facture pas déjà (29/12/2026).
+    const checks = appels.filter(([url]) => url === '/api/tva/check').map(([, init]) => JSON.parse(String(init?.body)))
+    expect(checks).toEqual(fiche.legal_form === 'EI' ? [{ ca_ht: attendu, country: 'FR' }] : [])
+    expect((await contexteDeLea(langue === 'pt' ? 'Assistente IA' : 'Assistant IA')).annualCAHT).toBeCloseTo(attendu, 10)
   })
 
   it('onglet « Revenus » et données envoyées à Léa : le même montant hors taxe', async () => {
@@ -95,9 +105,6 @@ describe('Comptabilité : chiffre d’affaires hors taxe d’une demande', () =>
     const cellules = screen.getAllByRole('cell').map((c) => c.textContent?.replace(/\s/g, ' '))
     expect(cellules.slice(3, 5)).toEqual(['150,00 €', '180,00 €'])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Assistant IA' }))
-    await act(async () => { window.dispatchEvent(new CustomEvent('lea-ask', { detail: 'Mon chiffre du mois ?' })) })
-    const lea = fetchMock.mock.calls.find(([url]) => url === '/api/comptable-ai')
-    expect(JSON.parse(String(lea?.[1]?.body)).financialContext.allBookings[0].price_ht).toBeCloseTo(150, 10)
+    expect((await contexteDeLea('Assistant IA')).allBookings[0].price_ht).toBeCloseTo(150, 10)
   })
 })

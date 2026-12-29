@@ -184,15 +184,21 @@ describe('traces du design Rétro, reprises par le nouveau design seulement', ()
 
   it("encadré TVA : l'émoji de tête de chaque titre est séparé, et le nouveau design le masque", () => {
     // ComptabiliteSection coupe le titre après son premier mot quand il commence par un symbole (U+2190 et au-delà) :
-    // tous les titres de lib/tva-thresholds.ts et ceux des sociétés (pays et langue) doivent commencer par « émoji + espace ».
+    // tous les titres de lib/tva-thresholds.ts, ceux des sociétés (pays et langue) et ceux d'un artisan qui facture la TVA
+    // doivent commencer par « émoji + espace ».
     const titres = [...lire('lib/tva-thresholds.ts').matchAll(/title: \{ fr: [`']([^`']+)[`'], pt: [`']([^`']+)[`'] \}/g)]
       .flatMap(titre => [titre[1], titre[2]])
     const comptabilite = lire('components/dashboard/ComptabiliteSection.tsx')
-    expect(comptabilite).toContain('title: { fr: textesFiscaux.assujetti, pt: textesFiscaux.assujetti }')
-    const societe = [...lire('components/dashboard/comptabilite-textes-fiscaux.ts').matchAll(/assujetti: '([^']+)'/g)].map(titre => titre[1])
+    expect(comptabilite).toContain('assujettiALaTva(textesFiscaux.assujetti, ')
+    expect(comptabilite).toContain('assujettiALaTva(tvaDeLArtisan.titre, ')
+    expect(comptabilite).toContain('title: { fr: titre, pt: titre }')
+    const textes = lire('components/dashboard/comptabilite-textes-fiscaux.ts')
+    const societe = [...textes.matchAll(/assujetti: '([^']+)'/g)].map(titre => titre[1])
     expect(societe).toHaveLength(4)
-    titres.push(...societe)
-    expect(titres).toHaveLength(20)
+    const artisan = [...textes.slice(textes.indexOf('TVA_DE_L_ARTISAN')).matchAll(/titre: '(\S+ [^']*(?:TVA|IVA)[^']*)'/g)].map(titre => titre[1]).slice(0, 2)
+    expect(artisan).toHaveLength(2)
+    titres.push(...societe, ...artisan)
+    expect(titres).toHaveLength(22)
     for (const titre of titres) {
       // Tête du titre : un émoji (éventuellement suivi du sélecteur de variante U+FE0F), aucune lettre.
       const tete = [...titre.slice(0, titre.indexOf(' '))]
