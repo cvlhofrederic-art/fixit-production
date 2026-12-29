@@ -2,6 +2,9 @@
  * Comptabilité & Fiscalité (components/dashboard/ComptabiliteSection.tsx), écran partagé par l'artisan et la société : ce
  * qu'il montre, écrit et envoie, relevé avant que sa logique passe dans hooks/dashboard/useComptabilite.ts et
  * useAgentComptable.ts (design final, 26/12/2026). Ces attentes ne changent pas avec le déplacement.
+ *
+ * Le compte d'essai n'a aucune facture : l'écran compte alors les rendez-vous terminés. Avec des factures, voir
+ * comptabilite-factures-d-abord.test.tsx.
  */
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -96,11 +99,11 @@ describe('chiffres de la période', () => {
   })
 
   it.each([
-    // Année 2031 : 2 500 HT moins les 120 du mois ouvert.
-    ['pro_societe', 'fr', '357,00'],
+    // Année 2031 : 2 500 HT moins les 180 de dépenses de l'année, et plus seulement les 120 du mois ouvert (29/12/2026).
+    ['pro_societe', 'fr', '348,00'],
     ['artisan', 'fr', '530,00'],
-    // 2 439,02 HT, moins 120 : IRC réduit de l'année.
-    ['pro_societe', 'pt', '347,85'],
+    // 2 439,02 HT, moins 180 : IRC réduit de l'année.
+    ['pro_societe', 'pt', '338,85'],
     ['artisan', 'pt', '365,37'],
   ] as const)('impôt ou cotisations, %s en %s', async (role, langue, attendu) => {
     await ouvrir(role, langue)

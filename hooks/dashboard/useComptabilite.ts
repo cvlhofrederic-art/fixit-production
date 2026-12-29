@@ -1,13 +1,16 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { cleDate, lireDateLocale } from '@/lib/agenda/dates'
 import type { Country } from '@/lib/config/companyTypes'
+import { documentsPourSynthese, type DocumentLisible } from '@/lib/documents/liste-effective'
+import { ventesDesFactures, ventesDesRendezVous, type VenteComptable } from '@/lib/documents/ventes-comptables'
 import { estimerIrc, PLAFOND_TAUX_REDUIT_IRC, tauxIrc } from '@/lib/fiscalite-pt'
-import { montantHorsTaxe } from '@/lib/prix-client'
+import { auCentime } from '@/lib/money'
 import { supabase } from '@/lib/supabase'
 import type { TvaCountry } from '@/lib/tva-thresholds'
 import type { Artisan, Booking } from '@/lib/types'
+import { useLectureDeLEcran, type EtatLecture } from './useLectureDocuments'
 
 /** Dépense saisie dans la Comptabilité, TVA comprise, gardée par ce navigateur sous `fixit_expenses_<fiche>`. */
 export interface Expense { id?: string; label?: string; amount?: number | string; category?: string; date?: string; notes?: string }
@@ -23,7 +26,10 @@ export const cleDesDepenses = (idFiche: string | undefined): string => `fixit_ex
 
 export const montantDe = ({ amount }: Pick<Expense, 'amount'>): number => Number.parseFloat(String(amount || 0))
 
-const totalDes = (depenses: readonly Expense[]): number => depenses.reduce((s, e) => s + montantDe(e), 0)
+/** Au centime, et jamais « -0,00 € » : une facture et son avoir laissent un reste infime, que l'écran prendrait pour un crédit de TVA. */
+const sansPoussiere = (montant: number): number => auCentime(montant) || 0
+
+const totalDes = (depenses: readonly Expense[]): number => sansPoussiere(depenses.reduce((s, e) => s + montantDe(e), 0))
 
 const trimestreDe = (mois: number): number => Math.floor(mois / 3)
 
@@ -65,12 +71,13 @@ export interface MontantsDeTva {
 
 /** Lignes du fichier que l'on remet au comptable ; `periode` : celle des montants, en mots. */
 export function fichierDeLaTva({ ttc, ht, collectee, deductible }: MontantsDeTva, periode: string, isPt: boolean): string {
+  const solde = sansPoussiere(collectee - deductible)
   const lignes: ReadonlyArray<readonly [string, number]> = isPt ? [
     [`Volume de negócios c/ IVA ${periode}`, ttc], [`Volume de negócios s/ IVA ${periode}`, ht],
-    ['IVA recolhido', collectee], ['IVA dedutível', deductible], ['Saldo IVA', collectee - deductible],
+    ['IVA recolhido', collectee], ['IVA dedutível', deductible], ['Saldo IVA', solde],
   ] : [
     [`CA TTC ${periode}`, ttc], [`CA HT ${periode}`, ht],
-    ['TVA collectée', collectee], ['TVA déductible', deductible], ['Solde TVA', collectee - deductible],
+    ['TVA collectée', collectee], ['TVA déductible', deductible], ['Solde TVA', solde],
   ]
   return [isPt ? 'Período,Montante' : 'Période,Montant', ...lignes.map(([nom, montant]) => `${nom},${montant.toFixed(2)}`)].join('\n')
 }
@@ -126,7 +133,7 @@ function useDepensesSaisies(idFiche: string | undefined) {
 /** Jeton de la session ouverte ; absent, rien n'est demandé au serveur. */
 const jetonDeSession = async (): Promise<string | undefined> => (await supabase.auth.getSession()).data.session?.access_token
 
-/** Réglage « Activer la TVA automatiquement », et alerte de seuil envoyée une fois par ouverture. */
+/** Réglage « Activer la TVA automatiquement », et alerte de seuil envoyée une fois par ouverture ; `sansSeuil` : rien à vérifier, ou pas encore. */
 function useTvaDuCompte(annualHT: number, tvaCountry: TvaCountry, sansSeuil: boolean) {
   const [tvaAutoActivate, setTvaAutoActivate] = useState(false)
   const [tvaTogglingLoading, setTvaTogglingLoading] = useState(false)
@@ -150,7 +157,7 @@ function useTvaDuCompte(annualHT: number, tvaCountry: TvaCountry, sansSeuil: boo
 
   // Vérifier le seuil TVA et créer une notification si nécessaire (run une seule fois par session)
   useEffect(() => {
-    if (tvaCheckDone || annualHT === 0 || sansSeuil) return
+    if (tvaCheckDone || annualHT <= 0 || sansSeuil) return
     const checkTva = async () => {
       try {
         const jeton = await jetonDeSession()
@@ -189,7 +196,16 @@ function useTvaDuCompte(annualHT: number, tvaCountry: TvaCountry, sansSeuil: boo
 
 // ── Écran partagé par l'artisan et la société ────────────────────────────────
 
-interface EntreeComptabilite {
+export interface DocumentsDeLaPage {
+  /** Devis et factures de la page ; absents ou vides : ceux de ce navigateur (lib/documents/liste-effective.ts). */
+  savedDocuments?: readonly DocumentLisible[]
+  /** Où en est leur lecture en base ; absente : elle est faite. */
+  lectureDocuments?: EtatLecture
+  /** Redemande ceux dont la lecture a échoué. */
+  relireDocuments?: () => void
+}
+
+interface EntreeComptabilite extends DocumentsDeLaPage {
   bookings: Booking[]
   artisan: Artisan
   orgRole?: string
@@ -201,8 +217,27 @@ interface EntreeComptabilite {
 /** Vrai si ce texte contient la recherche ; une recherche vide laisse tout passer. */
 const contient = (texte: string | undefined, recherche: string): boolean => (texte || '').toLowerCase().includes(recherche.toLowerCase())
 
-/** Chiffres, dépenses et réglages de l'écran Comptabilité & Fiscalité, d'après les interventions terminées de l'Agenda. */
-export function useComptabilite({ bookings, artisan, orgRole, isPt, pays }: EntreeComptabilite) {
+const rienARelire = () => {}
+
+/** Ventes de l'écran : les factures émises, et les rendez-vous terminés seulement quand on sait qu'il n'y a aucune facture. */
+function useVentes(
+  { bookings, artisan, savedDocuments, lectureDocuments = 'faite', relireDocuments = rienARelire }: Omit<EntreeComptabilite, 'isPt'>, pays: Country, estSociete: boolean,
+) {
+  const lecture = useLectureDeLEcran(lectureDocuments, relireDocuments)
+  const factures = useMemo(
+    () => ventesDesFactures(documentsPourSynthese(savedDocuments, artisan?.id, false), pays, estSociete),
+    [savedDocuments, artisan?.id, pays, estSociete],
+  )
+  const rendezVous = useMemo(() => ventesDesRendezVous(bookings, artisan), [bookings, artisan])
+  const parFactures = factures.length > 0 || lecture === 'en cours'
+  return { lecture, parFactures, ventes: parFactures ? factures : rendezVous }
+}
+
+const totalDe = (ventes: readonly VenteComptable[], montant: 'ht' | 'ttc'): number => sansPoussiere(ventes.reduce((s, vente) => s + vente[montant], 0))
+
+/** Chiffres, dépenses et réglages de l'écran Comptabilité & Fiscalité, d'après les factures émises (lib/documents/ventes-comptables.ts). */
+export function useComptabilite({ isPt, ...entree }: EntreeComptabilite) {
+  const { artisan, orgRole, pays } = entree
   const currentYear = new Date().getFullYear()
   const currentMonth = new Date().getMonth()
   // Pays fiscal : celui de la fiche de la société, sinon celui de la langue.
@@ -234,46 +269,54 @@ export function useComptabilite({ bookings, artisan, orgRole, isPt, pays }: Entr
     return selectedPeriod === 'annee' || trimestreDe(jour.getMonth()) === getQuarter()
   }
 
-  const terminees = bookings.filter((b) => b.status === 'completed' && b.booking_date)
-  const completedFiltered = terminees.filter((b) => dansLaPeriode(lireDateLocale(b.booking_date as string)))
-  const chiffreAffaires = completedFiltered.reduce((s, b) => s + (b.price_ttc || 0), 0)
-  const chiffreAffairesHT = completedFiltered.reduce((s, b) => s + montantHorsTaxe(b, artisan), 0)
+  const { lecture, parFactures, ventes } = useVentes(entree, tvaCountry, isEntreprise)
+  const ventesDeLaPeriode = ventes.filter(({ jour }) => dansLaPeriode(lireDateLocale(jour)))
+  const chiffreAffaires = totalDe(ventesDeLaPeriode, 'ttc')
+  const chiffreAffairesHT = totalDe(ventesDeLaPeriode, 'ht')
   const tvaCollectee = chiffreAffaires - chiffreAffairesHT
 
   const filteredExpenses = expenses.filter((e) => dansLaPeriode(lireDateLocale(e.date ?? '')))
   const totalExpenses = totalDes(filteredExpenses)
   const resultatNet = chiffreAffairesHT - totalExpenses
 
-  /** Interventions terminées d'un mois, ou d'un trimestre, d'une année. */
-  const termineesEn = (annee: number, rang: number, rangDuMois: (mois: number) => number = (mois) => mois) => terminees.filter((b) => {
-    const jour = lireDateLocale(b.booking_date as string)
-    return jour.getFullYear() === annee && rangDuMois(jour.getMonth()) === rang
-  })
+  const ventesDeLAnnee = (annee: number) => ventes.filter(({ jour }) => lireDateLocale(jour).getFullYear() === annee)
+  /** Ventes d'un mois, ou d'un trimestre, d'une année. */
+  const ventesEn = (annee: number, rang: number, rangDuMois: (mois: number) => number = (mois) => mois) =>
+    ventesDeLAnnee(annee).filter(({ jour }) => rangDuMois(lireDateLocale(jour).getMonth()) === rang)
   /** Chiffre d'affaires TTC de chaque mois de l'année choisie. */
-  const caParMois = Array.from({ length: 12 }, (_, m) => termineesEn(selectedYear, m).reduce((s, b) => s + (b.price_ttc || 0), 0))
-  const horsTaxeParTrimestre = (annee: number) => [0, 1, 2, 3].map((q) => termineesEn(annee, q, trimestreDe).reduce((s, b) => s + montantHorsTaxe(b, artisan), 0))
-  const quarterData = horsTaxeParTrimestre(selectedYear)
-  const annualHT = quarterData.reduce((s, v) => s + v, 0)
+  const caParMois = Array.from({ length: 12 }, (_, m) => totalDe(ventesEn(selectedYear, m), 'ttc'))
+  const annualHT = totalDe(ventesDeLAnnee(selectedYear), 'ht')
 
+  const depensesDe = (annee: number) => expenses.filter((e) => e.date && lireDateLocale(e.date).getFullYear() === annee)
   /** Dépenses d'une catégorie sur l'année choisie. */
-  const totalDeLaCategorie = (categorie: string): number =>
-    totalDes(expenses.filter((e) => e.category === categorie && e.date && lireDateLocale(e.date).getFullYear() === selectedYear))
+  const totalDeLaCategorie = (categorie: string): number => totalDes(depensesDe(selectedYear).filter((e) => e.category === categorie))
 
-  const { cotisationsSociales, impotRevenu } = chargesEstimees(isEntreprise, isPt, impotDeLaSociete(annualHT - totalExpenses, selectedYear, tvaCountry), annualHT)
+  /** Résultat de toute l'année choisie, celui de l'impôt estimé, quelle que soit la période ouverte. */
+  const resultatFiscal = annualHT - totalDes(depensesDe(selectedYear))
+  // Une année qui n'a encore que des avoirs n'a pas de cotisations à rendre.
+  const { cotisationsSociales, impotRevenu } = chargesEstimees(isEntreprise, isPt, impotDeLaSociete(resultatFiscal, selectedYear, tvaCountry), Math.max(annualHT, 0))
 
-  // Société portugaise : régime normal d'IVA, le seuil de l'art. 53.º ne la concerne pas, aucune alerte à créer.
-  const tva = useTvaDuCompte(annualHT, tvaCountry, isEntreprise && fiscalitePt)
+  // Année en cours, quelle que soit celle choisie : ce que Léa reçoit, l'année que sa route écrit à l'IA, et celle du seuil de TVA.
+  const trimestresDeLAnnee = [0, 1, 2, 3].map((q) => totalDe(ventesEn(currentYear, q, trimestreDe), 'ht'))
+  const annualHTDeLAnnee = totalDe(ventesDeLAnnee(currentYear), 'ht')
+  const annualCA = totalDe(ventesDeLAnnee(currentYear), 'ttc')
+  const depensesDeLAnnee = totalDes(depensesDe(currentYear))
+
+  // Société portugaise : régime normal d'IVA, le seuil de l'art. 53.º ne la concerne pas, aucune alerte à créer. Ni société, ni
+  // factures qui portent déjà la TVA : « vous devez facturer la TVA » y serait faux. L'alerte reste enregistrée : elle attend
+  // que toutes les factures soient lues.
+  const dejaAssujetti = parFactures && (isEntreprise || annualCA > annualHTDeLAnnee)
+  const tva = useTvaDuCompte(annualHTDeLAnnee, tvaCountry, lecture !== 'faite' || dejaAssujetti || (isEntreprise && fiscalitePt))
 
   const [revenusSearch, setRevenusSearch] = useState('')
-  const [revenusFilter, setRevenusFilter] = useState('all')
+  const [etatChoisi, setRevenusFilter] = useState('all')
+  // Un rendez-vous est toujours encaissé : un autre état, choisi quand il y avait des factures, viderait la liste sans se montrer.
+  const revenusFilter = parFactures || etatChoisi === 'encaissee' ? etatChoisi : 'all'
   const [depensesSearch, setDepensesSearch] = useState('')
   const [depensesFilter, setDepensesFilter] = useState('all')
 
-  const filteredRevenus = completedFiltered.filter((b) => {
-    const clientName = b.notes?.match(/Client:\s*([^|.]+)/)?.[1]?.trim()
-    const matchSearch = !revenusSearch || contient(clientName, revenusSearch) || contient(b.services?.name, revenusSearch)
-    return matchSearch && (revenusFilter === 'all' || revenusFilter === 'completed')
-  })
+  const filteredRevenus = ventesDeLaPeriode.filter(({ piece, client, travaux, etat }) =>
+    [piece, client, travaux].some((mots) => contient(mots, revenusSearch)) && (revenusFilter === 'all' || revenusFilter === etat))
   const searchedExpenses = filteredExpenses.filter((e) => {
     const matchSearch = !depensesSearch || contient(e.label, depensesSearch) || contient(e.notes, depensesSearch)
     return matchSearch && (depensesFilter === 'all' || e.category === depensesFilter)
@@ -284,13 +327,7 @@ export function useComptabilite({ bookings, artisan, orgRole, isPt, pays }: Entr
     const amount = montantDe(e)
     return s + (amount - amount / diviseurTtc)
   }, 0)
-  const tvaCreditDebit = tvaCollectee - tvaDeductible
-
-  // Année en cours, quelle que soit celle choisie : ce que Léa reçoit, et l'année que sa route écrit à l'IA.
-  const trimestresDeLAnnee = horsTaxeParTrimestre(currentYear)
-  const annualHTDeLAnnee = trimestresDeLAnnee.reduce((s, v) => s + v, 0)
-  const annualCA = terminees.filter((b) => lireDateLocale(b.booking_date as string).getFullYear() === currentYear).reduce((s, b) => s + (b.price_ttc || 0), 0)
-  const depensesDeLAnnee = totalDes(expenses.filter((e) => e.date && lireDateLocale(e.date).getFullYear() === currentYear))
+  const tvaCreditDebit = sansPoussiere(tvaCollectee - tvaDeductible)
 
   const telechargerLaTva = () => telechargerCsv(
     `tva-${periodeDuFichier}.csv`,
@@ -301,7 +338,8 @@ export function useComptabilite({ bookings, artisan, orgRole, isPt, pays }: Entr
     currentYear, currentMonth, isEntreprise, paysFiscal, tvaCountry,
     selectedYear, setSelectedYear, selectedPeriod, setSelectedPeriod, selectedMonth, setSelectedMonthC, getQuarter, periodeChoisie,
     ...depenses, filteredExpenses, totalExpenses, totalDeLaCategorie,
-    completedFiltered, chiffreAffaires, chiffreAffairesHT, tvaCollectee, resultatNet, caParMois, quarterData, annualHT,
+    lecture, parFactures, ventes, ventesDeLaPeriode, ventesDeLAnnee,
+    chiffreAffaires, chiffreAffairesHT, tvaCollectee, resultatNet, caParMois, annualHT, resultatFiscal,
     cotisationsSociales, impotRevenu, tvaDeductible, tvaCreditDebit, telechargerLaTva,
     ...tva,
     revenusSearch, setRevenusSearch, revenusFilter, setRevenusFilter, filteredRevenus,
