@@ -1669,6 +1669,7 @@ function DashboardPage() {
                 services={services} pays={paysSociete} nouvelleFacture={ouvrirNouvelleFacture}
               /> : <ComptabiliteSection
                 bookings={bookings}
+                savedDocuments={savedDocuments} lectureDocuments={lectureDocuments} relireDocuments={relireDocuments}
                 artisan={artisan!}
                 services={services}
                 orgRole={orgRole}

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { lireDateLocale } from '@/lib/agenda/dates'
 import type { Country } from '@/lib/config/companyTypes'
 import { motifDeLaReponse } from '@/lib/documents/messages-refus'
+import type { VenteComptable } from '@/lib/documents/ventes-comptables'
 import { montantHorsTaxe } from '@/lib/prix-client'
 import { supabase } from '@/lib/supabase'
 import type { Artisan, Booking, Service } from '@/lib/types'
@@ -11,6 +12,8 @@ import { montantDe, type Expense } from './useComptabilite'
 
 interface EntreeContexteFinancier {
   bookings: Booking[]
+  /** Factures émises, si l'écran compte sur elles ; absentes, il compte sur les rendez-vous. */
+  factures?: readonly VenteComptable[]
   artisan: Artisan
   services: Service[]
   expenses: Expense[]
@@ -49,17 +52,40 @@ export function totauxParCategorie(expenses: readonly Expense[]): Record<string,
   return totaux
 }
 
-/** Ce que l'écran partagé avec l'artisan donne à lire à Léa : les interventions de l'Agenda et les dépenses saisies. */
+const MOTS_DES_FACTURES = {
+  fr: {
+    facture: 'Facture', avoir: 'Avoir', aEncaisser: '(à encaisser)', tvaInconnue: '(TVA inconnue)',
+    entamee: (reste: string) => `(payée en partie, reste ${reste} € HT à encaisser)`,
+  },
+  pt: {
+    facture: 'Fatura', avoir: 'Nota de crédito', aEncaisser: '(por receber)', tvaInconnue: '(IVA desconhecido)',
+    entamee: (reste: string) => `(paga em parte, falta receber ${reste} € s/ IVA)`,
+  },
+} as const
+
+/** Une facture dans la forme que la route lit : elle y prend la place d'un rendez-vous terminé, et son nom le dit. */
+function facturePourLea({ jour, piece, client, travaux, ht, ttc, etat, tvaInconnue, reste }: VenteComptable, isPt: boolean) {
+  const mots = MOTS_DES_FACTURES[isPt ? 'pt' : 'fr']
+  const attendu = reste === undefined ? mots.aEncaisser : mots.entamee(reste.toFixed(2))
+  const nom = [etat === 'deduite' ? mots.avoir : mots.facture, piece, etat === 'aEncaisser' && attendu, tvaInconnue && mots.tvaInconnue]
+  return {
+    status: 'completed', booking_date: jour, clientName: client, price_ht: ht, price_ttc: ttc,
+    serviceName: [nom.filter(Boolean).join(' '), travaux].filter(Boolean).join(' · '),
+  }
+}
+
+/** Ce que l'écran partagé avec l'artisan donne à lire à Léa : les factures, à défaut les rendez-vous de l'Agenda, et les dépenses saisies. */
 export function useContexteFinancier({
-  bookings, artisan, services, expenses, annualHT, annualCA, totalExpenses, quarterData, currentMonth, currentYear, orgRole, paysFiscal, locale,
+  bookings, factures, artisan, services, expenses, annualHT, annualCA, totalExpenses, quarterData, currentMonth, currentYear, orgRole, paysFiscal, locale,
 }: EntreeContexteFinancier) {
+  const isPt = locale === 'pt'
   // ── Enrichir chaque booking avec clientName et serviceName déjà résolus, et sa part hors taxe
-  const allBookingsEnriched = useMemo(() => bookings.map((b) => ({
+  const allBookingsEnriched = useMemo(() => factures?.map((facture) => facturePourLea(facture, isPt)) ?? bookings.map((b) => ({
     ...b,
     price_ht: montantHorsTaxe(b, artisan),
     clientName: b.notes?.match(/Client:\s*([^|.\n]+)/)?.[1]?.trim() || 'Client',
     serviceName: b.services?.name || services.find((s) => s.id === b.service_id)?.name || 'Intervention',
-  })), [bookings, services, artisan])
+  })), [factures, isPt, bookings, services, artisan])
   const teamPayroll = lireLaPaie(artisan?.id)
   return {
     // ── PAYS & FORME JURIDIQUE (verrou fiscalité — ne jamais mélanger FR/PT) ──
@@ -73,7 +99,7 @@ export function useContexteFinancier({
     // Agrégats (référence rapide)
     annualCA,
     annualCAHT: annualHT,
-    completedCount: bookings.filter((b) => b.status === 'completed' && b.booking_date && lireDateLocale(b.booking_date).getFullYear() === currentYear).length,
+    completedCount: allBookingsEnriched.filter((b) => b.status === 'completed' && b.booking_date && lireDateLocale(b.booking_date).getFullYear() === currentYear).length,
     tvaCollectee: annualCA - annualHT,
     avgMonthlyCA: annualCA / (currentMonth + 1),
     totalExpenses,
