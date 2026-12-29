@@ -1,13 +1,14 @@
 // @vitest-environment node
 /**
- * Texte du rapport d'intervention (lib/rapport-ia.ts), remis au client : 28/12/2026. Il affirmait des choses inconnues
+ * Texte du rapport d'intervention (lib/rapport-fin-intervention.ts, lib/rapport-ia.ts), remis au client : 28/12/2026. Il affirmait des choses inconnues
  * (« conformément au devis signé », « dans les règles de l'art », « chantier nettoyé », durée prévue donnée pour réelle),
  * seulement en français. Il ne dit plus que le jour, l'adresse, l'artisan et ce que celui-ci a écrit ; l'IA met sa note au
  * propre sans en changer les mots. Tous les exemples sont inventés.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GROQ_MODEL_PRIMARY } from '@/lib/constants'
-import { ditLaNote, genererTexteRapport, texteSansIA, type DonneesChantier } from '@/lib/rapport-ia'
+import { ditLaNote, genererTexteRapport } from '@/lib/rapport-ia'
+import { texteSansIA, type DonneesChantier } from '@/lib/rapport-fin-intervention'
 
 const appelerIA = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/ai/relais', () => ({ appelerIA }))

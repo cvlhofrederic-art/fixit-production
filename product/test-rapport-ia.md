@@ -1,6 +1,6 @@
 # Rapport IA — Scénarios de test manuels
 
-4 scénarios couvrant la mise au propre par l'IA, le texte sans IA et l'édition.
+5 scénarios couvrant la mise au propre par l'IA, le texte sans IA, l'édition et les anciens rapports.
 
 Le rapport est remis au client, dans la langue de l'écran (français ou portugais). Le logiciel écrit l'introduction et la
 conclusion avec ce qu'il connaît : le jour, l'adresse, l'artisan. Les travaux et les observations viennent de la seule
@@ -74,6 +74,18 @@ reprise telle quelle.
 - ✅ `rapport_ia_source` passe à `'manuel'` (l'artisan a modifié)
 - ✅ Cliquer "Générer rapport PDF" → le PDF contient le texte modifié
 - ✅ Le bandeau reste visible après la sauvegarde
+
+---
+
+## Scénario E — Rapport rédigé avant le 29/12/2026
+
+1. Dans l'onglet « Docs », ouvrir une intervention terminée avant cette date, dont le texte n'a jamais été modifié
+2. Cliquer "Modifier", puis "Générer rapport PDF"
+
+**Vérifications :**
+- ✅ Le bandeau et le PDF montrent le même texte, dans la langue de l'écran : le jour, l'adresse, l'artisan et sa description
+- ✅ Rien ne change en DB tant qu'il n'enregistre pas ; ensuite `rapport_ia_source` = `'manuel'`
+- ✅ Un texte qu'il avait déjà modifié (`rapport_ia_source` = `'manuel'`) reste tel quel
 
 ---
 

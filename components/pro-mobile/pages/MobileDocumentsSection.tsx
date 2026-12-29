@@ -8,6 +8,8 @@ import { formatPrice } from '@/lib/utils'
 import { cleDate } from '@/lib/agenda/dates'
 import { COMPLIANCE_TYPES, getComplianceStatus, type ComplianceDoc, type InterventionProof } from '@/components/pro-mobile/conformite'
 import RapportIABandeau from '@/components/pro-mobile/RapportIABandeau'
+import { lireRapport, texteDuRapport, type DonneesDuTelephone } from '@/components/pro-mobile/rapport-enregistre'
+import type { ContenuRapportIA } from '@/lib/rapport-fin-intervention'
 import ExportComptable from '@/components/pro-mobile/ExportComptable'
 import type { LectureDesFactures } from '@/components/pro-mobile/useRecettesDesFactures'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
@@ -86,6 +88,10 @@ export default function MobileDocumentsSection({
   }
   /** Ligne du rapport de fin de chantier : son texte, avec sa valeur. */
   const ligneRapport = (cle: string, valeur: string | number) => remplir(t(`mob.report.${cle}`), { valeur })
+  /** Pour le texte du rapport d'une intervention ; null sans jour de fin. */
+  const donneesRapport = ({ completedAt, description }: InterventionProof): DonneesDuTelephone | null => completedAt
+    ? { langue: locale === 'pt' ? 'pt' : 'fr', jour: cleDate(new Date(completedAt)), artisan: artisan?.company_name, note: description }
+    : null
   return (
     <div>
       <div className="bg-white px-4 pt-12 pb-4 safe-area-pt border-b border-gray-100">
@@ -135,19 +141,16 @@ export default function MobileDocumentsSection({
                     </div>
                   )}
                   {/* Indicateur IA + Rapport fin de chantier PDF */}
-                  {isModuleEnabled('rapport_pdf') && <RapportIABandeau bookingId={p.bookingId} />}
+                  {isModuleEnabled('rapport_pdf') && <RapportIABandeau bookingId={p.bookingId} donnees={donneesRapport(p)} />}
                   {isModuleEnabled('rapport_pdf') && (
                   <button
                     onClick={async () => {
                       // Charger le texte IA depuis la DB si disponible
                       const bk = bookings.find(b => b.id === p.bookingId)
-                      let contenuIA: { introduction?: string; travaux_realises?: string; observations?: string; conclusion?: string; source?: string } | null = null
+                      let contenuIA: Partial<ContenuRapportIA> | null = null
                       if (bk?.id) {
                         try {
-                          const { data: bkData } = await supabase.from('bookings').select('rapport_ia_texte_brut, rapport_ia_source').eq('id', bk.id).maybeSingle()
-                          if (bkData?.rapport_ia_texte_brut) {
-                            contenuIA = JSON.parse(bkData.rapport_ia_texte_brut)
-                          }
+                          contenuIA = texteDuRapport(await lireRapport(bk.id), donneesRapport(p))
                         } catch { /* pas de texte IA — on continue avec le texte manuel */ }
                       }
 
