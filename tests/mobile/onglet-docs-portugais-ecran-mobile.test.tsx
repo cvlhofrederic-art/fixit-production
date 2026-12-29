@@ -122,7 +122,7 @@ async function parcourir(langue: Langue): Promise<Set<string>> {
   localStorage.setItem(`fixit_compliance_${banc.fiche.id}`, JSON.stringify([
     document_('decennale', dans(200), 'verified'), document_('kbis', dans(12), 'rejected'), document_('urssaf', dans(1), 'pending'), document_('rge', dans(-3)), document_('carte_pro', null),
   ]))
-  banc.rapport = { rapport_ia_texte_brut: JSON.stringify({ introduction: '1', travaux_realises: '1', observations: '1', conclusion: '1', source: 'groq' }), rapport_ia_source: 'groq' }
+  banc.rapport = { rapport_ia_texte_brut: JSON.stringify({ introduction: '1', travaux_realises: '1', observations: '1', conclusion: '1', source: 'groq' }), rapport_ia_source: 'groq', rapport_ia_genere_le: '2026-12-29T08:00:00Z' }
   await ouvrir(langue)
   fireEvent.click(document.querySelector('.bg-emerald-50 button')!)
   lire()
@@ -194,5 +194,53 @@ describe('onglet Docs de l’appli en portugais', () => {
     await prendrePhoto({ status, error: 'Photo trop volumineuse (max 15 Mo)' })
     await waitFor(() => expect(banc.toastError).toHaveBeenCalledWith(message))
     expect(banc.toastError).toHaveBeenCalledOnce()
+  })
+})
+
+describe('texte du rapport de fin d’intervention : le même dans le bandeau et dans le PDF', () => {
+  const ENREGISTRE = { introduction: 'Contexte gardé.', travaux_realises: 'Travaux gardés.', observations: 'Observations gardées.', conclusion: 'Conclusion gardée.' }
+  const champs = () => [...document.querySelectorAll<HTMLTextAreaElement>('.bg-emerald-50 textarea')].map((champ) => champ.value)
+
+  /** Ouvre le rapport d'une intervention du 20/12/2026 ; rend les parties du bandeau et les lignes du PDF. */
+  async function rapport(langue: Langue, source: string, genereLe: string | null, texte = JSON.stringify({ ...ENREGISTRE, source: 'groq' })) {
+    localStorage.setItem(`fixit_modules_artisan_${banc.fiche.id}`, JSON.stringify({ rapport_pdf: true }))
+    localStorage.setItem('fixit_proofs', JSON.stringify([{ ...PREUVE, bookingId: 'rdv', completedAt: '2026-12-20T11:00:00', description: ' joint 32 changé ' }]))
+    banc.rapport = { address: '1 rue de l’Exemple, Marseille', rapport_ia_texte_brut: texte, rapport_ia_source: source, rapport_ia_genere_le: genereLe }
+    await ouvrir(langue)
+    const modifier = document.querySelector('.bg-emerald-50 button')
+    if (modifier) fireEvent.click(modifier)
+    fireEvent.click([...document.querySelectorAll('button')].find((bouton) => /PDF/.test(bouton.textContent ?? ''))!)
+    await patienter()
+    return { bandeau: champs(), pdf: ecritsPdf }
+  }
+
+  it.each([
+    ['fr', 'groq', '2026-12-20T11:00:05.123456+00:00', 'Intervention réalisée le dimanche 20 décembre 2026, à l\'adresse suivante : 1 rue de l’Exemple, Marseille.', 'Intervention réalisée par 1.'],
+    ['fr', 'fallback_structurel', '2026-12-28T20:00:00Z', 'Intervention réalisée le dimanche 20 décembre 2026, à l\'adresse suivante : 1 rue de l’Exemple, Marseille.', 'Intervention réalisée par 1.'],
+    ['pt', 'groq', null, 'Intervenção realizada a 20 de dezembro de 2026, na seguinte morada: 1 rue de l’Exemple, Marseille.', 'Intervenção realizada por 1.'],
+  ] as const)('texte automatique d’avant la rédaction actuelle (%s, %s, %s) : refait avec la description de l’artisan', async (langue, source, genereLe, introduction, conclusion) => {
+    const { bandeau, pdf } = await rapport(langue, source, genereLe)
+    expect(bandeau).toEqual([introduction, 'joint 32 changé', '', conclusion])
+    expect(pdf).toEqual(expect.arrayContaining([introduction, 'joint 32 changé', conclusion]))
+    expect(pdf.join('\n')).not.toMatch(/gardé/)
+  })
+
+  it.each([
+    ['manuel', '2026-12-20T11:00:05.123456+00:00'],
+    ['manuel', null],
+    ['groq', '2026-12-29T08:00:00.5+00:00'],
+    ['fallback_structurel', '2026-12-29T00:00:00Z'],
+  ])('texte corrigé par l’artisan, ou de la rédaction actuelle (%s, %s) : tel quel', async (source, genereLe) => {
+    const { bandeau, pdf } = await rapport('fr', source, genereLe)
+    expect(bandeau).toEqual(Object.values(ENREGISTRE))
+    expect(pdf).toEqual(expect.arrayContaining(Object.values(ENREGISTRE)))
+    expect(pdf).not.toContain('joint 32 changé')
+  })
+
+  it.each(['', '{', 'null'])('texte absent ou illisible (« %s ») : pas de bandeau, le PDF reprend la description', async (texte) => {
+    const { bandeau, pdf } = await rapport('fr', 'groq', '2026-12-29T08:00:00Z', texte)
+    expect(document.querySelector('.bg-emerald-50')).toBeNull()
+    expect(bandeau).toEqual([])
+    expect(pdf).toContain(' joint 32 changé ')
   })
 })

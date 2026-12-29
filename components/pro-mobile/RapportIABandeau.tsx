@@ -3,45 +3,33 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useTranslation } from '@/lib/i18n/context'
+import { lireRapport, texteDuRapport, type DonneesDuTelephone, type RapportEnregistre } from '@/components/pro-mobile/rapport-enregistre'
+
+const PARTIES = ['introduction', 'travaux_realises', 'observations', 'conclusion'] as const
 
 // Bandeau du rapport rédigé automatiquement pour une intervention (texte du rapport IA, modifiable avant envoi), affiché
 // par components/pro-mobile/pages/MobileDocumentsSection.tsx. La page de l'app mobile en gardait une copie inutilisée.
-export default function RapportIABandeau({ bookingId }: Readonly<{ bookingId: string }>) {
+export default function RapportIABandeau({ bookingId, donnees }: Readonly<{ bookingId: string; donnees: DonneesDuTelephone | null }>) {
   const { t } = useTranslation()
-  const [contenu, setContenu] = useState<{ introduction?: string; travaux_realises?: string; observations?: string; conclusion?: string; source?: string } | null>(null)
+  const [rapport, setRapport] = useState<RapportEnregistre | null>(null)
   const [editing, setEditing] = useState(false)
-  const [editData, setEditData] = useState({ introduction: '', travaux_realises: '', observations: '', conclusion: '' })
+  /** Parties retouchées depuis l'ouverture ; les autres gardent le texte du rapport. */
+  const [editData, setEditData] = useState<Partial<Record<(typeof PARTIES)[number], string>>>({})
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     if (!bookingId) return
-    supabase.from('bookings').select('rapport_ia_texte_brut, rapport_ia_source').eq('id', bookingId).maybeSingle()
-      .then(({ data }) => {
-        if (data?.rapport_ia_texte_brut) {
-          try {
-            const parsed = JSON.parse(data.rapport_ia_texte_brut)
-            setContenu(parsed)
-            setEditData({
-              introduction: parsed.introduction || '',
-              travaux_realises: parsed.travaux_realises || '',
-              observations: parsed.observations || '',
-              conclusion: parsed.conclusion || '',
-            })
-          } catch { /* invalid JSON */ }
-        }
-      })
+    void lireRapport(bookingId).then((lu) => { setRapport(lu); setEditData({}) })
   }, [bookingId])
 
+  const contenu = texteDuRapport(rapport, donnees)
   if (!contenu?.introduction) return null
 
   const handleSave = async () => {
     setSaving(true)
-    const updated = { ...contenu, ...editData }
-    await supabase.from('bookings').update({
-      rapport_ia_texte_brut: JSON.stringify(updated),
-      rapport_ia_source: 'manuel',
-    }).eq('id', bookingId)
-    setContenu(updated)
+    const corrige = { rapport_ia_texte_brut: JSON.stringify({ ...contenu, ...editData }), rapport_ia_source: 'manuel' }
+    await supabase.from('bookings').update(corrige).eq('id', bookingId)
+    setRapport((lu) => lu && { ...lu, ...corrige })
     setEditing(false)
     setSaving(false)
   }
@@ -64,11 +52,11 @@ export default function RapportIABandeau({ bookingId }: Readonly<{ bookingId: st
       </p>
       {editing && (
         <div className="space-y-2 mt-2">
-          {(['introduction', 'travaux_realises', 'observations', 'conclusion'] as const).map(field => (
+          {PARTIES.map(field => (
             <div key={field}>
               <label className="text-[10px] font-bold text-gray-500 uppercase">{t(`mob.reportText.${field}`)}</label>
               <textarea
-                value={editData[field]}
+                value={editData[field] ?? contenu[field] ?? ''}
                 onChange={e => setEditData(prev => ({ ...prev, [field]: e.target.value }))}
                 rows={2}
                 className="w-full text-xs border border-gray-200 rounded-lg p-2 mt-0.5 resize-none focus:ring-1 focus:ring-emerald-300 focus:border-emerald-300"

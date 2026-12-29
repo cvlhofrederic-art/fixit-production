@@ -4,7 +4,8 @@
 // ══════════════════════════════════════════════════════════════════════════════
 
 import { NextResponse, type NextRequest } from 'next/server'
-import { genererTexteRapport, type DonneesChantier } from '@/lib/rapport-ia'
+import { genererTexteRapport } from '@/lib/rapport-ia'
+import type { DonneesChantier } from '@/lib/rapport-fin-intervention'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
@@ -13,9 +14,6 @@ import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit
 import { cleDate } from '@/lib/agenda/dates'
 
 export const maxDuration = 30
-
-/** Écrit par la prise de rendez-vous quand le client ne donne pas son adresse. */
-const ADRESSE_NON_DONNEE = /^\s*[aà] d[ée]finir\s*$/i
 
 export async function POST(request: NextRequest) {
   try {
@@ -65,7 +63,7 @@ export async function POST(request: NextRequest) {
     const donnees: DonneesChantier = {
       langue,
       jour: jour ?? booking.booking_date ?? cleDate(new Date()),
-      adresse: ADRESSE_NON_DONNEE.test(booking.address ?? '') ? null : booking.address,
+      adresse: booking.address,
       artisan: artisan.company_name,
       note: description,
     }

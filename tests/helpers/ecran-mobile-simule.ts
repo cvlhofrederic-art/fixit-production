@@ -21,7 +21,7 @@ export interface BancEcranMobile {
   ecritures: Record<string, unknown>[]
   reponseEcriture: Mock
   /** Texte rédigé du rapport d'une intervention (`bookings.rapport_ia_texte_brut`), lu par `.maybeSingle()`. */
-  rapport?: { rapport_ia_texte_brut: string; rapport_ia_source: string }
+  rapport?: { address?: string; rapport_ia_texte_brut: string; rapport_ia_source: string; rapport_ia_genere_le: string | null }
   /** Réponse d'une création que la base refuse. */
   refusCreation?: { data: null; error: { message: string }; status: number }
   notifier: (ligne: Record<string, unknown>) => void
