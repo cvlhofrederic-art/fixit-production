@@ -75,7 +75,14 @@ export async function pngDeTeste(): Promise<Uint8Array> {
 
 export function fauxInvoiceXpress(opcoes: OptionsFaux = {}) {
   const appels: AppelFaux[] = []
-  const estado = { fatura: null as Record<string, unknown> | null, finalizada: false, qrPedidos: 0 }
+  const estado = { fatura: null as Record<string, unknown> | null, finalizada: false, qrPedidos: 0, cliente: {} as Record<string, unknown> }
+  const comCliente = (c: Record<string, unknown>) => { estado.cliente = c; return { client: c } }
+  /** Contenu d'une fatura tel que l'API le rend : client de la conta, articles (nombres en texte), référence. */
+  const conteudo = (inv: Record<string, unknown>) => ({
+    client: { id: estado.cliente.id, name: (inv.client as { name: string }).name, fiscal_id: estado.cliente.fiscal_id || '999999990' },
+    items: (inv.items as Array<Record<string, unknown>>).map(i => ({ ...i, unit_price: String(i.unit_price), quantity: String(i.quantity) })),
+    reference: inv.reference ?? '', tax_exemption: inv.tax_exemption,
+  })
   let png: Uint8Array | null = null
 
   const json = (status: number, corpo: unknown) => new Response(corpo === undefined ? '' : JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } })
@@ -114,10 +121,10 @@ export function fauxInvoiceXpress(opcoes: OptionsFaux = {}) {
     if (p === '/taxes.json') return json(200, { taxes: TAXES })
     if (p === '/clients/find-by-code.json') {
       if (opcoes.clienteExistenteNif === undefined) return json(404, { errors: [{ error: 'Client not found' }] })
-      return json(200, { client: { id: 900, name: 'Cliente', code: query.client_code, fiscal_id: opcoes.clienteExistenteNif ?? '', ...opcoes.clienteExistente } })
+      return json(200, comCliente({ id: 900, name: 'Cliente', code: query.client_code, fiscal_id: opcoes.clienteExistenteNif ?? '', ...opcoes.clienteExistente }))
     }
-    if (p === '/clients.json' && metodo === 'POST') return json(201, { client: { id: 901, ...(corpo as { client: object }).client } })
-    if (p === '/clients/900.json' && metodo === 'PUT') return json(200, { client: { id: 900, ...(corpo as { client: object }).client } })
+    if (p === '/clients.json' && metodo === 'POST') return json(201, comCliente({ id: 901, ...(corpo as { client: object }).client }))
+    if (p === '/clients/900.json' && metodo === 'PUT') return json(200, comCliente({ id: 900, ...(corpo as { client: object }).client }))
     if (p === '/invoices.json' && metodo === 'POST') {
       if (opcoes.recusaCriacao) return json(422, { errors: [{ error: opcoes.recusaCriacao }] })
       // Clé d'idempotence déjà utilisée : le document d'origine, tel qu'il est (brouillon ou finalisé).
@@ -127,12 +134,12 @@ export function fauxInvoiceXpress(opcoes: OptionsFaux = {}) {
         return json(201, { invoice: forma({ ...estado.fatura, status: estado.finalizada ? 'final' : estado.fatura.status }) })
       }
       const inv = (corpo as { invoice: Record<string, unknown> }).invoice
-      estado.fatura = { id: 4242, status: 'draft', date: inv.date, ...(opcoes.totaisForcados ?? totais(inv.items as Array<Record<string, unknown>>, inv.global_discount as never)) }
+      estado.fatura = { id: 4242, status: 'draft', date: inv.date, ...conteudo(inv), ...(opcoes.totaisForcados ?? totais(inv.items as Array<Record<string, unknown>>, inv.global_discount as never)) }
       return json(201, { invoice: forma(estado.fatura) })
     }
     if (p === '/invoices/4242.json' && metodo === 'PUT') {
       const inv = (corpo as { invoice: Record<string, unknown> }).invoice
-      estado.fatura = { ...estado.fatura, date: inv.date, ...(opcoes.totaisForcados ?? totais(inv.items as Array<Record<string, unknown>>, inv.global_discount as never)) }
+      estado.fatura = { ...estado.fatura, date: inv.date, ...conteudo(inv), ...(opcoes.totaisForcados ?? totais(inv.items as Array<Record<string, unknown>>, inv.global_discount as never)) }
       return json(200, { invoice: forma(estado.fatura!) })
     }
     if (p === '/invoices/4242/change-state.json' && metodo === 'PUT') {

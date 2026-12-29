@@ -25,7 +25,8 @@ brouillon : aucun numéro local de repli.
    communiquée à l'AT) → refus `serie_nao_comunicada` avant toute écriture ;
 2. taxes du compte (`GET /taxes.json`) : nom de la taxe de chaque taux (région PT) ;
 3. client retrouvé par son code (le NIF ; sans NIF, une empreinte du nom et de l'adresse), créé s'il n'existe pas, mis à
-   jour si son nom, son adresse ou son e-mail ont changé (même client sur la fatura certifiée et sur le PDF) ;
+   jour si son nom, son adresse, sa ville ou son code postal ont changé, et seulement pour un brouillon (même client sur
+   la fatura certifiée et sur le PDF) ; un professionnel sans NIF (9 chiffres pour un Portugais) est refusé avant ;
 4. fatura créée en brouillon, `proprietary_uid` = identifiant stable du document (une seconde demande rend le document
    d'origine) ; un brouillon rendu ainsi est toujours remplacé (PUT) par le contenu actuel, date du jour comprise ;
 5. totaux d'InvoiceXpress comparés à ceux de Vitfix Pro, au centime : un écart laisse la fatura en brouillon des deux
@@ -35,6 +36,15 @@ brouillon : aucun numéro local de repli.
 7. QR (`/api/qr_codes/<id>.json`, 202 tant qu'il est en génération) : son PNG est gardé dans le document
    (`invoicexpress.qrPng`) ; s'il manque (ou si InvoiceXpress a échoué sur le QR seul, ce qui ne fait plus échouer une
    fatura finalisée), `POST /api/btp/invoicexpress/qr` le redemande avant chaque PDF (droit de lecture des factures).
+
+Une fatura déjà finalisée par une demande précédente (réponse perdue) n'est reprise que si client, lignes, référence et
+motif d'exonération sont ceux du document ; sinon refus avec son numéro. Depuis les listes, le brouillon « émission en
+cours » est envoyé en base avant l'appel et sa suppression avertit. Un adiantamento sur une fatura (déjà au montant
+total) est refusé, et son bouton masqué.
+
+Avant tout envoi, une fenêtre de confirmation (client, NIF, total, IVA) rappelle que la fatura part aux Finanças et ne
+s'efface plus ; annuler n'écrit ni n'envoie rien. Un particulier peut donner son NIF (champ facultatif, pour les sociétés
+InvoiceXpress seulement) : envoyé à InvoiceXpress et imprimé sur le PDF.
 
 Le navigateur enregistre `docNumber`, `docDate` et `invoicexpress` (numéro, ATCUD, signature, QR) dans le document,
 synchronisé comme les autres. « Faturar » depuis un orçamento et les faturas de adiantamento passent par la même route

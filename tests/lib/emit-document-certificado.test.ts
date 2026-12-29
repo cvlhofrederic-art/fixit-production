@@ -94,3 +94,40 @@ describe('emitDocument — fatura certifiée', () => {
     expect(typeof opcaoEmissaoInvoiceXpress(true).emitirInvoiceXpress).toBe('function')
   })
 })
+
+describe('brouillon « émission en cours » partagé', () => {
+  it('envoyé en base AVANT l’appel à InvoiceXpress', async () => {
+    const ordre: string[] = []
+    const sync = vi.fn(async (doc: Record<string, unknown>) => { ordre.push(`sync ${String(doc.status)}`) })
+    const emitirInvoiceXpress = vi.fn(async () => { ordre.push('invoicexpress'); throw new Error('panne') })
+    await expect(emitDocument({ payload: adiantamento(), artisanId: ART, getNumber: vi.fn(), sync, emitirInvoiceXpress })).rejects.toThrow('panne')
+    expect(ordre).toEqual(['sync brouillon', 'invoicexpress'])
+  })
+
+  it('client, montant ou pourcentage modifiés entre deux essais : même identifiant', async () => {
+    const emitirInvoiceXpress = vi.fn().mockRejectedValue(new Error('panne'))
+    await expect(emitDocument({ payload: adiantamento(), artisanId: ART, getNumber: vi.fn(), emitirInvoiceXpress })).rejects.toThrow()
+    const modifie = { ...adiantamento(), clientName: 'Carlos Pinto Lda', acomptePourcentage: 30, lines: [{ id: 1, description: 'Adiantamento 30 %', qty: 1, priceHT: 300, tvaRate: 23, totalHT: 300 }] }
+    await expect(emitDocument({ payload: modifie, artisanId: ART, getNumber: vi.fn(), emitirInvoiceXpress })).rejects.toThrow()
+    const [a, b] = emitirInvoiceXpress.mock.calls.map(([d]) => (d as { id: string }).id)
+    expect(b).toBe(a)
+    expect(lire(CLE_BROUILLONS)).toHaveLength(1)
+  })
+
+  it('brouillon venu d’un autre appareil (liste à l’écran) : son identifiant est repris', async () => {
+    const emitirInvoiceXpress = vi.fn().mockRejectedValue(new Error('panne'))
+    await expect(emitDocument({ payload: adiantamento(), artisanId: ART, getNumber: vi.fn(), emitirInvoiceXpress })).rejects.toThrow()
+    const connus = lire(CLE_BROUILLONS)
+    localStorage.clear()
+    await expect(emitDocument({ payload: adiantamento(), artisanId: ART, getNumber: vi.fn(), emitirInvoiceXpress, brouillonsConnus: connus })).rejects.toThrow()
+    expect((emitirInvoiceXpress.mock.calls[1][0] as { id: string }).id).toBe(connus[0].id)
+  })
+
+  it('refus sans rien créer : le brouillon est aussi retiré de la base', async () => {
+    const retirerDeLaBase = vi.fn()
+    const emitirInvoiceXpress = vi.fn().mockRejectedValue(new ErroFaturaCertificada('cliente_sem_nif', 'sem NIF'))
+    await expect(emitDocument({ payload: adiantamento(), artisanId: ART, getNumber: vi.fn(), emitirInvoiceXpress, retirerDeLaBase })).rejects.toThrow('sem NIF')
+    expect(retirerDeLaBase).toHaveBeenCalledWith((emitirInvoiceXpress.mock.calls[0][0] as { id: string }).id)
+    expect(lire(CLE_BROUILLONS)).toEqual([])
+  })
+})

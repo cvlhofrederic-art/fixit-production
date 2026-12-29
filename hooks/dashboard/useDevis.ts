@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { estDevisTerminal, isDocDraftStatus, useDocumentCancel } from '@/components/dashboard/useDocumentCancel'
 import { faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
+import { confirmarEnvioAsFinancas } from '@/lib/invoicexpress/confirmacao'
 import { ErroFaturaCertificada, opcaoEmissaoInvoiceXpress } from '@/lib/invoicexpress/navegador'
 import { buildAcompteParTauxPrefill, formaterMontantCents } from '@/lib/acompte-par-taux'
 import { buildAcomptePrefill, type AcompteParams } from '@/lib/acompte-prefill'
@@ -251,6 +252,7 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
       if (resultat.erreur === 'prestation_future' || resultat.erreur === 'fin_travaux_future') proposerUnAcompte?.()
       return false
     }
+    if (faturacaoInvoiceXpress(idFicheDocuments(artisan)) && !confirmarEnvioAsFinancas(resultat.payload, isPt)) return false
     emissionEnCours.current = true
     const tid = toast.loading(isPt ? 'A emitir a fatura…' : 'Émission de la facture…')
     try {
@@ -266,7 +268,7 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
         sync: synchroniser,
         verifierPlaceAvantNumero: true,
         // Faturas certifiées (lib/invoicexpress/societes.ts) : émise par InvoiceXpress, jamais numérotée ici.
-        ...opcaoEmissaoInvoiceXpress(faturacaoInvoiceXpress(idFicheDocuments(artisan))),
+        ...opcaoEmissaoInvoiceXpress(faturacaoInvoiceXpress(idFicheDocuments(artisan)), savedDocuments),
       })
       setSavedDocuments(prev => [...prev.filter(d => d.id !== emitted.id), emitted as unknown as DevisDocument])
       const deduits = resultat.acomptesDeduits.length
@@ -325,6 +327,10 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
         toast.error(isPt ? 'Este orçamento não tem nenhum montante: adiantamento não emitido.' : 'Ce devis n\'a aucun montant : acompte non émis.', { id: tid })
         return false
       }
+      if (estBtp && faturacaoInvoiceXpress(idFicheDocuments(artisan)) && !confirmarEnvioAsFinancas(prefilled, isPt)) {
+        toast.dismiss(tid)
+        return false
+      }
       const emitted = await emitDocument({
         payload: prefilled,
         artisanId: artisan.id,
@@ -337,7 +343,7 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
         sync: synchroniser,
         ...(estBtp ? { verifierPlaceAvantNumero: true } : {}),
         // Faturas certifiées (lib/invoicexpress/societes.ts) : émise par InvoiceXpress, jamais numérotée ici.
-        ...opcaoEmissaoInvoiceXpress(estBtp && faturacaoInvoiceXpress(idFicheDocuments(artisan))),
+        ...opcaoEmissaoInvoiceXpress(estBtp && faturacaoInvoiceXpress(idFicheDocuments(artisan)), savedDocuments),
       })
       setSavedDocuments(prev => [...prev.filter(d => d.id !== emitted.id), emitted as unknown as DevisDocument])
       toast.success(

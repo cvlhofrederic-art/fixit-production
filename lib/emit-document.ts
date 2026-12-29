@@ -11,6 +11,7 @@
 import { stableDocId } from '@/lib/devis-utils'
 import { placePourEmettre, StockageNavigateurPleinError } from '@/lib/emission-hors-serveur'
 import { computeDocumentTotalHtCents } from '@/lib/devis-totals'
+import { aNumeroDefinitif } from '@/lib/documents/liste-effective'
 import { ErroFaturaCertificada } from '@/lib/invoicexpress/erro-navegador'
 
 export interface EmitDocumentOptions {
@@ -27,7 +28,11 @@ export interface EmitDocumentOptions {
   /** Tire le numéro légal définitif (cf. lib/doc-number.fetchNextDocNumber). */
   getNumber: () => Promise<string>
   /** Sync DB (cf. lib/document-sync.syncDocumentSafe). Optionnel pour les tests. */
-  sync?: (doc: Record<string, unknown>, artisanId: string) => void
+  sync?: (doc: Record<string, unknown>, artisanId: string) => unknown
+  /** Documents déjà à l'écran : un brouillon « émission en cours » écrit sur un autre appareil y est retrouvé. */
+  brouillonsConnus?: ReadonlyArray<object>
+  /** Supprime de la base le brouillon « émission en cours » quand rien n'a été créé dans InvoiceXpress. */
+  retirerDeLaBase?: (id: string) => void
   /** Horodatage injectable (tests). Défaut : maintenant. */
   nowIso?: string
   /**
@@ -49,18 +54,21 @@ export interface EmitDocumentOptions {
 const REFUS_SANS_CREATION: ReadonlySet<string> = new Set([
   'nao_configurado', 'autenticacao', 'sem_invoicexpress', 'documento_invalido', 'nota_credito_nao_suportada',
   'linhas_negativas', 'sem_linhas', 'descricao_longa', 'linha_sem_designacao', 'taxa_inexistente', 'isencao_sem_motivo',
-  'serie_nao_comunicada', 'serie_inexistente', 'cliente_sem_nome', 'cliente_nif_diferente', 'aucun_droit',
+  'serie_nao_comunicada', 'serie_inexistente', 'cliente_sem_nome', 'cliente_nif_diferente', 'cliente_sem_nif',
+  'adiantamento_sobre_fatura', 'aucun_droit',
 ])
 
 /**
- * Origine d'une émission certifiée : ce que le même bouton redonne à chaque clic (type, sous-type, document source,
- * ordre et pourcentage d'un adiantamento, montant HT). Sert à retrouver le brouillon « émission en cours ».
+ * Origine d'une émission certifiée : type, sous-type, document source et rang d'un adiantamento. Sert à retrouver le
+ * brouillon « émission en cours ». Ni le client, ni le montant, ni le pourcentage : modifiés entre deux essais, ils
+ * doivent reprendre le MÊME identifiant, et InvoiceXpress rend alors la fatura déjà créée (ou le serveur la refuse)
+ * au lieu d'en créer une seconde. Sans document source, client et montant seuls distinguent deux émissions.
  */
 function origemDaEmissao(payload: Record<string, unknown>): string {
+  const fontes = [payload.sourceDevisId ?? null, payload.sourceDevisNumber ?? null, payload.parentInvoiceNumber ?? null]
   return JSON.stringify([
-    payload.docType ?? null, payload.factureSubType ?? null, payload.sourceDevisId ?? null, payload.sourceDevisNumber ?? null,
-    payload.parentInvoiceNumber ?? null, payload.acompteOrdre ?? null, payload.acomptePourcentage ?? null,
-    payload.clientName ?? null, computeDocumentTotalHtCents(payload),
+    payload.docType ?? null, payload.factureSubType ?? null, ...fontes, payload.acompteOrdre ?? null,
+    ...(fontes.some(Boolean) ? [] : [payload.clientName ?? null, computeDocumentTotalHtCents(payload)]),
   ])
 }
 
@@ -107,10 +115,17 @@ export async function emitDocument(opts: EmitDocumentOptions): Promise<Record<st
   if (numeroATirer && opts.emitirInvoiceXpress) {
     const origem = origemDaEmissao(payload)
     const brouillons = safeArray(localStorage.getItem(draftsKey))
-    const pendente = brouillons.find(d => d.emissaoInvoiceXpressPendente === origem && typeof d.id === 'string' && d.id !== '')
+    const connus = (opts.brouillonsConnus ?? []) as ReadonlyArray<Record<string, unknown>>
+    const pendente = [...brouillons, ...connus].find(d => d.emissaoInvoiceXpressPendente === origem
+      && typeof d.id === 'string' && d.id !== '' && !aNumeroDefinitif(d))
     idEmissao = pendente ? String(pendente.id) : id
-    const enCours = { ...payload, id: idEmissao, docNumber: '', status: 'brouillon', emissaoInvoiceXpressPendente: origem }
+    const enCours = {
+      ...payload, id: idEmissao, docNumber: '', status: 'brouillon', emissaoInvoiceXpressPendente: origem,
+      savedAt: opts.nowIso || new Date().toISOString(),
+    }
     localStorage.setItem(draftsKey, JSON.stringify([...brouillons.filter(d => d.id !== idEmissao), enCours]))
+    // En base AVANT l'appel : visible des autres appareils et comptes de la société, qui reprendront le même identifiant.
+    await sync?.(enCours, opts.ficheId || artisanId)
     try {
       camposInvoiceXpress = await opts.emitirInvoiceXpress({ ...payload, id: idEmissao, docNumber: '', status: 'brouillon' })
     } catch (erreur) {
@@ -119,6 +134,7 @@ export async function emitDocument(opts: EmitDocumentOptions): Promise<Record<st
       // précédent, ou tout autre échec (réseau, InvoiceXpress injoignable), reste pour la reprise.
       if (!pendente && erreur instanceof ErroFaturaCertificada && REFUS_SANS_CREATION.has(erreur.codigo)) {
         localStorage.setItem(draftsKey, JSON.stringify(safeArray(localStorage.getItem(draftsKey)).filter(d => d.id !== idEmissao)))
+        opts.retirerDeLaBase?.(idEmissao)
       }
       throw erreur
     }

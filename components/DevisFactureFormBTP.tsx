@@ -92,7 +92,7 @@ export default function DevisFactureFormBTP({
     setClientApartmentNumber, clientPostalCode, setClientPostalCode, clientCity, setClientCity, clientCountry,
     setClientCountry, interventionAddress, setInterventionAddress, interventionBatiment, setInterventionBatiment,
     interventionEtage, setInterventionEtage, interventionEspacesCommuns, setInterventionEspacesCommuns,
-    interventionExterieur, setInterventionExterieur, ordreDeService, setOrdreDeService, changerTypeClient,
+    interventionExterieur, setInterventionExterieur, ordreDeService, setOrdreDeService, changerTypeClient, nifFacultatif,
     factureSubType, situationNumber, setSituationNumber, situationAvancement, setSituationAvancement, acompteOrdre,
     setAcompteOrdre, acompteTotal, setAcompteTotal, acomptePourcentage, parentInvoiceNumber, setParentInvoiceNumber,
     avoirMotif, setAvoirMotif, priceHtParser, priceHtParserDeduction, ribMasque, paymentMode, setPaymentMode,
@@ -657,6 +657,11 @@ export default function DevisFactureFormBTP({
             {clientType === 'professionnel' && (
             <div className="dv-row">
               <div className="dv-fg"><label>{tx('SIRET')}</label><input type="text" placeholder={tx('123 456 789 00012')} value={clientSiret} onChange={(e) => setClientSiret(e.target.value)} /></div>
+            </div>
+            )}
+            {clientType === 'particulier' && nifFacultatif && (
+            <div className="dv-row">
+              <div className="dv-fg"><label htmlFor="nif-particulier">{locale === 'pt' ? 'NIF (opcional)' : 'NIF (facultatif)'}</label><input id="nif-particulier" type="text" inputMode="numeric" placeholder={locale === 'pt' ? '9 dígitos' : '9 chiffres'} value={clientSiret} onChange={(e) => setClientSiret(e.target.value)} /></div>
             </div>
             )}
             {/* Adresse client — champs détaillés (BTP). Compose clientAddress automatiquement pour le PDF V3 */}

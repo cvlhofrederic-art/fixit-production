@@ -80,6 +80,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  // Fenêtre de confirmation avant l'envoi aux Finanças : acceptée, sauf dans le test qui l'annule.
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 afterEach(() => {
   cleanup()
@@ -184,5 +186,47 @@ describe('VITFIX CONSTRUÇÕES — « Validar e guardar » émet la fatura par I
 
     expect(screen.getByRole('button', { name: 'Fatura pró-forma' })).toBeDisabled()
     expect(appels(f, '/api/btp/invoicexpress/faturas')).toEqual([])
+  })
+})
+
+describe('confirmation avant l’envoi aux Finanças et NIF d’un particulier', () => {
+  it('montre client, NIF, total et IVA ; annuler n’écrit ni n’envoie rien', async () => {
+    const confirmer = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const f = reseau(() => Promise.resolve(new Response(JSON.stringify({ fatura: FATURA }), { status: 200 })))
+    const onBack = monter()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Validar e guardar' }))
+
+    await waitFor(() => expect(confirmer).toHaveBeenCalledTimes(1))
+    const texte = String(confirmer.mock.calls[0][0]).replace(/\s/g, ' ')
+    expect(texte).toContain('Cliente: Carlos Pinto')
+    expect(texte).toContain('NIF: sem NIF (consumidor final)')
+    expect(texte).toContain('Total: 1537,50 €')
+    expect(texte).toContain('IVA: 287,50 €')
+    expect(texte).toContain('não pode ser eliminada')
+    expect(appels(f, '/api/btp/invoicexpress/faturas')).toEqual([])
+    expect(lire(CLE_DOCS)).toEqual([])
+    expect(onBack).not.toHaveBeenCalled()
+  })
+
+  it('NIF facultatif du particulier : saisi, gardé au changement de type, envoyé et enregistré', async () => {
+    const f = reseau(() => Promise.resolve(new Response(JSON.stringify({ fatura: FATURA }), { status: 200 })))
+    const onBack = monter()
+
+    fireEvent.change(screen.getByLabelText('NIF (opcional)'), { target: { value: '123456789' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Profissional' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Particular' }))
+    expect(screen.getByLabelText('NIF (opcional)')).toHaveValue('123456789')
+    fireEvent.click(screen.getByRole('button', { name: 'Validar e guardar' }))
+
+    await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1))
+    const [[, init]] = appels(f, '/api/btp/invoicexpress/faturas') as Array<[string, RequestInit]>
+    expect((JSON.parse(String(init.body)) as { doc: Record<string, unknown> }).doc).toMatchObject({ clientType: 'particulier', clientSiret: '123456789' })
+    expect(lire(CLE_DOCS)[0]).toMatchObject({ clientSiret: '123456789' })
+  })
+
+  it('une autre société : aucun champ NIF pour un particulier', () => {
+    render(<DevisFactureFormBTP artisan={{ ...VITFIX, id: 'autre-societe' }} services={[]} bookings={[]} onBack={vi.fn()} initialData={BROUILLON as never} />)
+    expect(screen.queryByLabelText('NIF (opcional)')).toBeNull()
   })
 })

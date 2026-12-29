@@ -6,6 +6,8 @@
 import { supabase } from '@/lib/supabase'
 import type { FaturaInvoiceXpress } from '@/lib/invoicexpress/societes'
 import { ErroFaturaCertificada } from '@/lib/invoicexpress/erro-navegador'
+import { changerEtatDocumentSociete } from '@/lib/documents/societe-client'
+import type { EmitDocumentOptions } from '@/lib/emit-document'
 
 export { ErroFaturaCertificada }
 
@@ -53,9 +55,14 @@ export function camposDaFaturaInvoiceXpress(fatura: FaturaInvoiceXpress): { docN
  */
 export function opcaoEmissaoInvoiceXpress(
   ativa: boolean,
-): { emitirInvoiceXpress?: (doc: Record<string, unknown>) => Promise<Record<string, unknown> & { docNumber: string }> } {
+  brouillonsConnus: ReadonlyArray<object> = [],
+): Pick<EmitDocumentOptions, 'emitirInvoiceXpress' | 'brouillonsConnus' | 'retirerDeLaBase'> {
   if (!ativa) return {}
-  return { emitirInvoiceXpress: async doc => camposDaFaturaInvoiceXpress(await pedirFaturaInvoiceXpress(doc)) }
+  return {
+    emitirInvoiceXpress: async doc => camposDaFaturaInvoiceXpress(await pedirFaturaInvoiceXpress(doc)),
+    brouillonsConnus,
+    retirerDeLaBase: id => { void changerEtatDocumentSociete('supprimer_brouillon', 'facture', id) },
+  }
 }
 
 /** Fatura certifiée avec son PNG du QR : celui qu'elle a, sinon demandé au serveur (QR encore en génération à l'émission). */

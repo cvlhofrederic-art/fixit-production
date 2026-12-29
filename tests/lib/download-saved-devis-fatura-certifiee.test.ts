@@ -21,7 +21,7 @@ describe('document enregistré d’une fatura certifiée', () => {
     const qrPng = await QRCode.toDataURL('A:999999990*B:123456789*H:ABCD1234-1', { width: 200, margin: 1 })
     const documento = {
       id: 'f1', docType: 'facture', docNumber: 'FT VF/1', docTitle: 'Limpeza de telhado', docDate: '2026-12-29',
-      clientName: 'Cliente de Exemplo', tvaEnabled: true,
+      clientName: 'Cliente de Exemplo', clientType: 'particulier', clientSiret: '123456789', tvaEnabled: true,
       lines: [{ id: 1, description: 'Limpeza de telhado', qty: 100, unit: 'm2', priceHT: 12.5, tvaRate: 23, totalHT: 1250 }],
       invoicexpress: { id: 1, numero: 'FT VF/1', atcud: 'ABCD1234-1', hash4: 'J4ay', qrPng, total: 1537.5 },
     } as unknown as SavedDevis
@@ -34,6 +34,8 @@ describe('document enregistré d’une fatura certifiée', () => {
     expect(nom).toBe('Fatura_FT_VF-1_Cliente_de_Exemplo.pdf')
     expect(bruto).toContain('ATCUD:ABCD1234-1')
     expect(bruto).toContain('J4ay-Processado por programa certificado n.')
+    // NIF facultatif d'un particulier : imprimé dans le bloc client.
+    expect(bruto).toMatch(/\(123\s?456\s?789\)/)
     // Gabarit Vitfix (« Página 1 de 1 »), pas le modèle par défaut (« Página 1/1 »).
     expect(bruto).toContain('gina 1 de 1')
   })

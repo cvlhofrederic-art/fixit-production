@@ -11,6 +11,8 @@ import { useFermetureParEchap } from '@/hooks/useFermetureParEchap'
 import { Artisan, Service, Booking } from '@/lib/types'
 import { DevisFactureData, DevisAcompte } from '@/lib/devis-types'
 import { computeDocumentTotalHT } from '@/lib/devis-totals'
+import { idFicheDocuments } from '@/lib/documents/identite-documents'
+import { avisoRascunhoPendente, faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
 import { getDocSeq, compareDocsForList, dedupeDocsByIdentity, optionsFusionPourRole } from '@/lib/devis-utils'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { traducteurDevisBtp, type TraducteurDevisBtp } from '@/lib/devis-btp-traduction'
@@ -167,6 +169,7 @@ export default function FacturesSection({
         <ConfirmDraftDeleteDialog
           open={!!pendingDraftDelete}
           docType="facture"
+          aviso={avisoRascunhoPendente(pendingDraftDelete, locale === 'pt')}
           label={
             pendingDraftDelete?.docNumber ||
             pendingDraftDelete?.clientName ||
@@ -312,6 +315,7 @@ export default function FacturesSection({
       <ConfirmDraftDeleteDialog
         open={!!pendingDraftDelete}
         docType="facture"
+        aviso={avisoRascunhoPendente(pendingDraftDelete, locale === 'pt')}
         label={
           pendingDraftDelete?.docNumber ||
           pendingDraftDelete?.clientName ||
@@ -632,7 +636,7 @@ function FacturesSectionV5({
                           non nul. « → Avoir » désactivé si un avoir existe déjà. */}
                       {/* « → Acompte » : BTP ET artisan (franchise 293 B gérée par le modèle V2). */}
                       {(orgRole === 'pro_societe' || orgRole === 'artisan') && (doc.status === 'envoye' || doc.status === 'pending') &&
-                        sousTypeFacture(doc) === 'standard' && doc.docType !== 'avoir' && totalTTC > 0 && (
+                        sousTypeFacture(doc) === 'standard' && doc.docType !== 'avoir' && totalTTC > 0 && !faturacaoInvoiceXpress(idFicheDocuments(artisan)) && (
                           <button
                             className="v5-btn v5-btn-sm"
                             title={t('proDash.factures.toAcompteTitle')}

@@ -20,6 +20,10 @@ export type CodigoErroEmissao =
   | 'serie_inexistente'
   | 'cliente_sem_nome'
   | 'cliente_nif_diferente'
+  | 'cliente_sem_nif'
+  | 'cliente_divergente'
+  | 'adiantamento_sobre_fatura'
+  | 'ja_emitida_outro_conteudo'
   | 'totais_divergentes'
   | 'ja_emitida_outros_valores'
   | 'documento_anulado'
@@ -45,6 +49,10 @@ const STATUS: Record<CodigoErroEmissao, number> = {
   serie_inexistente: 422,
   cliente_sem_nome: 422,
   cliente_nif_diferente: 409,
+  cliente_sem_nif: 422,
+  cliente_divergente: 409,
+  adiantamento_sobre_fatura: 422,
+  ja_emitida_outro_conteudo: 409,
   totais_divergentes: 422,
   ja_emitida_outros_valores: 409,
   documento_anulado: 409,
@@ -97,6 +105,14 @@ export const erros = {
     `Indique o nome do cliente. ${RASCUNHO}`),
   clienteNifDiferente: (codigo: string) => new ErroEmissaoCertificada('cliente_nif_diferente',
     `Já existe no InvoiceXpress um cliente com o código ${codigo} e outro NIF: corrija-o no InvoiceXpress. ${RASCUNHO}`),
+  clienteSemNif: () => new ErroEmissaoCertificada('cliente_sem_nif',
+    `NIF do cliente em falta ou inválido: um cliente profissional precisa de NIF, e um NIF português tem 9 algarismos. ${RASCUNHO}`),
+  clienteDivergente: () => new ErroEmissaoCertificada('cliente_divergente',
+    'O InvoiceXpress tem nesta fatura um cliente diferente do do Vitfix Pro: a fatura não foi finalizada e fica em rascunho, aqui e no InvoiceXpress.'),
+  adiantamentoSobreFatura: () => new ErroEmissaoCertificada('adiantamento_sobre_fatura',
+    'A fatura de origem já inclui o valor total: um adiantamento sobre ela faturaria o mesmo trabalho duas vezes. Para um pagamento parcial, emita um recibo no InvoiceXpress. Nenhuma fatura foi emitida.'),
+  jaEmitidaOutroConteudo: (numero: string) => new ErroEmissaoCertificada('ja_emitida_outro_conteudo',
+    `Este documento já foi emitido no InvoiceXpress (${numero}) com outro cliente, outras linhas, outra referência ou outro motivo de isenção: nada foi registado no Vitfix Pro. Consulte a fatura ${numero} no InvoiceXpress antes de continuar.`),
   totaisDivergentes: (ix: string, vf: string) => new ErroEmissaoCertificada('totais_divergentes',
     `Os totais calculados pelo InvoiceXpress (${ix}) diferem dos do Vitfix Pro (${vf}): a fatura não foi finalizada e fica em rascunho, aqui e no InvoiceXpress.`),
   jaEmitidaOutrosValores: (numero: string) => new ErroEmissaoCertificada('ja_emitida_outros_valores',

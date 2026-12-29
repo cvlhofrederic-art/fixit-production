@@ -11,6 +11,17 @@ import { fauxInvoiceXpress, faturaDeTeste, type OptionsFaux } from '../helpers/f
 const CONFIG = { conta: 'vitfix-teste', chave: 'CHAVE-SECRETA-DE-TESTE', sequenciaId: null }
 const AGORA = new Date('2026-11-30T10:00:00Z')
 
+/** La fatura de faturaDeTeste(), déjà finalisée dans InvoiceXpress par une demande précédente. */
+const DEJA_FINALE: OptionsFaux = {
+  clienteExistenteNif: '123456789',
+  clienteExistente: { name: 'Carlos Pinto', address: 'Rua das Flores 10', city: 'Marco de Canaveses', postal_code: '4630-204' },
+  faturaExistente: {
+    id: 4242, status: 'final', total: 1537.5, taxes: 287.5, date: '30/11/2026', reference: 'ORC-2026-005',
+    client: { id: 900, name: 'Carlos Pinto', fiscal_id: '123456789' },
+    items: [{ name: 'Limpeza e hidrofugação de telhado', description: 'Limpeza e hidrofugação de telhado', unit_price: '12.5', quantity: '100.0', tax: { name: 'IVA23' } }],
+  },
+}
+
 function emitir(doc: Record<string, unknown>, opcoes: OptionsFaux = {}) {
   const faux = fauxInvoiceXpress(opcoes)
   const promessa = emitirFaturaInvoiceXpress(doc, {
@@ -90,7 +101,10 @@ describe('émission certifiée : parcours complet', () => {
   it('client déjà présent dont le nom ou l’adresse a changé : mis à jour avant la fatura (même client des deux côtés)', async () => {
     const { faux, promessa } = emitir(faturaDeTeste(), { clienteExistenteNif: '123456789', clienteExistente: { name: 'C. Pinto', address: 'Rua Velha 1' } })
     await promessa
-    expect(escritas(faux)).toEqual(['PUT /clients/900.json', 'POST /invoices.json', 'PUT /invoices/4242.json', 'PUT /invoices/4242/change-state.json'])
+    // La fiche du client n'est touchée qu'une fois InvoiceXpress confirmé sur un brouillon.
+    expect(escritas(faux)).toEqual(['POST /invoices.json', 'PUT /clients/900.json', 'PUT /invoices/4242.json', 'PUT /invoices/4242/change-state.json'])
+    const creation = faux.appels.find(a => a.caminho === '/invoices.json')!.corpo as { invoice: { client: object } }
+    expect(creation.invoice.client).toMatchObject({ name: 'C. Pinto' })
     const maj = faux.appels.find(a => a.caminho === '/clients/900.json')!.corpo as { client: Record<string, unknown> }
     expect(maj.client).toMatchObject({ name: 'Carlos Pinto', address: 'Rua das Flores 10', fiscal_id: '123456789' })
   })
@@ -241,10 +255,66 @@ describe('reprise d’une émission interrompue', () => {
   })
 
   it('fatura déjà finalisée aux mêmes totaux (navigateur fermé après la finalisation) : relue, pas refinalisée', async () => {
-    const { faux, promessa } = emitir(faturaDeTeste(), { faturaExistente: { id: 4242, status: 'final', total: 1537.5, taxes: 287.5, date: '30/11/2026' } })
+    const { faux, promessa } = emitir(faturaDeTeste(), DEJA_FINALE)
     const fatura = await promessa
     expect(fatura).toMatchObject({ numero: 'FT 2026/7', atcud: 'ABCD1234-7' })
+    expect(escritas(faux)).toEqual(['POST /invoices.json'])
+  })
+
+  it.each([
+    ['nom du client', { clientName: 'Carlos Pinto Lda' }],
+    ['adresse du client', { clientStreet: 'Rua Nova 2' }],
+    ['désignation', { lines: [{ id: 1, description: 'Pintura da fachada', qty: 100, unit: 'm2', priceHT: 12.5, tvaRate: 23, totalHT: 1250 }] }],
+    ['référence', { sourceDevisNumber: 'ORC-2026-009' }],
+  ])('déjà finalisée, puis %s modifié : refus avec le numéro existant, rien n’est réécrit', async (_, changement) => {
+    const { faux, promessa } = emitir(faturaDeTeste(changement), DEJA_FINALE)
+    const e = await recusa(promessa)
+    expect(e.codigo).toBe('ja_emitida_outro_conteudo')
+    expect(e.message).toContain('FT 2026/7')
+    expect(escritas(faux)).toEqual(['POST /invoices.json'])
+  })
+
+  it('brouillon dont InvoiceXpress rend un autre client : pas finalisé', async () => {
+    const faux = fauxInvoiceXpress()
+    const autre = async (url: string, init?: RequestInit) => {
+      const r = await faux.fetchImpl(url, init)
+      if ((init?.method ?? 'GET') !== 'GET' || !url.includes('/invoices/4242.json')) return r
+      const { invoice } = await r.json() as { invoice: object }
+      return new Response(JSON.stringify({ invoice: { ...invoice, client: { id: 901, name: 'Outra Pessoa' } } }), { status: 200 })
+    }
+    const e = await recusa(emitirFaturaInvoiceXpress(faturaDeTeste(), { config: CONFIG, fetchImpl: autre, esperar: async () => {}, agora: () => AGORA }))
+    expect(e.codigo).toBe('cliente_divergente')
     expect(escritas(faux)).not.toContain('PUT /invoices/4242/change-state.json')
+  })
+})
+
+describe('refus avant toute écriture', () => {
+  it('adiantamento pris sur une fatura : aucun appel à InvoiceXpress', async () => {
+    const { faux, promessa } = emitir(faturaDeTeste({ factureSubType: 'acompte', parentInvoiceNumber: 'FT 2026/5', sourceDevisNumber: undefined }))
+    expect((await recusa(promessa)).codigo).toBe('adiantamento_sobre_fatura')
+    expect(faux.appels).toEqual([])
+  })
+
+  it('adiantamento sur un orçamento : émis', async () => {
+    const { promessa } = emitir(faturaDeTeste({ factureSubType: 'acompte', parentInvoiceNumber: 'ORC-2026-005' }))
+    await expect(promessa).resolves.toMatchObject({ numero: 'FT 2026/7' })
+  })
+
+  it.each([
+    ['professionnel sans NIF', { clientType: 'professionnel', clientSiret: '' }],
+    ['professionnel portugais à 8 chiffres', { clientType: 'professionnel', clientSiret: '12345678' }],
+    ['particulier au NIF incomplet', { clientType: 'particulier', clientSiret: '12345' }],
+  ])('%s : refusé, rien n’est écrit', async (_, changement) => {
+    const { faux, promessa } = emitir(faturaDeTeste(changement))
+    expect((await recusa(promessa)).codigo).toBe('cliente_sem_nif')
+    expect(escritas(faux)).toEqual([])
+  })
+
+  it('NIF étranger d’un professionnel, particulier sans NIF ou avec : acceptés, NIF envoyé quand il y en a un', () => {
+    expect(clienteParaInvoiceXpress(faturaDeTeste({ clientType: 'professionnel', clientSiret: 'ESB12345678' })).fiscal_id).toBe('ESB12345678')
+    expect(clienteParaInvoiceXpress(faturaDeTeste({ clientType: 'professionnel', clientSiret: '98765', clientCountry: 'France' })).fiscal_id).toBe('98765')
+    expect(clienteParaInvoiceXpress(faturaDeTeste({ clientType: 'particulier', clientSiret: '' })).fiscal_id).toBeUndefined()
+    expect(clienteParaInvoiceXpress(faturaDeTeste({ clientType: 'particulier', clientSiret: '123 456 789' })).fiscal_id).toBe('123456789')
   })
 })
 
@@ -296,6 +366,9 @@ describe('correspondance du document', () => {
     expect(vencimento(AGORA, '30 jours')).toBe('30/12/2026')
     expect(vencimento(AGORA, '15 dias')).toBe('15/12/2026')
     expect(vencimento(AGORA, 'Comptant à réception')).toBe('30/11/2026')
+    expect(vencimento(AGORA, '45 jours fin de mois')).toBe('31/01/2027')
+    expect(vencimento(AGORA, '2027-03-15')).toBe('15/03/2027')
+    expect(vencimento(AGORA, '')).toBe('30/12/2026')
   })
 
   it('numéro imprimé, 4 caractères de la signature, ATCUD', () => {

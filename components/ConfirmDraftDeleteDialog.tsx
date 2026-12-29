@@ -8,6 +8,8 @@ interface ConfirmDraftDeleteDialogProps {
   docType: 'devis' | 'facture'
   /** Numéro doc OU client OU titre — ce qui identifie le brouillon pour l'utilisateur. */
   label: string
+  /** Ce qu'il faut savoir avant de supprimer ce brouillon-là. */
+  aviso?: string
   onConfirm: () => void
   onClose: () => void
 }
@@ -22,7 +24,7 @@ interface ConfirmDraftDeleteDialogProps {
  * - Bouton primaire rouge, action explicite ("Supprimer")
  */
 export default function ConfirmDraftDeleteDialog({
-  open, docType, label, onConfirm, onClose,
+  open, docType, label, aviso, onConfirm, onClose,
 }: ConfirmDraftDeleteDialogProps) {
   const { t: _t } = useTranslation()
   const locale = useLocale()
@@ -93,6 +95,7 @@ export default function ConfirmDraftDeleteDialog({
         <p style={{ margin: '0 0 8px', fontSize: 14, lineHeight: 1.5, color: '#374151' }}>
           {body}
         </p>
+        {aviso && <p role="alert" style={{ margin: '0 0 8px', fontSize: 14, lineHeight: 1.5, color: '#B91C1C' }}>{aviso}</p>}
         <p style={{
           margin: '0 0 18px',
           fontSize: 13, lineHeight: 1.45, color: '#6B7280',

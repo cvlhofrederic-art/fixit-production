@@ -23,6 +23,7 @@ vi.mock('@/components/dashboard/final/commun/mouvement', async (importOriginal) 
 }))
 
 import { clientsDesDocuments } from '@/components/dashboard/final/editeur/sections/clientsConnus'
+import { VITFIX_SOCIETE_PROFIL_ID } from '@/lib/pdf/modeles-societes'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import type { SavedDocument } from '@/lib/types'
 import { ferme, paroles, propre } from '../helpers/ecran-final'
@@ -640,4 +641,26 @@ it('une lecture de la base qui échoue ne dit rien et laisse saisir', async () =
   ecrire(champ('Nom'), 'Essai')
   expect(banc.ed.clientName).toBe('Essai')
   avertir.mockRestore()
+})
+
+describe('société InvoiceXpress : NIF facultatif d’un particulier', () => {
+  const certifiee = { ...PORTUGAISE, id: VITFIX_SOCIETE_PROFIL_ID } as typeof PORTUGAISE
+
+  it('montré au particulier, gardé au changement de type', async () => {
+    await monter({ artisan: certifiee, genre: 'facture' })
+    fireEvent.change(screen.getByLabelText('NIF (facultatif)'), { target: { value: '123456789' } })
+    act(() => banc.ed.changerTypeClient('professionnel'))
+    act(() => banc.ed.changerTypeClient('particulier'))
+    expect(screen.getByLabelText('NIF (facultatif)')).toHaveValue('123456789')
+    expect(banc.ed.buildPayload()).toMatchObject({ clientType: 'particulier', clientSiret: '123456789' })
+  })
+
+  it('une autre société : pas de champ, et le numéro est vidé comme avant', async () => {
+    await monter({ artisan: PORTUGAISE, genre: 'facture' })
+    expect(screen.queryByLabelText('NIF (facultatif)')).toBeNull()
+    act(() => banc.ed.changerTypeClient('professionnel'))
+    act(() => banc.ed.setClientSiret('123456789'))
+    act(() => banc.ed.changerTypeClient('particulier'))
+    expect(banc.ed.clientSiret).toBe('')
+  })
 })

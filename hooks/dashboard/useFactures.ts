@@ -233,6 +233,11 @@ export function useFactures({ artisan, savedDocuments, setSavedDocuments, openFa
    * la raison est affichée et rien n'a été enregistré.
    */
   const emettreAcompte = async (parent: PersistedDocument, params: AcompteParams): Promise<boolean> => {
+    // Faturas certifiées : la facture porte déjà tout le montant ; un acompte sur elle serait une seconde fatura.
+    if (estBtp && faturacaoInvoiceXpress(idFicheDocuments(artisan))) {
+      toast.error(tx('Cette facture porte déjà le montant total : pour un paiement partiel, émettez un reçu dans InvoiceXpress.'))
+      return false
+    }
     // BTP : une ligne par taux de TVA, dans la langue de la société et non dans celle de l'écran
     // (lib/btp/langue-documents.ts). Artisan : lignes de la facture au pourcentage, inchangé.
     const prefilled = estBtp
@@ -258,8 +263,6 @@ export function useFactures({ artisan, savedDocuments, setSavedDocuments, openFa
           : () => fetchNextDocNumber('acompte', artisan.id, { portugais: fichePortugaise(artisan) }),
         sync: synchroniser,
         ...(estBtp ? { verifierPlaceAvantNumero: true } : {}),
-        // Faturas certifiées (lib/invoicexpress/societes.ts) : émise par InvoiceXpress, jamais numérotée ici.
-        ...opcaoEmissaoInvoiceXpress(estBtp && faturacaoInvoiceXpress(idFicheDocuments(artisan))),
       })
       setSavedDocuments(prev => [...prev.filter(d => d.id !== emitted.id), emitted as unknown as PersistedDocument])
       // Échéance enregistrée en français (« À la signature »), affichée traduite.

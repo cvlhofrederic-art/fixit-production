@@ -11,6 +11,7 @@ import { computeTva, type TvaRegime } from '@/lib/tva-calculator'
 import { lireRemise, montantNetLigne } from '@/lib/remise-commerciale'
 import { toCents } from '@/lib/money'
 import { erros } from '@/lib/invoicexpress/erros'
+import { computeEcheanceDate } from '@/lib/pdf/payment-due'
 
 /** Taxe de la conta InvoiceXpress (GET /taxes.json). */
 export interface ImpostoConta {
@@ -213,6 +214,11 @@ export function clienteParaInvoiceXpress(doc: Doc): ClienteInvoiceXpress {
   const nifBruto = texto(doc.clientSiret)
   const nifDigitos = nifBruto.replace(/\D/g, '')
   const fiscalId = /^\d{9}$/.test(nifDigitos) ? nifDigitos : nifBruto.replace(/\s/g, '')
+  // Professionnel : jamais de fatura certifiée sans son NIF. Un NIF saisi (facultatif pour un particulier) doit avoir
+  // 9 chiffres s'il est portugais ; un numéro étranger passe.
+  const nif = nifBruto.replace(/[\s.-]/g, '')
+  const estrangeiro = pais(texto(doc.clientCountry)) !== 'Portugal' || /^(?!PT)[A-Z]{2}/i.test(nif)
+  if (nif ? !estrangeiro && !/^(PT)?\d{9}$/i.test(nif) : doc.clientType === 'professionnel') throw erros.clienteSemNif()
   const morada = [texto(doc.clientStreet), texto(doc.clientFloor), texto(doc.clientApartmentNumber)].filter(Boolean).join(', ')
   const codigoPostal = texto(doc.clientPostalCode)
   const cliente: ClienteInvoiceXpress = {
@@ -249,11 +255,15 @@ export function dataIso(dataIx: unknown): string | null {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : null
 }
 
-/** Échéance : date + N jours si le délai de paiement en donne un (« 30 jours », « 30 dias »), sinon la date. */
+/**
+ * Échéance, la même que sur le PDF (lib/pdf/payment-due.ts : fin de mois, date AAAA-MM-JJ, comptant), comptée depuis
+ * le jour de Lisbonne ; sans délai écrit, 30 jours comme le PDF.
+ */
 export function vencimento(hoje: Date, prazo: unknown): string {
-  const m = typeof prazo === 'string' ? /(\d{1,3})\s*(jours?|dias?|days?|j|d)\b/i.exec(prazo) ?? /^\s*(\d{1,3})\s*$/.exec(prazo) : null
-  const dias = m ? Number(m[1]) : 0
-  return dataInvoiceXpress(new Date(hoje.getTime() + dias * 86_400_000))
+  const [dia, mes, ano] = dataInvoiceXpress(hoje).split('/').map(Number)
+  const d = computeEcheanceDate(new Date(ano, mes - 1, dia), typeof prazo === 'string' && prazo.trim() ? prazo : '30 jours')
+  const dois = (n: number) => String(n).padStart(2, '0')
+  return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()}`
 }
 
 export interface CorpoFatura {
@@ -269,7 +279,7 @@ export function corpoDaFatura(
   const { itens, isencao } = itensParaInvoiceXpress(doc, contexto.impostos)
   const invoice: Record<string, unknown> = {
     date: dataInvoiceXpress(contexto.hoje),
-    due_date: vencimento(contexto.hoje, doc.paymentDelay ?? doc.paymentDue),
+    due_date: vencimento(contexto.hoje, doc.paymentDelay || doc.paymentDue),
     sequence_id: contexto.sequenciaId,
     client: { name: contexto.cliente.name, code: contexto.cliente.code },
     items: itens,

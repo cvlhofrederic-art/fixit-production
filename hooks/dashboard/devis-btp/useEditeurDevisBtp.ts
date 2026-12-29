@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { idFicheDocuments } from '@/lib/documents/identite-documents'
+import { faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
 import type { PropsEditeurDevis } from './types'
 import { useLanguesDevis } from './useLanguesDevis'
 import { useDocumentDevis } from './useDocumentDevis'
@@ -46,7 +48,7 @@ export function useEditeurDevisBtp({
   const { docType, setDocNumber, docNumberRef } = doc
   const entreprise = useEntrepriseDevis({ artisan, initialData, langueDoc })
   const { tvaNumber } = entreprise
-  const client = useClientDevis({ initialData, langueDoc, txDoc })
+  const client = useClientDevis({ initialData, langueDoc, txDoc, nifFacultatif: faturacaoInvoiceXpress(idFicheDocuments(artisan)) })
   const { clientType, clientName, clientSiret } = client
   const facture = useFactureDevis(initialData)
   const { factureSubType } = facture

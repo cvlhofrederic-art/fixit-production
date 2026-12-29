@@ -9,6 +9,7 @@ import { idFicheDocuments } from '@/lib/documents/identite-documents'
 import { syncDocumentSafe } from '@/lib/document-sync'
 import { factureEmise } from '@/lib/documents/date-facture'
 import { faturaInvoiceXpressDoDocumento, faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
+import { confirmarEnvioAsFinancas } from '@/lib/invoicexpress/confirmacao'
 import { camposDaFaturaInvoiceXpress, pedirFaturaInvoiceXpress, ErroFaturaCertificada } from '@/lib/invoicexpress/navegador'
 import type { LanguesDevis, DocumentDevis, LignesDevis, FactureDevis, PropsEditeurDevis, ContenuDevis, ReglementDevis } from './types'
 
@@ -262,6 +263,8 @@ export function useEnregistrementDevis({
             : messageEmissionArretee(new StockageNavigateurPleinError(), 'facture', 'validation'))
           return
         }
+        // La fatura part aux Finanças et ne s'effacera plus : la personne le confirme d'abord.
+        if (!confirmarEnvioAsFinancas(buildPayload(), locale === 'pt')) return
         try {
           const fatura = await pedirFaturaInvoiceXpress({ ...buildPayload(), docNumber: '', status: 'brouillon' })
           camposInvoiceXpress = camposDaFaturaInvoiceXpress(fatura)

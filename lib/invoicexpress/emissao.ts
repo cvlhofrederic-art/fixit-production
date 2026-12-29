@@ -13,15 +13,18 @@
  *
  * Aucune numérotation locale : le numéro imprimé est celui d'InvoiceXpress.
  * Reprise : une seconde demande pour le même document (navigateur fermé après la finalisation, par exemple) rend le
- * document d'origine ; s'il est déjà finalisé avec les mêmes totaux, l'émission reprend à l'étape 6.
+ * document d'origine ; s'il est déjà finalisé avec les mêmes totaux, le même client, les mêmes lignes, référence et
+ * motif d'exonération, l'émission reprend à l'étape 6 ; sinon refus, avec son numéro. Le client existant n'est mis à
+ * jour que pour un brouillon.
  */
 
 import { ErroApiInvoiceXpress, pedidoInvoiceXpress, type ConfigInvoiceXpress, type FetchLike } from '@/lib/invoicexpress/api'
 import { ErroEmissaoCertificada, erros } from '@/lib/invoicexpress/erros'
 import {
   clienteParaInvoiceXpress, corpoDaFatura, dataIso, totaisDaFatura, totaisDoDocumento, totaisIguais, type ImpostoConta,
+  type ItemInvoiceXpress,
 } from '@/lib/invoicexpress/fatura'
-import type { FaturaInvoiceXpress } from '@/lib/invoicexpress/societes'
+import { adiantamentoSobreFatura, type FaturaInvoiceXpress } from '@/lib/invoicexpress/societes'
 
 export interface DependenciasEmissao {
   config: ConfigInvoiceXpress
@@ -117,26 +120,68 @@ async function lerImpostos(config: ConfigInvoiceXpress, fetchImpl?: FetchLike): 
 const CAMPOS_CLIENTE = ['name', 'address', 'city', 'postal_code'] as const
 const normalizar = (v: unknown) => txt(v).replace(/\s+/g, ' ').toLowerCase()
 
+interface ClienteGarantido {
+  cliente: ReturnType<typeof clienteParaInvoiceXpress>
+  id: number | null
+  /** Nom sous lequel InvoiceXpress connaît le client avant toute mise à jour. */
+  nomeAtual: string
+  /** Créé par cet appel, ou différent de la fiche InvoiceXpress : une fatura déjà finalisée ne peut pas le porter. */
+  difere: boolean
+  atualizar: () => Promise<void>
+}
+
 /**
  * Client retrouvé par son code, ou créé. Un client existant au NIF différent est refusé (fatura au mauvais NIF) ; ses
- * nom et adresse sont mis à jour s'ils diffèrent de ceux du document : la fatura certifiée et le PDF de Vitfix Pro
- * portent alors le même client (un refus de mise à jour arrête l'émission avec le message d'InvoiceXpress).
+ * nom et adresse sont mis à jour (`atualizar`, brouillon seulement) s'ils diffèrent de ceux du document : la fatura
+ * certifiée et le PDF de Vitfix Pro portent alors le même client (un refus de mise à jour arrête l'émission).
  */
-async function garantirCliente(config: ConfigInvoiceXpress, doc: Obj, fetchImpl?: FetchLike): Promise<ReturnType<typeof clienteParaInvoiceXpress>> {
+async function garantirCliente(config: ConfigInvoiceXpress, doc: Obj, fetchImpl?: FetchLike): Promise<ClienteGarantido> {
   const cliente = clienteParaInvoiceXpress(doc)
   const busca = await pedidoInvoiceXpress(config, 'clients/find-by-code.json', { query: { client_code: cliente.code }, aceitar: [404] }, fetchImpl)
   const existente = obj(obj(busca.corpo).client)
   if (busca.status !== 404 && existente.id !== undefined && existente.id !== null) {
     const nifIx = txt(existente.fiscal_id).replace(/\s/g, '')
     if (cliente.fiscal_id && nifIx && nifIx !== cliente.fiscal_id) throw erros.clienteNifDiferente(cliente.code)
-    const diferente = CAMPOS_CLIENTE.some(c => normalizar(cliente[c]) !== normalizar(existente[c]))
-    if (diferente) {
+    const difere = CAMPOS_CLIENTE.some(c => normalizar(cliente[c]) !== normalizar(existente[c]))
+    const atualizar = async () => {
+      if (!difere) return
       await pedidoInvoiceXpress(config, `clients/${txt(existente.id)}.json`, { metodo: 'PUT', corpo: { client: cliente } }, fetchImpl)
     }
-    return cliente
+    return { cliente, id: Number(existente.id), nomeAtual: txt(existente.name) || cliente.name, difere, atualizar }
   }
-  await pedidoInvoiceXpress(config, 'clients.json', { metodo: 'POST', corpo: { client: cliente } }, fetchImpl)
-  return cliente
+  const criado = await pedidoInvoiceXpress(config, 'clients.json', { metodo: 'POST', corpo: { client: cliente } }, fetchImpl)
+  const id = Number(obj(obj(criado.corpo).client).id) || null
+  return { cliente, id, nomeAtual: cliente.name, difere: true, atualizar: async () => {} }
+}
+
+/** Client porté par la fatura, sur ce que la réponse en donne (identifiant, nom, NIF) ; `exigir` : son absence est un écart. */
+function clienteDiverge(valor: unknown, c: ClienteGarantido, exigir: boolean): boolean {
+  const ix = obj(valor)
+  const nome = txt(ix.name)
+  if (!nome) return exigir
+  const nif = txt(ix.fiscal_id).replace(/\s/g, '')
+  // « 999999990 » : consommateur final, ce qu'InvoiceXpress affiche pour un client sans NIF.
+  const outroNif = !!nif && nif !== (c.cliente.fiscal_id ?? (nif === '999999990' ? nif : ''))
+  return normalizar(nome) !== normalizar(c.cliente.name) || (!!txt(ix.id) && c.id !== null && Number(ix.id) !== c.id) || outroNif
+}
+
+/** Lignes, référence et motif d'exonération d'une fatura déjà finalisée, comparés à ce que le document enverrait. */
+function conteudoDiverge(fatura: Obj, enviado: Obj): boolean {
+  const itens = Array.isArray(fatura.items) ? (fatura.items as unknown[]).map(obj) : []
+  const esperados = enviado.items as ItemInvoiceXpress[]
+  if (itens.length !== esperados.length) return true
+  const outraLinha = esperados.some((e, i) => {
+    const ix = itens[i]
+    return normalizar(ix.name) !== normalizar(e.name)
+      || (normalizar(ix.description) || normalizar(ix.name)) !== normalizar(e.description ?? e.name)
+      || Math.abs(Number(ix.quantity) - e.quantity) > 1e-6
+      || Math.abs(Number(ix.unit_price) - e.unit_price) > 1e-6
+      || Math.abs(Number(ix.discount || 0) - (e.discount ?? 0)) > 0.01
+      || txt(obj(ix.tax).name) !== e.tax.name
+  })
+  const motivo = txt(fatura.tax_exemption) || txt(fatura.tax_exemption_code)
+  const outroMotivo = !!motivo && !!enviado.tax_exemption && motivo !== enviado.tax_exemption
+  return outraLinha || outroMotivo || normalizar(fatura.reference) !== normalizar(enviado.reference)
 }
 
 /** Code QR du document : son adresse, et son PNG en data URL (null tant qu'InvoiceXpress le génère). */
@@ -205,14 +250,17 @@ export function erroDaApi(e: unknown): ErroEmissaoCertificada {
 export async function emitirFaturaInvoiceXpress(doc: Obj, deps: DependenciasEmissao): Promise<FaturaInvoiceXpress> {
   const { config, fetchImpl } = deps
   try {
+    if (adiantamentoSobreFatura(doc)) throw erros.adiantamentoSobreFatura()
     const serie = await escolherSerie(config, fetchImpl, deps.serieDemonstracao === true)
     const impostos = await lerImpostos(config, fetchImpl)
     const hoje = (deps.agora ?? (() => new Date()))()
     const esperado = totaisDoDocumento(doc)
     // Corps construit AVANT toute écriture : une ligne refusée n'a créé ni client ni brouillon.
     const corpoProvisorio = corpoDaFatura(doc, { impostos, sequenciaId: serie.id, cliente: clienteParaInvoiceXpress(doc), hoje })
-    const cliente = await garantirCliente(config, doc, fetchImpl)
-    const corpo = { ...corpoProvisorio, invoice: { ...corpoProvisorio.invoice, client: { name: cliente.name, code: cliente.code } } }
+    const garantido = await garantirCliente(config, doc, fetchImpl)
+    const { cliente } = garantido
+    // Créée sous le nom connu d'InvoiceXpress : la fiche du client n'est touchée qu'une fois sûr d'avoir un brouillon.
+    const corpo = { ...corpoProvisorio, invoice: { ...corpoProvisorio.invoice, client: { name: garantido.nomeAtual, code: cliente.code } } }
 
     const criada = await pedidoInvoiceXpress(config, 'invoices.json', { metodo: 'POST', corpo }, fetchImpl)
     let fatura = obj(obj(criada.corpo).invoice)
@@ -224,7 +272,8 @@ export async function emitirFaturaInvoiceXpress(doc: Obj, deps: DependenciasEmis
     if (estado === 'draft') {
       // Le brouillon peut venir d'une demande précédente (même clé d'idempotence), au contenu d'alors : client, lignes
       // ou date. Il est TOUJOURS remplacé par le contenu actuel avant d'être finalisé, puis ses totaux sont contrôlés.
-      const { invoice } = corpo
+      await garantido.atualizar()
+      const invoice = { ...corpo.invoice, client: { name: cliente.name, code: cliente.code } }
       await pedidoInvoiceXpress(config, `invoices/${id}.json`, { metodo: 'PUT', corpo: { invoice } }, fetchImpl)
       // Totaux relus après la mise à jour (la réponse du PUT n'est pas garantie de les porter).
       const relida = await pedidoInvoiceXpress(config, `invoices/${id}.json`, {}, fetchImpl)
@@ -232,6 +281,7 @@ export async function emitirFaturaInvoiceXpress(doc: Obj, deps: DependenciasEmis
       if (!totaisIguais(esperado, fatura)) {
         throw erros.totaisDivergentes(fmtEur(totaisDaFatura(fatura)?.total ?? 0), fmtEur(esperado.total))
       }
+      if (clienteDiverge(fatura.client, garantido, false)) throw erros.clienteDivergente()
       await pedidoInvoiceXpress(config, `invoices/${id}/change-state.json`, { metodo: 'PUT', corpo: { invoice: { state: 'finalized' } } }, fetchImpl)
     } else if (!totaisIguais(esperado, fatura)) {
       throw erros.jaEmitidaOutrosValores(numeroImpresso(fatura) ?? `#${id}`)
@@ -242,6 +292,10 @@ export async function emitirFaturaInvoiceXpress(doc: Obj, deps: DependenciasEmis
     fatura = obj(obj(lida.corpo).invoice)
     const numero = numeroImpresso(fatura)
     if (!numero) throw erros.respostaInvalida()
+    // Finalisée par une demande précédente : Vitfix Pro n'enregistre pas un autre contenu sous son ATCUD.
+    if (estado !== 'draft' && (garantido.difere || clienteDiverge(fatura.client, garantido, true) || conteudoDiverge(fatura, corpo.invoice))) {
+      throw erros.jaEmitidaOutroConteudo(numero)
+    }
     // Série de démonstration (essai seulement) : pas d'ATCUD réel, rendu tel quel pour contrôle.
     if (!serie.demonstracao && !atcudValido(fatura.atcud)) throw erros.atcudInvalido(numero)
     const hash4 = quatroCaracteres(fatura.saft_hash) ?? (serie.demonstracao ? '' : null)

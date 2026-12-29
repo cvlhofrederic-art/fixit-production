@@ -19,6 +19,24 @@ export function faturacaoInvoiceXpress(fichePerfilId: string | null | undefined)
   return typeof fichePerfilId === 'string' && SOCIETES_INVOICEXPRESS.has(fichePerfilId)
 }
 
+/**
+ * Adiantamento pris sur une fatura (son parent n'est pas un orçamento) : la fatura porte déjà tout le montant avec IVA ;
+ * en certifier un second document déclarerait deux fois le même travail à l'AT.
+ */
+export function adiantamentoSobreFatura(doc: { factureSubType?: unknown; parentInvoiceNumber?: unknown; sourceDevisNumber?: unknown }): boolean {
+  if (doc.factureSubType !== 'acompte') return false
+  const pai = typeof doc.parentInvoiceNumber === 'string' ? doc.parentInvoiceNumber.trim() : ''
+  return pai !== '' && pai !== doc.sourceDevisNumber && !/^(ORC|DEV)[-\s]/i.test(pai)
+}
+
+/** Brouillon dont une émission n'a pas été confirmée (lib/emit-document.ts) : ce qu'il faut savoir avant de le supprimer. */
+export function avisoRascunhoPendente(doc: unknown, isPt: boolean): string | undefined {
+  if (!(doc as { emissaoInvoiceXpressPendente?: unknown } | null | undefined)?.emissaoInvoiceXpressPendente) return undefined
+  return isPt
+    ? 'A emissão deste rascunho no InvoiceXpress não foi confirmada: verifique lá antes de o eliminar, ou a fatura pode ser emitida duas vezes.'
+    : 'L’émission de ce brouillon dans InvoiceXpress n’a pas été confirmée : vérifiez là-bas avant de le supprimer, sinon la facture peut être émise deux fois.'
+}
+
 /** Numéro de certification AT d'InvoiceXpress, imprimé sur chaque fatura qu'il a traitée. */
 export const CERTIFICADO_AT_INVOICEXPRESS = '192/AT'
 
