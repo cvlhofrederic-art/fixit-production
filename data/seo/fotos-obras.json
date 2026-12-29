@@ -1,6 +1,12 @@
 {
   "_": "Manifeste des photos de chantier servies depuis public/images/obras/ (lib/seo/fotos-obras.ts). Écrit par scripts/seo/preparar-fotos-obras.mjs, jamais à la main : pour chaque photo, les largeurs réellement produites (fichiers <nome>-<largeur>.webp, et le JPEG de partage <nome>-partilha.jpg, recadrés en 4:3, sans métadonnées de l'appareil ni position GPS). Seulement des photos réelles de chantiers de l'équipe, retouchées comme le ferait un photographe (lumière, contraste, netteté, recadrage), jamais par une IA générative (règle 0.2). Servies par les chantiers documentés (clé chantiers de data/seo/local-proof.json) et par les photos des travaux de l'équipe dont le lieu n'est pas confirmé (clé fotos_equipa, hubs métier seulement).",
   "fotos": {
+    "aplicacao-tela-asfaltica-terraco": {
+      "larguras": [
+        480,
+        960
+      ]
+    },
     "betonilha-pavimento-quarto": {
       "larguras": [
         480,
@@ -106,11 +112,43 @@
         900
       ]
     },
+    "tela-asfaltica-juntas-remates-porta": {
+      "larguras": [
+        480,
+        960,
+        1200
+      ]
+    },
     "telhado-telha-ceramica-nova": {
       "larguras": [
         480,
         960,
         1440
+      ]
+    },
+    "terraco-comprido-membrana-poliuretano-cinzenta": {
+      "larguras": [
+        480,
+        960
+      ]
+    },
+    "terraco-membrana-poliuretano-cinzenta": {
+      "larguras": [
+        480,
+        960
+      ]
+    },
+    "terraco-portas-membrana-poliuretano-cinzenta": {
+      "larguras": [
+        480,
+        960
+      ]
+    },
+    "terraco-tela-asfaltica-aplicada": {
+      "larguras": [
+        480,
+        960,
+        1200
       ]
     }
   }
