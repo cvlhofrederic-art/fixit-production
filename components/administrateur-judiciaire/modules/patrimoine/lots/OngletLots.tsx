@@ -19,7 +19,7 @@ import { libelleLot, lotDansUnePhrase } from '@/lib/administrateur-judiciaire/do
  * sa quote-part des parties communes (état descriptif de division) à côté de ses tantièmes dans la clé 001 (état de
  * répartition des charges), ses copropriétaires en place et leur compte. « Rattacher un copropriétaire » n'est proposé
  * que pour un lot sans copropriétaire en place ; « Annuler le rattachement », que si l'annulation est possible (décision
- * du 22/12/2026, point 1043 · Q26).
+ * du 22/12/2026, point 1043 · Q26) ; sinon, le motif prend la place du bouton (décision du 28/12/2026, point 1110-7).
  */
 
 /** Pastilles d'état d'une ligne, l'une sous l'autre, dans un seul bloc (la cellule de la fiche du téléphone est en flex). */
@@ -46,6 +46,8 @@ export function Etats({ etats }: Readonly<{ etats: readonly EtatAffiche[] }>) {
  */
 const STYLE_BOUTONS = { display: 'inline-block', verticalAlign: 'top', margin: -3 } as const
 const STYLE_BOUTON = { margin: 3 } as const
+/** Motif d'une annulation impossible, à la place du bouton : largeur bornée, la colonne ne s'élargit pas pour lui. */
+const STYLE_MOTIF = { display: 'block', margin: 3, maxWidth: 200, fontSize: 12 } as const
 
 /**
  * En-têtes dont le plus long mot (« Copropriétaire », « répartition », « descriptif) ») élargit la colonne au-delà de ses
@@ -79,13 +81,15 @@ export interface OngletLotsProps {
   lignes: readonly LigneLot[]
   /** Lots dont le rattachement, fait à cet écran, peut s'annuler. */
   annulables: ReadonlySet<string>
+  /** Par lot : pourquoi son rattachement, fait à cet écran, ne s'annule plus. */
+  motifs: ReadonlyMap<string, string>
   onSaisir: () => void
   onCorriger: (lotId: string) => void
   onRattacher: (lotId: string) => void
   onAnnuler: (lotId: string) => void
 }
 
-export function OngletLots({ lignes, annulables, onSaisir, onCorriger, onRattacher, onAnnuler }: Readonly<OngletLotsProps>) {
+export function OngletLots({ lignes, annulables, motifs, onSaisir, onCorriger, onRattacher, onAnnuler }: Readonly<OngletLotsProps>) {
   /** Second bouton de la ligne ; null : aucun des deux n'est possible. */
   const rattachementDe = (l: LigneLot) => {
     const lot = lotDansUnePhrase(l.numero.trim())
@@ -150,6 +154,7 @@ export function OngletLots({ lignes, annulables, onSaisir, onCorriger, onRattach
             h: 'Actions',
             render: (l) => {
               const rattachement = rattachementDe(l)
+              const motif = rattachement ? undefined : motifs.get(l.lotId)
               return (
                 <span style={STYLE_BOUTONS}>
                   <button
@@ -162,6 +167,12 @@ export function OngletLots({ lignes, annulables, onSaisir, onCorriger, onRattach
                     Corriger
                   </button>
                   {rattachement && <BoutonRattachement {...rattachement} />}
+                  {motif && (
+                    <span className="muted" style={STYLE_MOTIF}>
+                      <b style={{ display: 'block' }}>Annulation impossible</b>
+                      <span>{motif}</span>
+                    </span>
+                  )}
                 </span>
               )
             },

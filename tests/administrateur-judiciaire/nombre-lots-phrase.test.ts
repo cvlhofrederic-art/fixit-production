@@ -28,9 +28,9 @@ describe('comparerNombreLots', () => {
 })
 
 describe('phraseEcartNombreLots', () => {
-  it('la phrase de l’alerte, mot pour mot', () => {
+  it('la phrase de l’alerte, mot pour mot, avec ses espaces insécables (décision du 28/12/2026, point 1109-7)', () => {
     expect(phraseEcartNombreLots(5, 3)).toBe(
-      'Nombre de lots saisi : 5 ; liste des lots du syndicat : 3. Tous les lots comptent, caves et parkings compris (L. 1965 art. 1, I, et art. 29-1 A, al. 1 ; J67, R32) : vérifier le nombre saisi.',
+      'Nombre de lots saisi\u00A0: 5\u00A0; liste des lots du syndicat\u00A0: 3. Tous les lots comptent, caves et parkings compris (L. 1965 art. 1, I, et art. 29-1 A, al. 1\u00A0; J67, R32)\u00A0: vérifier le nombre saisi.',
     )
   })
 })

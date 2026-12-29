@@ -185,7 +185,7 @@ describe('import', () => {
     expect(await arrivee.ajDb.positions.toArray()).toEqual([position])
     expect(position.rattachement).toEqual({ compteCree: true })
     const lots = await import('@/lib/administrateur-judiciaire/db/lots')
-    expect((await lots.lireAnnulationsPossibles('C1')).map((a) => a.positionId)).toEqual([position.id])
+    expect((await lots.lireAnnulationsPossibles('C1')).possibles.map((a) => a.positionId)).toEqual([position.id])
     expect((await lots.annulerRattachement('C1', position.id)).compteRetire).toBe(true)
     expect([compte.serie, (await lots.rattacherCoproprietaire('C1', saisie, jour)).compte.serie]).toEqual(['00001', '00002'])
   })

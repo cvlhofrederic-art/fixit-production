@@ -232,7 +232,7 @@ describe('alertesLots', () => {
     const [alerte] = alertesLots(donnees(), 5, JOUR)
     expect(alerte.titre).toBe('Nombre de lots à vérifier')
     expect(alerte.detail).toBe(
-      'Nombre de lots saisi : 5 ; liste des lots du syndicat : 3. Tous les lots comptent, caves et parkings compris (L. 1965 art. 1, I, et art. 29-1 A, al. 1 ; J67, R32) : vérifier le nombre saisi. Ce n’est pas un avis juridique.',
+      'Nombre de lots saisi\u00A0: 5\u00A0; liste des lots du syndicat\u00A0: 3. Tous les lots comptent, caves et parkings compris (L. 1965 art. 1, I, et art. 29-1 A, al. 1\u00A0; J67, R32)\u00A0: vérifier le nombre saisi. Ce n’est pas un avis juridique.',
     )
   })
 

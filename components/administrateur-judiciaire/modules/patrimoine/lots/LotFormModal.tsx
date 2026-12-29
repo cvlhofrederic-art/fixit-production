@@ -27,6 +27,12 @@ export const entierSaisi = (texte: string): number => {
   return /^\d+$/.test(net) ? Number(net) : Number.NaN
 }
 
+/**
+ * Encadré d'une fenêtre de l'écran, écarté du texte qui le précède comme les champs entre eux : il le touchait (décisions du
+ * 22/12/2026 et du 28/12/2026, points 1043 · Q37 et 1109-8).
+ */
+export const STYLE_ENCADRE = { marginTop: 14 } as const
+
 export interface LotFormModalProps {
   /** Lot à corriger ; null : nouveau lot. */
   lot: LotLu | null
@@ -98,8 +104,7 @@ export function LotFormModal({ lot, lotsDuSyndicat, cleGeneraleExiste, onClose, 
           ))}
         </datalist>
         {cleGeneraleExiste && (
-          // Même écart qu'entre les champs : l'encadré touchait l'aide « Facultatif. » (décision du 22/12/2026).
-          <div style={{ marginTop: 14 }}>
+          <div style={STYLE_ENCADRE}>
             <Alert kind="info" icon="info" title={`La clé ${CODE_CLE_GENERALE} n’est pas modifiée`}>
               {`La quote-part des parties communes d’un lot et ses tantièmes dans la clé ${CODE_CLE_GENERALE} se corrigent séparément\u00A0; un écart entre les deux est signalé à l’écran.`}
             </Alert>

@@ -294,18 +294,32 @@ export interface RattachementAnnulable {
   compteRetire: boolean
 }
 
-/** Rattachements du syndicat qui s'annulent aujourd'hui : même lecture et mêmes refus que l'écriture, sans rien écrire. */
-export function lireAnnulationsPossibles(coproprieteId: string): Promise<RattachementAnnulable[]> {
+/** Annulations proposées par l'écran, et motif des autres. */
+export interface AnnulationsLues {
+  possibles: RattachementAnnulable[]
+  /** Par lot : motif pour lequel son rattachement, fait à l'écran, ne s'annule plus (décision du 28/12/2026, point 1110-7). */
+  motifs: ReadonlyMap<string, string>
+}
+
+/**
+ * Rattachements du syndicat faits à l'écran : ceux qui s'annulent aujourd'hui, et pourquoi les autres ne s'annulent plus.
+ * Même lecture et mêmes refus que l'écriture, sans rien écrire. Une position venue d'ailleurs (reprise des fiches, import)
+ * n'est dans aucune des deux listes : l'écran n'a jamais proposé de l'annuler.
+ */
+export function lireAnnulationsPossibles(coproprieteId: string): Promise<AnnulationsLues> {
   return ajDb.transaction('r', ajDb.tables, async () => {
     const lotIds = (await ajDb.lots.where('coproprieteId').equals(coproprieteId).toArray()).map((l) => l.id)
     const marquees = (await ajDb.positions.where('lotId').anyOf(lotIds).toArray()).filter((p) => p.rattachement)
+    const possibles: RattachementAnnulable[] = []
+    const motifs = new Map<string, string>()
     // Aucun rattachement de l'écran : les autres tables ne sont pas lues.
-    if (marquees.length === 0) return []
-    return (await lireAnnulations(coproprieteId, marquees)).flatMap((lue) => {
+    if (marquees.length === 0) return { possibles, motifs }
+    for (const lue of await lireAnnulations(coproprieteId, marquees)) {
       const { position, compte } = lue
-      if (!compte || refusAnnulation(lue) !== null) return []
-      return [
-        {
+      const refus = refusAnnulation(lue)
+      if (refus !== null) motifs.set(position.lotId, refus)
+      else if (compte)
+        possibles.push({
           positionId: position.id,
           lotId: position.lotId,
           identiteId: position.identiteId,
@@ -313,9 +327,9 @@ export function lireAnnulationsPossibles(coproprieteId: string): Promise<Rattach
           serie: compte.serie,
           compteCree: position.rattachement?.compteCree === true,
           compteRetire: planifierAnnulation(lue).compteId !== null,
-        },
-      ]
-    })
+        })
+    }
+    return { possibles, motifs }
   })
 }
 

@@ -41,7 +41,9 @@ const lot = (id: string, coproprieteId: string, numero: string, numerateur: numb
 const JOUR = { aujourdhui: '2026-12-19' }
 const rattacher = (lotId: string, identiteId: string, dateEntree = '2026-12-01') => rattacherCoproprietaire('C1', { lotId, identiteId, dateEntree }, { actor: 'saisie', ...JOUR })
 const annuler = (positionId: string, coproprieteId = 'C1') => annulerRattachement(coproprieteId, positionId, { actor: 'correction' })
-const annulables = async () => (await lireAnnulationsPossibles('C1')).map((a) => a.positionId)
+const annulables = async () => (await lireAnnulationsPossibles('C1')).possibles.map((a) => a.positionId)
+/** Motif donné à la ligne de chaque lot dont le rattachement ne s'annule plus (décision du 28/12/2026, point 1110-7). */
+const motifs = async () => Object.fromEntries([...(await lireAnnulationsPossibles('C1')).motifs].map(([lotId, motif]) => [lotId, motif.replaceAll('\u00A0', ' ')]))
 const actions = async (entiteId: string) => (await ajDb.activityLog.where('entiteId').equals(entiteId).toArray()).sort((a, b) => a.quand.localeCompare(b.quand)).map((e) => `${e.entite} ${e.action} ${e.qui}`)
 const refus = async (promesse: Promise<unknown>): Promise<string> => {
   try {
@@ -53,10 +55,14 @@ const refus = async (promesse: Promise<unknown>): Promise<string> => {
 }
 /** Contenu de toutes les tables, journal compris. */
 const contenu = async () => Object.fromEntries(await Promise.all(ajDb.tables.map(async (table) => [table.name, await table.toArray()] as const)))
-/** L'annulation est refusée avec ce motif, n'est pas proposée à l'écran, et rien n'est écrit. */
-const refuseSansRienEcrire = async (positionId: string, motif: string) => {
+/**
+ * L'annulation est refusée avec ce motif, n'est pas proposée à l'écran, et rien n'est écrit. La ligne du lot donne le même
+ * motif, sauf pour une position qui ne vient pas d'un rattachement de l'écran (`surLaLigne` null).
+ */
+const refuseSansRienEcrire = async (positionId: string, motif: string, surLaLigne: string | null = motif) => {
   const avant = await contenu()
   expect(await annulables()).not.toContain(positionId)
+  expect((await motifs())[(await ajDb.positions.get(positionId))?.lotId ?? ''] ?? null).toBe(surLaLigne)
   expect(await refus(annuler(positionId))).toBe(motif)
   expect(await contenu()).toEqual(avant)
 }
@@ -81,16 +87,17 @@ describe('annulerRattachement', () => {
     const premier = await rattacher('L3', 'i3')
     expect(premier.compte.serie).toBe('00001')
     expect(premier.position.rattachement).toEqual({ compteCree: true })
-    expect(await lireAnnulationsPossibles('C1')).toEqual([
-      { positionId: premier.position.id, lotId: 'L3', identiteId: 'i3', dateEntree: '2026-12-01', serie: '00001', compteCree: true, compteRetire: true },
-    ])
+    expect(await lireAnnulationsPossibles('C1')).toEqual({
+      possibles: [{ positionId: premier.position.id, lotId: 'L3', identiteId: 'i3', dateEntree: '2026-12-01', serie: '00001', compteCree: true, compteRetire: true }],
+      motifs: new Map(),
+    })
 
     const { position, compte, compteRetire } = await annuler(premier.position.id)
     expect({ position, compte, compteRetire }).toEqual({ position: premier.position, compte: premier.compte, compteRetire: true })
     expect(await ajDb.positions.count()).toBe(0)
     expect(await ajDb.comptesCoproprietaires.count()).toBe(0)
     expect(await ajDb.identites.count()).toBe(3)
-    expect(await lireAnnulationsPossibles('C1')).toEqual([])
+    expect(await lireAnnulationsPossibles('C1')).toEqual({ possibles: [], motifs: new Map() })
 
     const second = await rattacher('L3', 'i3')
     expect(second.compte.serie).toBe('00002')
@@ -110,7 +117,7 @@ describe('annulerRattachement', () => {
     const lot1 = await rattacher('L1', 'i1')
     const lot3 = await rattacher('L3', 'i1')
     expect(lot3.position.rattachement).toEqual({ compteCree: false })
-    expect(await lireAnnulationsPossibles('C1')).toEqual(
+    expect((await lireAnnulationsPossibles('C1')).possibles).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ lotId: 'L3', serie: '00001', compteCree: false, compteRetire: false }),
         // Le lot 1 a créé le compte, que le lot 3 utilise : il resterait.
@@ -160,7 +167,7 @@ describe('annulerRattachement', () => {
   it('position d’un autre syndicat : refus', async () => {
     const { position } = await rattacher('L3', 'i3')
     expect(await refus(annuler(position.id, 'C2'))).toBe('Lot introuvable dans ce syndicat.')
-    expect(await lireAnnulationsPossibles('C2')).toEqual([])
+    expect(await lireAnnulationsPossibles('C2')).toEqual({ possibles: [], motifs: new Map() })
   })
 
   it('après l’annulation, la fiche importée pour ce lot est reprise, avec une série neuve', async () => {
@@ -178,10 +185,10 @@ describe('refus : rien n’est écrit, l’action n’est pas proposée', () => 
     const motif = 'Ce copropriétaire ne vient pas d’un rattachement fait à cet écran : il ne se retire pas ici.'
     await fiche('f1', 'L1')
     await migrerFichesCoproprietaires(JOUR)
-    await refuseSansRienEcrire('pos-f1', motif)
+    await refuseSansRienEcrire('pos-f1', motif, null)
     const { position } = await rattacher('L3', 'i3')
     await ajDb.positions.update(position.id, { rattachement: undefined })
-    await refuseSansRienEcrire(position.id, motif)
+    await refuseSansRienEcrire(position.id, motif, null)
   })
 
   it('appel écrit', async () => {
@@ -192,8 +199,10 @@ describe('refus : rien n’est écrit, l’action n’est pas proposée', () => 
     await enregistrerNouvelAppel('C1', { libelle: 'Provisions T1 2027', nature: 'budget', exigibilite: '2027-01-01', montantCentimes: 100_001, cleId: null })
     // Prévu, pas encore écrit : rien ne s'appuie sur la position.
     expect(await annulables()).toHaveLength(3)
+    expect(await motifs()).toEqual({})
     await ecrireAppelDeFonds('C1', { jusquAu: '2027-01-01', mandatId: 'M1' })
     expect(await annulables()).toEqual([])
+    expect(Object.keys(await motifs()).sort((a, b) => a.localeCompare(b))).toEqual(['L1', 'L2', 'L3'])
     await refuseSansRienEcrire(position.id, 'Un appel déjà écrit, exigible le 01/01/2027, porte sur ce lot.')
     // La pièce seule suffit : elle nomme le compte par sa série.
     await ajDb.echeancesAppel.clear()
@@ -238,6 +247,12 @@ describe('refus : rien n’est écrit, l’action n’est pas proposée', () => 
     expect(await annulables()).toEqual([position.id])
     await ajDb.courriers.update('x-courriers', { coproprieteId: 'C1' })
     await refuseSansRienEcrire(position.id, 'Un courrier vise déjà cette personne.')
+  })
+
+  it('compte absent de la base : la ligne du lot le dit, rien n’est écrit', async () => {
+    const { position, compte } = await rattacher('L3', 'i3')
+    await ajDb.comptesCoproprietaires.delete(compte.id)
+    await refuseSansRienEcrire(position.id, 'Compte copropriétaire introuvable.')
   })
 
   it('position ou compte modifié depuis, par l’écriture ordinaire de la base', async () => {

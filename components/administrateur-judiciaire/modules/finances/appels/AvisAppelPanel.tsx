@@ -148,12 +148,12 @@ function ListeAvis({ vue, donnees, segment }: Readonly<{ vue: VueAvisAppel; donn
             </div>
             {contenu && (
               <div style={STYLE_DETAIL}>
-                {`À régler avant le ${dateIsoVersFr(contenu.aReglerAvantLe)} · Règlement : ${contenu.modeReglement ?? 'à renseigner'}`}
+                {`À régler avant le ${dateIsoVersFr(contenu.aReglerAvantLe)} · Règlement\u00A0: ${contenu.modeReglement ?? 'à renseigner'}`}
               </div>
             )}
             {signalees.map((x, index) => (
               <div key={`${index}-${x.code}`} style={{ fontSize: 12, color: COULEUR_GRAVITE[x.gravite as keyof typeof COULEUR_GRAVITE] }}>
-                {`${x.gravite === 'bloquant' ? DEBUT_BLOQUANT : 'À vérifier'} : ${x.message}`}
+                {`${x.gravite === 'bloquant' ? DEBUT_BLOQUANT : 'À vérifier'}\u00A0: ${x.message}`}
               </div>
             ))}
           </div>
@@ -325,8 +325,7 @@ function PrelevementsSepa({ vue, date, onDate }: Readonly<{ vue: VueAvisAppel; d
         <p style={{ ...STYLE_DETAIL, margin: 0 }}>Aucun compte au prélèvement : mode de règlement et mandat SEPA des comptes à saisir (à brancher).</p>
       )}
       <p style={{ ...STYLE_DETAIL, margin: '8px 0 0', fontSize: 11.5 }}>
-        Fichier pain.008 jamais transmis par VitFix : il sera produit après la diffusion de l’avis (à brancher), format à
-        faire valider par la banque du syndicat.
+        {'Fichier pain.008 jamais transmis par VitFix\u00A0: il sera produit après la diffusion de l’avis (à brancher), format à faire valider par la banque du syndicat.'}
       </p>
     </div>
   )
@@ -396,7 +395,7 @@ function CorpsAvis({ vue, donnees, segment, mandatPresent, datePrelevement, onDa
           key={a.code}
           kind={a.gravite === 'bloquant' ? 'rust' : 'warn'}
           icon="alert"
-          title={a.gravite === 'bloquant' ? `${DEBUT_BLOQUANT} : ${a.message}` : a.message}
+          title={a.gravite === 'bloquant' ? `${DEBUT_BLOQUANT}\u00A0: ${a.message}` : a.message}
         />
       ))}
       <div className="card-grid cols-2" style={{ marginTop: 12, fontSize: 12.5 }}>
@@ -489,7 +488,7 @@ export function AvisAppelPanel({
       )}
       {!jusquAu && (
         <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-          Aucune échéance à appeler. « Émettre un appel » crée une échéance du syndicat.
+          {'Aucune échéance à appeler. «\u00A0Émettre un appel\u00A0» crée une échéance du syndicat.'}
         </p>
       )}
       <ModalesAvis edition={edition} vue={vue} jusquAu={jusquAu} ecritures={ecritures} fermer={() => setEdition(null)} />
