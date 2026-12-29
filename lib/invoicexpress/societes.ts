@@ -26,7 +26,7 @@ export function faturacaoInvoiceXpress(fichePerfilId: string | null | undefined)
 export function adiantamentoSobreFatura(doc: { factureSubType?: unknown; parentInvoiceNumber?: unknown; sourceDevisNumber?: unknown }): boolean {
   if (doc.factureSubType !== 'acompte') return false
   const pai = typeof doc.parentInvoiceNumber === 'string' ? doc.parentInvoiceNumber.trim() : ''
-  return pai !== '' && pai !== doc.sourceDevisNumber && !/^(ORC|DEV)[-\s]/i.test(pai)
+  return pai !== '' && pai !== doc.sourceDevisNumber && !/^(ORC|DEV|BR)[-\s]/i.test(pai)
 }
 
 /** Brouillon dont une émission n'a pas été confirmée (lib/emit-document.ts) : ce qu'il faut savoir avant de le supprimer. */
