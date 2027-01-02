@@ -191,14 +191,14 @@ describe('libellé du lot (ct-09)', () => {
   it('lot dont le numéro contient déjà « Lot » : anomalie écrite « Lot 3 », pas « Lot Lot 3 »', () => {
     const lotsNommes = lots.map((l) => (l.id === 'L3' ? { ...l, numero: 'Lot 3' } : l))
     const vue = vueAvisAppel(donnees({ lots: lotsNommes, positions: positions.filter((p) => p.lotId !== 'L3') }), contexte())
-    expect(vue.anomalies).toEqual(['Lot 3 : aucun compte copropriétaire en place au 01/01/2027 (« Provisions T1 2027 »).'])
+    expect(vue.anomalies).toEqual(['Lot 3\u00A0: aucun compte copropriétaire en place au 01/01/2027 («\u00A0Provisions T1 2027\u00A0»).'])
   })
 })
 
 describe('anomalies : écriture bloquée', () => {
   it('lot sans compte : anomalie lisible, ni écriture ni contenu d’avis', () => {
     const vue = vueAvisAppel(donnees({ positions: positions.filter((p) => p.lotId !== 'L3') }), contexte())
-    expect(vue.anomalies).toEqual(['Lot 3 : aucun compte copropriétaire en place au 01/01/2027 (« Provisions T1 2027 »).'])
+    expect(vue.anomalies).toEqual(['Lot 3\u00A0: aucun compte copropriétaire en place au 01/01/2027 («\u00A0Provisions T1 2027\u00A0»).'])
     expect(vue.ecriture).toBeNull()
     expect(vue.contenu).toBeNull()
     expect(vue.blocage).toBe("Appel non écrit : 1 anomalie de répartition à lever d'abord.")
@@ -216,7 +216,7 @@ describe('anomalies : écriture bloquée', () => {
   it('clé inconnue : anomalie lisible, écriture bloquée', () => {
     const inconnue = suivreEcheances([ech({ id: 'A-20270101-009-1', cleId: 'k-disparue', exigibilite: '2027-01-01', libelle: 'Ascenseur T1 2027', montantCentimes: 12_000, nature: 'budget' })])
     const vue = vueAvisAppel(donnees({ echeances: inconnue }), contexte())
-    expect(vue.anomalies).toEqual(['« Ascenseur T1 2027 » : clé de répartition inconnue (k-disparue).'])
+    expect(vue.anomalies).toEqual(['«\u00A0Ascenseur T1 2027\u00A0»\u00A0: clé de répartition inconnue (k-disparue).'])
     expect(vue.ecriture).toBeNull()
     expect(vue.blocage).not.toBeNull()
   })
@@ -224,8 +224,19 @@ describe('anomalies : écriture bloquée', () => {
   it('comptes multiples sur un lot (deux fiches reprises) : anomalie lisible', () => {
     const doublon = [...positions, pos({ id: 'p7', identiteId: 'i4', lotId: 'L1', compteId: 'c3', qualite: 'Indivisaire', part: DEMI, dateEntree: '2019-06-01' })]
     expect(vueAvisAppel(donnees({ positions: doublon }), contexte()).anomalies).toEqual([
-      'Lot 1 : plusieurs comptes pour les droits de propriété au 01/01/2027 (« Provisions T1 2027 ») : une dette = un compte (D2).',
+      'Lot 1\u00A0: plusieurs comptes pour les droits de propriété au 01/01/2027 («\u00A0Provisions T1 2027\u00A0»)\u00A0: une dette = un compte (D2).',
     ])
+  })
+
+  it('mutation le jour d’une exigibilité antérieure à l’art. 6-2 : anomalie lisible, écriture bloquée', () => {
+    const vente = [
+      pos({ id: 'p3', identiteId: 'i3', lotId: 'L2', compteId: 'c2', qualite: 'Copropriétaire', part: UN, dateEntree: '1999-01-01', dateSortie: '2003-01-01' }),
+      pos({ id: 'p4', identiteId: 'i4', lotId: 'L2', compteId: 'c3', qualite: 'Copropriétaire', part: UN, dateEntree: '2003-01-01' }),
+    ]
+    const ancienne = suivreEcheances([ech({ id: 'A-20030101-001-1', cleId: 'k1', exigibilite: '2003-01-01', libelle: 'Provisions T1 2003', montantCentimes: 12_000, nature: 'budget' })])
+    const vue = vueAvisAppel(donnees({ positions: vente, echeances: ancienne }), contexte({ jusquAu: '2003-01-01' }))
+    expect(vue.anomalies).toContain("Lot 2\u00A0: mutation le jour d'une exigibilité antérieure au 01/09/2004 («\u00A0Provisions T1 2003\u00A0»)\u00A0: hors champ.")
+    expect(vue.ecriture).toBeNull()
   })
 
   it('clé 001 saisie à la main sans tous les lots, ou total différent de la base déclarée : anomalies affichées, écriture bloquée (relecture du 19/12/2026)', () => {
@@ -463,14 +474,14 @@ describe('ap-03 — compte qui reçoit les règlements, lu selon le mode de tenu
     const illisible = vue({ resolu: null, erreur: 'Mode de tenue inconnu : « livret ».' })
     expect(nonDesigne(illisible)).toMatchObject({
       gravite: 'bloquant',
-      message: 'Compte qui reçoit les règlements non désigné : mode de tenue inconnu : « livret ».',
+      message: 'Compte qui reçoit les règlements non désigné\u00A0: mode de tenue inconnu : « livret ».',
     })
     expect(illisible.erreur).toBeNull()
     expect(illisible.blocage).toBeNull()
     expect(illisible.ecriture).not.toBeNull()
     expect(ibanDe(illisible, 'c2')).toBeNull()
     const sansCompte = vue(lu('centralisateur_cabinet'))
-    expect(nonDesigne(sansCompte)?.message).toMatch(/aucun compte actif « Sous-compte du compte centralisateur du cabinet »/)
+    expect(nonDesigne(sansCompte)?.message).toMatch(/aucun compte actif «\u00A0Sous-compte du compte centralisateur du cabinet\u00A0»/)
     expect(sansCompte.blocage).toBeNull()
   })
 

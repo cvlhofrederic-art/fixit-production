@@ -462,7 +462,7 @@ export function comparerNombreLots(nombreSaisi: number, lots: readonly { id: str
 
 /** Phrase de l'écart, la même pour l'alerte et pour l'écran « Lots & copropriétaires ». */
 export const phraseEcartNombreLots = (nombreSaisi: number, lotsDeLaListe: number): string =>
-  `Nombre de lots saisi : ${nombreSaisi} ; liste des lots du syndicat : ${lotsDeLaListe}. Tous les lots comptent, caves et parkings compris (L. 1965 art. 1, I, et art. 29-1 A, al. 1 ; J67, R32) : vérifier le nombre saisi.`
+  `Nombre de lots saisi\u00A0: ${nombreSaisi}\u00A0; liste des lots du syndicat\u00A0: ${lotsDeLaListe}. Tous les lots comptent, caves et parkings compris (L. 1965 art. 1, I, et art. 29-1 A, al. 1\u00A0; J67, R32)\u00A0: vérifier le nombre saisi.`
 
 /**
  * J67, R32 — écart avec le nombre saisi, qui reste celui du seuil (comparerNombreLots, phraseEcartNombreLots) ; le seuil

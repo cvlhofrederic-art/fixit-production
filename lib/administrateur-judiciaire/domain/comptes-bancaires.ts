@@ -307,14 +307,14 @@ export function compteEncaissement(mode: ModeComptesLu, comptes: readonly Compte
   const candidats = comptes
     .filter((c) => c.actif !== false && c.nature === natureEncaissement && !tientLeFonds(c))
     .sort((a, b) => a.id.localeCompare(b.id))
-  if (candidats.length === 0) return nonDesigne(`aucun compte actif « ${libelle} », compte qui reçoit les règlements dans le mode « ${libelleMode} »`)
+  if (candidats.length === 0) return nonDesigne(`aucun compte actif «\u00A0${libelle}\u00A0», compte qui reçoit les règlements dans le mode «\u00A0${libelleMode}\u00A0»`)
   const ibans = new Set(candidats.map((c) => normaliserIban(c.iban ?? '')))
-  if (ibans.size > 1) return nonDesigne(`${ibans.size} comptes actifs « ${libelle} » : un seul doit recevoir les règlements`)
+  if (ibans.size > 1) return nonDesigne(`${ibans.size} comptes actifs «\u00A0${libelle}\u00A0»\u00A0: un seul doit recevoir les règlements`)
   const [compte] = candidats
-  if (!compte.iban || !validerIban(compte.iban)) return nonDesigne(`« ${libelle} » sans IBAN valide`)
+  if (!compte.iban || !validerIban(compte.iban)) return nonDesigne(`«\u00A0${libelle}\u00A0» sans IBAN valide`)
   const iban = normaliserIban(compte.iban)
   if (comptes.some((c) => tientLeFonds(c) && normaliserIban(c.iban ?? '') === iban))
-    return nonDesigne(`l'IBAN du compte « ${libelle} » est celui d'un compte qui tient le fonds de travaux`)
+    return nonDesigne(`l'IBAN du compte «\u00A0${libelle}\u00A0» est celui d'un compte qui tient le fonds de travaux`)
   const intitule = compte.intitule?.trim()
   return {
     designe: true,

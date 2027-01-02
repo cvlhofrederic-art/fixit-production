@@ -33,6 +33,7 @@ import {
   enregistrerLot,
   lireAnnulationsPossibles,
   rattacherCoproprietaire,
+  type AnnulationsLues,
   type RattachementAnnulable,
   type SaisieRattachement,
 } from '@/lib/administrateur-judiciaire/db/lots'
@@ -114,6 +115,8 @@ interface Succes {
   desc: string
 }
 
+const AUCUNE_ANNULATION: AnnulationsLues = { possibles: [], motifs: new Map() }
+
 /** Écran du syndicat choisi : lecture de ses tables, alertes, onglets, fenêtres. */
 function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
   const { push } = useToast()
@@ -121,7 +124,7 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
   const lus = useAppelsDeFonds(copro.id, copro.mandatId, (message) => push({ kind: 'warn', title: 'Lots illisibles', desc: message }))
   const [onglet, setOnglet] = useState('lots')
   const [fenetre, setFenetre] = useState<Fenetre>(null)
-  const [annulables, setAnnulables] = useState<readonly RattachementAnnulable[]>([])
+  const [annulations, setAnnulations] = useState(AUCUNE_ANNULATION)
   const lues = lus.donnees
   const donnees: DonneesLots | null = lues
 
@@ -130,8 +133,8 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
     if (!lues) return
     let abandonnee = false
     lireAnnulationsPossibles(copro.id).then(
-      (possibles) => {
-        if (!abandonnee) setAnnulables(possibles)
+      (lues) => {
+        if (!abandonnee) setAnnulations(lues)
       },
       (erreur: unknown) => {
         if (!abandonnee) push({ kind: 'warn', title: 'Lots illisibles', desc: messageErreur(erreur) })
@@ -203,7 +206,7 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
   const lotARattacher = fenetre?.type === 'rattachement' ? lotDe(fenetre.lotId) : null
   const cleOuverte = fenetre?.type === 'cle' ? cleDe(fenetre.id) : null
   const demanderAnnulation = (lotId: string) => {
-    const rattachement = annulables.find((a) => a.lotId === lotId)
+    const rattachement = annulations.possibles.find((a) => a.lotId === lotId)
     if (rattachement) setFenetre({ type: 'annulation', rattachement })
   }
   const fenetreAnnulation = (rattachement: RattachementAnnulable) => {
@@ -279,7 +282,8 @@ function LotsDuSyndicat({ copro }: Readonly<{ copro: CoproprieteVue }>) {
           {onglet === 'lots' && donnees.lots.length > 0 && (
             <OngletLots
               lignes={lignesLots(donnees, AUJOURDHUI_ISO)}
-              annulables={new Set(annulables.map((a) => a.lotId))}
+              annulables={new Set(annulations.possibles.map((a) => a.lotId))}
+              motifs={annulations.motifs}
               onSaisir={() => setFenetre({ type: 'lot', id: null })}
               onCorriger={(id) => setFenetre({ type: 'lot', id })}
               onRattacher={(lotId) => setFenetre({ type: 'rattachement', lotId })}

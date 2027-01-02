@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { entierSaisi } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/LotFormModal'
+import { STYLE_ENCADRE, entierSaisi } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/LotFormModal'
 import { ABSENT_DE_LA_CLE } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/lots-vue'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { Champ, Grille } from '@/components/administrateur-judiciaire/ui/FicheBlocs'
@@ -172,9 +172,15 @@ export function CleFormModal({ cle, verrouillee, codesPris, lotsDuSyndicat, onCl
           {Number.isNaN(total) ? 'Tantièmes illisibles' : `${saisis.length} lot${saisis.length > 1 ? 's' : ''}, ${formatNombre(total)} tantièmes`}
         </p>
         {absents.length > 0 && saisis.length > 0 && (
-          <Alert kind="warn" icon="alert" title={`${phraseLotsAbsentsDeLaCle(code.trim(), absents)} Un appel sur cette clé est refusé tant qu’un lot du syndicat en est absent.`} />
+          <div style={STYLE_ENCADRE}>
+            <Alert kind="warn" icon="alert" title={`${phraseLotsAbsentsDeLaCle(code.trim(), absents)} Un appel sur cette clé est refusé tant qu’un lot du syndicat en est absent.`} />
+          </div>
         )}
-        {ecartAvecLaBase && <Alert kind="warn" icon="alert" title={'Total différent de la base déclarée\u00A0: un appel sur cette clé est refusé tant que l’écart n’est pas levé.'} />}
+        {ecartAvecLaBase && (
+          <div style={STYLE_ENCADRE}>
+            <Alert kind="warn" icon="alert" title={'Total différent de la base déclarée\u00A0: un appel sur cette clé est refusé tant que l’écart n’est pas levé.'} />
+          </div>
+        )}
       </ModalBody>
       <ModalFooter>
         <button type="button" className="btn ghost" onClick={onClose}>

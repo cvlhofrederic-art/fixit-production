@@ -1586,7 +1586,7 @@ const intituleEnregistre = (compte: CompteEncaissement): string =>
  * pour les virements qu'elle reçoit reste à confirmer).
  */
 function anomaliesDuCompteDEncaissement(compte: CompteEncaissement, parCompte: ContenuAvisCompte[]): AnomalieAvis[] {
-  if (!compte.designe) return [anomalie('compte_encaissement_non_designe', 'bloquant', `Compte qui reçoit les règlements non désigné : ${compte.motif}.`)]
+  if (!compte.designe) return [anomalie('compte_encaissement_non_designe', 'bloquant', `Compte qui reçoit les règlements non désigné\u00A0: ${compte.motif}.`)]
   if (compte.auNomDuSyndicat || !parCompte.some(donneUnVirement)) return []
   return [
     anomalie(

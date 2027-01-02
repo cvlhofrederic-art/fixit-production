@@ -279,6 +279,9 @@ position, sur le compte que la personne tient déjà seule dans le syndicat ou s
   jamais redonnée.
 - **Une transaction** relit toutes les tables, puis refuse ou retire. Le rattachement est désigné par sa position : un
   second onglet est refusé. L'écran ne propose l'action que si la même lecture l'accepte (`lireAnnulationsPossibles`).
+- **Motif affiché** (décision du 28/12/2026) : quand l'annulation n'est plus possible, la ligne du lot dit pourquoi, à la
+  place du bouton, sous « Annulation impossible » : le motif est celui de la même lecture. Rien pour une position non
+  marquée : l'action n'y a jamais été proposée.
 
 Refus dès qu'une donnée a pu s'appuyer sur la position ou sur son compte. Ce qui les référence dans la base locale :
 

@@ -187,13 +187,13 @@ function texteAnomalie(a: AnomalieAppel, d: DonneesAppels, echeances: readonly E
   const lot = libelleLot(nomLot(d.lots, a.lotId))
   switch (a.code) {
     case 'cle_inconnue':
-      return `« ${libelle} » : clé de répartition inconnue (${echeance?.cleId ?? '—'}).`
+      return `«\u00A0${libelle}\u00A0»\u00A0: clé de répartition inconnue (${echeance?.cleId ?? '—'}).`
     case 'lot_sans_compte':
-      return `${lot} : aucun compte copropriétaire en place au ${date} (« ${libelle} »).`
+      return `${lot}\u00A0: aucun compte copropriétaire en place au ${date} («\u00A0${libelle}\u00A0»).`
     case 'comptes_multiples':
-      return `${lot} : plusieurs comptes pour les droits de propriété au ${date} (« ${libelle} ») : une dette = un compte (D2).`
+      return `${lot}\u00A0: plusieurs comptes pour les droits de propriété au ${date} («\u00A0${libelle}\u00A0»)\u00A0: une dette = un compte (D2).`
     case 'mutation_avant_art_6_2':
-      return `${lot} : mutation le jour d'une exigibilité antérieure au 01/09/2004 (« ${libelle} ») : hors champ.`
+      return `${lot}\u00A0: mutation le jour d'une exigibilité antérieure au 01/09/2004 («\u00A0${libelle}\u00A0»)\u00A0: hors champ.`
   }
 }
 

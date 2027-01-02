@@ -612,11 +612,11 @@ describe('J67, R32 — nombre de lots : tous les lots, caves et parkings compris
     const a = alerteMandataireAdHoc(entree({ nombreLots: 180, lots: lots(205), exercices: sommes }), DATE)
     expect(a.impayes).toMatchObject({ seuilPourcent: 25, etat: 'non_atteint' })
     expect(a.lotsDeLaListe).toBe(205)
-    expect(a.ecartLots).toMatch(/Nombre de lots saisi : 180 ; liste des lots du syndicat : 205/)
-    expect(a.ecartLots).toMatch(/caves et parkings compris \(L\. 1965 art\. 1, I, et art\. 29-1 A, al\. 1 ; J67, R32\)/)
+    expect(a.ecartLots).toMatch(/Nombre de lots saisi\u00A0: 180\u00A0; liste des lots du syndicat\u00A0: 205/)
+    expect(a.ecartLots).toMatch(/caves et parkings compris \(L\. 1965 art\. 1, I, et art\. 29-1 A, al\. 1\u00A0; J67, R32\)/)
     expect(a.ecartLots).toMatch(/Avec la liste, le seuil serait de 15 % \(plus de 200 lots\)/)
     const memeSeuil = alerteMandataireAdHoc(entree({ nombreLots: 38, lots: lots(40) }), DATE).ecartLots
-    expect(memeSeuil).toMatch(/saisi : 38 ; liste des lots du syndicat : 40/)
+    expect(memeSeuil).toMatch(/saisi\u00A0: 38\u00A0; liste des lots du syndicat\u00A0: 40/)
     expect(memeSeuil).not.toMatch(/seuil serait/)
   })
 

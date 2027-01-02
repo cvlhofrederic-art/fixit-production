@@ -119,24 +119,24 @@ describe('ap-03 — aucun compte désigné : le motif, sans repli', () => {
   it('jamais de repli sur une autre nature : Caisse des dépôts absente, compte courant présent', () => {
     const motif = motifDe(compteEncaissement(mode('caisse_depots'), [courant, sousCompte]))
     expect(motif).toBe(
-      `aucun compte actif « ${NATURES_COMPTE_BANCAIRE.caisse_depots.libelle} », compte qui reçoit les règlements dans le mode « ${MODES_TENUE_COMPTES.caisse_depots.libelle} »`,
+      `aucun compte actif «\u00A0${NATURES_COMPTE_BANCAIRE.caisse_depots.libelle}\u00A0», compte qui reçoit les règlements dans le mode «\u00A0${MODES_TENUE_COMPTES.caisse_depots.libelle}\u00A0»`,
     )
   })
 
   it('un compte clôturé ne compte pas ; un compte sans nature non plus', () => {
-    expect(motifDe(compteEncaissement(mode('compte_separe_syndicat'), [{ ...courant, actif: false }]))).toMatch(/^aucun compte actif « Compte courant au nom du syndicat »/)
+    expect(motifDe(compteEncaissement(mode('compte_separe_syndicat'), [{ ...courant, actif: false }]))).toMatch(/^aucun compte actif «\u00A0Compte courant au nom du syndicat\u00A0»/)
     expect(motifDe(compteEncaissement(mode('compte_separe_syndicat'), [{ id: 'b-x', iban: IBAN_COURANT }]))).toMatch(/^aucun compte actif/)
   })
 
   it('compte du mode sans IBAN, ou à l’IBAN invalide', () => {
     const sans = motifDe(compteEncaissement(mode('caisse_depots'), [{ ...cdc, iban: null }]))
-    expect(sans).toBe(`« ${NATURES_COMPTE_BANCAIRE.caisse_depots.libelle} » sans IBAN valide`)
+    expect(sans).toBe(`«\u00A0${NATURES_COMPTE_BANCAIRE.caisse_depots.libelle}\u00A0» sans IBAN valide`)
     expect(motifDe(compteEncaissement(mode('caisse_depots'), [{ ...cdc, iban: 'FR76 3000 6000 0112 3456 7890 188' }]))).toBe(sans)
   })
 
   it('plusieurs comptes actifs de la nature du mode, d’IBAN différents ou sans IBAN : ambigu', () => {
     const second = { ...courant, id: 'b-courant-2', iban: IBAN_AUTRE }
-    const attendu = `2 comptes actifs « ${NATURES_COMPTE_BANCAIRE.courant.libelle} » : un seul doit recevoir les règlements`
+    const attendu = `2 comptes actifs «\u00A0${NATURES_COMPTE_BANCAIRE.courant.libelle}\u00A0»\u00A0: un seul doit recevoir les règlements`
     expect(motifDe(compteEncaissement(mode('compte_separe_syndicat'), [courant, second]))).toBe(attendu)
     expect(motifDe(compteEncaissement(mode('compte_separe_syndicat'), [courant, { ...second, iban: null }]))).toBe(attendu)
     // Le nombre compte les IBAN distincts : deux fiches d'un même IBAN sont un seul compte.
@@ -149,7 +149,7 @@ describe('ap-03 — aucun compte désigné : le motif, sans repli', () => {
   })
 
   it('IBAN du compte du mode identique à celui d’un compte qui tient le fonds de travaux, même clôturé : refusé', () => {
-    const attendu = `l'IBAN du compte « ${NATURES_COMPTE_BANCAIRE.caisse_depots.libelle} » est celui d'un compte qui tient le fonds de travaux`
+    const attendu = `l'IBAN du compte «\u00A0${NATURES_COMPTE_BANCAIRE.caisse_depots.libelle}\u00A0» est celui d'un compte qui tient le fonds de travaux`
     const memeIban = (c: CompteCandidatEncaissement) => motifDe(compteEncaissement(mode('caisse_depots'), [cdc, { ...c, iban: IBAN_CDC }]))
     expect(memeIban(fonds)).toBe(attendu)
     expect(memeIban({ ...fonds, actif: false })).toBe(attendu)

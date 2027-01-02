@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { STYLE_ENCADRE } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/LotFormModal'
 import { Alert } from '@/components/administrateur-judiciaire/ui/Alert'
 import { Field, FieldRow } from '@/components/administrateur-judiciaire/ui/Field'
 import { Icon } from '@/components/administrateur-judiciaire/ui/Icon'
@@ -158,12 +159,20 @@ export function RattachementModal({ coproprieteId, lot, onClose, onErreur, onRat
             <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>
               {'Un rattachement ne se corrige pas\u00A0: vérifier la personne et la date avant d’enregistrer. Fait par erreur, il s’annule sur la ligne du lot, tant que rien ne s’appuie sur lui ni sur son compte (appel écrit, encaissement, relance, courrier).'}
             </p>
-            {annonceCourante?.refus && <Alert kind="rust" icon="alert" title={annonceCourante.refus} />}
+            {annonceCourante?.refus && (
+              <div style={STYLE_ENCADRE}>
+                <Alert kind="rust" icon="alert" title={annonceCourante.refus} />
+              </div>
+            )}
             {compteAnnonce?.existant && (
-              <Alert kind="info" icon="info" title={`Cette personne tient déjà le compte ${compteAnnonce.existant.serie} dans ce syndicat\u00A0: la position prend ce compte.`} />
+              <div style={STYLE_ENCADRE}>
+                <Alert kind="info" icon="info" title={`Cette personne tient déjà le compte ${compteAnnonce.existant.serie} dans ce syndicat\u00A0: la position prend ce compte.`} />
+              </div>
             )}
             {compteAnnonce && !compteAnnonce.existant && (
-              <Alert kind="info" icon="info" title={`Un compte copropriétaire sera créé dans ce syndicat, série ${compteAnnonce.serie ?? ''}.`} />
+              <div style={STYLE_ENCADRE}>
+                <Alert kind="info" icon="info" title={`Un compte copropriétaire sera créé dans ce syndicat, série ${compteAnnonce.serie ?? ''}.`} />
+              </div>
             )}
           </>
         )}

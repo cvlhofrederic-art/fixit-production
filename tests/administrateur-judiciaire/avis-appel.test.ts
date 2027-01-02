@@ -503,7 +503,7 @@ describe('ap-03 — compte qui reçoit les règlements, lu selon le mode de tenu
     expect(contenu.anomalies).toContainEqual({
       code: 'compte_encaissement_non_designe',
       gravite: 'bloquant',
-      message: `Compte qui reçoit les règlements non désigné : ${SANS_COMPTE.designe ? '' : SANS_COMPTE.motif}.`,
+      message: `Compte qui reçoit les règlements non désigné\u00A0: ${SANS_COMPTE.designe ? '' : SANS_COMPTE.motif}.`,
       fondement: null,
     })
     expect(lotDe(contenu).echeances).toEqual([])

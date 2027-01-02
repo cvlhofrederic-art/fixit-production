@@ -2,6 +2,7 @@ import './fuseau-paris'
 import 'fake-indexeddb/auto'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CleFormModal } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/CleFormModal'
 import { LotFormModal } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/LotFormModal'
 import { OngletLots } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/OngletLots'
 import type { LigneLot } from '@/components/administrateur-judiciaire/modules/patrimoine/lots/lots-vue'
@@ -20,6 +21,8 @@ import { feuillesALargeur, retirerFeuilles } from './regles-a-largeur'
  * Puis les défauts d'aspect du point Q37 (décision du 22/12/2026) : tableau d'un lot sans copropriétaire qui défilait de
  * 11 px à 1 024 px, aide « Facultatif. » collée à l'encadré de la clé 001. En-têtes des onglets :
  * correctifs-entetes-affichage.test.tsx.
+ * Puis les points 1109-8 et 1110-7 (décision du 28/12/2026) : encadrés de la fenêtre d'une clé collés à la ligne du total,
+ * motif d'un rattachement qui ne s'annule plus, sur la ligne du lot.
  * Feuilles du module chargées à une largeur donnée ; jsdom ne calcule pas la mise en page, mesurée dans Chrome par l'outil
  * de capture de la PR (débordement nul à 375 et 320 px).
  */
@@ -69,8 +72,8 @@ function racine(): HTMLElement {
   return noeud
 }
 
-function rendreOnglet(annulables: ReadonlySet<string> = new Set()): HTMLElement[] {
-  render(<OngletLots lignes={LIGNES} annulables={annulables} onSaisir={vi.fn()} onCorriger={vi.fn()} onRattacher={vi.fn()} onAnnuler={vi.fn()} />, { container: racine() })
+function rendreOnglet(annulables: ReadonlySet<string> = new Set(), motifs: ReadonlyMap<string, string> = new Map()): HTMLElement[] {
+  render(<OngletLots lignes={LIGNES} annulables={annulables} motifs={motifs} onSaisir={vi.fn()} onCorriger={vi.fn()} onRattacher={vi.fn()} onAnnuler={vi.fn()} />, { container: racine() })
   return within(screen.getByRole('table', { name: 'Lots' })).getAllByRole('row').slice(1)
 }
 
@@ -144,6 +147,35 @@ describe('fiche d’un lot sans copropriétaire : boutons de la cellule « Actio
   })
 })
 
+describe('rattachement qui ne s’annule plus : le motif sur la ligne du lot (décision du 28/12/2026, point 1110-7)', () => {
+  const MOTIF = 'Un appel déjà écrit, exigible le 01/01/2027, porte sur ce lot.'
+  const MOTIFS = new Map([
+    ['L1', MOTIF],
+    ['L3', MOTIF],
+  ])
+
+  it('à la place du bouton : « Annulation impossible » puis le motif, sous « Corriger »', () => {
+    const [tenu] = rendreOnglet(new Set(), MOTIFS)
+    const actions = cellule(tenu, 'Actions')
+    expect(within(actions).getAllByRole('button').map((b) => b.textContent)).toEqual(['Corriger'])
+    const motif = within(actions).getByText(MOTIF)
+    expect(motif.textContent).toBe(MOTIF)
+    expect(motif.previousElementSibling?.textContent).toBe('Annulation impossible')
+    expect(actions.textContent).toBe(`CorrigerAnnulation impossible${MOTIF}`)
+  })
+
+  it('pas de motif : ni titre ni texte', () => {
+    const [tenu] = rendreOnglet()
+    expect(cellule(tenu, 'Actions').textContent).toBe('Corriger')
+  })
+
+  it('un bouton possible l’emporte : annulation proposée, ou lot sans copropriétaire', () => {
+    const [tenu, sansCoproprietaire] = rendreOnglet(new Set(['L1']), MOTIFS)
+    expect(cellule(tenu, 'Actions').textContent).toBe('CorrigerAnnuler le rattachement')
+    expect(cellule(sansCoproprietaire, 'Actions').textContent).toBe('CorrigerRattacher un copropriétaire')
+  })
+})
+
 describe('défauts d’aspect du point Q37 (décision du 22/12/2026)', () => {
   /** Marge droite écrite sur l'élément ; vide : celle du tableau (22 px). */
   const margeDroite = (element: HTMLElement): string => element.style.paddingRight
@@ -166,6 +198,26 @@ describe('défauts d’aspect du point Q37 (décision du 22/12/2026)', () => {
       container: racine(),
     })
     expect((screen.getByText('La clé 001 n’est pas modifiée').closest('.alert')?.parentElement as HTMLElement).style.marginTop).toBe('14px')
+  })
+})
+
+describe('fenêtre d’une clé : encadrés écartés de la ligne du total (décision du 28/12/2026, point 1109-8)', () => {
+  it('lot absent de la clé 001 et total différent de la base : 14 px au-dessus de chaque encadré, comme dans la fenêtre d’un lot', () => {
+    const lot = (id: string, numero: string) => ({ id, coproprieteId: 'C1', numero, tantiemes: { numerateur: 500, denominateur: 1000 } })
+    render(
+      <CleFormModal
+        cle={{ id: 'K1', code: '001', libelle: 'Charges communes générales', lots: [{ lotId: 'L1', tantiemes: 500 }], baseDeclaree: 1000 } as never}
+        verrouillee={false}
+        codesPris={['001']}
+        lotsDuSyndicat={[lot('L1', '1'), lot('L2', '2')] as never}
+        onClose={vi.fn()}
+        onEnregistrer={vi.fn(async () => true)}
+      />,
+      { container: racine() },
+    )
+    const encadres = Array.from(document.querySelectorAll('.alert'))
+    expect(encadres).toHaveLength(2)
+    expect(encadres.map((e) => (e.parentElement as HTMLElement).style.marginTop)).toEqual(['14px', '14px'])
   })
 })
 

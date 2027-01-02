@@ -48,6 +48,8 @@ const REFUS_LOT_TENU = 'Ce lot a déjà un copropriétaire en place à cette dat
 const REFUS_DATE = 'Date d’entrée postérieure à ce jour (18/12/2026) : un copropriétaire à venir ne se rattache pas encore ici. Vérifier la date saisie.'
 const PHRASE_CORRECTION =
   'Un rattachement ne se corrige pas : vérifier la personne et la date avant d’enregistrer. Fait par erreur, il s’annule sur la ligne du lot, tant que rien ne s’appuie sur lui ni sur son compte (appel écrit, encaissement, relance, courrier).'
+/** Marge écrite au-dessus de l'encadré qui porte ce texte (décision du 28/12/2026, point 1109-8). */
+const margeAuDessus = (texte: string | RegExp): string | undefined => (dialogue().getByText(texte).closest('.alert')?.parentElement as HTMLElement | null)?.style.marginTop
 const PHRASE_GRILLE = 'Tantièmes de chaque lot dans la clé. Un lot laissé vide n’est pas dans la clé.'
 
 /** Classes d'un indicateur : sa couleur (accent-gold, accent-amber, accent-rust, accent-sage). */
@@ -399,6 +401,7 @@ describe('rattacher un copropriétaire', () => {
     fireEvent.change(dialogue().getByLabelText(/^Personne enregistrée/), { target: { value: 'i3' } })
     await patienter()
     expect(await dialogue().findByText('Un compte copropriétaire sera créé dans ce syndicat, série 00003.')).toBeTruthy()
+    expect(margeAuDessus('Un compte copropriétaire sera créé dans ce syndicat, série 00003.')).toBe('14px')
     saisir(/^Date d’entrée/, '2026-12-01')
     await cliquerEtAttendre('Rattacher')
     expect(dernierToast()).toMatchObject({ kind: 'success', title: 'Copropriétaire rattaché', desc: 'Personne 3, lot 3, à compter du 01/12/2026\u00A0; compte 00003 créé.' })
@@ -415,6 +418,7 @@ describe('rattacher un copropriétaire', () => {
     fireEvent.change(dialogue().getByLabelText(/^Personne enregistrée/), { target: { value: 'i1' } })
     await patienter()
     expect(await dialogue().findByText('Cette personne tient déjà le compte 00001 dans ce syndicat : la position prend ce compte.')).toBeTruthy()
+    expect(margeAuDessus(/^Cette personne tient déjà le compte/)).toBe('14px')
     saisir(/^Date d’entrée/, '2026-12-01')
     await cliquerEtAttendre('Rattacher')
     expect(dernierToast()).toMatchObject({ kind: 'success', desc: 'Personne 1, lot 3, à compter du 01/12/2026\u00A0; compte 00001 repris.' })
@@ -475,6 +479,7 @@ describe('rattacher un copropriétaire', () => {
     fireEvent.change(dialogue().getByLabelText(/^Personne enregistrée/), { target: { value: 'i1' } })
     await patienter()
     expect(dialogue().getByText(/^Une ancienne fiche de ce lot n’est pas encore reprise/)).toBeTruthy()
+    expect(margeAuDessus(/^Une ancienne fiche de ce lot n’est pas encore reprise/)).toBe('14px')
     expect((dialogue().getByRole('button', { name: 'Rattacher' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
@@ -692,20 +697,22 @@ describe('annuler un rattachement', () => {
     expect(dernierToast()).toMatchObject({ kind: 'warn', title: 'Annulation impossible', desc: 'Un encaissement porte déjà sur le compte 00003.' })
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(screen.queryByRole('button', { name: ANNULER_LOT_3 })).toBeNull())
+    expect(texteDe(lignesDuTableau('Lots')[2])).toContain('Annulation impossibleUn encaissement porte déjà sur le compte 00003.')
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Corriger le lot 3' }))
     expect(await compter()).toEqual(avant)
   })
 
-  it('après un appel écrit sur le lot : l’action n’est pas proposée', async () => {
+  it('après un appel écrit sur le lot : l’action n’est pas proposée, la ligne dit pourquoi ; rien pour un copropriétaire venu d’ailleurs', async () => {
     await installerBase({ titulaires: ['1', '2'] })
     await personne('3')
     await rattacher('3', 'L3')
     await ecrireUnAppel()
     await rendreEcran()
-    await patienter()
-    await patienter()
+    await waitFor(() => expect(texteDe(lignesDuTableau('Lots')[2])).toContain('Annulation impossibleUn appel déjà écrit, exigible le 01/01/2027, porte sur ce lot.'))
     expect(texteDe(lignesDuTableau('Lots')[2])).toContain('Personne 3 — Copropriétaire 1/1')
     expect(screen.queryByRole('button', { name: ANNULER_LOT_3 })).toBeNull()
+    // Lots 1 et 2 : positions posées hors de cet écran, l'annulation n'y a jamais été proposée.
+    for (const rangee of lignesDuTableau('Lots').slice(0, 2)) expect(texteDe(rangee)).not.toContain('Annulation impossible')
   })
 })
 
