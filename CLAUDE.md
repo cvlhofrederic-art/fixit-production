@@ -4,7 +4,7 @@
 Plateforme de mise en relation artisans/clients (B2C + B2B) et logiciels métier : Syndic v54, Administrateur
 judiciaire, portail copropriétaire. Production : https://vitfix.io, servie par un Worker Cloudflare (OpenNext).
 Stack : Next.js 16.4 (App Router) · React 19.2 · TS 5 · Tailwind 4 · Zod 4 · Supabase (SSR + Realtime + Storage) ·
-`@opennextjs/cloudflare` 1.20 · wrangler 4.149. IA : Claude Sonnet 5.5 (Syndic, Administrateur judiciaire,
+`@opennextjs/cloudflare` 1.20 · wrangler 4.160. IA : Claude Sonnet 5.5 (Syndic, Administrateur judiciaire,
 Copropriétaire) et Groq (artisan / BTP) — voir `.claude/rules/ai-agents.md`.
 Mobile : Capacitor 8.5, appli Vitfix Pro (`io.vitfix.pro`) qui affiche l'espace mobile du site (`server.url`, voir
 `MOBILE_GUIDE.md`). Observabilité : Sentry 10 · Langfuse 3.
@@ -32,7 +32,7 @@ Lire le fichier concerné AVANT toute modification de son domaine. Non optionnel
 - Dev : `npm run dev` — sans `.env.local`, exporter `CI=1` (`lib/env.ts` tolère alors l'absence des variables serveur ;
   les variables publiques sont dans `wrangler.toml` `[vars]`).
 - Build local : `npm run build` · Build prod (pipeline réel) : `npm run build:cloudflare` (OpenNext).
-- Lint : `npm run lint` (`--max-warnings` = compte exact d'avertissements, 1112 le 30/11/2026 : 0 erreur, aucun
+- Lint : `npm run lint` (`--max-warnings` = compte exact d'avertissements, 1007 le 29/12/2026 : 0 erreur, aucun
   nouvel avertissement). Le plafond se baisse quand on en corrige, et ne se relève que si une montée d'outillage
   révèle de l'existant.
 - Type check : `npx tsc --noEmit` (`NODE_OPTIONS=--max-old-space-size=8192` sur une machine à 8 Go ; le contrôle de
@@ -88,6 +88,15 @@ Lire le fichier concerné AVANT toute modification de son domaine. Non optionnel
   layout minimal à côté de la page, à supprimer. Sur OpenNext, une réécriture ou redirection `:path*` avec un
   paramètre vide n'est pas compilée : une règle exacte précède la règle `:path*` pour tout préfixe qui a une page racine.
 - `app/(commun)/pro/` → dashboard partagé artisan + pro_societe (BTP) — séparation par `orgRole`
+- `components/dashboard/final/` → design final de l'espace société BTP (26/12/2026) : un second écran par module,
+  affiché par défaut à toutes les sociétés depuis le 27/12/2026 ; seul le design Rétro reste au choix dans Mon profil
+  (`lib/design-pro/preference.ts`), avec les écrans d'avant, que des commentaires du code appellent « l'écran actuel ».
+  Un module absent de `final/ecrans.ts` garde son écran d'avant. Données, droits et calculs passent par les mêmes hooks
+  que l'écran d'avant (`hooks/dashboard/`, `lib/btp/`) : une correction de logique s'y fait une fois pour les deux ; une
+  correction d'affichage se regarde dans les deux, en portugais et en français. La feuille
+  `app/(commun)/pro/dashboard/vitfix-pro.css`, isolée sous `.vfx`, est celle de la maquette : elle ne se modifie pas et
+  ne se complète pas. Pièces communes dans `final/commun/` ; `page.tsx` charge ces écrans avec `ssr: false`, leur code
+  reste hors du Worker (garde `tests/pro-dashboard/ecrans-finaux-hors-serveur.test.ts`).
 - `app/(commun)/{client,artisan}/` → landings pubs
 - `app/(commun)/coproprietaire/dashboard` → portail copropriétaire (actif depuis le 17/10/2026) : huit écrans (le super admin y a en plus un lien vers Vitfix Signal)
   `components/coproprietaire-dashboard/ecrans/`, données réelles du syndic via `GET /api/coproprietaire/espace`

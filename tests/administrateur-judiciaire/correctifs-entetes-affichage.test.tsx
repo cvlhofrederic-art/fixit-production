@@ -64,6 +64,10 @@ const ATTENDUS: readonly [string, string | null][] = [
   ['modules/mandat/TableauDeBordModule.tsx', 'Échéances prioritaires'],
   // Titre calculé (« Rapprochement au JJ/MM/AAAA » ou « Rapprochement bancaire ») : relevé par son sous-titre, test ci-dessous.
   ['modules/finances/tresorerie/RapprochementPanel.tsx', null],
+  // Décision du 22/12/2026, écran « Lots & copropriétaires », point Q37 : « Saisir un lot » et « Saisir une clé » coupés sur
+  // trois lignes à 375 et 320 px.
+  ['modules/patrimoine/lots/OngletLots.tsx', 'Lots'],
+  ['modules/patrimoine/lots/OngletCles.tsx', 'Clés de répartition'],
 ]
 
 describe('en-têtes coincés : le contenu de droite passe sous le titre (ct-01, ct-07)', () => {

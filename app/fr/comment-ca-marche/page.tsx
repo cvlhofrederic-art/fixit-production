@@ -3,7 +3,7 @@ import Link from 'next/link'
 
 export const metadata: Metadata = {
   title: 'Comment ça marche ? Trouvez un artisan vérifié à Marseille',
-  description: 'Découvrez comment Vitfix fonctionne : recherchez un artisan qualifié à Marseille et en PACA, comparez les avis, réservez en ligne. Devis gratuit, sans engagement, réponse rapide.',
+  description: 'Comment fonctionne Vitfix : trouvez un artisan qualifié à Marseille et en PACA, comparez les profils, réservez en ligne. Devis gratuit, sans engagement.',
   openGraph: {
     title: 'Comment ça marche ? Artisans vérifiés à Marseille : Vitfix',
     description: 'Cherchez, comparez et réservez un artisan vérifié à Marseille et dans toute la PACA. Devis gratuit, sans engagement.',
@@ -38,7 +38,7 @@ const steps = [
     number: '02',
     icon: '⭐',
     title: 'Comparez les artisans',
-    description: 'Consultez les profils vérifiés, les avis clients authentifiés et les tarifs. Chaque artisan Vitfix possède une assurance RC Pro et une identité vérifiée par notre équipe.',
+    description: 'Consultez les profils vérifiés et les tarifs. Chaque artisan Vitfix possède une assurance RC Pro et une identité vérifiée par notre équipe.',
   },
   {
     number: '03',

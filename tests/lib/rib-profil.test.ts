@@ -29,21 +29,36 @@ describe('chargerRibProfil', () => {
       ],
     }))
     vi.stubGlobal('fetch', fetchMock)
-    expect(await chargerRibProfil()).toEqual({ iban: 'FR76 3000 4000 0312 3456 7890 143', bic: 'BNPAFRPP' })
+    expect(await chargerRibProfil('facture')).toEqual({ iban: 'FR76 3000 4000 0312 3456 7890 143', bic: 'BNPAFRPP' })
     expect(fetchMock).toHaveBeenCalledWith('/api/artisan-payment-info', expect.objectContaining({ headers: { Authorization: 'Bearer jeton' } }))
+  })
+
+  // 26/12/2026 : les cases « Afficher sur les devis » et « Afficher sur les factures » de Mon profil étaient enregistrées,
+  // mais aucun document ne les lisait : l'IBAN s'imprimait partout.
+  it.each([
+    [{ paiement_mention_devis: false, paiement_mention_facture: true }, false, true],
+    [{ paiement_mention_devis: true, paiement_mention_facture: false }, true, false],
+    [{ paiement_mention_devis: false, paiement_mention_facture: false }, false, false],
+    [{ paiement_mention_devis: null }, true, true],
+    [{}, true, true],
+  ])('cases de Mon profil %o : sur un devis %s, sur une facture %s', async (cases, surDevis, surFacture) => {
+    const rib = { iban: 'FR76 EXEMPLE', bic: 'BICEXEMPLE' }
+    vi.stubGlobal('fetch', vi.fn(async () => reponse({ paiement_modes: [{ type: 'virement', actif: true, ...rib }], ...cases })))
+    expect(await chargerRibProfil('devis')).toEqual(surDevis ? rib : null)
+    expect(await chargerRibProfil('facture')).toEqual(surFacture ? rib : null)
   })
 
   it('aucun virement, réponse en erreur, session absente ou réseau coupé : null', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reponse({ paiement_modes: [{ type: 'cheque' }] })))
-    expect(await chargerRibProfil()).toBeNull()
+    expect(await chargerRibProfil('facture')).toBeNull()
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reponse({}, false)))
-    expect(await chargerRibProfil()).toBeNull()
+    expect(await chargerRibProfil('facture')).toBeNull()
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('hors ligne')))
-    expect(await chargerRibProfil()).toBeNull()
+    expect(await chargerRibProfil('facture')).toBeNull()
     getSession.mockResolvedValue({ data: { session: null } })
     const sansSession = vi.fn()
     vi.stubGlobal('fetch', sansSession)
-    expect(await chargerRibProfil()).toBeNull()
+    expect(await chargerRibProfil('facture')).toBeNull()
     expect(sansSession).not.toHaveBeenCalled()
   })
 
@@ -54,7 +69,7 @@ describe('chargerRibProfil', () => {
       getSession.mockReturnValue(new Promise(() => {}))
       const fetchMock = vi.fn()
       vi.stubGlobal('fetch', fetchMock)
-      const lecture = chargerRibProfil(300)
+      const lecture = chargerRibProfil('facture', 300)
       await vi.advanceTimersByTimeAsync(300)
       expect(await lecture).toBeNull()
       expect(fetchMock).not.toHaveBeenCalled()
@@ -62,7 +77,7 @@ describe('chargerRibProfil', () => {
       // Session lente mais dans le délai : le RIB est lu.
       getSession.mockReturnValue(new Promise((resolve) => setTimeout(() => resolve({ data: { session: { access_token: 'jeton' } } }), 200)))
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reponse({ paiement_modes: [{ type: 'virement', iban: 'FR76 OK', bic: 'BIC' }] })))
-      const seconde = chargerRibProfil(300)
+      const seconde = chargerRibProfil('facture', 300)
       await vi.advanceTimersByTimeAsync(200)
       expect(await seconde).toEqual({ iban: 'FR76 OK', bic: 'BIC' })
     } finally {

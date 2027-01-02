@@ -9,7 +9,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, LEMBRETE_OBRAS_PT, LIMITE_CERTIFICADO_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
+import {
+  AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, LEMBRETE_OBRAS_COM_TAXA_PT, LEMBRETE_OBRAS_PT, LIMITE_CERTIFICADO_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT,
+} from '@/lib/droit-travaux-pt'
 import { buildLeaSystemPromptFR } from '@/lib/syndic/prompts/lea/system-prompt-fr'
 import { buildLeaSystemPromptPT } from '@/lib/syndic/prompts/lea/system-prompt-pt'
 import { buildMaxSystemPromptFR, type MaxPromptContext } from '@/lib/syndic/prompts/max/system-prompt-fr'
@@ -17,7 +19,7 @@ import { buildMaxSystemPromptPT } from '@/lib/syndic/prompts/max/system-prompt-p
 import { REGRAS_FALSAS_OBRAS_PT, regrasFalsasEm } from '../helpers/regras-falsas-obras-pt'
 
 /** Code des outils : routes, bibliothèques et écrans, sans les données ni le référencement des pages publiques. */
-const DOSSIERS = ['app/api', 'components', 'lib']
+const DOSSIERS = ['app/api', 'components', 'hooks', 'lib']
 const PAGES_PUBLIQUES = /^lib\/(?:data|seo)\//
 
 const fichiers = DOSSIERS.flatMap(dossier =>
@@ -32,7 +34,7 @@ describe('règles fausses retirées', () => {
   })
 
   it('aucune dans les textes communs', () => {
-    expect(regrasFalsasEm([IVA_OBRAS_PT, AUTOLIQUIDACAO_IVA_PT, TITULO_EMPREITEIRO_PT, LEMBRETE_OBRAS_PT].join('\n'))).toEqual([])
+    expect(regrasFalsasEm([IVA_OBRAS_PT, AUTOLIQUIDACAO_IVA_PT, TITULO_EMPREITEIRO_PT, LEMBRETE_OBRAS_COM_TAXA_PT].join('\n'))).toEqual([])
   })
 
   it.each(REGRAS_FALSAS_OBRAS_PT.flatMap(([nom, , frases]) => frases.map(frase => [nom, frase])))('garde, %s : reconnaît « %s »', (nom, frase) => {
@@ -124,7 +126,7 @@ describe('autoliquidação et titre de l’entrepreneur', () => {
   })
 })
 
-// Rappel posé après la question (assistant comptable) : une règle inversée, un seuil faux ou une ligne perdue doit se voir ici.
+// Rappel posé avant la question (assistant comptable) : une règle inversée, un seuil faux ou une ligne perdue doit se voir ici.
 describe('rappel court des règles', () => {
   const linhas = LEMBRETE_OBRAS_PT.split('\n')
 
@@ -145,6 +147,16 @@ describe('rappel court des règles', () => {
       '  · empresa (hotel, loja, escritório, empreiteiro geral), com ou sem subempreitada: com o título, a autoliquidação é obrigatória, não é uma opção; sem o título, a fatura leva IVA;',
       '  · cliente isento de IVA (clínica, escola privada): a fatura leva IVA até 31 de dezembro de 2026; depois, autoliquidação como para uma empresa;',
       '  · particular: a fatura leva IVA, nunca autoliquidação.]',
+    ])
+  })
+
+  it('avec le taux (agents du logiciel BTP) : même rappel, le taux avec le cas du particulier', () => {
+    expect(LEMBRETE_OBRAS_COM_TAXA_PT.split('\n')).toEqual([
+      ...linhas.slice(0, -1),
+      '  · particular: a fatura leva IVA, nunca autoliquidação. Taxa para um particular ou um condomínio de habitação:',
+      '    – remodelação, reparação ou conservação de uma casa usada como habitação antes e depois da obra (nem vazia, nem à venda), ou das partes comuns do condomínio, com preço combinado antes da obra: calcula primeiro a percentagem dos materiais no valor total. Até 20%, tudo a 6%; acima de 20%, mão de obra a 6% e materiais a 23%, separados na fatura;',
+      '    – reabilitação de um prédio em área de reabilitação urbana (verba 2.23): 6%, seja qual for o peso dos materiais;',
+      '    – restantes obras, como a de uma casa vazia ou à venda antes ou depois da obra (exceto se estava habitada e é arrendada de novo logo a seguir): 23%, salvo se outra verba da Lista I se aplicar, como a 2.42.]',
     ])
   })
 })

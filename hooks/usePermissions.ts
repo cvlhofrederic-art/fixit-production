@@ -158,7 +158,10 @@ export function usePermissions(
       }
     }
 
-    loadPermissions()
+    // Le tableau de bord se rend d'abord comme celui d'un artisan (droits déjà « lus », ci-dessus) : sans cette ligne, les
+    // défauts du rôle passaient pour les droits du compte, et l'écran que le gérant a ouvert renvoyait à l'accueil.
+    setLoading(true)
+    void loadPermissions()
   }, [orgRole, artisan?.id])
 
   const isGerant = useMemo(() => isGerantRole(proTeamRole), [proTeamRole])

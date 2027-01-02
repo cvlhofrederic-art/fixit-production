@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { getAuthUser } from '@/lib/auth-helpers'
+import { getAuthUser, getUserRole } from '@/lib/auth-helpers'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
 import { appelerIA, iaTexteDisponible } from '@/lib/ai/relais'
 import { GROQ_MODEL_PRIMARY } from '@/lib/constants'
@@ -16,6 +16,9 @@ import {
   RETENCAO_CAT_B_PT, eurPt, faixasIrsPt, iasPt, isencaoIvaPt, limiteDispensaRetencaoPt, limiteIrsJovemPt,
   limiteIsencaoSsAcumulacaoPt, minimoExistenciaPt, percentPt, tauxIrc,
 } from '@/lib/fiscalite-pt'
+import { paysDeLaLangue } from '@/lib/btp/jours-feries'
+import { lirePaysDeLaSociete } from '@/lib/btp/pays-societe-serveur'
+import { autreLangueQueLePays, avertissementAutreLangue, consigneLangueReponse, secoursAutreLangue } from '@/lib/comptable-ai-pays'
 import { formePortugaise, normaliserForme } from '@/lib/formes-juridiques-portugaises'
 
 export const maxDuration = 30
@@ -119,8 +122,8 @@ async function enrichCtxFromSupabase(
         .gte('date', thirtyDaysAgo).lte('date', todayStr).order('date', { ascending: false }).limit(200),
       supabaseAdmin.from('chantiers_btp').select('*').eq('owner_id', userId).order('created_at', { ascending: false }).limit(100),
       supabaseAdmin.from('v_rentabilite_chantier').select('*').eq('owner_id', userId).limit(100),
-      supabaseAdmin.from('devis').select('id,numero,client_name,status,total_ht_cents,items,frais_annexes,created_at,chantier_id').eq('artisan_user_id', userId).order('created_at', { ascending: false }).limit(50),
-      supabaseAdmin.from('factures').select('id,numero,client_name,status,total_ht_cents,items,frais_annexes,created_at,chantier_id').eq('artisan_user_id', userId).is('deleted_at', null).order('created_at', { ascending: false }).limit(50),
+      supabaseAdmin.from('devis').select('id,numero,client_name,status,total_ht_cents,items,frais_annexes,created_at,doc_date:raw_data->>docDate,chantier_id').eq('artisan_user_id', userId).order('created_at', { ascending: false }).limit(50),
+      supabaseAdmin.from('factures').select('id,numero,client_name,status,total_ht_cents,items,frais_annexes,created_at,doc_date:raw_data->>docDate,chantier_id').eq('artisan_user_id', userId).is('deleted_at', null).order('created_at', { ascending: false }).limit(50),
     ])
 
     enriched._chargesFixes = chargesFixesRes.data || []
@@ -362,27 +365,29 @@ Bénéfice brut chantiers : ${fmt(totBenefice)}`)
   // ── 7. Documents sauvegardés (devis + factures) ───────────────────────────
   const devis = (ctx._devis || []) as Array<{
     numero?: string; client_name?: string; status?: string; total_ht_cents?: number
-    created_at?: string; items?: unknown[]
+    created_at?: string; doc_date?: string | null; items?: unknown[]
   }>
   const factures = (ctx._factures || []) as Array<{
     numero?: string; client_name?: string; status?: string; total_ht_cents?: number
-    created_at?: string; items?: unknown[]
+    created_at?: string; doc_date?: string | null; items?: unknown[]
   }>
   if (devis.length > 0 || factures.length > 0) {
     const docLines: string[] = []
+    // Date d'émission ; created_at, celle du brouillon, tombe parfois le mois ou l'année d'avant.
+    const dateDuDocument = (doc: { doc_date?: string | null; created_at?: string }) => (doc.doc_date || doc.created_at || '').slice(0, 10)
     for (const d of devis.slice(0, 15)) {
       const ht = (d.total_ht_cents ?? 0) / 100
       const itemCount = Array.isArray(d.items) ? d.items.length : 0
       docLines.push(ctxCountry === 'PT'
-        ? `  ORÇAMENTO ${d.numero || '-'} | ${d.client_name || '-'} | ${fmt(ht)} s/IVA | ${d.status || '-'} | ${(d.created_at || '').slice(0, 10)} | ${itemCount} linhas`
-        : `  DEVIS ${d.numero || '-'} | ${d.client_name || '-'} | ${fmt(ht)} HT | ${d.status || '-'} | ${(d.created_at || '').slice(0, 10)} | ${itemCount} lignes`)
+        ? `  ORÇAMENTO ${d.numero || '-'} | ${d.client_name || '-'} | ${fmt(ht)} s/IVA | ${d.status || '-'} | ${dateDuDocument(d)} | ${itemCount} linhas`
+        : `  DEVIS ${d.numero || '-'} | ${d.client_name || '-'} | ${fmt(ht)} HT | ${d.status || '-'} | ${dateDuDocument(d)} | ${itemCount} lignes`)
     }
     for (const f of factures.slice(0, 15)) {
       const ht = (f.total_ht_cents ?? 0) / 100
       const itemCount = Array.isArray(f.items) ? f.items.length : 0
       docLines.push(ctxCountry === 'PT'
-        ? `  FATURA ${f.numero || '-'} | ${f.client_name || '-'} | ${fmt(ht)} s/IVA | ${f.status || '-'} | ${(f.created_at || '').slice(0, 10)} | ${itemCount} linhas`
-        : `  FACTURE ${f.numero || '-'} | ${f.client_name || '-'} | ${fmt(ht)} HT | ${f.status || '-'} | ${(f.created_at || '').slice(0, 10)} | ${itemCount} lignes`)
+        ? `  FATURA ${f.numero || '-'} | ${f.client_name || '-'} | ${fmt(ht)} s/IVA | ${f.status || '-'} | ${dateDuDocument(f)} | ${itemCount} linhas`
+        : `  FACTURE ${f.numero || '-'} | ${f.client_name || '-'} | ${fmt(ht)} HT | ${f.status || '-'} | ${dateDuDocument(f)} | ${itemCount} lignes`)
     }
 
     const totalDevisHT = devis.reduce((s, d) => s + (d.total_ht_cents ?? 0), 0) / 100
@@ -404,8 +409,9 @@ Total factures HT : ${fmt(totalFacturesHT)} (${factures.length} factures)`)
   return sections.join('\n')
 }
 
+/** `langue` : langue de la réponse quand elle n'est pas celle du pays (société BTP) ; absente, celle du pays. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Financial context from frontend with dynamic shape
-function buildSystemPrompt(ctx: Record<string, any>): string {
+function buildSystemPrompt(ctx: Record<string, any>, langue?: 'fr' | 'pt'): string {
   const currentYear = new Date().getFullYear()
   // Année de la législation : celle de l'année en cours pour le Portugal ; le prompt français ne change pas.
   const legislacaoPt = `portugaise ${currentYear}`
@@ -675,7 +681,7 @@ ${quarterLines}`
     const tauxIR = 0.017
     const urssaf = annualHT * tauxURSSAF
     const ir = annualHT * tauxIR
-    const cfe = 200
+    const cfe = annualHT > 0 ? 200 : 0
     const net = annualHT - urssaf - ir - totalExpenses - cfe
     const plafondMicro = 77700
     const seuilTVA = 37500
@@ -762,9 +768,7 @@ FORMES JURIDIQUES PORTUGAISES :
   • Sociedade Anónima (SA) — équivalent SA FR
     └ IRC ${ircPtTexte} + derrama + derrama estadual progressive (3-9%)
 
-VERROU LINGUISTIQUE : réponds en português europeu (pt-PT), PAS en pt-BR.
-Canalizador (pas plombier), obras (pas chantier), telemóvel (pas portable),
-casa de banho (pas salle de bain), fatura (pas facture).
+${consigneLangueReponse('PT', langue ?? 'pt')}
 `
     : `
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -795,7 +799,7 @@ FORMES JURIDIQUES FRANÇAISES${legalForm ? ` (forme déclarée : ${legalForm})` 
   • SA : idem SAS, plus de formalisme (CA, directoire, commissaire aux comptes)
   • SCI : immobilier uniquement, pas BTP chantier
 
-VERROU LINGUISTIQUE : réponds en français.
+${consigneLangueReponse('FR', langue ?? 'fr')}
 `
 
   return `Tu es **Léa**, agent IA se comportant exactement comme un **expert-comptable senior** spécialisé dans toutes les sociétés du secteur du **bâtiment et de l'artisanat**.
@@ -990,9 +994,20 @@ export async function POST(request: NextRequest) {
 
     const rawCtx = financialContext || {}
     const ctx = await enrichCtxFromSupabase(perimetre.societeId, rawCtx, lectureDesContas(user, perimetre))
-    let systemPrompt = buildSystemPrompt(ctx)
+    // Société BTP : le pays vient de sa fiche, lue ici (jamais du navigateur) ; fiche illisible, celui de la langue.
+    const langue = locale === 'pt' ? 'pt' : 'fr'
+    const paysSociete = getUserRole(user) === 'pro_societe'
+      ? await lirePaysDeLaSociete(supabaseAdmin, perimetre.societeId) ?? paysDeLaLangue(langue)
+      : null
+    // Écran dans une autre langue que celle du pays : règles du pays, réponse dans la langue de l'écran.
+    const paysAutreLangue = paysSociete && autreLangueQueLePays(paysSociete, langue) ? paysSociete : null
+    if (paysSociete) {
+      ctx.country = paysSociete
+      ctx.locale = paysSociete === 'PT' ? 'pt' : 'fr'
+    }
+    let systemPrompt = buildSystemPrompt(ctx, paysAutreLangue ? langue : undefined)
 
-    if (locale === 'pt') {
+    if (locale === 'pt' && !paysAutreLangue) {
       const currentYear = new Date().getFullYear()
       // IRC de l'année : même source que la Contabilidade (lib/fiscalite-pt.ts).
       const ircPt = tauxIrc(currentYear)
@@ -1219,18 +1234,23 @@ Quando o profissional pede análise "de X a Y" ou "do mês de Z":
 ${buildEnrichedSections(ctx)}`
     }
 
+    const reponseSansIA = () => paysAutreLangue
+      ? secoursAutreLangue({ ventesHt: Number(ctx.annualCAHT) || 0, depenses: Number(ctx.totalExpenses) || 0 }, paysAutreLangue, new Date().getFullYear())
+      : generateFallbackResponse(message, ctx, locale)
+
     const messages = [
       { role: 'system', content: systemPrompt },
       // Rôles coercés user/assistant — défense en profondeur anti-injection.
       ...((conversationHistory as Array<{ role: string; content: string }> || []).slice(-10)
         .map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }))),
-      { role: 'user', content: locale === 'pt' ? `${message}\n\n${LEMBRETE_OBRAS_PT}` : message },
+      // Rappel des règles portugaises avant la question ; pas pour une société française dont l'écran est en portugais.
+      { role: 'user', content: locale === 'pt' && !paysAutreLangue ? `${LEMBRETE_OBRAS_PT}\n\n${message}` : message },
     ]
 
     if (!(await iaTexteDisponible())) {
       return NextResponse.json({
         success: true,
-        response: generateFallbackResponse(message, ctx, locale),
+        response: reponseSansIA(),
         fallback: true,
       })
     }
@@ -1238,23 +1258,24 @@ ${buildEnrichedSections(ctx)}`
     try {
       const groqData = await appelerIA(
         { messages, temperature: 0.2, max_tokens: 3000 },
-        // /pt : pas de repli sur le petit modèle de Groq, sans doute moins sûr que Workers AI sur la TVA des travaux
-        // (essais du 26/12/2026). Workers AI écrit plus lentement : 28 s ne suffisent pas à une réponse longue. 55 s, sous
-        // la minute après laquelle Safari peut couper l'attente.
-        { contexte: 'comptable-ai', ...(locale === 'pt' ? { fallbackModel: GROQ_MODEL_PRIMARY, budgetMs: 55_000 } : {}) },
+        // /pt, et société portugaise sur un écran en français : pas de repli sur le petit modèle de Groq, sans doute moins
+        // sûr que Workers AI sur la TVA des travaux (essais du 26/12/2026).
+        { contexte: 'comptable-ai', ...(locale === 'pt' || paysSociete === 'PT' ? { fallbackModel: GROQ_MODEL_PRIMARY } : {}) },
       )
-      let response = groqData.choices?.[0]?.message?.content || 'Je n\'ai pas pu générer une réponse. Réessayez.'
+      let response = groqData.choices?.[0]?.message?.content || (locale === 'pt'
+        ? 'Não foi possível gerar uma resposta. Tente novamente.'
+        : 'Je n\'ai pas pu générer une réponse. Réessayez.')
       // Ajouter disclaimer professionnel si conseil fiscal/financier
-      const disclaimer = locale === 'pt'
+      const disclaimerLangue = locale === 'pt'
         ? '\n\n---\n*⚠️ Informação indicativa. Consulte um contabilista certificado (TOC/ROC) para validação oficial.*'
         : '\n\n---\n*⚠️ Information indicative générée par IA. Consultez un expert-comptable agréé pour toute décision fiscale ou comptable.*'
-      response += disclaimer
+      response += paysAutreLangue ? avertissementAutreLangue(paysAutreLangue) : disclaimerLangue
       return NextResponse.json({ success: true, response })
     } catch (err) {
       logger.warn('[comptable-ai] AI error, réponse de secours sans IA', err)
       return NextResponse.json({
         success: true,
-        response: generateFallbackResponse(message, ctx, locale),
+        response: reponseSansIA(),
         fallback: true,
       })
     }
@@ -1286,6 +1307,12 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
     const irs = ht * taxaRetencao
     const net = ht - segSocial - irs - totalExpenses
 
+    const resultadoLiquido = `📊 **Resultado líquido estimado ${ano}**\n\nFaturação líquida (s/IVA): **${fmt(ht)}**\n− Despesas dedutíveis: **${fmt(totalExpenses)}**\n− Seg. Social (~${ssPt.rotulo}): **${fmt(segSocial)}**\n− IRS retido (est. ${percentPt(taxaRetencao)}, atividades da tabela do art.º 151.º): **${fmt(irs)}**\n\n**= Resultado líquido: ${fmt(net)}**\n\n💡 Margem líquida: ${ht > 0 ? ((net / ht) * 100).toFixed(1) : 0}%. Referência construção PT: 12-22%.\n\n*⚠️ Informação indicativa. Consulte um TOC/ROC.*`
+
+    // Le sujet est nommé d'abord : les boutons « Resultado líquido real » et « Este mês » ne citent les contributions et l'IRS qu'ensuite.
+    const antesDosImpostos = msgLower.split(/segurança social|seg\. social|cotização|contribui|irs|retenç|iva|taxa/)[0]
+    if (/resultado|lucro líquido/.test(antesDosImpostos)) return resultadoLiquido
+
     if (msgLower.includes('segurança social') || msgLower.includes('seg. social') || msgLower.includes('cotização') || msgLower.includes('contribui')) {
       return `💳 **Contribuições Segurança Social ${ano} (Portugal)**\n\nFaturação anual s/IVA: **${fmt(ht)}**\nRendimento relevante (70%): **${fmt(ht * 0.70)}**\nTaxa SS (${ssPt.estatuto}): **${percentPt(ssPt.taxa)}**\n\n**Total SS estimado: ${fmt(segSocial)}**\n\n💡 **Atenção:** As contribuições são calculadas sobre o rendimento relevante (70% das prestações de serviços). Taxas: ${REGRA_SS_PT}. Pagamento **mensal até ao dia 20** do mês seguinte. Declaração trimestral via Portal da Segurança Social Direta (jan/abr/jul/out).\n\n*⚠️ Valores indicativos. Consulte um TOC/ROC para validação oficial.*`
     }
@@ -1302,9 +1329,7 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
       return `💶 **IVA Portugal ${ano}**\n\n${status}\n\nTaxas aplicáveis:\n- **23%** taxa normal\n- **13%** taxa intermédia (restauração)\n- **6%** taxa reduzida\n\n**IVA nas obras:**\n${obras}\n\n**Autoliquidação IVA (art.º 2.º n.º 1 al. j) CIVA):** ${AUTOLIQUIDACAO_IVA_PT}.\n\n💡 Declaração periódica: trimestral (até 650k€) ou mensal. Submissão via **Portal e-Fatura / AT**.\n\n*⚠️ Consulte o CIVA (art. 53.º e ss.) e um TOC.*`
     }
 
-    if (msgLower.includes('resultado') || msgLower.includes('net') || msgLower.includes('lucro') || msgLower.includes('bénéfice')) {
-      return `📊 **Resultado líquido estimado ${ano}**\n\nFaturação líquida (s/IVA): **${fmt(ht)}**\n− Despesas dedutíveis: **${fmt(totalExpenses)}**\n− Seg. Social (~${ssPt.rotulo}): **${fmt(segSocial)}**\n− IRS retido (est. ${percentPt(taxaRetencao)}, atividades da tabela do art.º 151.º): **${fmt(irs)}**\n\n**= Resultado líquido: ${fmt(net)}**\n\n💡 Margem líquida: ${ht > 0 ? ((net / ht) * 100).toFixed(1) : 0}%. Referência construção PT: 12-22%.\n\n*⚠️ Informação indicativa. Consulte um TOC/ROC.*`
-    }
+    if (/lucro|bénéfice|\bnet\b/.test(msgLower)) return resultadoLiquido
 
     if (msgLower.includes('estatuto') || msgLower.includes('estrutura') || msgLower.includes('juridic')) {
       return `🏢 **Formas jurídicas — Artesãos Portugal**\n\n| Forma | Faturação máx. | Contribuições | Complexidade |\n|---|---|---|---|\n| **Recibos Verdes** | 200 000 € | SS ${percentPt(TAXA_SS_INDEPENDENTE_PT)} + IRS | Simples |\n| **ENI** | Ilimitado | SS ${percentPt(TAXA_SS_ENI_EIRL_PT)} + IRS real | Moderada |\n| **Unipessoal Lda** | Ilimitado | SS + IRC ${ircGeral}% | Moderada |\n| **Lda/SA** | Ilimitado | SS + IRC + dists. | Complexa |\n\n💡 **Recomendação:** Recibos verdes até ~80k€. Acima → ENI ou Unipessoal Lda para otimizar IRC vs IRS.\n\n*⚠️ Consulte um advogado/TOC para a sua situação específica.*`
@@ -1317,20 +1342,22 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
   const isEntrepriseFB = ctx.orgRole === 'pro_societe'
 
   // Calculs adaptés au statut
-  let urssaf: number, ir: number, net: number
+  let urssaf: number, ir: number, cfe: number, net: number
   if (isEntrepriseFB) {
     const resultat = ht - totalExpenses
     const is15 = Math.min(Math.max(resultat, 0), 42500) * 0.15
     const is25 = Math.max(resultat - 42500, 0) * 0.25
     urssaf = 0 // pas d'URSSAF micro pour une entreprise
     ir = is15 + is25 // IS au lieu d'IR
-    net = resultat - ir - 500
+    cfe = ht > 0 ? 500 : 0 // rien à retirer d'un compte sans chiffre d'affaires
+    net = resultat - ir - cfe
   } else {
     const tauxURSSAF = 0.212
     const tauxIR = 0.017
     urssaf = ht * tauxURSSAF
     ir = ht * tauxIR
-    net = ht - urssaf - ir - totalExpenses - 200
+    cfe = ht > 0 ? 200 : 0
+    net = ht - urssaf - ir - totalExpenses - cfe
   }
 
   interface FbExpenseRecord { category: string; date: string; label: string; amount?: string | number }
@@ -1347,20 +1374,22 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
     return `🚗 **Dépenses transport**\n\n**Total : ${fmt(total)}**\n\n${lines.map((e) => `- ${e.date} : ${e.label} → **${fmt(parseFloat(String(e.amount || 0)))}**`).join('\n') || '(Aucune dépense transport)'}\n\n💡 **Barème km 2026 :** 0,541€/km (≤5CV) | 0,635€/km (6CV) | 0,679€/km (7CV+). Notez chaque trajet professionnel avec date, départ, arrivée et motif.`
   }
 
-  if (msgLower.includes('urssaf') || msgLower.includes('cotisation') || msgLower.includes('charges sociales')) {
+  // Le sujet est nommé d'abord : les boutons « Bénéfice net réel » et « Ce mois » ne citent les cotisations qu'ensuite.
+  const avantCotisations = msgLower.split(/urssaf|cotisation|charges sociales/)[0]
+  if (avantCotisations !== msgLower && !/(bénéfice|résultat) net/.test(avantCotisations)) {
     if (isEntrepriseFB) {
       return `💳 **Charges sociales — Entreprise BTP 2026**\n\nEn tant qu'entreprise (SARL/SAS), les cotisations ne se calculent PAS sur le CA mais sur la rémunération du dirigeant et les salaires.\n\n**Gérant majoritaire SARL (TNS) :** ~45% du revenu net\n**Président SAS (assimilé salarié) :** ~65-80% du salaire brut\n**Salariés :** ~45% charges patronales sur salaire brut\n\n💡 Pas de plafond micro-entrepreneur. L'entreprise paie l'IS sur le bénéfice (15% ≤ 42 500€, 25% au-delà).`
     }
     const quarters = (ctx.quarterData as number[] || [0, 0, 0, 0])
-    return `💳 **Cotisations URSSAF 2026**\n\nCA HT annuel : **${fmt(ht)}**\nTaux artisan BTP : **21,2%**\n\n**Total URSSAF : ${fmt(urssaf)}**\n\nDétail par trimestre :\n${quarters.map((ca: number, q: number) => `  T${q + 1} : CA ${fmt(ca)} → URSSAF **${fmt(ca * 0.212)}** + IR **${fmt(ca * 0.017)}**`).join('\n')}\n\n💡 **Rappel :** Déclaration et paiement sur autoentrepreneur.urssaf.fr. ACRE = -50% l'année de création.`
+    return `💳 **Cotisations URSSAF ${new Date().getFullYear()}**\n\nCA HT annuel : **${fmt(ht)}**\nTaux artisan BTP : **21,2%**\n\n**Total URSSAF : ${fmt(urssaf)}**\n\nDétail par trimestre :\n${quarters.map((ca: number, q: number) => `  T${q + 1} : CA ${fmt(ca)} → URSSAF **${fmt(ca * 0.212)}** + IR **${fmt(ca * 0.017)}**`).join('\n')}\n\n💡 **Rappel :** Déclaration et paiement sur autoentrepreneur.urssaf.fr. ACRE = -50% l'année de création.`
   }
 
-  if (msgLower.includes('bénéfice') || msgLower.includes('net') || msgLower.includes('résultat')) {
+  if (/bénéfice|résultat|\bnet(te)?s?\b/.test(msgLower)) {
     if (isEntrepriseFB) {
       const resultat = ht - totalExpenses
-      return `📊 **Résultat net estimé ${new Date().getFullYear()} — Entreprise BTP**\n\nCA HT : **${fmt(ht)}**\n− Charges d'exploitation : **${fmt(totalExpenses)}**\n= Résultat avant IS : **${fmt(resultat)}**\n− IS (15% ≤ 42 500€ + 25% au-delà) : **${fmt(ir)}**\n− CFE (estimation) : **500 €**\n\n**= Résultat net après IS : ${fmt(net)}**\n\n💡 Marge nette : ${ht > 0 ? ((net / ht) * 100).toFixed(1) : 0}%. Standard entreprise BTP : 5-15%. Optimisez via amortissements, provisions, et rémunération dirigeant.`
+      return `📊 **Résultat net estimé ${new Date().getFullYear()} — Entreprise BTP**\n\nCA HT : **${fmt(ht)}**\n− Charges d'exploitation : **${fmt(totalExpenses)}**\n= Résultat avant IS : **${fmt(resultat)}**\n− IS (15% ≤ 42 500€ + 25% au-delà) : **${fmt(ir)}**\n− CFE (estimation) : **${cfe} €**\n\n**= Résultat net après IS : ${fmt(net)}**\n\n💡 Marge nette : ${ht > 0 ? ((net / ht) * 100).toFixed(1) : 0}%. Standard entreprise BTP : 5-15%. Optimisez via amortissements, provisions, et rémunération dirigeant.`
     }
-    return `📊 **Résultat net estimé ${new Date().getFullYear()}**\n\nCA HT : **${fmt(ht)}**\n− Charges déductibles : **${fmt(totalExpenses)}**\n− URSSAF (21,2%) : **${fmt(urssaf)}**\n− IR libératoire (1,7%) : **${fmt(ir)}**\n− CFE (estimation) : **200 €**\n\n**= Résultat net : ${fmt(net)}**\n\n💡 **Conseil :** Marge nette de ${ht > 0 ? ((net / ht) * 100).toFixed(1) : 0}%. Standard BTP artisan : 15-25%. En dessous de 15% → revoir tarifs ou charges.`
+    return `📊 **Résultat net estimé ${new Date().getFullYear()}**\n\nCA HT : **${fmt(ht)}**\n− Charges déductibles : **${fmt(totalExpenses)}**\n− URSSAF (21,2%) : **${fmt(urssaf)}**\n− IR libératoire (1,7%) : **${fmt(ir)}**\n− CFE (estimation) : **${cfe} €**\n\n**= Résultat net : ${fmt(net)}**\n\n💡 **Conseil :** Marge nette de ${ht > 0 ? ((net / ht) * 100).toFixed(1) : 0}%. Standard BTP artisan : 15-25%. En dessous de 15% → revoir tarifs ou charges.`
   }
 
   if (msgLower.includes('tva') || msgLower.includes('taxe')) {

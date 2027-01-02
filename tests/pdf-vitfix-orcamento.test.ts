@@ -1,4 +1,4 @@
-// Gabarit d'orçamento Vitfix (lib/pdf/modele-vitfix-orcamento.ts) : devis de la société de la marque Vitfix au
+// Gabarit Vitfix (lib/pdf/modele-vitfix-orcamento.ts, factures : lib/pdf/modele-vitfix-fatura.ts) : devis et factures de la société de la marque Vitfix au
 // gabarit template_orcamento_vitfix.html v1.1 du 22/11/2026, remplis par les données du générateur BTP.
 // Le générateur V3 tourne pour de vrai (jsPDF) ; le texte des PDF est relu avec pdf.js, page par page, avec sa
 // position. Police servie depuis public/ par un fetch simulé. Données fictives uniquement.
@@ -22,6 +22,10 @@ import {
   quantidadeVitfix,
 } from '@/lib/pdf/modele-vitfix-orcamento'
 import type { DevisAcompte, ProductLine } from '@/lib/devis-types'
+import { buildAcompteParTauxPrefill } from '@/lib/acompte-par-taux'
+import { buildAvoirPrefill } from '@/lib/documents/liste-factures'
+import { buildFactureDepuisDevis } from '@/lib/facture-depuis-devis'
+import { getMentionLegale } from '@/lib/tva-calculator'
 import { entreePdfV3 } from './helpers/entree-pdf-v3'
 import { lirePdf, lu, ordreDeLecture, type Texte } from './helpers/lecture-pdf'
 
@@ -447,19 +451,191 @@ describe('Orçamento au gabarit Vitfix', () => {
 })
 
 describe('Factures de la société Vitfix', () => {
-  it('restent au modèle BTP par défaut (le gabarit ne couvre que l\'orçamento)', async () => {
-    const pdf = await generer('vitfix-fatura-defaut', entree({ docType: 'facture', docNumber: 'FACT-2026-001', acomptesEnabled: false }))
-    expect(tout(pdf)).not.toContain('Documento emitido por processamento informático (Vitfix Pro)')
-    expect(pdf.nom).not.toMatch(/^Orcamento_/)
+  /** Facture au gabarit : 2 artigos, IVA 23 %, reliée à un orçamento. */
+  const fatura = (surcharge: Partial<PdfV3Input> = {}) => entree({
+    docType: 'facture', factureSubType: 'standard', docNumber: 'FT-2026-001', docTitle: 'Reparação e pintura de fachada', docDate: '2026-12-28',
+    prestationDate: '2026-12-20', sourceDevisRef: 'ORC-2026-007', acomptesEnabled: false, acomptes: [], ...surcharge,
+  })
+  const negativas = jeuControle.map((l) => ({ ...l, priceHT: -l.priceHT, totalHT: -l.totalHT, etapes: [] }))
+  const notaDeCredito = (surcharge: Partial<PdfV3Input> = {}) => fatura({
+    factureSubType: 'avoir', docNumber: 'NC-2026-001', docTitle: 'AVOIR sur facture FT-2026-001', parentInvoiceNumber: 'FT-2026-001', sourceDevisRef: null,
+    avoirMotif: 'Erro de quantidade', lines: negativas, laborLines: negativas, subtotalHT: -1800, totalTTC: -2214,
+    tvaBreakdown: [{ rate: 23, base: -1800, amount: -414 }], ...surcharge,
+  })
+  const vezes = (pdf: PdfLu, trecho: string) => toutCompact(pdf).split(compact(trecho)).length - 1
+
+  /** Orçamento signé, dont les notes ne concernent pas la facture. */
+  const orcamento = {
+    id: 'd1', docType: 'devis', docNumber: 'ORC-2026-007', docTitle: 'Pintura de fachada', docDate: '2026-11-25', status: 'signe', clientName: 'Cliente Exemplo',
+    tvaEnabled: true, regimeTva: 'classique', lines: jeuControle, notes: 'Orçamento válido 30 dias.',
+  }
+  const adiantamento = (locale: 'pt' | 'fr') => ({
+    ...buildAcompteParTauxPrefill(orcamento, { ordre: 1, total: 2, percentage: 50, declencheur: 'À la signature' }, { locale }), docNumber: 'AD-2026-007', status: 'envoye',
+  })
+  /** Ce que le générateur reçoit d'un document rédigé par Vitfix Pro : titre, notes, lignes et origine, sans retouche. */
+  const redigido = (doc: object, surcharge: Partial<PdfV3Input> = {}) => {
+    const d = doc as Partial<PdfV3Input>
+    return fatura({
+      docNumber: d.docNumber || 'FT-2026-011', docTitle: d.docTitle, factureSubType: d.factureSubType, acompteOrdre: d.acompteOrdre, acompteTotal: d.acompteTotal,
+      acomptePourcentage: d.acomptePourcentage, parentInvoiceNumber: d.parentInvoiceNumber, avoirMotif: d.avoirMotif, notes: d.notes, sourceDevisRef: null,
+      laborLines: d.lines, linesName: d.linesName, customTables: d.customTables, ...surcharge,
+    })
+  }
+
+  it.each(['pt', 'fr'] as const)('adiantamento rédigé par Vitfix Pro (écran %s) : rang et échéance écrits une seule fois, en portugais', async (locale) => {
+    const pdf = await generer(`vitfix-fatura-adiantamento-${locale}`, redigido(adiantamento(locale)))
+    sansDebordement(pdf)
+    expect(tout(pdf)).toContain('Adiantamento n.º 1 de 2 · 50 % · sobre orçamento n.º ORC-2026-007 · Pintura de fachada')
+    expect(vezes(pdf, 'Adiantamento n.º 1')).toBe(1)
+    expect(toutCompact(pdf).match(/vencimento:/gi)).toHaveLength(1)
+    expect(tout(pdf)).not.toMatch(/acompte|adjudicação|Orçamento válido/i)
   })
 
-  it('numérotation portugaise : une fatura de adiantamento FA- rattachée à un orçamento ORC- le dit « sobre orçamento »', async () => {
-    const pdf = await generer('vitfix-fatura-adiantamento', entree({
-      docType: 'facture', factureSubType: 'acompte', docNumber: 'FA-2026-001', parentInvoiceNumber: 'ORC-2026-007',
-      acompteOrdre: 1, acompteTotal: 2, acomptePourcentage: 50, acomptesEnabled: false,
+  it.each(['pt', 'fr'] as const)('fatura de saldo rédigée par Vitfix Pro (écran %s) : référence de l\'orçamento, déductions en portugais, notes du devis absentes', async (locale) => {
+    const saldo = buildFactureDepuisDevis(orcamento, { factures: [adiantamento(locale)], locale, aujourdHui: '2026-12-28' } as Parameters<typeof buildFactureDepuisDevis>[1])
+    if (!saldo.ok) throw new Error('fatura de saldo refusée')
+    const pdf = await generer(`vitfix-fatura-saldo-${locale}`, redigido(saldo.payload, { subtotalHT: 900, totalTTC: 1107, tvaBreakdown: [{ rate: 23, base: 900, amount: 207 }] }))
+    sansDebordement(pdf)
+    for (const trecho of [
+      'Saldo · Pintura de fachada', 'REFERÊNCIA', 'Fatura relativa ao orçamento n.º ORC-2026-007.', 'ADIANTAMENTOS JÁ FATURADOS (A DEDUZIR)',
+      'Adiantamento já faturado', 'fatura n.º AD-2026-007', '-900,00 €', '1107,00 €',
+    ]) expect(toutCompact(pdf), trecho).toContain(compact(trecho))
+    expect(tout(pdf)).not.toMatch(/acompte|facture |Orçamento válido/i)
+  })
+
+  it('fatura de saldo avec desconto : le desconto porte sur les travaux, avant les adiantamentos', async () => {
+    const pdf = await generer('vitfix-fatura-saldo-desconto', fatura({
+      subtotalHT: 810, totalTTC: 996.3, tvaBreakdown: [{ rate: 23, base: 810, amount: 186.3 }], totalHTBrut: 900,
+      remiseGlobale: { montantHT: 90, libelle: 'Desconto comercial (5 %)', base: 1800 },
     }))
-    expect(compact(tout(pdf))).toContain(compact('(sobre orçamento ORC-2026-007)'))
-    expect(tout(pdf)).toContain('FA-2026-001')
+    expect(toutCompact(pdf)).toContain(compact('Total dos trabalhos 1800,00 € Adiantamentos já faturados -900,00 € Desconto comercial (5 %) -90,00 € Base tributável 810,00 €'))
+  })
+
+  it.each(['pt', 'fr'] as const)('nota de crédito rédigée par Vitfix Pro (écran %s) : motif une seule fois, aucune référence au droit français', async (language) => {
+    const nota = buildAvoirPrefill(
+      { ...orcamento, docType: 'facture', docNumber: 'FT-2026-001', notes: '' } as unknown as Parameters<typeof buildAvoirPrefill>[0],
+      { type: 'totale', motif: 'Erro de\nquantidade' } as Parameters<typeof buildAvoirPrefill>[1], { language } as unknown as Parameters<typeof buildAvoirPrefill>[2], language,
+    )
+    const pdf = await generer(`vitfix-nota-de-credito-${language}`, redigido({ ...nota, docNumber: 'NC-2026-001' }, { subtotalHT: -1800, totalTTC: -2214, tvaBreakdown: [{ rate: 23, base: -1800, amount: -414 }] }))
+    expect(vezes(pdf, 'Erro de quantidade')).toBe(1)
+    expect(tout(pdf)).toContain('Nota de crédito sobre a fatura FT-2026-001')
+    expect(tout(pdf)).not.toMatch(/avoir|BOI-TVA|CGI/i)
+  })
+
+  it('situação : le rang n\'est écrit qu\'une fois quand le titre le porte aussi', async () => {
+    const pdf = await generer('vitfix-fatura-situacao', fatura({ factureSubType: 'situation', situationNumber: 2, situationAvancement: 40, docTitle: `Situation n° 2 ${String.fromCharCode(0x2014)} Pintura de fachada` }))
+    expect(tout(pdf)).toContain('Situação n.º 2 · avanço de 40 % · Pintura de fachada')
+    expect(vezes(pdf, 'Situação n.º 2')).toBe(1)
+  })
+
+  it('relatório joint : numéro, date, motif et lieu', async () => {
+    const pdf = await generer('vitfix-fatura-relatorio', fatura({
+      attachedRapport: { rapportNumber: 'RT-2026-003', interventionDate: '2026-12-01', startTime: '09:00', endTime: '12:00', motif: 'Infiltração', siteAddress: 'Rua do Exemplo 10' } as PdfV3Input['attachedRapport'],
+    }))
+    expect(toutCompact(pdf)).toContain(compact('Relatório técnico n.º RT-2026-003 anexo a esta fatura (intervenção de 01/12/2026 das 09:00 às 12:00 · motivo: Infiltração · local: Rua do Exemplo 10).'))
+  })
+
+  it('paiement par chèque : l\'IBAN saisi reste imprimé ; ancien parent d\'un acompte repassé en facture : ignoré', async () => {
+    const pdf = await generer('vitfix-fatura-cheque', fatura({ paymentMode: 'Chèque', parentInvoiceNumber: 'FT-2026-099' }))
+    expect(tout(pdf)).toContain('Cheque')
+    expect(toutCompact(pdf)).toContain('IBANPT50')
+    expect(toutCompact(pdf)).toContain('CAE41000-R4')
+    expect(tout(pdf)).not.toContain('FT-2026-099')
+  })
+
+  it('brouillon sans ligne : montants à zéro, sans pointillés', async () => {
+    const pdf = await generer('vitfix-fatura-vazia', fatura({ laborLines: [], subtotalHT: 0, totalTTC: 0, tvaBreakdown: [] }))
+    sansDebordement(pdf)
+    expect(toutCompact(pdf)).not.toContain('....')
+  })
+
+  it('fatura : même mise en page que l\'orçamento, avec les cases et le total d\'une facture', async () => {
+    const pdf = await generer('vitfix-fatura', fatura({ decennaleEligibility: 'always' }))
+    expect(pdf.pages).toHaveLength(1)
+    sansDebordement(pdf)
+    expect(pdf.nom).toBe('Fatura_FT-2026-001_Cliente_Exemplo.pdf')
+    for (const trecho of [
+      'FATURA', 'N.º FT-2026-001', 'EMITENTE', 'DESTINATÁRIO', 'DATA DE EMISSÃO', '28/12/2026', 'VENCIMENTO', '27/01/2027', 'DATA DA PRESTAÇÃO', '20/12/2026',
+      'REFERÊNCIA', 'P. UNIT. S/IVA', 'TOTAL S/IVA', 'Base tributável', '1800,00 €', '414,00 €', 'TOTAL A PAGAR', '2214,00 €',
+      'Fatura relativa ao orçamento n.º ORC-2026-007.', 'IBAN PT50 0000 0000 0000 0000 0000 0', 'Descritivo: FT-2026-001', 'CONDIÇÕES DE PAGAMENTO',
+      'Sem desconto por pagamento antecipado.', 'no prazo de 8 dias', 'Garantia de defeitos de construção: 5 anos (art. 1225.º do Código Civil)', 'Documento emitido por processamento informático (Vitfix Pro)',
+    ]) expect(toutCompact(pdf), trecho).toContain(compact(trecho))
+    // Rien de ce qui appartient à un devis, et aucun pointillé à remplir.
+    for (const trecho of ['ORÇAMENTO', 'VALIDADE', 'PRAZO DE EXECUÇÃO', 'ACEITAÇÃO', 'Preço global e fixo', 'CONDIÇÕES GERAIS', '......']) {
+      expect(toutCompact(pdf), trecho).not.toContain(compact(trecho))
+    }
+    // Vitfix Pro n'est pas certifié par l'AT : la facture ne prétend pas l'être.
+    expect(tout(pdf)).not.toMatch(/certificad|ATCUD/i)
+  })
+
+  it.each([
+    ['sans titre de section : 1, 2', fatura(), ['1', '2'], 'N.ºDESIGNAÇÃO'],
+    ['section nommée : A.1, A.2', fatura({ linesName: 'Cobertura' }), ['A.1', 'A.2'], 'A·COBERTURA'],
+    ['adiantamento : 1, sans la section « Adiantamento »', redigido(adiantamento('pt')), ['1'], 'N.ºDESIGNAÇÃOUN.QT.P.UNIT.S/IVATOTALS/IVA1'],
+  ])('numérotation des lignes, %s', async (_, input, attendues, trecho) => {
+    const pdf = await generer('vitfix-fatura-linhas', input)
+    const refs = pdf.pages[0].filter((m) => m.x < 65 && /^(?:\d+|[A-Z]\.\d+)$/.test(m.str.trim())).map((m) => m.str.trim())
+    expect(refs).toEqual(attendues)
+    expect(toutCompact(pdf)).toContain(trecho)
+  })
+
+  it('fatura de adiantamento : titre, nom de fichier, aucune date de prestation', async () => {
+    const pdf = await generer('vitfix-fatura-adiantamento', redigido(adiantamento('pt'), { prestationDate: '2026-12-28' }))
+    expect(toutCompact(pdf)).toContain(compact('FATURA DE ADIANTAMENTO'))
+    expect(toutCompact(pdf)).not.toContain('DATADAPRESTAÇÃO')
+    expect(pdf.nom).toBe('Fatura_AD-2026-007_Cliente_Exemplo.pdf')
+  })
+
+  it('nota de crédito : montants négatifs, motif, facture rectifiée, aucune demande de paiement', async () => {
+    const pdf = await generer('vitfix-nota-de-credito', notaDeCredito())
+    sansDebordement(pdf)
+    for (const trecho of ['NOTA DE CRÉDITO', 'N.º NC-2026-001', 'Nota de crédito sobre a fatura FT-2026-001', 'Motivo: Erro de quantidade', '-2214,00 €']) {
+      expect(toutCompact(pdf), trecho).toContain(compact(trecho))
+    }
+    expect(toutCompact(pdf)).not.toMatch(/IBAN|vencimento|apagar|PAGAMENTO/i)
+    expect(pdf.nom).toBe('Nota_de_credito_NC-2026-001_Cliente_Exemplo.pdf')
+  })
+
+  it('autoliquidação : la mention est imprimée une seule fois, avec le n.º de IVA du client', async () => {
+    const mencao = getMentionLegale('autoliquidation_btp', 'pt') ?? ''
+    const pdf = await generer('vitfix-fatura-autoliquidacao', fatura({
+      regimeTva: 'autoliquidation_btp', autoliquidationBTP: true, tvaEnabled: false, tvaBreakdown: [], totalTTC: 1800, tvaIntraPreneur: 'PT200000000',
+      clientType: 'professionnel', notes: `Trabalhos concluídos. ${mencao}`,
+    }))
+    sansDebordement(pdf)
+    expect(mencao).not.toBe('')
+    expect(vezes(pdf, limparTracos(mencao))).toBe(1)
+    expect(tout(pdf)).toContain('PT200000000')
+    expect(tout(pdf)).toContain('Decreto-Lei n.º 62/2013')
+    expect(toutCompact(pdf)).toContain(compact('1800,00 €'))
+  })
+
+  it('isenção : la mention légale est dans l\'encadré', async () => {
+    const pdf = await generer('vitfix-fatura-isenta', fatura({ regimeTva: 'franchise_293b', tvaEnabled: false, tvaBreakdown: [], totalTTC: 1800 }))
+    expect(vezes(pdf, limparTracos(getMentionLegale('franchise_293b', 'pt') ?? ''))).toBe(1)
+  })
+
+  it('fiche client ou société incomplète : la ligne manque, sans pointillés', async () => {
+    const pdf = await generer('vitfix-fatura-incompleta', fatura({ clientSiret: '', clientAddress: '', clientPhone: '', interventionAddress: '', iban: '', bic: '', docTitle: '', prestationDate: '', sourceDevisRef: null }))
+    sansDebordement(pdf)
+    expect(toutCompact(pdf)).not.toContain('....')
+    expect(tout(pdf)).not.toContain('IBAN')
+  })
+
+  it('facture longue : tableau sur plusieurs pages, pied légal en bas de la dernière', async () => {
+    const lignes = Array.from({ length: 60 }, (_, i) => ligne(`Artigo de ensaio ${i + 1}\nDescrição do trabalho realizado no local.`, 1, 'm2', 10, 23))
+    const pdf = await generer('vitfix-fatura-longa', fatura({ laborLines: lignes }))
+    expect(pdf.pages.length).toBeGreaterThan(1)
+    sansDebordement(pdf)
+    expect(tout(pdf)).toContain('Artigo de ensaio 60')
+    const pied = pdf.pages[pdf.pages.length - 1].filter((m) => m.y >= 47)
+    expect(Math.min(...pied.map((m) => m.y))).toBeLessThan(55)
+  })
+
+  it('photos : registo fotográfico après les conditions', async () => {
+    const pdf = await generer('vitfix-fatura-fotos', fatura({ selectedPhotos: [{ id: 'f1', url: '/foto-inexistente.jpg', label: 'Fachada' }] as PdfV3Input['selectedPhotos'] }))
+    sansDebordement(pdf)
+    expect(toutCompact(pdf)).toContain(compact('REGISTO FOTOGRÁFICO'))
   })
 
   it('gabarit Method : une fatura de adiantamento sur un orçamento ORC- le dit « sobre orçamento »', async () => {

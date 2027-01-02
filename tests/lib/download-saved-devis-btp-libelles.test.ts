@@ -11,10 +11,12 @@ const recu = vi.hoisted(() => ({
   // RIB du profil rendu par /api/artisan-payment-info (lib/rib-profil.ts) ; null : illisible ou aucun virement.
   rib: null as { iban: string; bic: string } | null,
   lecturesRib: 0,
+  // Genre de document demandé à chaque lecture : le RIB peut être masqué sur les devis et pas sur les factures.
+  genresRib: [] as string[],
 }))
 
 vi.mock('@/lib/rib-profil', () => ({
-  chargerRibProfil: vi.fn(async () => { recu.lecturesRib++; return recu.rib }),
+  chargerRibProfil: vi.fn(async (genre: string) => { recu.lecturesRib++; recu.genresRib.push(genre); return recu.rib }),
 }))
 
 vi.mock('@/lib/supabase', async () => {
@@ -70,7 +72,7 @@ async function telecharger(doc: Record<string, unknown>, locale: 'fr' | 'pt' = '
 
 beforeEach(() => {
   recu.entrees.length = 0; recu.fiche = {}; recu.echec = false
-  recu.selections.length = 0; recu.rib = null; recu.lecturesRib = 0
+  recu.selections.length = 0; recu.rib = null; recu.lecturesRib = 0; recu.genresRib.length = 0
 })
 
 // Constat F1 du 18/12/2026 : les moyens de paiement de la fiche ne se lisent plus avec la session du navigateur
@@ -107,6 +109,22 @@ describe('downloadSavedDevis (BTP) — RIB d’un ancien document', () => {
     for (const numero of ['DEV-2026-030', 'DEV-2026-031', 'DEV-2026-032']) await produireFichierDocument(document({ docNumber: numero }) as never, ctx)
     expect(recu.entrees.map((e) => e.iban)).toEqual(['IBAN-EXEMPLE-PROFIL', 'IBAN-EXEMPLE-PROFIL', 'IBAN-EXEMPLE-PROFIL'])
     expect(recu.lecturesRib).toBe(1)
+  })
+
+  // 26/12/2026 : le RIB se masque séparément sur les devis et sur les factures (Mon profil).
+  it('chaque document demande le RIB de son genre, même dans un lot mêlé', async () => {
+    recu.rib = { iban: 'IBAN-EXEMPLE-PROFIL', bic: 'BIC-EXEMPLE' }
+    const { produireFichierDocument } = await import('@/lib/pdf/download-saved-devis')
+    const ctx = { locale: 'fr' as const, t: (k: string) => k, artisan: { id: '11111111-2222-3333-4444-555555555555' }, useBtpDesign: true }
+    for (const docType of ['devis', 'facture', 'devis', 'facture', undefined]) await produireFichierDocument(document({ docType }) as never, ctx)
+    expect(recu.genresRib).toEqual(['devis', 'facture'])
+  })
+
+  // Un avoir d'avant le 05/06/2026 porte docType « avoir » : ni devis ni facture, il suit la case des factures.
+  it('ancien avoir : le RIB des factures, et les métiers de la fiche', async () => {
+    recu.rib = { iban: 'IBAN-EXEMPLE-PROFIL', bic: 'BIC-EXEMPLE' }
+    expect(await telecharger(document({ docType: 'avoir' }))).toMatchObject({ iban: 'IBAN-EXEMPLE-PROFIL' })
+    expect(recu.genresRib).toEqual(['facture'])
   })
 
   it('deux téléchargements séparés (un contexte par clic) : le RIB est relu, jamais celui d’un clic précédent', async () => {

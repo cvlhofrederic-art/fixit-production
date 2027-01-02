@@ -1,87 +1,18 @@
 'use client'
 
-import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
-import { useLocale } from '@/lib/i18n/context'
-import { supabase } from '@/lib/supabase'
-import type {
-  Recipe,
-  EstimationInput,
-  EstimationResult,
-  Geometry,
-  ChantierProfile,
-  MaterialNeed,
-} from '@/lib/estimation-materiaux'
-import { getRecipesByCountry, searchRecipes } from '@/lib/estimation-materiaux'
-import { getDefaultCategoriesFromNaf } from '@/lib/naf-to-categories'
+import { useState, useMemo, useEffect } from 'react'
+import { useEstimationMateriaux, type ProfilChantier } from '@/hooks/dashboard/useEstimationMateriaux'
+import {
+  TRADE_LABEL_FR, TRADE_LABEL_PT, deriveCoherenceAlerts, firstDTU, fr, indicationEpaisseur, type MetiersDuCompte, type ProjectItem, type Trade,
+} from '@/lib/btp/estimation-materiaux'
+import type { Recipe, EstimationResult, Geometry, MaterialNeed } from '@/lib/estimation-materiaux'
+import type { Country } from '@/lib/config/companyTypes'
 import './estimation-materiaux.css'
 
-type Trade = Recipe['trade']
 type Mode = 'form' | 'ia'
 
-// Mapping artisan.categories → Trade(s).
-// "Rénovation complète" couvre les corps d'état standard d'une réno bâtiment :
-// maçonnerie, placo, peinture, électricité, façade, et toiture (couverture +
-// charpente + zinguerie). Pas de plomberie/chauffage/menuiserie/carrelage/
-// isolation par défaut — l'artisan déclare ces métiers explicitement s'il les
-// fait. Idem petits-travaux/divers : périmètre identique à rénovation.
-const ALL_TRADES_LIST: Trade[] = [
-  'maconnerie', 'placo', 'peinture', 'carrelage', 'charpente', 'couverture',
-  'zinguerie', 'etancheite', 'isolation', 'facade', 'menuiserie_ext',
-  'menuiserie_int', 'revetement_sol', 'revetement_mural', 'plomberie',
-  'chauffage', 'ventilation', 'climatisation', 'electricite', 'electricite_cfa',
-  'vrd', 'assainissement', 'cloture', 'terrasse_ext', 'jardin', 'piscine',
-  'menuiserie', 'metallerie', 'revetements_sols',
-]
-
-const RENOVATION_TRADES: Trade[] = [
-  'maconnerie', 'placo', 'peinture', 'electricite', 'plomberie', 'facade',
-  'couverture', 'charpente', 'zinguerie',
-]
-
-const CATEGORY_TO_TRADES: Record<string, Trade[]> = {
-  maconnerie: ['maconnerie', 'vrd'],
-  electricite: ['electricite', 'electricite_cfa'],
-  plomberie: ['plomberie', 'assainissement'],
-  chauffage: ['chauffage', 'ventilation'],
-  climatisation: ['climatisation', 'ventilation'],
-  peinture: ['peinture', 'revetement_mural', 'facade'],
-  menuiserie: ['menuiserie', 'menuiserie_int', 'menuiserie_ext'],
-  metallerie: ['metallerie', 'cloture'],
-  serrurerie: ['metallerie', 'cloture'],
-  carrelage: ['carrelage', 'revetement_sol', 'revetements_sols'],
-  plaquiste: ['placo', 'isolation'],
-  toiture: ['couverture', 'charpente', 'zinguerie', 'etancheite'],
-  'espaces-verts': ['jardin', 'terrasse_ext'],
-  isolation: ['isolation', 'facade'],
-}
-
-function categoriesToTrades(cats: string[] | null | undefined): Trade[] {
-  if (!cats || cats.length === 0) return []
-  const set = new Set<Trade>()
-  for (const c of cats) {
-    const lc = c.toLowerCase().trim()
-    if (lc === 'renovation' || lc === 'rénovation' || lc === 'petits-travaux' || lc === 'divers' || lc === 'tce') {
-      RENOVATION_TRADES.forEach(t => set.add(t))
-      continue
-    }
-    const trades = CATEGORY_TO_TRADES[lc]
-    if (trades) trades.forEach(t => set.add(t))
-  }
-  return Array.from(set)
-}
-
-interface ProjectItem {
-  uid: string
-  recipeId: string
-  recipeName: string
-  recipeTrade: Trade
-  geometry: Geometry
-  label?: string
-  dimsLabel: string
-}
-
 interface Props {
-  artisan?: { id?: string; categories?: string[] | null; specialite?: string | null; naf_code?: string | null } | null
+  artisan?: ({ id?: string } & MetiersDuCompte) | null
   /**
    * Si true, affiche le sélecteur de corps de métier dans le mode IA.
    * Réservé au super-admin — les entreprises standards sont calibrées sur
@@ -94,6 +25,14 @@ interface Props {
    * Si renseigné : l'IA est cantonnée à ces trades (anti-abus).
    */
   allowedTrades?: Trade[]
+  /** Pays de la fiche d'une société BTP : recettes et normes. Absent pour l'artisan, qui suit la langue. */
+  pays?: Country
+}
+
+// Exemples à taper : les recettes d'un pays sont écrites dans sa langue, quelle que soit celle de l'écran.
+const EXEMPLES_RECHERCHE: Record<Country, string> = {
+  FR: 'dalle béton, cloison, carrelage…',
+  PT: 'laje, parede, azulejo…',
 }
 
 const TRADE_ICON: Record<Trade, string> = {
@@ -128,116 +67,12 @@ const TRADE_ICON: Record<Trade, string> = {
   revetements_sols: '🟫',
 }
 
-const TRADE_LABEL_FR: Record<Trade, string> = {
-  maconnerie: 'Maçonnerie',
-  placo: 'Placo',
-  peinture: 'Peinture',
-  carrelage: 'Carrelage',
-  charpente: 'Charpente bois',
-  couverture: 'Couverture',
-  zinguerie: 'Zinguerie',
-  etancheite: 'Étanchéité',
-  isolation: 'Isolation thermique',
-  facade: 'Façade / bardage',
-  menuiserie_ext: 'Menuiseries extérieures',
-  menuiserie_int: 'Menuiseries intérieures',
-  revetement_sol: 'Revêtements de sol',
-  revetement_mural: 'Revêtements muraux',
-  plomberie: 'Plomberie sanitaire',
-  chauffage: 'Chauffage',
-  ventilation: 'Ventilation VMC',
-  climatisation: 'Climatisation',
-  electricite: 'Électricité',
-  electricite_cfa: 'Courants faibles',
-  vrd: 'Terrassement / VRD',
-  assainissement: 'Assainissement',
-  cloture: 'Clôtures & portails',
-  terrasse_ext: 'Terrasses extérieures',
-  jardin: 'Espaces verts',
-  piscine: 'Piscine & spa',
-  menuiserie: 'Menuiserie',
-  metallerie: 'Métallerie / Ferronnerie',
-  revetements_sols: 'Revêtements de sols',
-}
-
-const TRADE_LABEL_PT: Record<Trade, string> = {
-  maconnerie: 'Alvenaria',
-  placo: 'Pladur',
-  peinture: 'Pintura',
-  carrelage: 'Azulejo',
-  charpente: 'Carpintaria de estrutura',
-  couverture: 'Cobertura',
-  zinguerie: 'Zincaria',
-  etancheite: 'Impermeabilização',
-  isolation: 'Isolamento térmico',
-  facade: 'Fachada / revestimento',
-  menuiserie_ext: 'Caixilharias exteriores',
-  menuiserie_int: 'Carpintaria interior',
-  revetement_sol: 'Revestimentos de piso',
-  revetement_mural: 'Revestimentos de parede',
-  plomberie: 'Canalização',
-  chauffage: 'Aquecimento',
-  ventilation: 'Ventilação VMC',
-  climatisation: 'Ar condicionado',
-  electricite: 'Eletricidade',
-  electricite_cfa: 'Correntes fracas',
-  vrd: 'Terraplanagem / Redes',
-  assainissement: 'Saneamento',
-  cloture: 'Vedações e portões',
-  terrasse_ext: 'Terraços exteriores',
-  jardin: 'Jardim',
-  piscine: 'Piscina e spa',
-  menuiserie: 'Carpintaria',
-  metallerie: 'Serralharia / Ferragem',
-  revetements_sols: 'Pavimentos',
-}
-
-function fr(n: number, decimals = 2): string {
-  return n.toLocaleString('fr-FR', { minimumFractionDigits: decimals === 0 ? 0 : 0, maximumFractionDigits: decimals })
-}
-
 function formatQty(q: number, unit: string): string {
   if (unit === 'kg' && q >= 1000) return `${fr(q, 0)} kg`
   if (unit === 'm3' && q < 10) return fr(q, 2).replace('.', ',')
   if (q >= 100) return fr(q, 0)
   if (q >= 10) return fr(q, 1)
   return fr(q, 2)
-}
-
-function buildDimsLabel(recipe: Recipe, geo: Geometry, isPt = false): string {
-  const thicknessWord = isPt ? 'espessura' : 'épaisseur'
-  switch (recipe.geometryMode) {
-    case 'volume': {
-      if (geo.length && geo.width && geo.thickness !== undefined)
-        return `${fr(geo.length, 1)} × ${fr(geo.width, 1)} m · ${thicknessWord} ${fr(geo.thickness * 100, 0)} cm`
-      if (geo.area && geo.thickness !== undefined)
-        return `${fr(geo.area, 1)} m² · ${thicknessWord} ${fr(geo.thickness * 100, 0)} cm`
-      if (geo.volume !== undefined) return `${fr(geo.volume, 2)} m³`
-      return ''
-    }
-    case 'area':
-      if (geo.area !== undefined) return `${fr(geo.area, 1)} m²`
-      if (geo.length && geo.width) return `${fr(geo.length, 1)} × ${fr(geo.width, 1)} m`
-      return ''
-    case 'area_minus_openings': {
-      const parts: string[] = []
-      if (geo.length && geo.height) parts.push(`${fr(geo.length, 1)} × ${fr(geo.height, 1)} m`)
-      else if (geo.area) parts.push(`${fr(geo.area, 1)} m²`)
-      if (geo.openings && geo.openings > 0) parts.push(`${isPt ? 'aberturas' : 'ouvertures'} ${fr(geo.openings, 1)} m²`)
-      return parts.join(' · ')
-    }
-    case 'length':
-      return `${fr(geo.length ?? geo.perimeter ?? 0, 1)} ml`
-    case 'count':
-      return `${geo.count ?? 0} u`
-  }
-}
-
-function firstDTU(refs: string[], isPt = false): string {
-  if (isPt) {
-    return refs.find(r => r.startsWith('NP')) || refs.find(r => r.startsWith('LNEC')) || refs.find(r => r.startsWith('DTU')) || refs.find(r => r.startsWith('NF')) || refs[0] || '—'
-  }
-  return refs.find(r => r.startsWith('DTU')) || refs.find(r => r.startsWith('NF')) || refs[0] || '—'
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -395,18 +230,7 @@ function ParamPanel({ recipe, editing, isPt, onCancel, onSave }: ParamPanelProps
     onSave(geo, label.trim() || undefined)
   }
 
-  const thicknessHint = (() => {
-    const c = recipe.constraints
-    if (!c) return null
-    if (c.minThickness === undefined && c.maxThickness === undefined) return null
-    const minCm = c.minThickness !== undefined ? c.minThickness * 100 : null
-    const maxCm = c.maxThickness !== undefined ? c.maxThickness * 100 : null
-    const dtu = recipe.dtuReferences[0]?.code
-    if (minCm !== null && maxCm !== null) return `${isPt ? 'entre' : 'entre'} ${fr(minCm, 0)} ${isPt ? 'e' : 'et'} ${fr(maxCm, 0)} cm${dtu ? ` (${dtu})` : ''}`
-    if (minCm !== null) return `${isPt ? 'mín.' : 'min'} ${fr(minCm, 0)} cm${dtu ? ` (${dtu})` : ''}`
-    if (maxCm !== null) return `${isPt ? 'máx.' : 'max'} ${fr(maxCm, 0)} cm${dtu ? ` (${dtu})` : ''}`
-    return null
-  })()
+  const thicknessHint = indicationEpaisseur(recipe, isPt)
 
   return (
     <div className="param-panel show">
@@ -542,9 +366,9 @@ function ParamPanel({ recipe, editing, isPt, onCancel, onSave }: ParamPanelProps
 /* ═══════════════════════════════════════════════════════════
    Ligne de matériau (résultat, avec détail dépliable)
    ═══════════════════════════════════════════════════════════ */
-function MatLine({ need, isPt }: { need: MaterialNeed; isPt: boolean }) {
+function MatLine({ need, isPt, pays }: { need: MaterialNeed; isPt: boolean; pays: Country }) {
   const [open, setOpen] = useState(false)
-  const dtu = firstDTU(need.references, isPt)
+  const dtu = firstDTU(need.references, pays)
   const packagingLabel = need.packagingRecommendation
     ? `${need.packagingRecommendation.unitsToOrder} ${need.packagingRecommendation.packagingLabel}`
     : null
@@ -619,88 +443,17 @@ const PHASE_META_PT: Record<string, { icon: string; label: string }> = {
   options: { icon: '➕', label: 'Opções condicionais' },
 }
 
-/**
- * Règles heuristiques "cohérence du devis" :
- * pour un recipeId, suggère des ouvrages complémentaires typiquement attendus.
- * Déclenche uniquement si AUCUN des complementRecipeIds n'est présent dans le devis.
- */
-const COHERENCE_RULES: Array<{
-  triggerRecipeId: string
-  complementRecipeIds: string[]
-  messageFr: string
-  messagePt: string
-}> = [
-  {
-    triggerRecipeId: 'mur-parpaing-20',
-    complementRecipeIds: ['semelle-filante-ba'],
-    messageFr: 'Mur parpaing extérieur sans fondation — semelle filante BA attendue',
-    messagePt: 'Parede exterior em blocos sem fundação: prever uma sapata corrida em betão armado',
-  },
-  {
-    triggerRecipeId: 'mur-parpaing-20',
-    complementRecipeIds: ['enduit-ext-monocouche', 'enduit-ext-multicouche'],
-    messageFr: 'Mur parpaing sans enduit extérieur — finition façade à prévoir',
-    messagePt: 'Parede em blocos sem reboco exterior: prever o acabamento da fachada',
-  },
-  {
-    triggerRecipeId: 'couv-tuile-tc-emboitement',
-    complementRecipeIds: ['charpente-traditionnelle', 'charpente-fermettes', 'mob-murs'],
-    messageFr: 'Couverture tuile sans charpente — structure porteuse manquante',
-    messagePt: 'Cobertura em telha sem estrutura: falta a estrutura de suporte',
-  },
-  {
-    triggerRecipeId: 'couv-tuile-beton',
-    complementRecipeIds: ['charpente-traditionnelle', 'charpente-fermettes', 'mob-murs'],
-    messageFr: 'Couverture tuile béton sans charpente — structure porteuse manquante',
-    messagePt: 'Cobertura em telha de betão sem estrutura: falta a estrutura de suporte',
-  },
-  {
-    triggerRecipeId: 'couv-ardoise-naturelle',
-    complementRecipeIds: ['charpente-traditionnelle', 'charpente-fermettes'],
-    messageFr: 'Couverture ardoise sans charpente — structure porteuse manquante',
-    messagePt: 'Cobertura em ardósia sem estrutura: falta a estrutura de suporte',
-  },
-  {
-    triggerRecipeId: 'pac-air-eau',
-    complementRecipeIds: ['plancher-chauffant-hydraulique', 'radiateur-acier-panneau', 'radiateur-eau-chaude'],
-    messageFr: 'PAC air/eau sans émetteurs — radiateurs ou plancher chauffant attendus',
-    messagePt: 'Bomba de calor ar/água sem emissores: prever radiadores ou piso radiante',
-  },
-  {
-    triggerRecipeId: 'piscine-coque-polyester',
-    complementRecipeIds: ['terrasse-bois-plots', 'terrasse-carrelage-ext', 'terrasse-composite-wpc'],
-    messageFr: 'Piscine sans plage périphérique — terrasse 1-2 m à prévoir séparément',
-    messagePt: 'Piscina sem pavimento periférico: prever separadamente um terraço de 1 a 2 m',
-  },
-  {
-    triggerRecipeId: 'piscine-beton-banche',
-    complementRecipeIds: ['terrasse-bois-plots', 'terrasse-carrelage-ext', 'terrasse-composite-wpc'],
-    messageFr: 'Piscine sans plage périphérique — terrasse 1-2 m à prévoir séparément',
-    messagePt: 'Piscina sem pavimento periférico: prever separadamente um terraço de 1 a 2 m',
-  },
-]
-
-function deriveCoherenceAlerts(result: EstimationResult, isPt: boolean): string[] {
-  const presentIds = new Set(result.items.map(i => i.recipeId))
-  const alerts: string[] = []
-  for (const rule of COHERENCE_RULES) {
-    if (!presentIds.has(rule.triggerRecipeId)) continue
-    const hasComplement = rule.complementRecipeIds.some(id => presentIds.has(id))
-    if (!hasComplement) alerts.push(isPt ? rule.messagePt : rule.messageFr)
-  }
-  return alerts
-}
-
 interface ResultsPanelProps {
   result: EstimationResult
   isPt: boolean
+  pays: Country
   copied: boolean
   onCopy: () => void
   onSoon: () => void
   onOrder: () => void
 }
 
-function ResultsPanel({ result, isPt, copied, onCopy, onSoon, onOrder }: ResultsPanelProps) {
+function ResultsPanel({ result, isPt, pays, copied, onCopy, onSoon, onOrder }: ResultsPanelProps) {
   const coherenceAlerts = useMemo(() => deriveCoherenceAlerts(result, isPt), [result, isPt])
   const itemWarnings = useMemo(
     () => result.items.flatMap(it => it.warnings.map(w => `${it.label || it.recipeName}${isPt ? ': ' : ' — '}${w}`)),
@@ -741,6 +494,7 @@ function ResultsPanel({ result, isPt, copied, onCopy, onSoon, onOrder }: Results
               key={`${m.id}-${m.unit}-${m.phase}-${m.optional ? 'opt' : 'req'}`}
               need={m}
               isPt={isPt}
+              pays={pays}
             />
           ))}
         </div>
@@ -833,230 +587,22 @@ export default function EstimationMateriauxSection({
   artisan,
   isAdminOverride = false,
   allowedTrades,
+  pays,
 }: Props) {
-  const locale = useLocale()
-  const isPt = locale === 'pt'
-  const country: 'FR' | 'PT' = isPt ? 'PT' : 'FR'
-
-  // Isolation stricte : l'UI n'expose QUE les recettes du pays de l'utilisateur.
-  // Aucune recette FR ne peut remonter pour un artisan PT et inversement.
-  const countryRecipes = useMemo(() => getRecipesByCountry(country), [country])
-
-  // Mode + état projet
+  const estimation = useEstimationMateriaux({ artisan, isAdminOverride, allowedTrades, pays })
+  const {
+    isPt, country, projectName, setProjectName, items, query, setQuery, selectedRecipe, editingItem, closeParam, saveItem, removeItem,
+    availableTrades, selectedTrades, toggleTrade, clearTrades, profil, changerProfil, computing, compute, result, echec,
+    iaText, setIaText, iaAssumptions, iaQuestions, iaAnalyzing, analyzeWithIA,
+  } = estimation
   const [mode, setMode] = useState<Mode>('form')
-  const [projectName, setProjectName] = useState('')
-  const [items, setItems] = useState<ProjectItem[]>([])
-
-  // Recherche + panneau
-  const [query, setQuery] = useState('')
-  const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null)
-  const [editingItem, setEditingItem] = useState<ProjectItem | null>(null)
-  const searchInputRef = useRef<HTMLInputElement>(null)
-
-  // Profil
-  const [difficulty, setDifficulty] = useState<ChantierProfile['difficulty']>('standard')
-  const [size, setSize] = useState<ChantierProfile['size']>('moyen')
-  const [workforce, setWorkforce] = useState<ChantierProfile['workforceLevel']>('mixte')
-
-  // Résultats
-  const [computing, setComputing] = useState(false)
-  const [result, setResult] = useState<EstimationResult | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  // Mode IA
-  const [iaText, setIaText] = useState('')
-  const [iaAssumptions, setIaAssumptions] = useState<string[]>([])
-  const [iaQuestions, setIaQuestions] = useState<string[]>([])
-  const [iaAnalyzing, setIaAnalyzing] = useState(false)
-
-  // Périmètre métier effectif pour l'IA.
-  // - Super-admin : sélection libre parmi les 26 trades (default = tous)
-  // - Autres : restreint à `allowedTrades` passé en props (company-calibrated)
-  const [selectedTrades, setSelectedTrades] = useState<Trade[]>([])
-
-  // Trades dérivés du profil artisan (categories explicites OU fallback NAF).
-  // Pour SUD TRAVAUX (rénovation TCE) : tous les corps d'état accessibles.
-  // Pour un plombier pur : ['plomberie', 'assainissement'] uniquement.
-  const derivedAllowedTrades = useMemo<Trade[] | undefined>(() => {
-    let cats: string[] = []
-    if (artisan?.categories && Array.isArray(artisan.categories) && artisan.categories.length > 0) cats = artisan.categories
-    else if (artisan?.specialite) cats = [artisan.specialite]
-    else if (artisan?.naf_code) cats = getDefaultCategoriesFromNaf(artisan.naf_code)
-    if (cats.length === 0) return undefined
-    const trades = categoriesToTrades(cats)
-    return trades.length > 0 ? trades : undefined
-  }, [artisan?.categories, artisan?.specialite, artisan?.naf_code])
-
-  // Trades sur lesquels le user peut cliquer dans le sélecteur (chips).
-  // Admin : tous. Non-admin : restreint à allowedTrades || derivedAllowedTrades || tous.
-  const availableTrades = useMemo<Trade[]>(() => {
-    if (isAdminOverride) return ALL_TRADES_LIST
-    if (allowedTrades && allowedTrades.length > 0) return allowedTrades
-    if (derivedAllowedTrades && derivedAllowedTrades.length > 0) return derivedAllowedTrades
-    return ALL_TRADES_LIST
-  }, [isAdminOverride, allowedTrades, derivedAllowedTrades])
-
-  const effectiveTrades = useMemo<Trade[] | undefined>(() => {
-    if (selectedTrades.length > 0) return selectedTrades
-    if (isAdminOverride) return undefined
-    if (allowedTrades && allowedTrades.length > 0) return allowedTrades
-    if (derivedAllowedTrades && derivedAllowedTrades.length > 0) return derivedAllowedTrades
-    return undefined
-  }, [isAdminOverride, selectedTrades, allowedTrades, derivedAllowedTrades])
-
-  // Feedback bouton copier
   const [copied, setCopied] = useState(false)
-
-  const searchResults = useMemo(() => {
-    const q = query.trim()
-    if (!q) return []
-    let results = searchRecipes(q, country)
-    if (effectiveTrades && effectiveTrades.length > 0) {
-      const allowed = new Set(effectiveTrades)
-      results = results.filter(r => allowed.has(r.trade))
-    }
-    return results.slice(0, 8)
-  }, [query, country, effectiveTrades])
-
-  const selectedRecipe = useMemo(
-    () => (selectedRecipeId ? countryRecipes.find(r => r.id === selectedRecipeId) ?? null : null),
-    [selectedRecipeId, countryRecipes]
-  )
-
-  const openParam = useCallback((recipeId: string, editing: ProjectItem | null = null) => {
-    setSelectedRecipeId(recipeId)
-    setEditingItem(editing)
+  const searchResults = query.trim() ? estimation.recettesTrouvees.slice(0, 8) : []
+  const openParam = (recipeId: string, editing: ProjectItem | null = null) => {
+    estimation.openParam(recipeId, editing)
     setQuery('')
-  }, [])
-
-  const closeParam = useCallback(() => {
-    setSelectedRecipeId(null)
-    setEditingItem(null)
-  }, [])
-
-  const saveItem = useCallback((geo: Geometry, label?: string) => {
-    if (!selectedRecipe) return
-    const dimsLabel = buildDimsLabel(selectedRecipe, geo, isPt)
-    if (editingItem) {
-      setItems(prev => prev.map(it => it.uid === editingItem.uid
-        ? { ...it, geometry: geo, label, dimsLabel }
-        : it
-      ))
-    } else {
-      const uid = `${selectedRecipe.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-      setItems(prev => [...prev, {
-        uid,
-        recipeId: selectedRecipe.id,
-        recipeName: selectedRecipe.name,
-        recipeTrade: selectedRecipe.trade,
-        geometry: geo,
-        label,
-        dimsLabel,
-      }])
-    }
-    setResult(null)
-    closeParam()
-  }, [selectedRecipe, editingItem, closeParam, isPt])
-
-  const removeItem = (uid: string) => {
-    setItems(prev => prev.filter(i => i.uid !== uid))
-    setResult(null)
   }
-
   const editItem = (it: ProjectItem) => openParam(it.recipeId, it)
-
-  const compute = async () => {
-    if (items.length === 0) return
-    setComputing(true)
-    setError(null)
-    setResult(null)
-    try {
-      const payload: EstimationInput = {
-        projectName: projectName.trim() || undefined,
-        items: items.map(i => ({ recipeId: i.recipeId, geometry: i.geometry, label: i.label })),
-        chantierProfile: { difficulty, size, workforceLevel: workforce, complexShapes: false, isPistoletPainting: false },
-      }
-      const { data: { session } } = await supabase.auth.getSession()
-      const token = session?.access_token || ''
-      const res = await fetch('/api/estimation/compute', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ ...payload, country }),
-      })
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: res.statusText }))
-        throw new Error(err.error || (isPt ? 'Erro ao calcular' : 'Erreur de calcul'))
-      }
-      setResult(await res.json() as EstimationResult)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setComputing(false)
-    }
-  }
-
-  const analyzeWithIA = async () => {
-    const text = iaText.trim()
-    if (!text) return
-    setIaAnalyzing(true)
-    setError(null)
-    setResult(null)
-    setIaAssumptions([])
-    setIaQuestions([])
-    try {
-      const { data: { session } } = await supabase.auth.getSession()
-      const token = session?.access_token || ''
-      const res = await fetch('/api/estimation/ai-extract-and-compute', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          description: text,
-          projectName: projectName.trim() || undefined,
-          profileFallback: { difficulty, size, workforceLevel: workforce, complexShapes: false, isPistoletPainting: false },
-          country,
-          trades: effectiveTrades,
-        }),
-      })
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: res.statusText }))
-        throw new Error(err.error || (isPt ? 'Erro da IA' : 'Erreur IA'))
-      }
-      const data = await res.json() as {
-        extraction: { items: Array<{ recipeId: string; geometry: Geometry; label?: string }>; assumptions: string[]; questions: string[] }
-        result: EstimationResult
-      }
-      // Remplir items à partir de l'extraction (filtre strict par pays :
-      // si l'IA retourne un recipeId hors scope pays, on l'ignore).
-      const extractedItems: ProjectItem[] = []
-      for (const it of data.extraction.items) {
-        const recipe = countryRecipes.find(r => r.id === it.recipeId)
-        if (!recipe) continue
-        extractedItems.push({
-          uid: `${recipe.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          recipeId: recipe.id,
-          recipeName: recipe.name,
-          recipeTrade: recipe.trade,
-          geometry: it.geometry,
-          label: it.label,
-          dimsLabel: buildDimsLabel(recipe, it.geometry, isPt),
-        })
-      }
-      setItems(extractedItems)
-      setIaAssumptions(data.extraction.assumptions || [])
-      setIaQuestions(data.extraction.questions || [])
-      setResult(data.result)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setIaAnalyzing(false)
-    }
-  }
 
   const copyList = async () => {
     if (!result) return
@@ -1097,9 +643,7 @@ export default function EstimationMateriauxSection({
               key={t}
               type="button"
               className={`ia-trade-chip ${active ? 'active' : ''}`}
-              onClick={() => setSelectedTrades(prev =>
-                prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]
-              )}
+              onClick={() => toggleTrade(t)}
             >
               {TRADE_ICON[t]} {label}
             </button>
@@ -1109,7 +653,7 @@ export default function EstimationMateriauxSection({
           <button
             type="button"
             className="ia-trade-chip ia-trade-clear"
-            onClick={() => setSelectedTrades([])}
+            onClick={clearTrades}
           >
             ✕ {isPt ? 'Limpar' : 'Tout effacer'}
           </button>
@@ -1124,7 +668,7 @@ export default function EstimationMateriauxSection({
         {/* Titre */}
         <div className="v5-pg-t">
           <h1>{isPt ? 'Estimativa de materiais' : 'Estimation matériaux'}</h1>
-          <p>{isPt ? 'Quantitativos detalhados com referências NP/LNEC' : 'Quantitatifs détaillés avec références DTU'}</p>
+          <p>{`${isPt ? 'Quantitativos detalhados com referências' : 'Quantitatifs détaillés avec références'} ${country === 'PT' ? 'NP/LNEC' : 'DTU'}`}</p>
         </div>
 
         {/* Barre projet */}
@@ -1163,11 +707,8 @@ export default function EstimationMateriauxSection({
               <div className="search-wrap">
                 <span className="search-icon">🔍</span>
                 <input
-                  ref={searchInputRef}
                   type="text"
-                  placeholder={isPt
-                    ? 'Pesquisar um trabalho (laje, parede, azulejo…)'
-                    : 'Rechercher un ouvrage (dalle béton, cloison, carrelage…)'}
+                  placeholder={`${isPt ? 'Pesquisar um trabalho' : 'Rechercher un ouvrage'} (${EXEMPLES_RECHERCHE[country]})`}
                   value={query}
                   onChange={e => setQuery(e.target.value)}
                 />
@@ -1229,7 +770,7 @@ export default function EstimationMateriauxSection({
                 <div className="advanced-content">
                   <div className="advanced-row">
                     <span>{isPt ? 'Dificuldade da obra' : 'Difficulté du chantier'}</span>
-                    <select value={difficulty} onChange={e => setDifficulty(e.target.value as ChantierProfile['difficulty'])}>
+                    <select value={profil.difficulty} onChange={e => changerProfil({ difficulty: e.target.value as ProfilChantier['difficulty'] })}>
                       <option value="facile">{isPt ? 'Fácil' : 'Facile'}</option>
                       <option value="standard">{isPt ? 'Padrão' : 'Standard'}</option>
                       <option value="difficile">{isPt ? 'Difícil (+5%)' : 'Difficile (+5%)'}</option>
@@ -1237,7 +778,7 @@ export default function EstimationMateriauxSection({
                   </div>
                   <div className="advanced-row">
                     <span>{isPt ? 'Tamanho' : 'Taille'}</span>
-                    <select value={size} onChange={e => setSize(e.target.value as ChantierProfile['size'])}>
+                    <select value={profil.size} onChange={e => changerProfil({ size: e.target.value as ProfilChantier['size'] })}>
                       <option value="petit">{isPt ? 'Pequena (+5%)' : 'Petit (+5%)'}</option>
                       <option value="moyen">{isPt ? 'Média' : 'Moyen'}</option>
                       <option value="grand">{isPt ? 'Grande' : 'Grand'}</option>
@@ -1245,7 +786,7 @@ export default function EstimationMateriauxSection({
                   </div>
                   <div className="advanced-row">
                     <span>{isPt ? 'Equipa' : 'Équipe'}</span>
-                    <select value={workforce} onChange={e => setWorkforce(e.target.value as ChantierProfile['workforceLevel'])}>
+                    <select value={profil.workforceLevel} onChange={e => changerProfil({ workforceLevel: e.target.value as ProfilChantier['workforceLevel'] })}>
                       <option value="experimente">{isPt ? 'Experiente' : 'Expérimentée'}</option>
                       <option value="mixte">{isPt ? 'Mista' : 'Mixte'}</option>
                       <option value="apprenti">{isPt ? 'Aprendizes (+5%)' : 'Apprentis (+5%)'}</option>
@@ -1258,7 +799,7 @@ export default function EstimationMateriauxSection({
             <button
               type="button"
               className="btn-compute"
-              onClick={compute}
+              onClick={() => { void compute() }}
               disabled={items.length === 0 || computing}
             >
               {computing
@@ -1319,7 +860,7 @@ export default function EstimationMateriauxSection({
             <button
               type="button"
               className="btn-compute"
-              onClick={analyzeWithIA}
+              onClick={() => { void analyzeWithIA() }}
               disabled={iaText.trim().length === 0 || iaAnalyzing}
             >
               {iaAnalyzing
@@ -1329,10 +870,10 @@ export default function EstimationMateriauxSection({
           </>
         )}
 
-        {error && (
+        {echec && (
           <div className="ia-questions" style={{ marginTop: '.75rem', background: 'var(--tv-red-bg, #FFEBEE)', borderColor: '#E53935', color: 'var(--tv-red, #C62828)' }}>
             <strong>⚠️ {isPt ? 'Erro' : 'Erreur'}</strong>
-            <div>{error}</div>
+            <div>{echec.message}</div>
           </div>
         )}
 
@@ -1351,6 +892,7 @@ export default function EstimationMateriauxSection({
           <ResultsPanel
             result={result}
             isPt={isPt}
+            pays={country}
             copied={copied}
             onCopy={copyList}
             onSoon={soonAlert}

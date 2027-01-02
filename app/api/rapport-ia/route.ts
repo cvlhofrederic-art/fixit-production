@@ -1,15 +1,17 @@
 // ══════════════════════════════════════════════════════════════════════════════
-// POST /api/rapport-ia — Génère le texte IA d'un rapport d'intervention
-// Appelé côté client après clôture du chantier (ProofOfWork)
+// POST /api/rapport-ia — Texte d'un rapport d'intervention, dans la langue de l'écran
+// Appelé par l'appli des artisans à la fin de l'intervention (ProofOfWork)
 // ══════════════════════════════════════════════════════════════════════════════
 
 import { NextResponse, type NextRequest } from 'next/server'
-import { genererTexteRapport, type DonneesChantier } from '@/lib/rapport-ia'
+import { genererTexteRapport } from '@/lib/rapport-ia'
+import type { DonneesChantier } from '@/lib/rapport-fin-intervention'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { validateBody, rapportIaSchema } from '@/lib/validation'
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit'
+import { cleDate } from '@/lib/agenda/dates'
 
 export const maxDuration = 30
 
@@ -33,12 +35,12 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const v = validateBody(rapportIaSchema, body)
     if (!v.success) return NextResponse.json({ error: v.error }, { status: 400 })
-    const { booking_id } = v.data
+    const { booking_id, langue, jour, description } = v.data
 
-    // Charger le booking avec ses relations
+    // Charger le booking
     const { data: booking, error: bErr } = await supabaseAdmin
       .from('bookings')
-      .select('*, services(name)')
+      .select('*')
       .eq('id', booking_id)
       .single()
 
@@ -57,49 +59,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Non autorisé' }, { status: 403 })
     }
 
-    // Charger le client si disponible
-    let clientPrenom = 'le client'
-    let clientCivilite: string | undefined
-    if (booking.client_id) {
-      const { data: client } = await supabaseAdmin
-        .from('clients')
-        .select('first_name, last_name, civilite')
-        .eq('id', booking.client_id)
-        .maybeSingle()
-      if (client) {
-        clientPrenom = client.first_name || client.last_name || 'le client'
-        clientCivilite = client.civilite || undefined
-      }
-    }
-
-    // Extraire le nom de l'artisan
-    const nomParts = (artisan.company_name || '').split(' ')
-    const artisanPrenom = nomParts[0] || 'Artisan'
-    const artisanNom = nomParts.slice(1).join(' ') || ''
-
-    // Calculer la durée
-    let dureeHeures: number | undefined
-    if (booking.duration_minutes) {
-      dureeHeures = Math.round((booking.duration_minutes / 60) * 10) / 10
-    }
-
-    // Construire les données
+    // Le rapport est remis au client : ni les notes du rendez-vous, ni sa durée prévue n'y entrent.
     const donnees: DonneesChantier = {
-      motif_nom: booking.services?.name || 'Intervention',
-      artisan_prenom: artisanPrenom,
-      artisan_nom: artisanNom,
-      client_prenom: clientPrenom,
-      client_civilite: clientCivilite,
-      adresse_chantier: booking.address || 'Adresse non renseignée',
-      date_intervention: new Date(booking.booking_date + 'T12:00:00'),
-      duree_heures: dureeHeures,
-      description_devis: body.description || undefined,
-      texte_dictee: body.texte_dictee || undefined,
-      notes_artisan: booking.notes || body.notes || undefined,
-      materiaux_utilises: body.materiaux || undefined,
+      langue,
+      jour: jour ?? booking.booking_date ?? cleDate(new Date()),
+      adresse: booking.address,
+      artisan: artisan.company_name,
+      note: description,
     }
 
-    // Générer le texte (avec fallback intégré — ne plante jamais)
+    // Rédiger le texte (sans IA si elle échoue : ne plante jamais)
     const contenu = await genererTexteRapport(donnees)
 
     // Sauvegarder en base pour traçabilité

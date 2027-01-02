@@ -22,8 +22,12 @@ import { isSeoPublicRoute } from '@/lib/seo/routes-publiques'
 const SUPPORTED_LOCALES = ['fr', 'pt', 'en', 'nl', 'es']
 const DEFAULT_LOCALE = 'fr'
 // Langues sous lesquelles next.config.ts réécrit les pages communes de app/(commun)/ (connexion, tableaux de bord,
-// espaces syndic et copropriétaire). EN, NL et ES n'en ont pas : leurs redirections vers ces pages visent /pt/.
+// espaces syndic et copropriétaire). EN, NL et ES n'en ont pas : leurs redirections vers ces pages visent /pt/, comme
+// une adresse sans langue (invitation d'une équipe, bouton d'un e-mail, lien de gestion d'une annonce de travaux :
+// /marches/, en FR et PT aussi), qui répondait 404 sous /en/, /nl/ et /es/.
 const LANGUES_PAGES_COMMUNES = ['fr', 'pt']
+const PAGE_COMMUNE = /^\/(?:auth|pro|client|syndic|coproprietaire|administrateur-judiciaire|vitfixsignal|confirmation|marches)(?:\/|$)/
+const langueDePageCommune = (locale: string) => (LANGUES_PAGES_COMMUNES.includes(locale) ? locale : 'pt')
 
 function getLocaleFromPath(pathname: string): string | null {
   for (const locale of SUPPORTED_LOCALES) {
@@ -191,9 +195,10 @@ async function compteDeLaSessionQr(supabase: ReturnType<typeof clientSupabaseMid
 }
 
 /**
- * Redirection temporaire (307) vers une adresse SANS préfixe de langue (espace d'un cabinet, aiguillage d'un
- * gestionnaire) : requête d'origine vidée, cookies de session rafraîchis recopiés avec leurs options, en-têtes d'un
- * espace privé (OpenNext n'ajoute pas les headers() de next.config.ts aux 3xx du middleware).
+ * Redirection temporaire (307) vers une adresse prise telle quelle, SANS ajout de langue (espace d'un cabinet, aiguillage
+ * d'un gestionnaire, connexion du module judiciaire toujours en français) : requête d'origine vidée, cookies de session
+ * rafraîchis recopiés avec leurs options, en-têtes d'un espace privé (OpenNext n'ajoute pas les headers() de
+ * next.config.ts aux 3xx du middleware).
  */
 /** Tableaux de bord des comptes (chemins sans langue) : un compte « secretariat » y est renvoyé vers le CRM. */
 const TABLEAUX_DE_BORD = ['/client/dashboard', '/pro/dashboard', '/pro/mobile', '/artisan/dashboard', '/syndic/dashboard', '/coproprietaire/dashboard']
@@ -344,7 +349,7 @@ export async function middleware(request: NextRequest) {
       //   developers.google.com/search/blog/2013/04/x-default-hreflang-for-international-pages
       locale = detectPreferredLocale(request)
       const url = request.nextUrl.clone()
-      url.pathname = `/${locale}${pathname}`
+      url.pathname = `/${PAGE_COMMUNE.test(pathname) ? langueDePageCommune(locale) : locale}${pathname}`
       const response = NextResponse.redirect(url, 302)
       response.headers.set('Vary', 'Accept-Language')
       poserCookieLangue(request, response, locale)
@@ -456,8 +461,7 @@ export async function middleware(request: NextRequest) {
     const separateur = path.indexOf('?')
     const chemin = separateur === -1 ? path : path.slice(0, separateur)
     const requete = separateur === -1 ? null : path.slice(separateur + 1)
-    const langueCible = LANGUES_PAGES_COMMUNES.includes(locale) ? locale : 'pt'
-    url.pathname = isInternalRoute ? chemin : `/${langueCible}${chemin}`
+    url.pathname = isInternalRoute ? chemin : `/${langueDePageCommune(locale)}${chemin}`
     if (requete !== null) url.search = requete
     else if (viderRequete) url.search = ''
     const resp = NextResponse.redirect(url)
@@ -514,9 +518,10 @@ export async function middleware(request: NextRequest) {
   }
 
   // Succursale Administrateur Judiciaire : réservée aux comptes syndic (super_admin déjà servi plus haut).
-  // Non connecté → connexion syndic ; autre rôle → /auth/login, qui renvoie vers son propre espace.
+  // Non connecté → connexion syndic, en français depuis toute langue et sans requête, comme le layout du module (module en
+  // France seulement, décision du 28/11/2026) ; autre rôle → /auth/login, qui renvoie vers son propre espace.
   if (strippedPathname.startsWith('/administrateur-judiciaire')) {
-    if (!user) return localeRedirect('/syndic/login')
+    if (!user) return redirectionSansLangue(request, '/fr/syndic/login/', supabaseResponse)
     if (!isSyndicRole(role)) return localeRedirect('/auth/login')
   }
 

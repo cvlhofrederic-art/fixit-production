@@ -1578,11 +1578,12 @@ p, li, span, td {
 }
 
 /* ── Design System — Focus states (accessibilité) ─────────── */
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
+/* Sauf dans .vfx (design final de l'espace société), qui a ses propres contours et garde les angles de ses liens. */
+button:focus-visible:where(:not(.vfx, .vfx *)),
+a:focus-visible:where(:not(.vfx, .vfx *)),
+input:focus-visible:where(:not(.vfx, .vfx *)),
+select:focus-visible:where(:not(.vfx, .vfx *)),
+textarea:focus-visible:where(:not(.vfx, .vfx *)) {
   outline: 2px solid #FFC107;
   outline-offset: 2px;
   border-radius: 4px;
@@ -2702,12 +2703,12 @@ table tbody tr:nth-child(even) {
 .cpta-chart-card { background: #fff; border: 1px solid #E8E8E8; border-radius: 6px; padding: 1.1rem 1.25rem; margin-bottom: 1.25rem; }
 .cpta-chart-title { font-size: 10px; font-weight: 700; text-transform: uppercase; color: #1a1a1a; letter-spacing: .3px; margin-bottom: .85rem; display: flex; align-items: center; gap: 6px; }
 .cpta-bars { display: flex; align-items: flex-end; gap: 6px; height: 80px; margin-bottom: .5rem; }
-.cpta-bar-col { display: flex; flex-direction: column; align-items: center; flex: 1; gap: 2px; }
+.cpta-bar-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; flex: 1; height: 100%; gap: 2px; }
 .cpta-bar { width: 100%; border-radius: 3px 3px 0 0; transition: opacity .2s; cursor: pointer; }
 .cpta-bar.filled { background: #FFC107; } .cpta-bar.empty { background: #E8E8E8; }
 .cpta-bar:hover { opacity: .8; }
 .cpta-bar-months { display: flex; gap: 6px; }
-.cpta-bar-lbl { flex: 1; text-align: center; font-size: 9px; font-weight: 600; padding: 3px 2px; border-radius: 3px; cursor: pointer; font-family: inherit; border: none; transition: all .15s; }
+.cpta-bar-lbl { flex: 1; min-width: 0; text-align: center; font-size: 9px; font-weight: 600; padding: 3px 2px; border-radius: 3px; cursor: pointer; font-family: inherit; border: none; transition: all .15s; }
 .cpta-bar-lbl.active { background: #FFC107; color: #333; } .cpta-bar-lbl:not(.active) { color: #999; background: transparent; }
 .cpta-bar-lbl:hover:not(.active) { color: #555; background: #F5F5F5; }
 .cpta-bottom-g { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .75rem; margin-bottom: 1.25rem; }
@@ -2724,10 +2725,12 @@ table tbody tr:nth-child(even) {
   .cpta-kpi-g { grid-template-columns: repeat(2, 1fr); }
   .cpta-bottom-g { grid-template-columns: 1fr; }
   .cpta-bars { height: 60px; }
+  .cpta-bar-lbl { min-height: 24px; padding: 3px 0; }
   .v7-msg-layout { grid-template-columns: 1fr !important; height: auto !important; }
   .v7-msg-right.v7-hidden-mobile { display: none; }
   .v7-msg-left.v7-hidden-mobile { display: none; }
 }
+@media (max-width: 480px) { .cpta-bar-lbl { font-size: 8px; } }
 
 /* ── Messagerie v7 — Layout & Styles ────────────────────── */
 .v7-msg-layout { display: grid; grid-template-columns: 280px 1fr; height: 480px; border: 1px solid #E8E8E8; border-radius: 6px; overflow: hidden; background: #fff; }

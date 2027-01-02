@@ -101,7 +101,7 @@ export function FicheCoproprieteDetail({
               </Section>
               <Section titre="Lots" icone="home">
                 <Grille>
-                  <Champ k="Lots principaux" v={copro.lots} />
+                  <Champ k="Nombre de lots" v={copro.lots} />
                   <Champ k="Habitation" v={fiche.lots.habitation} />
                   <Champ k="Commerce" v={fiche.lots.commerce} />
                   <Champ k="Stationnements" v={fiche.lots.stationnements} />

@@ -3,8 +3,11 @@
 import React from 'react'
 import { formatPrice } from '@/lib/utils'
 import { mentionTaxe, recetteHorsTaxe } from '@/lib/prix-client'
+import { noteArtisan } from '@/lib/note-artisan'
 import { Artisan, Service, Booking, Notification } from '@/lib/types'
 import { dateDeCle } from '@/lib/agenda/dates'
+import type { RecettesDesFactures } from '@/lib/documents/recettes-factures'
+import type { LectureDesFactures } from '../useRecettesDesFactures'
 
 const formatDateLocale = (dateStr: string, locale: string) => {
   if (!dateStr) return ''
@@ -44,7 +47,11 @@ interface MobileHomeSectionProps {
   pendingBookings: Booking[]
   confirmedBookings: Booking[]
   completedBookings: Booking[]
+  /** Recette des rendez-vous terminés : ne sert que sans aucune facture. */
   totalRevenue: number
+  /** Ce que disent les factures ; `null` ou absent : aucune. */
+  recettesFactures?: RecettesDesFactures | null
+  lectureFactures?: LectureDesFactures
   activeTrackings: Record<string, string>
   trackingCopied: string | null
   artisanNotifs: Notification[]
@@ -78,6 +85,8 @@ export default function MobileHomeSection({
   confirmedBookings,
   completedBookings,
   totalRevenue,
+  recettesFactures = null,
+  lectureFactures = 'faite',
   activeTrackings,
   trackingCopied,
   serviceRanges,
@@ -95,6 +104,31 @@ export default function MobileHomeSection({
   BookingCard,
   QuickBtn,
 }: MobileHomeSectionProps) {
+  const note = noteArtisan(artisan)
+  // Les factures d'abord ; les rendez-vous terminés seulement s'il n'y a aucune facture, comme Statistiques et Revenus sur
+  // l'ordinateur : une intervention facturée compterait deux fois. Tant qu'on ne sait pas s'il y en a, « — » plutôt qu'un
+  // montant faux.
+  const recettesConnues = recettesFactures !== null || lectureFactures === 'faite'
+  const recuEn = (mois: string) => {
+    if (recettesFactures) return recettesFactures.recuEn(mois)
+    const terminees = completedBookings.filter(b => b.booking_date?.startsWith(mois))
+    // Prix enregistré sur la réservation, comme « Encaissements du mois » du tableau de bord : la prestation jointe aux
+    // réservations n'est chargée qu'avec son nom (`services(name)`), sans prix.
+    return { montant: terminees.reduce((s, b) => s + recetteHorsTaxe(b, artisan), 0), nombre: terminees.length }
+  }
+  // Sous chaque montant, ce qu'il compte vraiment.
+  const detailDuChiffre = () => {
+    if (recettesFactures) return `${recettesFactures.nombre} ${t(recettesFactures.nombre > 1 ? 'mob.invoicesIssued' : 'mob.invoiceIssued')}`
+    if (recettesConnues) return `${completedBookings.length} ${t('mob.completedPlural')}`
+    return lectureFactures === 'en échec' ? t('mob.invoicesNotLoaded') : '\u00a0'
+  }
+  const operations = (nombre: number) => {
+    if (!recettesConnues) return '\u00a0'
+    if (!recettesFactures) return `${nombre} interv.`
+    // Zéro prend le singulier en français, le pluriel en portugais.
+    const auPluriel = nombre > 1 || (nombre === 0 && locale === 'pt')
+    return `${nombre} ${t(auPluriel ? 'proDash.stats.operations' : 'proDash.stats.operation')}`
+  }
   return (
         <div>
           {/* Hero header */}
@@ -130,16 +164,16 @@ export default function MobileHomeSection({
                 {pendingBookings.length > 0 && <div className="text-[10px] text-red-500 font-semibold mt-1">{t('mob.actionRequired')}</div>}
               </div>
               <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
-                <div className="text-2xl font-black text-green-600">{formatPrice(totalRevenue)}</div>
+                <div className="text-2xl font-black text-green-600">{recettesConnues ? formatPrice(recettesFactures?.chiffreAffaires ?? totalRevenue) : '—'}</div>
                 <div className="text-xs text-gray-500 mt-0.5">{t('mob.revenue')}</div>
-                <div className="text-[10px] text-gray-500 mt-1">{completedBookings.length} {t('mob.completedPlural')}</div>
+                <div className="text-[10px] text-gray-500 mt-1">{detailDuChiffre()}</div>
               </div>
               <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
                 <div className="text-2xl font-black text-blue-600">{confirmedBookings.length}</div>
                 <div className="text-xs text-gray-500 mt-0.5">{t('mob.confirmedPlural')}</div>
               </div>
               <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
-                <div className="text-2xl font-black text-amber-500">⭐ {artisan?.rating_avg || '5.0'}</div>
+                <div className="text-2xl font-black text-amber-500">{note === null ? '—' : `⭐ ${note}`}</div>
                 <div className="text-xs text-gray-500 mt-0.5">{t('mob.averageRating')}</div>
                 <div className="text-[10px] text-gray-500 mt-1">{artisan?.rating_count || 0} {t('mob.reviews')}</div>
               </div>
@@ -186,13 +220,9 @@ export default function MobileHomeSection({
               const lastMonth = now.getMonth() === 0
                 ? `${now.getFullYear() - 1}-12`
                 : `${now.getFullYear()}-${String(now.getMonth()).padStart(2, '0')}`
-              const completedThisMonth = bookings.filter(b => b.status === 'completed' && b.booking_date?.startsWith(thisMonth))
-              const completedLastMonth = bookings.filter(b => b.status === 'completed' && b.booking_date?.startsWith(lastMonth))
-              // Prix enregistré sur la réservation, comme « Encaissements du mois » du tableau de bord : la prestation
-              // jointe aux réservations n'est chargée qu'avec son nom (`services(name)`), sans prix.
-              const revThisMonth = completedThisMonth.reduce((s: number, b) => s + recetteHorsTaxe(b, artisan), 0)
-              const revLastMonth = completedLastMonth.reduce((s: number, b) => s + recetteHorsTaxe(b, artisan), 0)
-              const diff = revLastMonth > 0 ? Math.round(((revThisMonth - revLastMonth) / revLastMonth) * 100) : 0
+              const ceMois = recuEn(thisMonth)
+              const moisPrecedent = recuEn(lastMonth)
+              const diff = moisPrecedent.montant > 0 ? Math.round(((ceMois.montant - moisPrecedent.montant) / moisPrecedent.montant) * 100) : 0
               const topServices = services
                 .map(s => ({ ...s, count: bookings.filter(b => b.service_id === s.id && b.status === 'completed').length }))
                 .sort((a, b) => b.count - a.count)
@@ -201,20 +231,22 @@ export default function MobileHomeSection({
                 <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm">
                   <div className="flex items-center justify-between mb-3">
                     <div className="text-sm font-bold text-gray-700">💰 {t('mob.revenueTitle')}</div>
-                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${diff >= 0 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                      {diff >= 0 ? '↑' : '↓'} {Math.abs(diff)}% vs {t('mob.prevMonth')}
-                    </span>
+                    {recettesConnues && (
+                      <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${diff >= 0 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                        {diff >= 0 ? '↑' : '↓'} {Math.abs(diff)}% vs {t('mob.prevMonth')}
+                      </span>
+                    )}
                   </div>
                   <div className="grid grid-cols-2 gap-3 mb-3">
                     <div className="bg-green-50 rounded-xl p-3">
                       <div className="text-xs text-gray-500 mb-0.5">{t('mob.thisMonth')}</div>
-                      <div className="text-xl font-black text-green-600">{formatPrice(revThisMonth)}</div>
-                      <div className="text-[10px] text-gray-500">{completedThisMonth.length} interv.</div>
+                      <div className="text-xl font-black text-green-600">{recettesConnues ? formatPrice(ceMois.montant) : '—'}</div>
+                      <div className="text-[10px] text-gray-500">{operations(ceMois.nombre)}</div>
                     </div>
                     <div className="bg-gray-50 rounded-xl p-3">
                       <div className="text-xs text-gray-500 mb-0.5">{t('mob.prevMonth')}</div>
-                      <div className="text-xl font-black text-gray-600">{formatPrice(revLastMonth)}</div>
-                      <div className="text-[10px] text-gray-500">{completedLastMonth.length} interv.</div>
+                      <div className="text-xl font-black text-gray-600">{recettesConnues ? formatPrice(moisPrecedent.montant) : '—'}</div>
+                      <div className="text-[10px] text-gray-500">{operations(moisPrecedent.nombre)}</div>
                     </div>
                   </div>
                   {topServices.length > 0 && (

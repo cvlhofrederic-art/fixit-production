@@ -21,7 +21,7 @@
  * remises (sous l'artigo et dans les totaux), plusieurs taux d'IVA, notes et relatório joint (section
  * Notas), signature électronique (bloc Aceitação), livre resolução d'un particulier (section de l'annexe),
  * registo, capital et assurance (pied légal, art. 171.º du CSC).
- * Les factures restent au modèle BTP par défaut : le gabarit ne couvre que l'orçamento.
+ * Les factures de cette société (lib/pdf/modele-vitfix-fatura.ts) héritent de cette mise en page.
  */
 
 import { computeAcomptesAmounts, round2, sumMoney } from '@/lib/money'
@@ -72,7 +72,7 @@ type ConstructeurPdf = typeof import('jspdf').jsPDF
 export const MARCA_VITFIX = 'vitfix'
 
 /** Couleurs de vitfix_pt.css. */
-const COR = {
+export const COR = {
   texte: '#1c1c1c',
   jaune: '#f5d000',
   gris: '#8a8a8a',
@@ -96,17 +96,17 @@ const PAGE_L = 595.28
 const PAGE_H = 841.89
 const MARGE_HAUT = 42.52
 const MARGE_BAS = 48
-const MARGE_GAUCHE = 39.69
-const LARGEUR = PAGE_L - 2 * MARGE_GAUCHE
-const GEOMETRIE: Geometrie = { pageL: PAGE_L, pageH: PAGE_H, margeHaut: MARGE_HAUT, margeGauche: MARGE_GAUCHE, largeur: LARGEUR, basPage: PAGE_H - MARGE_BAS }
+export const MARGE_GAUCHE = 39.69
+export const LARGEUR = PAGE_L - 2 * MARGE_GAUCHE
+export const GEOMETRIE: Geometrie = { pageL: PAGE_L, pageH: PAGE_H, margeHaut: MARGE_HAUT, margeGauche: MARGE_GAUCHE, largeur: LARGEUR, basPage: PAGE_H - MARGE_BAS }
 /** Hauteur utile d'une page (ALTURA_UTIL_PT du gabarit). */
-const ALTURA_UTIL = PAGE_H - MARGE_HAUT - MARGE_BAS
+export const ALTURA_UTIL = PAGE_H - MARGE_HAUT - MARGE_BAS
 /** Page de mesure, très haute : la page 1 y est dessinée d'un seul tenant, comme le gabarit la mesure à l'écran. */
-const HAUTEUR_MESURE = 14400
-const GEOMETRIE_MESURE: Geometrie = { ...GEOMETRIE, pageH: HAUTEUR_MESURE, basPage: HAUTEUR_MESURE - MARGE_BAS }
+export const HAUTEUR_MESURE = 14400
+export const GEOMETRIE_MESURE: Geometrie = { ...GEOMETRIE, pageH: HAUTEUR_MESURE, basPage: HAUTEUR_MESURE - MARGE_BAS }
 
 /** line-height « normal » de Liberation Sans ((1854 + 434 + 67) / 2048). */
-const NORMAL = 1.15
+export const NORMAL = 1.15
 
 const pontos = (n: number) => '.'.repeat(n)
 const PH_LONGO = pontos(58)
@@ -117,7 +117,7 @@ const PH_NUM = pontos(14)
 const PH_PROJETO = pontos(80)
 const LINHAS_VAZIAS = 6
 /** .foto-img { height: 170pt } */
-const HAUTEUR_PHOTO = 170
+export const HAUTEUR_PHOTO = 170
 
 /** Espacements de la page 1 ; `.compacto` les resserre quand elle déborde de peu. */
 interface Espacements {
@@ -326,7 +326,7 @@ interface Rangee {
 }
 
 /** Ligne d'un bloc à deux colonnes (Emitente, Destinatário) : texte composé ou pointillés à remplir. */
-interface LigneBloc {
+export interface LigneBloc {
   rotulo: string
   valeur: string
   gras?: boolean
@@ -334,17 +334,17 @@ interface LigneBloc {
 }
 
 /** Paragraphe d'une boîte du pied de page 1 ou de l'encadré jaune. */
-type Paragraphe = Fragment[]
+export type Paragraphe = Fragment[]
 
-class DocumentVitfix extends MiseEnPageGabarit {
-  private readonly esp: Espacements
-  private readonly regime: 'classique' | 'franchise_293b' | 'autoliquidation_btp'
-  private readonly avecIva: boolean
-  private readonly seccoes: Seccao[]
-  private readonly varias: boolean
+export class DocumentVitfix extends MiseEnPageGabarit {
+  protected readonly esp: Espacements
+  protected readonly regime: 'classique' | 'franchise_293b' | 'autoliquidation_btp'
+  protected readonly avecIva: boolean
+  protected readonly seccoes: Seccao[]
+  protected readonly varias: boolean
   private readonly vazio: boolean
   /** Taux des artigos, distincts, du plus fort au plus faible */
-  private readonly taux: number[]
+  protected readonly taux: number[]
   /** Échéancier des acomptes (100 % en tout) ; vide quand le devis n'a pas d'acompte. */
   private readonly prestacoes: Prestacao[]
   /** Pas d'acompte : un seul paiement du total selon le délai du devis. */
@@ -354,7 +354,7 @@ class DocumentVitfix extends MiseEnPageGabarit {
   constructor(
     pdf: Pdf,
     police: string,
-    private readonly e: PdfV3Input,
+    protected readonly e: PdfV3Input,
     geo: Geometrie,
     compacto: boolean,
     private readonly assinatura: string | null,
@@ -365,7 +365,8 @@ class DocumentVitfix extends MiseEnPageGabarit {
     this.avecIva = this.regime === 'classique' && e.tvaEnabled
     this.seccoes = seccoesDoDevis(e)
     this.varias = this.seccoes.length > 1
-    this.vazio = this.seccoes.every((s) => s.artigos.length === 0)
+    // Une facture sans ligne reste à zéro : les pointillés à remplir sont ceux de l'orçamento.
+    this.vazio = e.docType === 'devis' && this.seccoes.every((s) => s.artigos.length === 0)
     this.taux = [...new Set(this.seccoes.flatMap((s) => s.artigos.map((a) => a.taux)))].sort((a, b) => b - a)
     this.prestacoes = prestacoesVitfix(e)
     this.semPlano = this.prestacoes.length === 0
@@ -433,23 +434,23 @@ class DocumentVitfix extends MiseEnPageGabarit {
       this.ecrire(texte, MARGE_GAUCHE, base, { taille: 6.9, couleur: COR.gris, align: 'droite', largeurZone: LARGEUR })
     }
     this.pdf.setProperties({
-      title: `Orçamento ${numero}`.trim(),
+      title: `${this.tipo()} ${numero}`.trim(),
       author: this.nome(),
-      subject: 'Orçamento',
+      subject: this.tipo(),
     })
   }
 
   // ── Identité ──
 
-  private nome(): string {
+  protected nome(): string {
     return textePdf(this.e.companyName).trim()
   }
 
-  private numero(): string {
+  protected numero(): string {
     return textePdf(this.e.docNumber).trim()
   }
 
-  private email(): string {
+  protected email(): string {
     return textePdf(this.e.companyEmail).trim()
   }
 
@@ -476,15 +477,15 @@ class DocumentVitfix extends MiseEnPageGabarit {
 
   // ── Paiement ──
 
-  private virement(): boolean {
+  protected virement(): boolean {
     return modoPagamento(this.e.paymentMode).curto === 'Transferência bancária'
   }
 
-  private iban(): string {
+  protected iban(): string {
     return ibanLegivel(this.e.iban)
   }
 
-  private bic(): string {
+  protected bic(): string {
     return textePdf(this.e.bic).replace(/\s+/g, '').toUpperCase()
   }
 
@@ -538,9 +539,48 @@ class DocumentVitfix extends MiseEnPageGabarit {
     return valeur ? { texte: insecables(valeur) } : this.pointilles(pointilles)
   }
 
+  // ── Ce qui dépend du type de document (remplacé par la facture) ──
+
+  /** Type du document : titre de l'en-tête (en capitales) et propriétés du PDF. */
+  protected tipo(): string {
+    return 'Orçamento'
+  }
+
+  /** Ligne du projet, sous le titre. */
+  protected projeto(): string {
+    return tituloPersonalizado(this.e.docTitle)
+  }
+
+  /** Tenue par la ligne du projet quand elle est vide. */
+  protected projetoVazio(): string {
+    return PH_PROJETO
+  }
+
+  /** Cases sous Emitente | Destinatário : libellé et valeur (vide : pointillés). */
+  protected casesMeta(): Array<[string, string]> {
+    // Délai et début du chantier dans la même case, sur deux lignes (« 15 dias úteis » puis « Início em 10/12/2026 ») :
+    // avant le 01/12/2026, la date de début n'apparaissait que sans délai, alors que le délai est obligatoire.
+    const inicio = this.inicio() ? `Início em ${this.inicio()}` : ''
+    return [
+      ['Data de emissão', datePt(this.e.docDate)],
+      ['Validade', this.validade()],
+      ['Prazo de execução', [this.prazo(), inicio].filter(Boolean).join('\n')],
+      ['Pagamento', this.plano()],
+    ]
+  }
+
+  /** Titre et largeur des colonnes Art., P. unit. et Total. */
+  protected colunasTabela(): { art: string; pu: [string, number]; total: [string, number] } {
+    return { art: 'Art.', pu: ['P. unit.', 60], total: ['Total', 64] }
+  }
+
+  protected rotulosTotais(): { base: string; total: string } {
+    return { base: 'Total sem IVA', total: this.avecIva ? 'Total com IVA' : 'Total' }
+  }
+
   // ── En-tête : marque, filet jaune, titre, projet, badge du numéro ──
 
-  private entete() {
+  protected entete() {
     const tMarque = 22
     const espacementMarque = -0.35
     const largeurMarque = this.largeur(`${MARCA_VITFIX}.`, tMarque, true, espacementMarque)
@@ -557,20 +597,20 @@ class DocumentVitfix extends MiseEnPageGabarit {
     this.y += 3 + this.esp.filetBas
 
     const hTitre = 17 * NORMAL
-    for (const ligne of this.couperEspace('ORÇAMENTO', LARGEUR, 17, true, 3.03)) {
+    for (const ligne of this.couperEspace(this.tipo().toUpperCase(), LARGEUR, 17, true, 3.03)) {
       // letter-spacing CSS : un espacement aussi après la dernière lettre, qui décale le centrage d'un demi-espacement.
       this.ecrire(ligne, MARGE_GAUCHE - 3.03 / 2, this.y + ligneDeBase(hTitre, 17), { taille: 17, gras: true, couleur: COR.texte, espacement: 3.03, align: 'centre', largeurZone: LARGEUR })
       this.y += hTitre
     }
 
     this.y += 6
-    const projeto = tituloPersonalizado(this.e.docTitle)
+    const projeto = this.projeto()
     if (projeto) {
       const lignes = this.composer([{ texte: insecables(projeto) }], 420, 8.6, COR.gris5a)
       this.dessinerLignes(lignes, PAGE_L / 2 - 210, this.y, 11.5, 8.6, 'centre', 420)
       this.y += lignes.length * 11.5
-    } else {
-      this.ecrire(PH_PROJETO, MARGE_GAUCHE - 0.25, this.y + ligneDeBase(11.5, 8.6), { taille: 8.6, couleur: COR.pointilles, espacement: 0.5, align: 'centre', largeurZone: LARGEUR })
+    } else if (this.projetoVazio()) {
+      this.ecrire(this.projetoVazio(), MARGE_GAUCHE - 0.25, this.y + ligneDeBase(11.5, 8.6), { taille: 8.6, couleur: COR.pointilles, espacement: 0.5, align: 'centre', largeurZone: LARGEUR })
       this.y += 11.5
     }
 
@@ -587,7 +627,7 @@ class DocumentVitfix extends MiseEnPageGabarit {
 
   // ── Emitente | Destinatário ──
 
-  private linhasEmitente(): LigneBloc[] {
+  protected linhasEmitente(): LigneBloc[] {
     const e = this.e
     const contacto = [textePdf(e.companyPhone).trim(), this.email()].filter(Boolean).join(' · ')
     return [
@@ -598,7 +638,7 @@ class DocumentVitfix extends MiseEnPageGabarit {
     ]
   }
 
-  private linhasCliente(): LigneBloc[] {
+  protected linhasCliente(): LigneBloc[] {
     const e = this.e
     const contacto = [textePdf(e.clientPhone).trim(), textePdf(e.clientEmail).trim()].filter(Boolean).join(' · ')
     return [
@@ -610,7 +650,7 @@ class DocumentVitfix extends MiseEnPageGabarit {
     ]
   }
 
-  private partes() {
+  protected partes() {
     const ecart = 10
     const largeurBoite = (LARGEUR - ecart) / 2
     const xInterieur = 0.75 + 9.75
@@ -652,7 +692,7 @@ class DocumentVitfix extends MiseEnPageGabarit {
   }
 
   /** Cadre gris clair de 0,75 pt aux coins arrondis (.party, .footer-box, photos). */
-  private cadre(x: number, y: number, l: number, h: number, rayon: number) {
+  protected cadre(x: number, y: number, l: number, h: number, rayon: number) {
     this.pdf.setDrawColor(COR.bord)
     this.pdf.setLineWidth(0.75)
     this.pdf.roundedRect(x + 0.375, y + 0.375, l - 0.75, h - 0.75, rayon - 0.375, rayon - 0.375, 'S')
@@ -660,20 +700,10 @@ class DocumentVitfix extends MiseEnPageGabarit {
 
   // ── Data de emissão / Validade / Prazo de execução / Pagamento ──
 
-  private meta() {
-    const e = this.e
-    // Délai et début du chantier dans la même case, sur deux lignes (« 15 dias úteis » puis « Início em 10/12/2026 ») :
-    // avant le 01/12/2026, la date de début n'apparaissait que sans délai, alors que le délai est obligatoire.
-    const inicio = this.inicio() ? `Início em ${this.inicio()}` : ''
-    const prazo = [this.prazo(), inicio].filter(Boolean).join('\n')
-    const cases: Array<[string, string]> = [
-      ['Data de emissão', datePt(e.docDate)],
-      ['Validade', this.validade()],
-      ['Prazo de execução', prazo],
-      ['Pagamento', this.plano()],
-    ]
+  protected meta() {
+    const cases = this.casesMeta()
     const ecart = 6
-    const largeurCase = (LARGEUR - ecart * 3) / 4
+    const largeurCase = (LARGEUR - ecart * (cases.length - 1)) / cases.length
     const pad = this.esp.metaPad
     const hLibelle = 6.8 * NORMAL
     const hValeur = 8.4 * NORMAL
@@ -703,12 +733,13 @@ class DocumentVitfix extends MiseEnPageGabarit {
       x += largeur
       return c
     }
-    const art = colonne('Art.', 26, 'centre')
-    const des = colonne('Designação', LARGEUR - (26 + 36 + 30 + 60 + 64), 'gauche')
+    const titres = this.colunasTabela()
+    const art = colonne(titres.art, 26, 'centre')
+    const des = colonne('Designação', LARGEUR - (26 + 36 + 30 + titres.pu[1] + titres.total[1]), 'gauche')
     const un = colonne('Un.', 36, 'centre')
     const qt = colonne('Qt.', 30, 'centre')
-    const pu = colonne('P. unit.', 60, 'droite')
-    const total = colonne('Total', 64, 'droite')
+    const pu = colonne(...titres.pu, 'droite')
+    const total = colonne(...titres.total, 'droite')
     return { art, des, un, qt, pu, total }
   }
 
@@ -915,7 +946,7 @@ class DocumentVitfix extends MiseEnPageGabarit {
     }
   }
 
-  private tableau() {
+  protected tableau() {
     const cols = this.colonnes()
     const rangees: Rangee[] = []
     for (const s of this.seccoes) {
@@ -979,9 +1010,14 @@ class DocumentVitfix extends MiseEnPageGabarit {
     const remise = e.remiseGlobale && e.remiseGlobale.montantHT !== 0 ? e.remiseGlobale : null
     if (remise) {
       const libelle = textePdf(remise.libelle).replace(/^remise commerciale/i, 'Desconto comercial') || 'Desconto comercial'
-      linhas.push(['Total dos trabalhos', eurosPt(e.totalHTBrut ?? e.subtotalHT)], [libelle, eurosPt(-remise.montantHT)])
+      // Facture de solde : la remise porte sur les travaux, avant les adiantamentos déduits.
+      const bruto = e.totalHTBrut ?? e.subtotalHT
+      const trabalhos = remise.base ?? bruto
+      linhas.push(['Total dos trabalhos', eurosPt(trabalhos)])
+      if (Math.abs(trabalhos - bruto) > 0.005) linhas.push(['Adiantamentos já faturados', eurosPt(round2(bruto - trabalhos))])
+      linhas.push([libelle, eurosPt(-remise.montantHT)])
     }
-    linhas.push(['Total sem IVA', eurosPt(e.subtotalHT)])
+    linhas.push([this.rotulosTotais().base, eurosPt(e.subtotalHT)])
     if (this.regime === 'autoliquidation_btp') {
       linhas.push(['IVA', 'Autoliquidação'])
     } else if (this.regime === 'franchise_293b') {
@@ -1002,13 +1038,13 @@ class DocumentVitfix extends MiseEnPageGabarit {
     return linhas
   }
 
-  private noteIva(): string {
+  protected noteIva(): string {
     if (this.regime === 'autoliquidation_btp') return 'IVA - autoliquidação (art. 2.º, n.º 1, al. j) do CIVA)'
     if (this.regime === 'franchise_293b') return 'Isento de IVA ao abrigo do art. 53.º do CIVA'
     return ''
   }
 
-  private totais() {
+  protected totais() {
     const linhas = this.linhasTotais()
     const largeurBoite = 202.5
     const x = MARGE_GAUCHE + LARGEUR - largeurBoite
@@ -1031,7 +1067,7 @@ class DocumentVitfix extends MiseEnPageGabarit {
     const haut = this.y + linhas.length * hLigne + 4
     this.pdf.setFillColor(COR.texte)
     this.pdf.roundedRect(x, haut, largeurBoite, hTotal, 6, 6, 'F')
-    const libelle = this.avecIva ? 'Total com IVA' : 'Total'
+    const libelle = this.rotulosTotais().total
     this.ecrire(libelle.toUpperCase(), x + 9, haut + hTotal / 2 + 0.3465 * 8.4, { taille: 8.4, couleur: COR.blanc, espacement: 1 })
     const baseTotal = haut + hTotal / 2 + 0.3465 * 13
     const zoneTotal = { align: 'droite' as const, largeurZone: largeurBoite - 18 }
@@ -1044,7 +1080,7 @@ class DocumentVitfix extends MiseEnPageGabarit {
 
   // ── Encadré jaune ──
 
-  private paragraphesCondicoes(): Paragraphe[] {
+  protected paragraphesCondicoes(): Paragraphe[] {
     const paragraphes: Paragraphe[] = [
       [{ texte: 'Preço global e fixo.', gras: true }, { texte: ' Prazo de execução: ' }, this.ouPointilles(this.prazo()), { texte: '.' }],
     ]
@@ -1057,7 +1093,7 @@ class DocumentVitfix extends MiseEnPageGabarit {
     return paragraphes
   }
 
-  private condicoes() {
+  protected condicoes() {
     const pad = this.esp.conditionsPad
     const largeurTexte = LARGEUR - 3 - 24
     const x = MARGE_GAUCHE + 3 + 12
@@ -1173,7 +1209,7 @@ class DocumentVitfix extends MiseEnPageGabarit {
    * h2.sec : 9,6 pt en capitales, filet jaune de 1,5 pt sur toute la largeur ; jamais seul en bas de page
    * (break-after: avoid) : il garde avec lui `suite`, deux lignes de texte par défaut, la première rangée de photos.
    */
-  private tituloSeccao(texte: string, suite = 2 * 12.6) {
+  protected tituloSeccao(texte: string, suite = 2 * 12.6) {
     const taille = 9.6
     const hLigne = taille * NORMAL
     const lignes = this.couperEspace(texte.toUpperCase(), LARGEUR, taille, true, 1.2)
@@ -1220,23 +1256,29 @@ class DocumentVitfix extends MiseEnPageGabarit {
     )
   }
 
+  /** Relatório joint au document : numéro, intervention, motif et lieu. */
+  protected notaRelatorio(): Fragment[] | null {
+    const r = this.e.attachedRapport
+    if (!r) return null
+    const horario = [r.startTime ? `das ${textePdf(r.startTime)}` : '', r.endTime ? `às ${textePdf(r.endTime)}` : ''].filter(Boolean).join(' ')
+    const detalhe = [
+      r.interventionDate ? `intervenção de ${datePt(r.interventionDate)}${horario ? ` ${horario}` : ''}` : '',
+      r.motif ? `motivo: ${textePdf(r.motif)}` : '',
+      r.siteAddress ? `local: ${textePdf(r.siteAddress)}` : '',
+    ].filter(Boolean).join(' · ')
+    const documento = this.e.docType === 'facture' ? 'a esta fatura' : 'a este orçamento'
+    return [
+      // Relatório de la société Vitfix : son PDF s'intitule « Relatório Técnico » (lib/pdf/modele-vitfix-relatorio.ts).
+      { texte: insecables(`Relatório técnico n.º ${textePdf(r.rapportNumber)}`), gras: true, couleur: COR.texte },
+      { texte: insecables(` anexo ${documento}${detalhe ? ` (${detalhe})` : ''}.`) },
+    ]
+  }
+
   /** Notes du devis (libellés de Vitfix Pro traduits) et relatório joint, une puce par ligne. */
   private notas(): Fragment[][] {
     const itens: Fragment[][] = []
-    const r = this.e.attachedRapport
-    if (r) {
-      const horario = [r.startTime ? `das ${textePdf(r.startTime)}` : '', r.endTime ? `às ${textePdf(r.endTime)}` : ''].filter(Boolean).join(' ')
-      const detalhe = [
-        r.interventionDate ? `intervenção de ${datePt(r.interventionDate)}${horario ? ` ${horario}` : ''}` : '',
-        r.motif ? `motivo: ${textePdf(r.motif)}` : '',
-        r.siteAddress ? `local: ${textePdf(r.siteAddress)}` : '',
-      ].filter(Boolean).join(' · ')
-      itens.push([
-        // Relatório de la société Vitfix : son PDF s'intitule « Relatório Técnico » (lib/pdf/modele-vitfix-relatorio.ts).
-        { texte: insecables(`Relatório técnico n.º ${textePdf(r.rapportNumber)}`), gras: true, couleur: COR.texte },
-        { texte: insecables(` anexo a este orçamento${detalhe ? ` (${detalhe})` : ''}.`) },
-      ])
-    }
+    const relatorio = this.notaRelatorio()
+    if (relatorio) itens.push(relatorio)
     for (const ligne of traduireLibellesGeneres(textePdf(this.e.notes)).split('\n')) {
       const t = ligne.trim()
       if (t) itens.push([{ texte: insecables(t) }])
@@ -1244,7 +1286,7 @@ class DocumentVitfix extends MiseEnPageGabarit {
     return itens
   }
 
-  private registoFotografico(fotos: Array<{ donnees: string; largeur: number; hauteur: number } | null>) {
+  protected registoFotografico(fotos: Array<{ donnees: string; largeur: number; hauteur: number } | null>) {
     const photos = this.e.selectedPhotos || []
     const ecart = 10
     const largeurPhoto = (LARGEUR - ecart) / 2
@@ -1390,7 +1432,7 @@ class DocumentVitfix extends MiseEnPageGabarit {
   }
 
   /** Pied légal (.fineprint) : identité de la société, mentions de l'art. 171.º du CSC, assurance, émission. */
-  private rodape() {
+  protected textoRodape(): string {
     const e = this.e
     const registo = registoEmpresa(e.companyRCS)
     const capital = textePdf(e.companyCapital).trim()
@@ -1402,7 +1444,7 @@ class DocumentVitfix extends MiseEnPageGabarit {
     if (registo) mentionRegisto = registo.rotulo === 'Alvará' ? `Alvará ${registo.valor}` : registo.valor
     let mentionCapital = ''
     if (capital) mentionCapital = `Capital social ${/€|eur/i.test(capital) ? capital.replace(/\s*eur(os?)?\b/i, ' €') : `${capital} €`}`
-    const texte = [
+    return [
       this.nome(),
       nif ? `NIPC ${nif}` : '',
       mentionRegisto,
@@ -1415,7 +1457,10 @@ class DocumentVitfix extends MiseEnPageGabarit {
       this.numero(),
       datePt(e.docDate),
     ].filter(Boolean).join(' · ')
-    const lignes = this.composer([{ texte: insecables(texte) }], LARGEUR, 6.9, COR.gris)
+  }
+
+  private rodape() {
+    const lignes = this.composer([{ texte: insecables(this.textoRodape()) }], LARGEUR, 6.9, COR.gris)
     this.placerBloc(
       lignes.map((ligne) => ({ hauteur: 9.5, dessiner: (haut: number) => this.dessinerLignes([ligne], MARGE_GAUCHE, haut, 9.5, 6.9) })),
       { margeHaut: 14, margeBas: 0, padHaut: 0, padBas: 0, insecable: true },

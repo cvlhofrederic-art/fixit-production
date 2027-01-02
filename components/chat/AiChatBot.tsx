@@ -4,8 +4,10 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
 import { MessageSquare, Send, X, Calendar, FileText, Loader2, Mic, Camera } from 'lucide-react'
 import { FixyAvatar } from '@/components/common/RobotAvatars'
-import ReceiptScanner, { type DevisReceiptLine } from '@/components/common/ReceiptScanner'
+import ReceiptScanner from '@/components/common/ReceiptScanner'
 import { useLocale } from '@/lib/i18n/context'
+import { useOrgRoleFacultatif } from '@/lib/hooks/useOrgRoleContext'
+import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import { fetchAuthentifie } from '@/lib/fetch-authentifie'
 import {
   parseDate, parseTime, parseClientName, parseServiceMatch, parseAmount, parseAddress,
@@ -18,6 +20,8 @@ import type { Artisan } from '@/lib/types'
 import { reservationsPourFixy } from '@/lib/agenda/reservations-fixy'
 import { cleDate } from '@/lib/agenda/dates'
 import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
+import { nouveauDocumentAvecTva } from '@/lib/prix-client'
+import { annonceDuTicket, materiauxDuTicket, prestationsDuTicket, type ArticleDuTicket } from '@/lib/ticket-scanne'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
 import { lignesDemandeesAFixy, prestationDeMemeNom, prixUniqueDuCatalogue, type PrestationCatalogue } from '@/lib/devis-prerempli'
 
@@ -94,13 +98,16 @@ type AiChatBotProps = {
   availability?: AvailabilitySlot[]
   dayServices?: Record<string, string[]>
   absences?: AbsenceItem[]
-  onCreateRdv: (data: { client_name: string; date: string; time: string; service_id?: string; address?: string; notes?: string }) => void
+  /** false : le rendez-vous n'a pas été enregistré. */
+  onCreateRdv: (data: { client_name: string; date: string; time: string; service_id?: string; address?: string; notes?: string }) => Promise<boolean>
   onCreateDevis: (data: Record<string, unknown>) => void
   onNavigate: (page: string) => void
   onDataRefresh?: () => void
   /** Image de Fixy (bouton, en-tête, messages) ; sans valeur, l'avatar habituel. Le tableau de bord donne celui du BTP
    *  Pro à une société (lib/btp/agents/avatars.ts) ; l'artisan garde le sien. */
   avatarFixy?: string
+  /** Hauteur à laisser libre en bas de l'écran, en pixels : le champ d'une conversation, que le bouton cacherait. */
+  basOccupe?: number
 }
 
 // Parser utilities imported from lib/chat-parsers.ts
@@ -108,7 +115,7 @@ type AiChatBotProps = {
 const ARTISAN_BTN_SIZE = 64
 const ARTISAN_BTN_KEY = 'fixy_artisan_btn_pos'
 
-export default function AiChatBot({ artisan, bookings, services, availability, dayServices, absences, onCreateRdv, onCreateDevis, onNavigate, onDataRefresh, avatarFixy }: AiChatBotProps) {
+export default function AiChatBot({ artisan, bookings, services, availability, dayServices, absences, onCreateRdv, onCreateDevis, onNavigate, onDataRefresh, avatarFixy, basOccupe = 0 }: AiChatBotProps) {
   const locale = useLocale()
   const dateFmtLocale = locale === 'pt' ? 'pt-PT' : 'fr-FR'
   // Ligne du devis ou de la facture que prépare Fixy (lib/devis-prerempli.ts), réponse de l'IA comme lecture locale du
@@ -218,6 +225,11 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
   // ─── Voice Recording (Push-to-Talk) ───
   const [showReceiptScanner, setShowReceiptScanner] = useState(false)
+  // Devis d'un ticket scanné. Société BTP : toujours avec TVA, au taux de ses documents (pays de sa fiche). Artisan : au
+  // taux de l'écran, avec ou sans TVA selon ses réglages, comme son formulaire.
+  const societeBtp = useOrgRoleFacultatif()?.orgRole === 'pro_societe'
+  const tauxTvaTicket = tauxTvaParDefaut(localeTva(societeBtp ? langueDocumentsBtp(artisan, locale) : locale))
+  const ticketAvecTva = societeBtp || (showReceiptScanner && nouveauDocumentAvecTva(artisan))
   const [isRecording, setIsRecording] = useState(false)
   const [voiceSupported, setVoiceSupported] = useState(false)
   const [voiceTranscript, setVoiceTranscript] = useState('')
@@ -784,12 +796,15 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
     const { type, data } = pendingAction.action
     const rdvData = data as { client_name: string; date: string; time: string; service_id?: string; address?: string; notes?: string; docType?: string } | undefined
+    // Avant l'enregistrement, qui prend un instant : un second clic créerait un second rendez-vous.
+    setPendingAction(null)
 
     switch (type) {
       case 'create_rdv': {
+        setProcessing(true)
         try {
           if (!rdvData) throw new Error('Missing data')
-          onCreateRdv(rdvData)
+          if (!(await onCreateRdv(rdvData))) throw new Error('rendez-vous non enregistré')
           addMessage('assistant', locale === 'pt'
             ? `✅ **Marcação criada com sucesso!**\n\n${formatDateFr(rdvData.date, dateFmtLocale)} às ${rdvData.time} com ${rdvData.client_name}.\n\nA marcação foi adicionada à sua agenda.`
             : `✅ **RDV créé avec succès !**\n\n${formatDateFr(rdvData.date, dateFmtLocale)} à ${rdvData.time} avec ${rdvData.client_name}.\n\nLe rendez-vous a été ajouté à votre agenda.`)
@@ -797,6 +812,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           console.error('[AiChatBot] RDV creation failed:', error instanceof Error ? error.message : error)
           addMessage('assistant', locale === 'pt' ? "❌ Ocorreu um erro ao criar a marcação. Por favor tente novamente." : "❌ Une erreur est survenue lors de la création du RDV. Veuillez réessayer.")
         }
+        setProcessing(false)
         break
       }
 
@@ -810,8 +826,15 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
         break
       }
     }
+  }
 
-    setPendingAction(null)
+  /** Les articles d'un ticket scanné ouvrent un nouveau devis : matériaux d'une société BTP, prestations d'un artisan. */
+  const ouvrirDevisDuTicket = (articles: ArticleDuTicket[], magasin?: string) => {
+    onCreateDevis(societeBtp
+      ? { docType: 'devis', materialLines: materiauxDuTicket(articles, tauxTvaTicket) }
+      : { docType: 'devis', lines: prestationsDuTicket(articles, tauxTvaTicket, ticketAvecTva) })
+    addMessage('assistant', annonceDuTicket(articles, magasin, { isPt: locale === 'pt', societeBtp, avecTva: ticketAvecTva }))
+    setTimeout(() => setIsOpen(false), 1500)
   }
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -909,7 +932,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           // Repère du nouveau design du tableau de bord pro (design-nouveau.css) : ombre portée, sans anneau jaune.
           data-fixy-bulle=""
           className="fixed z-50 bg-white hover:bg-amber-50 rounded-full shadow-lg hover:shadow-xl transition-shadow flex items-center justify-center cursor-grab active:cursor-grabbing select-none border-2 border-[#FFC107]"
-          style={{ left: btnPos.x, top: btnPos.y, width: ARTISAN_BTN_SIZE, height: ARTISAN_BTN_SIZE, touchAction: 'none' }}
+          style={{ left: btnPos.x, top: basOccupe > 0 ? Math.min(btnPos.y, window.innerHeight - ARTISAN_BTN_SIZE - basOccupe) : btnPos.y, width: ARTISAN_BTN_SIZE, height: ARTISAN_BTN_SIZE, touchAction: 'none' }}
           title={locale === 'pt' ? 'Fixy, o seu assistente' : 'Fixy — votre assistant'}
           role="button"
           tabIndex={0}
@@ -929,7 +952,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
           aria-label={locale === 'pt' ? 'Fixy, assistente IA' : 'Fixy — Assistant IA'}
           // Échap ferme Fixy seul : preventDefault, que respecte l'écouteur des fenêtres de l'écran (useFermetureParEchap).
           onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setIsOpen(false) } }}
-          className="bg-white rounded-2xl shadow-2xl flex flex-col border border-gray-200 overflow-hidden max-w-[calc(100vw-2rem)] fixy-fenetre" style={getArtisanChatStyle()}>
+          className="bg-white rounded-2xl shadow-2xl flex flex-col border border-gray-200 overflow-hidden max-w-[calc(100vw-2rem)] fixy-fenetre fixy-cadre" style={getArtisanChatStyle()}>
           {/* Header */}
           <div className="bg-gradient-to-r from-[color:var(--tv-primary-fill,#FFC107)] to-[color:var(--tv-primary-fill,#FFD54F)] px-4 py-3 flex items-center justify-between flex-shrink-0 fixy-entete">
             <div className="flex items-center gap-3">
@@ -1053,7 +1076,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
           {/* Quick actions (only show at beginning) */}
           {messages.length <= 1 && (
-            <div className="px-4 py-2 flex gap-2 border-t border-gray-100 bg-white flex-shrink-0">
+            <div className="px-4 py-2 flex gap-2 border-t border-gray-100 bg-white flex-shrink-0 fixy-raccourcis">
               {quickActions.map((qa) => (
                 <button
                   key={qa.label}
@@ -1084,7 +1107,7 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
 
           {/* Input */}
           <form onSubmit={handleSubmit} className="px-4 py-3 border-t border-gray-200 bg-white flex-shrink-0">
-            <div className="flex gap-2">
+            <div className="flex gap-2 fixy-saisie">
               <input
                 ref={inputRef}
                 type="text"
@@ -1166,35 +1189,12 @@ export default function AiChatBot({ artisan, bookings, services, availability, d
       {showReceiptScanner && (
         <ReceiptScanner
           mode="modal"
+          tauxTva={tauxTvaTicket}
+          avecTva={ticketAvecTva}
           onClose={() => setShowReceiptScanner(false)}
-          onInject={(lines: DevisReceiptLine[], storeName?: string) => {
+          onInject={(articles, magasin) => {
             setShowReceiptScanner(false)
-            // Add a message showing what was scanned
-            const summary = lines.map(l => locale === 'pt'
-              ? `• ${l.description} (x${l.qty}): ${l.priceHT.toFixed(2)} EUR s/ IVA`
-              : `• ${l.description} (x${l.qty}) — ${l.priceHT.toFixed(2)} EUR HT`).join('\n')
-            const totalHT = lines.reduce((s, l) => s + l.totalHT, 0)
-            setMessages(prev => [
-              ...prev,
-              {
-                id: `scan-${Date.now()}`,
-                role: 'assistant',
-                content: locale === 'pt'
-                  ? `📋 **Talão digitalizado${storeName ? `: ${storeName}` : ''}**\n\n${summary}\n\n**Total s/ IVA (com margem): ${totalHT.toFixed(2)} EUR**\n\n${lines.length === 1 ? 'O artigo foi preparado' : `Os ${lines.length} artigos foram preparados`}. Encontra-os no separador Orçamentos.`
-                  : `📋 **Ticket scanné${storeName ? ` — ${storeName}` : ''}**\n\n${summary}\n\n**Total HT (avec marge) : ${totalHT.toFixed(2)} EUR**\n\nLes ${lines.length} article(s) ont été préparés. Rendez-vous dans l'onglet Devis pour les retrouver.`,
-                action: {
-                  type: 'create_devis',
-                  data: { receiptLines: lines, storeName },
-                },
-              },
-            ])
-            // Store in localStorage for DevisFactureForm to pick up
-            try {
-              const key = `fixit_receipt_pending_${artisan?.id || 'unknown'}`
-              const pending = JSON.parse(localStorage.getItem(key) || '[]')
-              pending.push({ lines, storeName, scannedAt: new Date().toISOString() })
-              localStorage.setItem(key, JSON.stringify(pending))
-            } catch { /* ignore */ }
+            ouvrirDevisDuTicket(articles, magasin)
           }}
         />
       )}

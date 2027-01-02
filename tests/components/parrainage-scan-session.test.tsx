@@ -5,8 +5,8 @@
 //   - Parrainage : /api/referral/stats, /api/referral/history et /api/referral/generate-code répondaient 401, aucun
 //     lien de parrainage ne s'affichait ;
 //   - scan d'un ticket de caisse (depuis l'assistant) : /api/receipt-scan répondait 401.
-// Société BTP : la session est envoyée. Artisan : comportement inchangé (règle artisan / BTP), défaut signalé ; corrigé
-// pour le parrainage le 18/12/2026 (ses appels sans jeton répondaient 401 de même), le scan reste inchangé.
+// Société BTP : la session est envoyée. Artisan : corrigé pour le parrainage le 18/12/2026, pour le scan le 28/12/2026 (leurs
+// appels sans jeton répondaient 401 de même).
 
 import React from 'react'
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
@@ -62,7 +62,7 @@ describe('Parrainage', () => {
 describe('Scan d’un ticket de caisse', () => {
   const scanner = (orgRole: 'pro_societe' | 'artisan') => render(
     <OrgRoleProvider orgRole={orgRole}>
-      <ReceiptScanner onInject={vi.fn()} onClose={vi.fn()} />
+      <ReceiptScanner tauxTva={20} avecTva onInject={vi.fn()} onClose={vi.fn()} />
     </OrgRoleProvider>,
   )
   const deposerUnTicket = async (conteneur: HTMLElement) => {
@@ -72,21 +72,9 @@ describe('Scan d’un ticket de caisse', () => {
     await vi.waitFor(() => expect(appelsVers('/api/receipt-scan')).toHaveLength(1))
   }
 
-  it('société BTP : l’envoi du ticket part avec le jeton de la session', async () => {
-    const { container } = scanner('pro_societe')
+  it.each([['société BTP', 'pro_societe'], ['artisan', 'artisan']] as const)('%s : l’envoi du ticket part avec le jeton de la session', async (_nom, orgRole) => {
+    const { container } = scanner(orgRole)
     await deposerUnTicket(container)
     expect(appelsVers('/api/receipt-scan')[0].autorisation).toBe('Bearer jeton-de-session')
-  })
-
-  it('artisan : comportement inchangé, l’envoi part sans jeton', async () => {
-    const { container } = scanner('artisan')
-    await deposerUnTicket(container)
-    expect(appelsVers('/api/receipt-scan')[0].autorisation).toBeUndefined()
-  })
-
-  it('hors du tableau de bord (sans rôle connu) : comportement inchangé, sans jeton', async () => {
-    const { container } = render(<ReceiptScanner onInject={vi.fn()} onClose={vi.fn()} />)
-    await deposerUnTicket(container)
-    expect(appelsVers('/api/receipt-scan')[0].autorisation).toBeUndefined()
   })
 })

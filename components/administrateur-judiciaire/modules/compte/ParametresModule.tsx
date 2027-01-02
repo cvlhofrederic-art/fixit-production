@@ -8,7 +8,7 @@ import { Toggle } from '@/components/administrateur-judiciaire/ui/Toggle'
 import { useToast } from '@/components/administrateur-judiciaire/ui/toast'
 
 /** Clés des réglages activables par interrupteur. */
-export type CleParametre = 'notifEmail' | 'notifSms' | 'twoFA' | 'autoBackup' | 'extranet' | 'signature'
+export type CleParametre = 'notifEmail' | 'notifSms' | 'twoFA' | 'extranet' | 'signature'
 
 /** État des réglages (non persisté). */
 export type EtatParametres = Record<CleParametre, boolean>
@@ -26,7 +26,6 @@ const PARAMETRES_PAR_DEFAUT: EtatParametres = {
   notifEmail: true,
   notifSms: false,
   twoFA: true,
-  autoBackup: true,
   extranet: true,
   signature: false,
 }
@@ -49,7 +48,6 @@ export const GROUPES_PARAMETRES: readonly GroupeParametres[] = [
     'shield',
     [
       ['Double authentification (2FA)', 'twoFA'],
-      ['Sauvegarde automatique', 'autoBackup'],
     ],
   ],
   ['Documents', 'Signature & archivage', 'pencil', [['Signature électronique par défaut', 'signature']]],

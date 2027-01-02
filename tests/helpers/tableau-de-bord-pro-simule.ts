@@ -171,7 +171,7 @@ export function hooksConfigurationSimules() {
   const permissions = droitsSimules
   const notifications = {
     notifications: [], setNotifications: vi.fn(), showNotifDropdown: false, setShowNotifDropdown: vi.fn(),
-    unreadNotifCount: 0, setUnreadNotifCount: vi.fn(), unreadMsgCount: 0, refreshUnreadMsgCount: vi.fn(),
+    unreadNotifCount: 0, setUnreadNotifCount: vi.fn(), unreadMsgCount: 1, unreadMsgSenders: ['Ana Dias'], refreshUnreadMsgCount: vi.fn(),
   }
   return {
     useModulesConfig: () => modules,
