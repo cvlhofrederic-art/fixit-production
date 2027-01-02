@@ -94,6 +94,10 @@ export function fauxInvoiceXpress(opcoes: OptionsFaux = {}) {
   }
 
   const fetchImpl = async (url: string, init: RequestInit = {}): Promise<Response> => {
+    // Comme le moteur des Workers (la production), plus strict que Node : sans cela, un test vert cache une panne.
+    if (init.redirect && init.redirect !== 'follow' && init.redirect !== 'manual') {
+      throw new TypeError(`Invalid redirect value, must be one of "follow" or "manual" : ${init.redirect}`)
+    }
     const u = new URL(url)
     const query: Record<string, string> = {}
     u.searchParams.forEach((v, k) => { query[k] = v })

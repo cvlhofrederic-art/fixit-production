@@ -129,6 +129,19 @@ describe('émission certifiée : parcours complet', () => {
   })
 })
 
+describe('moteur de la production (Workers Cloudflare)', () => {
+  it('une redirection d’InvoiceXpress n’est jamais suivie (la clé est dans l’adresse) : erreur, un seul appel', async () => {
+    const vus: Array<RequestInit['redirect']> = []
+    const e = await pedidoInvoiceXpress(CONFIG, 'taxes.json', {}, async (_url, init) => {
+      vus.push(init.redirect)
+      return new Response(null, { status: 302, headers: { Location: 'https://ailleurs.exemplo.invalid/' } })
+    }).then(() => null, (erro: unknown) => erro)
+    expect(vus).toEqual(['manual'])
+    expect(e).toBeInstanceOf(ErroApiInvoiceXpress)
+    expect((e as ErroApiInvoiceXpress).status).toBe(302)
+  })
+})
+
 describe('série de démonstration d’un compte d’essai (INVOICEXPRESSDEMO)', () => {
   const demo = (doc: Record<string, unknown>, opcoes: OptionsFaux, serieDemonstracao: boolean) => {
     const faux = fauxInvoiceXpress(opcoes)

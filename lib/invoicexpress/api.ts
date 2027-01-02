@@ -101,7 +101,8 @@ export async function pedidoInvoiceXpress(
         headers: { Accept: 'application/json', ...(opcoes.corpo !== undefined ? { 'Content-Type': 'application/json' } : {}) },
         body: opcoes.corpo !== undefined ? JSON.stringify(opcoes.corpo) : undefined,
         signal: controlo.signal,
-        redirect: 'error',
+        // Jamais suivie (la clé est dans l'adresse) : une 3xx tombe en erreur plus bas. « error » est refusé par les Workers.
+        redirect: 'manual',
       })
     } catch (erro) {
       // Réseau ou délai dépassé : statut 0, sans l'adresse (elle porte la clé).
