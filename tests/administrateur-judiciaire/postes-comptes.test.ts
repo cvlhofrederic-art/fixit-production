@@ -334,8 +334,8 @@ describe('soldes des comptes', () => {
   it('appelé, réglé, reste dû, crédit « à imputer » et solde, dans l’ordre des séries', () => {
     const d = donnees(encaissements)
     expect(soldesDesComptes(postesDesComptes(d).postes, d)).toEqual([
-      { compteId: 'cA', appeleCentimes: 96_000, regleCentimes: 60_000, resteDuCentimes: 36_000, creditAImputerCentimes: 1_500, soldeCentimes: 34_500 },
-      { compteId: 'cB', appeleCentimes: 64_000, regleCentimes: 10_000, resteDuCentimes: 54_000, creditAImputerCentimes: 0, soldeCentimes: 54_000 },
+      { compteId: 'cA', appeleCentimes: 96_000, repriseCentimes: 0, regleCentimes: 60_000, resteDuCentimes: 36_000, creditAImputerCentimes: 1_500, soldeCentimes: 34_500 },
+      { compteId: 'cB', appeleCentimes: 64_000, repriseCentimes: 0, regleCentimes: 10_000, resteDuCentimes: 54_000, creditAImputerCentimes: 0, soldeCentimes: 54_000 },
     ])
   })
 
@@ -357,7 +357,7 @@ describe('soldes des comptes', () => {
     const prevues = suivreEcheances([echeance('T1', '2026-01-01', 100_000)])
     const sansAppel = { ...donnees(), echeances: prevues, pieces: [], encaissements: [{ ...encaissement('e1', 'cB', []), imputation: imputation([], 2_000) }] }
     expect(soldesDesComptes(postesDesComptes(sansAppel).postes, sansAppel)).toEqual([
-      { compteId: 'cB', appeleCentimes: 0, regleCentimes: 0, resteDuCentimes: 0, creditAImputerCentimes: 2_000, soldeCentimes: -2_000 },
+      { compteId: 'cB', appeleCentimes: 0, repriseCentimes: 0, regleCentimes: 0, resteDuCentimes: 0, creditAImputerCentimes: 2_000, soldeCentimes: -2_000 },
     ])
   })
 })

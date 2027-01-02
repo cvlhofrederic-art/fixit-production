@@ -39,6 +39,11 @@ import { TYPE_APPEL_LIE_AU_MOUVEMENT, type TypeAppelLieAuMouvement } from '@/lib
  * Décision du 20/11/2026 (partie C, F110) : l'imputation d'un encaissement annulé (chèque impayé, virement reçu
  * retourné) est défaite, les postes payés redevenant dus à leur exigibilité d'origine (desimputerEncaissement ;
  * l'écriture contraire : encaissements-pieces.annulerEncaissement).
+ * Décision du 24/11/2026 (#825, question 1) : la dette reprise du solde dû de l'ancienne fiche (`repriseDeSolde`,
+ * reprise-soldes.ts) est servie en premier, avant les dettes échues. À VALIDER par le référent métier (choix fait en
+ * codant, question 5 de la PR « reprise des soldes ») : les postes que le débiteur désigne passent avant elle (C. civ.
+ * art. 1342-10, al. 1) ; et (question 7) elle passe aussi avant un appel exigible avant le relevé de la fiche, ce que la
+ * base refuse d'encaisser (db/encaissements.ts).
  */
 
 export interface PosteDette {
@@ -80,6 +85,11 @@ export interface PosteDette {
    * créé en cours d'année laisse les appels antérieurs au 45000). Absent : le réglage passé à l'écriture s'applique.
    */
   planCompte?: string
+  /**
+   * Décision du 24/11/2026 (#825, question 1) : dette reprise du solde dû de l'ancienne fiche (reprise-soldes.ts), servie
+   * en premier, quelle que soit son exigibilité ; après les postes que le débiteur désigne (à valider : reprise-soldes.ts).
+   */
+  repriseDeSolde?: true
 }
 
 /** J67, R104 : poste porté par le compte du budget (450-1 si l'AG l'a créé) : appel du budget, régularisation des charges. */
@@ -321,11 +331,13 @@ function imputerAvecOptions(
   if (!designationPartielleRefusee) for (const poste of designes.retenus) imputer(poste, Math.min(disponible, solde(poste)))
 
   const ouverts = postes.filter((p) => p.compteId === encaissement.compteId && solde(p) > 0)
-  const echus = ouverts.filter((p) => p.exigibilite <= encaissement.date)
+  const reprises = ouverts.filter((p) => p.repriseDeSolde === true)
+  const appels = ouverts.filter((p) => p.repriseDeSolde !== true)
+  const echus = appels.filter((p) => p.exigibilite <= encaissement.date)
   const aVenir = imputerSurAVenir
-    ? ouverts.filter((p) => p.exigibilite > encaissement.date && p.typeAppel !== 'Fonds travaux')
+    ? appels.filter((p) => p.exigibilite > encaissement.date && p.typeAppel !== 'Fonds travaux')
     : []
-  for (const groupe of [...groupesParAnciennete(echus), ...groupesParAnciennete(aVenir)]) {
+  for (const groupe of [reprises, ...groupesParAnciennete(echus), ...groupesParAnciennete(aVenir)]) {
     if (disponible === 0) break
     const parts = repartirAuProrata(disponible, groupe.map(solde))
     groupe.forEach((poste, i) => imputer(poste, parts[i]))
