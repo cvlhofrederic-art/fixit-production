@@ -98,7 +98,7 @@ function proprietes(orgRole: Proprietes['orgRole'], documentsEnregistres?: unkno
     artisan, orgRole,
     bookings: [demandeEnAttente, interventionFaite], services: [],
     pendingBookings: [demandeEnAttente], completedBookings: [interventionFaite],
-    totalRevenue: 300, firstName: 'Essai',
+    firstName: 'Essai',
     navigateTo, setActivePage,
     setShowNewRdv: vi.fn(), setShowDevisForm: vi.fn(), setShowFactureForm: vi.fn(),
     openDevisForm: vi.fn(), openFactureForm: vi.fn(), setSidebarOpen: vi.fn(), openNewMotif: vi.fn(),
@@ -205,10 +205,10 @@ describe('accueil BTP (pro_societe) — tuiles', () => {
 
 describe('numéro de semaine', () => {
   // Le 1er janvier 2027 est un vendredi : la semaine 1 commence le lundi 4.
-  it('société : semaine du calendrier ; artisan : calcul d’origine, inchangé (règle n° 1)', async () => {
+  it('société et artisan : semaine du calendrier', async () => {
     vi.setSystemTime(new Date(2027, 0, 4, 12, 0, 0))
     expect(texte((await afficher(proprietes('pro_societe'))).container)).toContain('Semaine 1, janvier 2027')
-    expect(texte((await afficher(proprietes('artisan'))).container)).toContain('Semaine 2, janvier 2027')
+    expect(texte((await afficher(proprietes('artisan'))).container)).toContain('Semaine 1, janvier 2027')
   })
 })
 

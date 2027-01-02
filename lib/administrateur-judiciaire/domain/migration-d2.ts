@@ -146,7 +146,7 @@ const SERIE_MAX = 99_999
 const MOTIF_SERIE_ILLISIBLE = 'Série illisible sur un compte copropriétaire du syndicat : à corriger avant de reprendre la fiche.'
 /** Motif de la fiche d'un lot déjà rattaché à l'écran « Lots & copropriétaires », affiché tel quel (texte soumis au référent métier). */
 export const MOTIF_LOT_DEJA_RATTACHE =
-  'Lot déjà rattaché à un copropriétaire à l’écran « Lots & copropriétaires » : fiche non reprise (elle ouvrirait un second compte pour ce lot), à rapprocher de ce copropriétaire.'
+  'Lot déjà rattaché à un copropriétaire à l’écran «\u00A0Lots & copropriétaires\u00A0»\u00A0: fiche non reprise (elle ouvrirait un second compte pour ce lot), à rapprocher de ce copropriétaire.'
 const MOTIF_LOT_A_REGULARISER =
   "Plusieurs fiches sur le lot : indivision ou mutation à régulariser (D2 : une indivision = un seul compte ; une mutation clôt la position du vendeur). La migration a ouvert une position 1/1 et un compte par fiche (migrerCoproprietaire) ; les droits du lot sont en anomalie (controlerDroitsLot)."
 

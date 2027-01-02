@@ -1,21 +1,19 @@
 'use client'
 
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, { useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { toast } from 'sonner'
 import { formatPrice } from '@/lib/utils'
-import { supabase } from '@/lib/supabase'
-import { fetchAuthentifie } from '@/lib/fetch-authentifie'
-import { subscribeWithReconnect } from '@/lib/realtime-reconnect'
-import {
-  CATEGORIES,
-  getCategoryLabel,
-} from './views/shared'
-import { METIER_CPV_MAP, resolveMetierKeys } from '@/lib/marches-cpv-mapping'
-import { isSmallBusinessStatus } from '@/lib/devis-utils'
-import { getDefaultCategoriesFromNaf } from '@/lib/naf-to-categories'
+import { getCategoryLabel } from './views/shared'
 import { useLocale } from '@/lib/i18n/context'
 import { paysOuLangue } from '@/lib/btp/pays-societe'
+import { annoncesDuMetier } from '@/lib/marches/metiers'
+import { annoncesQuiExpirent } from '@/lib/marches/echeances'
+import { useBolsaOportunidades } from '@/hooks/dashboard/useBolsaOportunidades'
+import { useEvaluationsMarches } from '@/hooks/dashboard/useEvaluationsMarches'
+import { useFormulaireCandidature } from '@/hooks/dashboard/useFormulaireCandidature'
+import { useFranchiseArtisan } from '@/hooks/dashboard/useFranchiseArtisan'
+import { useMessagesMarche } from '@/hooks/dashboard/useMessagesMarche'
+import type { AnnonceMarche } from '@/lib/marches/types'
 import type { Country } from '@/lib/config/companyTypes'
 
 const BrowseTabView = dynamic(() => import('./views/BrowseTabView'), { ssr: false })
@@ -51,541 +49,38 @@ export default function BourseAuxMarchesSection({ artisan, orgRole = 'artisan', 
   // PRO GATE CHECK — disabled temporarily, free access for all
   const isPro = true
 
-  // State
-  const [activeTab, setActiveTab] = useState<'browse' | 'mybids' | 'won' | 'settings'>('browse')
-  const [marches, setMarches] = useState<any[]>([])
-  const [myBids, setMyBids] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-  const [selectedMarche, setSelectedMarche] = useState<any>(null)
-  const [showBidForm, setShowBidForm] = useState(false)
-
-  // Marches preferences state
-  const [marchesPrefs, setMarchesPrefs] = useState({
-    marches_opt_in: false,
-    marches_categories: [] as string[],
-    marches_work_mode: 'forfait',
-    marches_tarif_journalier: null as number | null,
-    marches_tarif_horaire: null as number | null,
-    marches_description: '',
-  })
-  const [prefsSaving, setPrefsSaving] = useState(false)
-  const [prefsLoaded, setPrefsLoaded] = useState(false)
-
-  // Filters
   const isArtisan = orgRole === 'artisan'
-  const [filterCategory, setFilterCategory] = useState('')
-  const [filterGrandMarche, setFilterGrandMarche] = useState(false)
-  const [filterRegion, setFilterRegion] = useState('paca')
-  const [filterDepartments, setFilterDepartments] = useState<string[]>([])
-  // Type union large pour supporter les valeurs des deux dropdowns (artisan vs BTP Pro).
-  // Cf. components/marches/views/BrowseTabView.tsx → MarcheTypeFilter
-  type MarcheTypeFilter = 'tous' | 'publics' | 'prives' | 'sous_traitance' | 'client_direct'
-  const [filterMarcheType, setFilterMarcheType] = useState<MarcheTypeFilter>('tous')
-  const [prefsSaved, setPrefsSaved] = useState(false)
   const artisanPays = paysOuLangue(pays, isPt)
-
-  // ─── Détection auto-entrepreneur (franchise 293 B / Art. 53 CIVA) ───
-  // Conservé pour afficher le bandeau d'info AE expliquant le modèle d'opportunités.
-  // Le contrôle des dropdowns/scan est désormais gouverné par `isArtisan` (toute artisan,
-  // pas seulement AE, voit le dropdown Pro/Particulier et n'a pas de scan public).
-  const [isFranchise, setIsFranchise] = useState<boolean>(false)
-  useEffect(() => {
-    if (!isArtisan) return
-    let cancelled = false
-    ;(async () => {
-      try {
-        const res = await fetch('/api/btp?table=settings', { credentials: 'include' })
-        if (!res.ok) return
-        const data = await res.json()
-        const statut: string | undefined = data?.settings?.statut_juridique || data?.settings?.company_type
-        if (cancelled || !statut) return
-        const franchise = isSmallBusinessStatus(statut, locale as 'fr' | 'pt')
-        setIsFranchise(franchise)
-      } catch { /* keep default false */ }
-    })()
-    return () => { cancelled = true }
-  }, [isArtisan, locale])
-
-  // Migration soft : si user est artisan et qu'une vieille préférence pointe vers
-  // 'publics' ou 'prives' (issu du dropdown BTP), reset à 'tous'.
-  useEffect(() => {
-    if (isArtisan && (filterMarcheType === 'publics' || filterMarcheType === 'prives')) {
-      setFilterMarcheType('tous')
-    }
-  }, [isArtisan, filterMarcheType])
-
-  // Restore region/dept prefs from localStorage on mount
-  useEffect(() => {
-    if (!artisan?.id) return
-    try {
-      const saved = localStorage.getItem(`fixit_marches_geo_${artisan.id}`)
-      if (saved) {
-        const { region, departments } = JSON.parse(saved)
-        if (region) setFilterRegion(region)
-        if (departments?.length) setFilterDepartments(departments)
-      }
-    } catch {
-      // ignore
-    }
-  }, [artisan?.id])
-
-  const saveGeoPrefs = () => {
-    if (!artisan?.id) return
-    try {
-      localStorage.setItem(`fixit_marches_geo_${artisan.id}`, JSON.stringify({ region: filterRegion, departments: filterDepartments }))
-      setPrefsSaved(true)
-      setTimeout(() => setPrefsSaved(false), 2000)
-    } catch {
-      // ignore
-    }
-  }
-
-  // Bid form state
-  const [bidPrice, setBidPrice] = useState('')
-  const [bidTimeline, setBidTimeline] = useState('')
-  const [bidDescription, setBidDescription] = useState('')
-  const [bidMaterials, setBidMaterials] = useState(false)
-  const [bidGuarantee, setBidGuarantee] = useState('')
-  const [bidEffectif, setBidEffectif] = useState('')
-  const [bidSubmitting, setBidSubmitting] = useState(false)
-  const [bidError, setBidError] = useState('')
-  const [bidSuccess, setBidSuccess] = useState(false)
-
-  // Stats
-  const [stats, setStats] = useState({ openCount: 0, activeBids: 0, wonCount: 0 })
-
-  // Evaluation state
-  const [receivedEval, setReceivedEval] = useState<Record<string, any>>({})
-
-  // Messaging state
+  const [activeTab, setActiveTab] = useState<'browse' | 'mybids' | 'won' | 'settings'>('browse')
+  const [selectedMarche, setSelectedMarche] = useState<AnnonceMarche | null>(null)
   const [msgCandidatureId, setMsgCandidatureId] = useState<string | null>(null)
-  const [messages, setMessages] = useState<any[]>([])
-  const [msgInput, setMsgInput] = useState('')
-  const [msgSending, setMsgSending] = useState(false)
-  const [msgLoading, setMsgLoading] = useState(false)
 
-  // Alerts state
-  const [alerts, setAlerts] = useState<{ expiringCount: number; unreadMessages: number }>({ expiringCount: 0, unreadMessages: 0 })
+  // Conservé pour afficher le bandeau d'info AE expliquant le modèle d'opportunités. Le choix des filtres suit
+  // `isArtisan` : tout artisan, pas seulement un auto-entrepreneur, voit « Pro / Particulier » et n'a pas de recherche.
+  const isFranchise = useFranchiseArtisan(isArtisan, locale)
 
-  // Scanner state
-  const [scanning, setScanning] = useState(false)
-  const [scanResults, setScanResults] = useState<any[]>([])
-  const [scanMeta, setScanMeta] = useState<any>(null)
-  const [scanError, setScanError] = useState('')
-  const [showScanResults, setShowScanResults] = useState(true)
+  const { metiers: artisanCoreMetiers, admises, filtres, annonces, candidatures, preferences, recherche } =
+    useBolsaOportunidades({ artisan, isSociete, isArtisan, isPt, pays: artisanPays })
+  const { marches, loading } = annonces
+  const { myBids, activeBids, fetchMyBids } = candidatures
+  const { filterCategory, setFilterCategory, filterDepartments, setFilterDepartments } = filtres
+  const { marchesPrefs } = preferences
 
-  // Corps de métier de l'artisan (sans tenir compte du filtre transitoire)
-  // ⚠️ Doit être déclaré AVANT fetchMarches pour éviter un TDZ dans le dep array de useCallback.
-  const artisanCoreMetiers = React.useMemo(() => {
-    if (marchesPrefs.marches_categories?.length) return [...marchesPrefs.marches_categories]
-    if (artisan?.categories?.length) return [...artisan.categories]
-    if (artisan?.specialite) return [artisan.specialite]
-    // Fallback NAF runtime : sociétés inscrites avant le commit 1f90923 (auto-fill NAF)
-    // n'ont pas categories renseignées → on les dérive depuis profiles_artisan.naf_code.
-    const nafCode = (artisan as unknown as { naf_code?: string })?.naf_code
-    if (nafCode) {
-      const derived = getDefaultCategoriesFromNaf(nafCode)
-      if (derived.length > 0) return derived
-    }
-    return []
-  }, [marchesPrefs.marches_categories, artisan?.categories, artisan?.specialite, (artisan as unknown as { naf_code?: string })?.naf_code])
+  const {
+    messages, unreadMessages, msgInput, setMsgInput, msgSending, msgLoading, loadMessages, sendMessage,
+  } = useMessagesMarche({ fiche: artisan, isSociete, isPt })
+  const { receivedEval, submitEvaluation, loadReceivedEvaluation } = useEvaluationsMarches(artisan?.id, isSociete)
+  const offre = useFormulaireCandidature({
+    ficheId: artisan?.id, marcheId: selectedMarche?.id, isSociete, isPt, apresEnvoi: () => { void fetchMyBids() },
+  })
 
-  // Signature stable pour les hooks dépendants : évite la cascade de re-fetch quand
-  // setMarchesPrefs reçoit un nouvel objet (même contenu, nouvelle référence d'array).
-  // Sans ça, fetchMarches se régénère à chaque render → useEffect retrigger → fetch boucle
-  // → rate limit 429 sur /api/marches.
-  const artisanMetiersKey = artisanCoreMetiers.join(',')
-
-  // Fetch marches
-  const fetchMarches = useCallback(async () => {
-    if (!isPro) return
-    setLoading(true)
-    try {
-      const params = new URLSearchParams()
-      if (filterCategory) params.set('category', filterCategory)
-      params.set('pays', artisanPays)
-      params.set('status', 'open')
-      // Filtre privés/publics côté serveur — sinon les scrappés (scan_*) restent visibles.
-      //
-      // Cas particulier artisan + "Tous" : on envoie 'prives' au lieu de rien
-      // pour exclure les marchés publics scrapés que l'artisan ne doit jamais voir
-      // (la rule d'isolation artisan/BTP s'applique aussi quand le filtre est "tous").
-      if (filterMarcheType === 'tous') {
-        if (isArtisan) params.set('marche_type', 'prives')
-        // BTP Pro "Tous" → vraiment tout (publics + privés)
-      } else {
-        params.set('marche_type', filterMarcheType)
-      }
-      // Filtre intelligent par métier : artisan ET société BTP ne voient que les marchés
-      // correspondant à leurs corps de métier déclarés (auto-remplis depuis NAF pour BTP).
-      // Le serveur résout via METIER_CPV_MAP.
-      if (artisanCoreMetiers.length > 0) {
-        params.set('metiers', artisanCoreMetiers.join(','))
-      }
-      const res = await fetch(`/api/marches?${params.toString()}`)
-      if (!res.ok) throw new Error('Failed to fetch marches')
-      const data = await res.json()
-      setMarches(data.marches || [])
-      setStats(prev => ({ ...prev, openCount: data.total || data.marches?.length || 0 }))
-    } catch (e) {
-      console.error('Marches fetch failed:', e)
-      toast.error(isPt ? 'Erro ao carregar as oportunidades' : 'Erreur de chargement des marchés')
-      setMarches([])
-    } finally {
-      setLoading(false)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- artisanMetiersKey is the stable signature
-  }, [isPro, filterCategory, artisanPays, filterMarcheType, isArtisan, artisanMetiersKey, isPt])
-
-  // Resolved metiers for auto-scan (respecte le filtre si posé)
-  const resolvedMetiers = React.useMemo(() => {
-    if (filterCategory) return [filterCategory]
-    return artisanCoreMetiers
-  }, [filterCategory, artisanCoreMetiers])
-
-  // Compteur "vraiment affichable" — applique le même filtre métier que BrowseTabView
-  // pour éviter le décalage trompeur "100 disponibles / 0 affichés".
-  const visibleMarchesCount = React.useMemo(() => {
-    if (!artisanCoreMetiers || artisanCoreMetiers.length === 0) return marches.length
-    const allowed = new Set<string>()
-    const metierKeys = resolveMetierKeys(artisanCoreMetiers)
-    for (const key of metierKeys) {
-      const m = METIER_CPV_MAP[key]
-      if (m) m.categoryIds.forEach(c => allowed.add(c))
-    }
-    for (const input of artisanCoreMetiers) {
-      const lower = input.toLowerCase().trim()
-      if (CATEGORIES.some(c => c.id === lower)) allowed.add(lower)
-    }
-    if (allowed.size === 0) return marches.length
-    return marches.filter(m => !m.category || allowed.has(m.category)).length
-  }, [marches, artisanCoreMetiers])
-
-  // Scanner marches publics
-  const handleScanMarches = useCallback(async () => {
-    const metiers = [...resolvedMetiers]
-    if (metiers.length === 0) {
-      setScanError(isPt ? 'Selecione uma categoria primeiro' : 'Sélectionnez un corps de métier dans le menu déroulant')
-      return
-    }
-    setScanning(true)
-    setScanError('')
-    setScanResults([])
-    setScanMeta(null)
-    try {
-      const { data: sess } = await supabase.auth.getSession()
-      const token = sess?.session?.access_token
-      if (!token) { setScanError(isPt ? 'Sessão expirada' : 'Session expirée'); return }
-      const loc = artisan?.city || (artisanPays === 'PT' ? 'Porto' : 'Marseille')
-      console.log('[scan] Envoi:', { metiers, location: loc, country: artisanPays })
-      const res = await fetch('/api/marches/scan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          country: artisanPays,
-          daysBack: 30,
-          metiers,
-          location: loc,
-          region: filterRegion || undefined,
-          departments: filterDepartments.length > 0 ? filterDepartments : undefined,
-        }),
-      })
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}))
-        setScanError(err.error || (isPt ? `Erro ${res.status}` : `Erreur ${res.status}`))
-        return
-      }
-      const data = await res.json()
-      setScanResults(data.marches || [])
-      setScanMeta(data.meta || null)
-      setShowScanResults(true)
-    } catch (err) {
-      setScanError(isPt ? 'Erro de ligação ao scanner' : 'Erreur de connexion au scanner')
-    } finally {
-      setScanning(false)
-    }
-  }, [isPt, artisanPays, artisan, resolvedMetiers, filterRegion, filterDepartments])
-
-  // Fetch my bids
-  const fetchMyBids = useCallback(async () => {
-    if (!isPro || !artisan?.id) return
-    try {
-      // Route réservée au titulaire de la fiche (ses candidatures et leurs prix) : jeton requis.
-      const res = await fetchAuthentifie(`/api/marches?my_bids=true&artisan_id=${artisan.id}`)
-      if (!res.ok) throw new Error('Failed to fetch bids')
-      const data = await res.json()
-      const bids = data.candidatures || data.bids || []
-      setMyBids(bids)
-      setStats(prev => ({
-        ...prev,
-        activeBids: bids.filter((b: any) => b.status === 'pending').length,
-        wonCount: bids.filter((b: any) => b.status === 'accepted').length,
-      }))
-    } catch {
-      setMyBids([])
-      // Société BTP : un refus du serveur (session expirée, limite de débit, panne) est dit, sinon il s'affiche
-      // comme « aucune candidature ». Identifiant fixe : une relance remplace le message au lieu de l'empiler.
-      // Côté artisan, le comportement n'est pas modifié (règle artisan / BTP).
-      if (isSociete) toast.error(isPt ? 'Não foi possível carregar as suas candidaturas' : 'Impossible de charger vos candidatures', { id: 'marches-mes-candidatures' })
-    }
-  }, [isPro, artisan?.id, isSociete, isPt])
-
-  // Fetch marches preferences
-  const fetchMarchesPrefs = useCallback(async () => {
-    if (!isPro || !artisan?.id) return
-    try {
-      const { data: session } = await supabase.auth.getSession()
-      const token = session?.session?.access_token
-      if (!token) return
-      const res = await fetch('/api/artisan-marches-prefs', {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (res.ok) {
-        const data = await res.json()
-        setMarchesPrefs({
-          marches_opt_in: data.marches_opt_in ?? false,
-          marches_categories: data.marches_categories ?? [],
-          marches_work_mode: data.marches_work_mode ?? 'forfait',
-          marches_tarif_journalier: data.marches_tarif_journalier ?? null,
-          marches_tarif_horaire: data.marches_tarif_horaire ?? null,
-          marches_description: data.marches_description ?? '',
-        })
-      }
-    } catch {
-      // silent
-    } finally {
-      setPrefsLoaded(true)
-    }
-  }, [isPro, artisan?.id])
-
-  // Compute alerts from fetched data
-  const computeAlerts = useCallback(() => {
-    const now = new Date()
-    const threeDaysLater = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000)
-    const expiring = marches.filter(m => {
-      if (!m.deadline) return false
-      const d = new Date(m.deadline)
-      return d >= now && d <= threeDaysLater
-    }).length
-    setAlerts(prev => ({ ...prev, expiringCount: expiring }))
-  }, [marches])
-
-  useEffect(() => {
-    computeAlerts()
-  }, [computeAlerts])
-
-  // Candidater, les messages et les évaluations passent par des routes qui exigent le jeton de la session
-  // (getAuthUser ne lit que l'en-tête Authorization) : la société BTP l'envoie. Côté artisan, l'appel d'origine est
-  // conservé (règle artisan / BTP) ; le même défaut y reste, signalé.
-  const appelDuCompte = useCallback(
-    (url: string, options?: RequestInit) => (isSociete ? fetchAuthentifie(url, options) : fetch(url, options)),
-    [isSociete],
-  )
-
-  // Load messages for a candidature
-  const loadMessages = useCallback(async (marcheId: string, candidatureId: string) => {
-    setMsgLoading(true)
-    try {
-      const res = await appelDuCompte(`/api/marches/${marcheId}/messages?candidature_id=${candidatureId}&artisan_id=${artisan?.id}`)
-      if (res.ok) {
-        const data = await res.json()
-        setMessages(data.messages || [])
-        setAlerts(prev => ({ ...prev, unreadMessages: data.unread_count || 0 }))
-      }
-    } catch {
-      setMessages([])
-    } finally {
-      setMsgLoading(false)
-    }
-  }, [artisan?.id, appelDuCompte])
-
-  // Send a message
-  const sendMessage = async (marcheId: string, candidatureId: string) => {
-    if (!msgInput.trim() || msgSending) return
-    setMsgSending(true)
-    try {
-      const res = await appelDuCompte(`/api/marches/${marcheId}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          candidature_id: candidatureId,
-          sender_type: 'artisan',
-          sender_name: artisan?.company_name || artisan?.email || 'Artisan',
-          content: msgInput.trim(),
-        }),
-      })
-      if (res.ok) {
-        setMsgInput('')
-        await loadMessages(marcheId, candidatureId)
-      }
-    } catch (e) {
-      console.error('Message send failed:', e)
-      toast.error(isPt ? 'Erro ao enviar a mensagem' : 'Erreur d\'envoi du message')
-    } finally {
-      setMsgSending(false)
-    }
-  }
-
-  // Submit evaluation (delegated to WonContractsTabView)
-  const submitEvaluation = async (marcheId: string, candidatureId: string, rating: number, comment: string) => {
-    const res = await appelDuCompte(`/api/marches/${marcheId}/evaluation`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        candidature_id: candidatureId,
-        evaluator_type: 'artisan',
-        note_globale: rating,
-        commentaire: comment || undefined,
-      }),
-    })
-    if (!res.ok) throw new Error('Evaluation failed')
-  }
-
-  // Load evaluation received from publisher
-  const loadReceivedEvaluation = useCallback(async (marcheId: string) => {
-    try {
-      const res = await appelDuCompte(`/api/marches/${marcheId}/evaluation?artisan_id=${artisan?.id}&type=from_publisher`)
-      if (res.ok) {
-        const data = await res.json()
-        // Société BTP : la route rend la liste des évaluations des candidatures du compte (evaluations) ; celle du
-        // donneur d'ordre y est prise, et son commentaire (commentaire) passé sous le nom que lit la vue (comment).
-        const recue = isSociete
-          ? (data.evaluations as Array<Record<string, unknown>> | undefined)?.find(e => e.evaluator_type === 'publisher')
-          : null
-        if (recue) {
-          setReceivedEval(prev => ({ ...prev, [marcheId]: { ...recue, comment: recue.commentaire } }))
-        } else if (!isSociete && data.evaluation) {
-          setReceivedEval(prev => ({ ...prev, [marcheId]: data.evaluation }))
-        }
-      }
-    } catch {
-      // silent
-    }
-  }, [artisan?.id, appelDuCompte, isSociete])
-
-  // Save marches preferences
-  const saveMarchesPrefs = async () => {
-    if (!artisan?.id) return
-    setPrefsSaving(true)
-    try {
-      const { data: session } = await supabase.auth.getSession()
-      const token = session?.session?.access_token
-      if (!token) {
-        toast.error(isPt ? 'Sessão expirada. Inicie sessão novamente.' : 'Session expirée, reconnectez-vous')
-        return
-      }
-      const res = await fetch('/api/artisan-marches-prefs', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(marchesPrefs),
-      })
-      if (res.ok) {
-        toast.success(isPt ? 'Preferências guardadas' : 'Préférences enregistrées')
-      } else {
-        const err = await res.json().catch(() => ({}))
-        toast.error(err.error || (isPt ? 'Erro ao guardar' : 'Erreur lors de la sauvegarde'))
-      }
-    } catch {
-      toast.error(isPt ? 'Erro de rede' : 'Erreur réseau')
-    } finally {
-      setPrefsSaving(false)
-    }
-  }
-
-  useEffect(() => {
-    fetchMarches()
-    fetchMyBids()
-    fetchMarchesPrefs()
-  }, [fetchMarches, fetchMyBids, fetchMarchesPrefs])
-
-  // Auto-scan on load (max 1 per 24h per artisan)
-  const hasAutoScanned = useRef(false)
-  useEffect(() => {
-    if (hasAutoScanned.current) return
-    if (resolvedMetiers.length === 0) return
-    if (scanning) return
-    const cacheKey = `fixit_scan_last_${artisan?.id}`
-    const lastScan = localStorage.getItem(cacheKey)
-    const now = Date.now()
-    if (lastScan && now - parseInt(lastScan) < 24 * 60 * 60 * 1000) return
-    hasAutoScanned.current = true
-    localStorage.setItem(cacheKey, String(now))
-    handleScanMarches()
-  }, [resolvedMetiers, scanning, handleScanMarches, artisan?.id])
-
-  // Realtime listener for marche notifications
-  useEffect(() => {
-    if (!artisan?.user_id) return
-    const channel = supabase
-      .channel(`marches_notifs_${artisan.user_id}`)
-      .on('postgres_changes', {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'artisan_notifications',
-        filter: `artisan_id=eq.${artisan.user_id}`,
-      }, (payload) => {
-        const n = payload.new as any
-        if (n.type?.startsWith('marche_')) {
-          fetchMarches()
-          fetchMyBids()
-        }
-      })
-    subscribeWithReconnect(channel, (status, err) => {
-      console.error(`[BourseAuxMarches] Realtime ${status}:`, err)
-    })
-    return () => { supabase.removeChannel(channel) }
-  }, [artisan?.user_id, fetchMarches, fetchMyBids])
-
-  // Submit bid
-  const handleSubmitBid = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!selectedMarche?.id || !artisan?.id) return
-    setBidError('')
-    setBidSubmitting(true)
-    setBidSuccess(false)
-
-    try {
-      const res = await appelDuCompte(`/api/marches/${selectedMarche.id}/candidature`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          artisan_id: artisan.id,
-          price: parseFloat(bidPrice),
-          timeline: bidTimeline,
-          description: bidDescription,
-          materials_included: bidMaterials,
-          guarantee: bidGuarantee || null,
-          effectif: bidEffectif ? parseInt(bidEffectif) : null,
-        }),
-      })
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}))
-        throw new Error(err.error || (isPt ? 'Erro ao enviar a candidatura' : 'Submission failed'))
-      }
-      setBidSuccess(true)
-      setBidPrice('')
-      setBidTimeline('')
-      setBidDescription('')
-      setBidMaterials(false)
-      setBidGuarantee('')
-      setBidEffectif('')
-      fetchMyBids()
-      setTimeout(() => {
-        setShowBidForm(false)
-        setBidSuccess(false)
-      }, 2500)
-    } catch (err: any) {
-      setBidError(err.message || (isPt ? 'Erro ao enviar' : 'Erreur lors de l\'envoi'))
-    } finally {
-      setBidSubmitting(false)
-    }
-  }
+  // Même filtre métier que BrowseTabView, pour éviter le décalage trompeur "100 disponibles / 0 affichés".
+  const visibleMarchesCount = useMemo(() => annoncesDuMetier(marches, admises).length, [marches, admises])
+  const alerts = useMemo(() => ({ expiringCount: annoncesQuiExpirent(marches), unreadMessages }), [marches, unreadMessages])
 
   const resetDetail = () => {
     setSelectedMarche(null)
-    setShowBidForm(false)
-    setBidError('')
-    setBidSuccess(false)
+    offre.fermerLeFormulaire()
     setMsgCandidatureId(null)
   }
 
@@ -655,25 +150,25 @@ export default function BourseAuxMarchesSection({ artisan, orgRole = 'artisan', 
         onMsgCandidatureIdChange={setMsgCandidatureId}
         onLoadMessages={loadMessages}
         onSendMessage={sendMessage}
-        onSubmitBid={handleSubmitBid}
-        bidSubmitting={bidSubmitting}
-        bidError={bidError}
-        bidSuccess={bidSuccess}
-        showBidForm={showBidForm}
-        onShowBidFormChange={setShowBidForm}
-        bidPrice={bidPrice}
-        bidTimeline={bidTimeline}
-        bidDescription={bidDescription}
-        bidMaterials={bidMaterials}
-        bidGuarantee={bidGuarantee}
-        bidEffectif={bidEffectif}
-        onBidPriceChange={setBidPrice}
-        onBidTimelineChange={setBidTimeline}
-        onBidDescriptionChange={setBidDescription}
-        onBidMaterialsChange={setBidMaterials}
-        onBidGuaranteeChange={setBidGuarantee}
-        onBidEffectifChange={setBidEffectif}
-        onBidErrorChange={setBidError}
+        onSubmitBid={offre.handleSubmitBid}
+        bidSubmitting={offre.bidSubmitting}
+        bidError={offre.bidError}
+        bidSuccess={offre.bidSuccess}
+        showBidForm={offre.showBidForm}
+        onShowBidFormChange={offre.setShowBidForm}
+        bidPrice={offre.bidPrice}
+        bidTimeline={offre.bidTimeline}
+        bidDescription={offre.bidDescription}
+        bidMaterials={offre.bidMaterials}
+        bidGuarantee={offre.bidGuarantee}
+        bidEffectif={offre.bidEffectif}
+        onBidPriceChange={offre.setBidPrice}
+        onBidTimelineChange={offre.setBidTimeline}
+        onBidDescriptionChange={offre.setBidDescription}
+        onBidMaterialsChange={offre.setBidMaterials}
+        onBidGuaranteeChange={offre.setBidGuarantee}
+        onBidEffectifChange={offre.setBidEffectif}
+        onBidErrorChange={offre.setBidError}
         onClose={resetDetail}
       />
     )
@@ -718,7 +213,7 @@ export default function BourseAuxMarchesSection({ artisan, orgRole = 'artisan', 
         </div>
         <div className="v22-stat">
           <div className="v22-stat-label">{isPt ? 'Candidaturas' : 'Candidatures'}</div>
-          <div className="v22-stat-val">{stats.activeBids}</div>
+          <div className="v22-stat-val">{activeBids}</div>
         </div>
         <div className="v22-stat">
           <div className="v22-stat-label">{isPt ? 'Orçamento máx.' : 'Budget max'}</div>
@@ -766,27 +261,27 @@ export default function BourseAuxMarchesSection({ artisan, orgRole = 'artisan', 
           locale={locale}
           marches={marches}
           loading={loading}
-          scanning={scanning}
-          scanResults={scanResults}
-          scanMeta={scanMeta}
-          scanError={scanError}
-          showScanResults={showScanResults}
+          scanning={recherche.scanning}
+          scanResults={recherche.scanResults}
+          scanMeta={recherche.scanMeta}
+          scanError={recherche.scanError}
+          showScanResults={recherche.showScanResults}
           alerts={alerts}
-          prefsLoaded={prefsLoaded}
+          prefsLoaded={preferences.prefsLoaded}
           marchesOptIn={marchesPrefs.marches_opt_in}
           filterCategory={filterCategory}
-          filterRegion={filterRegion}
+          filterRegion={filtres.filterRegion}
           filterDepartments={filterDepartments}
-          filterMarcheType={filterMarcheType}
+          filterMarcheType={filtres.filterMarcheType}
           hidePublicMarches={isFranchise}
           isArtisan={isArtisan}
-          prefsSaved={prefsSaved}
+          prefsSaved={filtres.prefsSaved}
           onFilterCategoryChange={setFilterCategory}
-          onFilterRegionChange={setFilterRegion}
+          onFilterRegionChange={filtres.setFilterRegion}
           onFilterDepartmentsChange={setFilterDepartments}
-          onFilterMarcheTypeChange={setFilterMarcheType}
-          onScanMarches={handleScanMarches}
-          onSaveGeoPrefs={saveGeoPrefs}
+          onFilterMarcheTypeChange={filtres.setFilterMarcheType}
+          onScanMarches={recherche.handleScanMarches}
+          onSaveGeoPrefs={filtres.saveGeoPrefs}
           onSelectMarche={setSelectedMarche}
           onGoToSettings={() => setActiveTab('settings')}
           artisanMetiers={artisanCoreMetiers}
@@ -818,9 +313,9 @@ export default function BourseAuxMarchesSection({ artisan, orgRole = 'artisan', 
         <SettingsTabView
           isPt={isPt}
           marchesPrefs={marchesPrefs}
-          prefsSaving={prefsSaving}
-          onPrefsChange={setMarchesPrefs}
-          onSave={saveMarchesPrefs}
+          prefsSaving={preferences.prefsSaving}
+          onPrefsChange={preferences.setMarchesPrefs}
+          onSave={() => preferences.saveMarchesPrefs()}
           artisanCategories={artisan?.categories || []}
         />
       )}

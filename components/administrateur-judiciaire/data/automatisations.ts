@@ -74,8 +74,8 @@ export const DEMO_AUTOMATISATIONS: Automatisation[] = [
   },
   {
     id: 'a7',
-    nom: 'Relance de la taxation des honoraires',
-    type: 'Taxation',
+    nom: 'Relance de la demande de fixation des honoraires',
+    type: 'Honoraires',
     agenda: 'Mensuel',
     last: '28 mai',
     statut: 'Succès',

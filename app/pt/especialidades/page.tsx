@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { PHONE_PT } from '@/lib/constants'
+import { CITIES } from '@/lib/data/seo-pages-data'
+import { DISTRITOS_GRELHA } from '@/lib/seo/pt-meta'
 
 // Phase 1 SEO PT : marque une fois (template du layout), description à 155 caractères.
 export const metadata: Metadata = {
@@ -92,8 +94,8 @@ export default function EspecialidadesPage() {
               {[
                 { value: '6', label: 'Especialidades' },
                 { value: '24h', label: 'Intervenção' },
-                { value: '22', label: 'Concelhos' },
-                { value: '3', label: 'Distritos' },
+                { value: CITIES.length, label: 'Concelhos' },
+                { value: DISTRITOS_GRELHA.length, label: 'Distritos' },
               ].map(stat => (
                 <div key={stat.label}>
                   <span className="font-display text-2xl md:text-3xl font-extrabold text-yellow">{stat.value}</span>

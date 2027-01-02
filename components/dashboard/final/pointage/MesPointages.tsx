@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Pointer } from '@/components/dashboard/btp/pointage/usePointer'
 import type { PointageEcran } from '@/lib/btp/pointage-regles'
 import { methodeConnue } from '@/lib/btp/pointages-indicateurs'
@@ -15,16 +16,18 @@ interface MesPointagesProps {
   isPt: boolean
 }
 
+/** Heure de sortie ; sans elle, le pointage court encore (`jour` : aujourd'hui) ou a été oublié. */
+export function depart({ heureDepart, date }: PointageEcran, jour: string, isPt: boolean): ReactNode {
+  if (heureDepart) return heureDepart.slice(0, 5)
+  if (date < jour) return <Statut ton="bad">{isPt ? 'Saída não registada' : 'Départ non pointé'}</Statut>
+  return <Statut ton="yel">{isPt ? 'Em curso' : 'En cours'}</Statut>
+}
+
 /** Les 31 derniers jours de la personne connectée, et ses heures du jour et de la semaine. */
 export default function MesPointages({ pointer: { jour, heuresJour, heuresSemaine }, historique, numeros, isPt }: Readonly<MesPointagesProps>) {
   const titre = isPt ? 'Os meus registos (31 dias)' : 'Mes pointages (31 jours)'
   // Un salarié ne reçoit pas les numéros : au téléphone, le nom du chantier prend toute la largeur.
   const sansNumeros = numeros.size === 0
-  const sortie = ({ heureDepart, date }: PointageEcran) => {
-    if (heureDepart) return heureDepart.slice(0, 5)
-    if (date < jour) return <Statut ton="bad">{isPt ? 'Saída não registada' : 'Départ non pointé'}</Statut>
-    return <Statut ton="yel">{isPt ? 'Em curso' : 'En cours'}</Statut>
-  }
   const chantier = ({ chantierId, chantierNom }: PointageEcran) => {
     const numero = numeros.get(chantierId ?? '')
     return numero ? <b className="ref" title={chantierNom}>{numero}</b> : <span>{nomCourt(chantierNom) || ABSENT}</span>
@@ -33,7 +36,7 @@ export default function MesPointages({ pointer: { jour, heuresJour, heuresSemain
     { id: 'date', titre: isPt ? 'Data' : 'Date', classeCellule: 'nw', telephone: [sansNumeros ? 'reference' : 'titreEtStatut'], cellule: ({ date }) => jourAbrege(date, isPt) },
     { id: 'chantier', titre: isPt ? 'Obra' : 'Chantier', telephone: [sansNumeros ? 'titre' : 'statut'], cellule: chantier },
     { id: 'arrivee', titre: isPt ? 'Chegada' : 'Arrivée', telephone: ['tiers', 4], cellule: ({ heureArrivee }) => heureArrivee.slice(0, 5) },
-    { id: 'depart', titre: isPt ? 'Saída' : 'Départ', telephone: ['tiers', 5], cellule: sortie },
+    { id: 'depart', titre: isPt ? 'Saída' : 'Départ', telephone: ['tiers', 5], cellule: (pointage) => depart(pointage, jour, isPt) },
     {
       id: 'heures', titre: isPt ? 'Horas' : 'Heures', classe: 'num', telephone: ['tiers', 6],
       cellule: ({ heureDepart, heuresTravaillees }) => (heureDepart ? heuresEcrites(heuresTravaillees) : ABSENT),

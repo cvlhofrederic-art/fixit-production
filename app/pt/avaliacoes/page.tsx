@@ -107,8 +107,8 @@ export default async function AvisPage() {
             </h2>
             <p className="text-text-muted leading-relaxed mb-2">
               {isPt
-                ? 'Após cada intervenção concluída pela nossa rede, convidamos o cliente a deixar a sua avaliação. Os primeiros testemunhos certificados serão publicados aqui assim que disponíveis, com integração Trustpilot oficial.'
-                : 'Après chaque intervention réalisée par notre réseau, nous invitons le client à laisser son avis. Les premiers témoignages certifiés seront publiés ici dès qu\'ils seront disponibles, avec intégration Trustpilot officielle.'}
+                ? 'Após cada intervenção reservada na plataforma e concluída, o cliente pode deixar a sua avaliação. Os primeiros testemunhos certificados serão publicados aqui assim que disponíveis, com integração Trustpilot oficial.'
+                : 'Après chaque intervention réservée sur la plateforme et terminée, le client peut laisser son avis. Les premiers témoignages certifiés seront publiés ici dès qu\'ils seront disponibles, avec intégration Trustpilot officielle.'}
             </p>
             <p className="text-sm text-text-muted/70 mt-6 italic">
               {isPt

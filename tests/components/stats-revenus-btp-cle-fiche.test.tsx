@@ -144,11 +144,11 @@ afterEach(() => {
 })
 
 describe('Statistiques BTP — documents et dépenses lus sous l\'identifiant de la fiche', () => {
-  it('chiffre d\'affaires des factures payées, factures émises et devis de la société', () => {
+  it('chiffre d\'affaires facturé (payé ou non), factures émises et devis de la société', () => {
     ranger(ARTISAN.id)
     const { container } = monter('stats')
     const [ca, chantiers, taux] = indicateurs(container)
-    expect(ca).toBe(formatPrice(1200, 'fr'))
+    expect(ca).toBe(formatPrice(2000, 'fr'))
     // Facture payée + facture émise (statut de la base).
     expect(screen.getByText('2 factures émises')).toBeInTheDocument()
     expect(screen.getByText('1 devis au total')).toBeInTheDocument()
@@ -195,7 +195,7 @@ describe('Salarié invité — les chiffres viennent de la liste du tableau de b
     // Rien rangé : son navigateur ne porte aucun document de la société.
     const { container } = monter('stats', 'pro_societe', [FACTURE_PAYEE, FACTURE_EMISE, DEVIS_SIGNE])
     const [ca, , taux] = indicateurs(container)
-    expect(ca).toBe(formatPrice(1200, 'fr'))
+    expect(ca).toBe(formatPrice(2000, 'fr'))
     expect(screen.getByText('2 factures émises')).toBeInTheDocument()
     expect(screen.getByText('1 devis au total')).toBeInTheDocument()
     expect(taux).toBe('100%')
@@ -233,7 +233,7 @@ describe('Salarié invité — les chiffres viennent de la liste du tableau de b
   it('liste vide : le stockage est lu, comme avant (un écran monté avant la réponse du serveur)', () => {
     ranger(ARTISAN.id)
     const { container } = monter('stats', 'pro_societe', [])
-    expect(indicateurs(container)[0]).toBe(formatPrice(1200, 'fr'))
+    expect(indicateurs(container)[0]).toBe(formatPrice(2000, 'fr'))
   })
 })
 
@@ -371,7 +371,7 @@ describe('Artisan — lit sa fiche, garde sa source et ses règles de statut', (
   it('lit les documents rangés sous l\'identifiant de sa fiche', () => {
     ranger(ARTISAN.id)
     const { container } = monter('stats', 'artisan')
-    expect(indicateurs(container)[0]).toBe(formatPrice(1200, 'fr'))
+    expect(indicateurs(container)[0]).toBe(formatPrice(2000, 'fr'))
   })
 
   it('ne lit RIEN sous l\'identifiant du compte', () => {

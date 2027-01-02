@@ -1,21 +1,25 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { toast } from 'sonner'
 import Image from 'next/image'
 import { useTranslation, useLocale } from '@/lib/i18n/context'
 import { supabase } from '@/lib/supabase'
-import { redimensionnerImage } from '@/lib/images/redimensionner-image'
+import { enregistrerLImage, messageImageEnregistree, refusDuFichier, type ImageDuProfil } from '@/lib/images/image-du-profil'
+import { annoncer, type Annonce } from '@/hooks/dashboard/annonce'
+import { formatIban, isValidIban, useModesDePaiement } from '@/hooks/dashboard/useModesDePaiement'
+import { useLienDeReservation } from '@/hooks/dashboard/useMonProfil'
+import { useMotDePasse } from '@/hooks/dashboard/useMotDePasse'
+import { paiementChange, useSignalerLaSaisie, zonesChangees } from '@/hooks/dashboard/saisiesDuProfil'
+import { useZonesIntervention } from '@/hooks/dashboard/useZonesIntervention'
 import { SITE_URL } from '@/lib/constants'
 import type { Artisan } from '@/lib/types'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
-import { messageRefusDocuments } from '@/lib/documents/messages-refus'
-import { fichePortugaise } from '@/lib/numerotation-prefixes'
 import { paysOuLangue } from '@/lib/btp/pays-societe'
 import type { Country } from '@/lib/config/companyTypes'
-import { getProfilePath } from '@/lib/utils'
+import { espaceDuDesign } from '@/lib/design-pro/preference'
 import { useThemeVars } from './useThemeVars'
 import { TEXTES_LEGAUX } from './reglages-textes-legaux'
+import { EXEMPLES_VILLES, TEXTES_ZONES } from './reglages-zones'
 import ConditionsInterventionCard from './ConditionsInterventionCard'
 import CarteDesign from './CarteDesign'
 import { searchDepartements, searchCommunes, PHASE_TEST_REGIONS_FR, type FRDepartement, type FRCommune } from '@/lib/geo/fr-geo-data'
@@ -53,8 +57,6 @@ interface SettingsSectionProps {
    * affiché, et la page reste en lecture seule. Absent : faux.
    */
   ficheEnTeteSeulement?: boolean
-  /** Ce compte peut choisir le design final (designFinalPermis, lib/design-pro/preference.ts), décidé par la page. Absent : faux. */
-  designFinalPermis?: boolean
   profilePhotoPreview: string
   setProfilePhotoPreview: (v: string) => void
   profilePhotoFile: File | null
@@ -67,25 +69,6 @@ interface SettingsSectionProps {
 }
 
 // ── Payment Info Card ─────────────────────────────────────────────────────
-
-interface PaymentMode {
-  type: 'virement' | 'stripe' | 'cheque' | 'especes' | 'autre'
-  iban?: string
-  bic?: string
-  titulaire?: string
-  lien?: string
-  ordre?: string
-  description?: string
-  actif: boolean
-}
-
-const DEFAULT_MODES: PaymentMode[] = [
-  { type: 'virement', iban: '', bic: '', titulaire: '', actif: false },
-  { type: 'stripe', lien: '', actif: false },
-  { type: 'cheque', ordre: '', actif: false },
-  { type: 'especes', actif: false },
-  { type: 'autre', description: '', actif: false },
-]
 
 const MODE_LABELS_FR: Record<string, string> = {
   virement: 'Virement bancaire',
@@ -100,15 +83,6 @@ const MODE_LABELS_PT: Record<string, string> = {
   cheque: 'Cheque',
   especes: 'Numerário',
   autre: 'Outro',
-}
-
-function formatIban(raw: string): string {
-  return raw.replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim()
-}
-
-function isValidIban(iban: string): boolean {
-  const clean = iban.replace(/\s/g, '')
-  return /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(clean)
 }
 
 function libelleBoutonPaiement(isPt: boolean, enregistrement: boolean, enregistre: boolean): string {
@@ -127,78 +101,10 @@ function PaymentInfoCard({ artisanId, isV5, lectureSeule = false }: { artisanId:
   const locale = useLocale()
   const isPt = locale === 'pt'
   const MODE_LABELS = isPt ? MODE_LABELS_PT : MODE_LABELS_FR
-  const [modes, setModes] = useState<PaymentMode[]>(DEFAULT_MODES)
-  const [mentionDevis, setMentionDevis] = useState(true)
-  const [mentionFacture, setMentionFacture] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [illisible, setIllisible] = useState(false)
-
-  useEffect(() => {
-    if (!artisanId) return
-    let cancelled = false
-    ;(async () => {
-      try {
-        const token = (await supabase.auth.getSession()).data.session?.access_token
-        // Sans session, rien n'a été lu : en lecture seule, pas de modes par défaut présentés comme ceux de la société.
-        if (!token) {
-          if (!cancelled) setIllisible(true)
-          setLoading(false)
-          return
-        }
-        const res = await fetch('/api/artisan-payment-info', {
-          headers: { Authorization: `Bearer ${token}` },
-        })
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const data = await res.json()
-        if (cancelled) return
-        if (data.paiement_modes) setModes(data.paiement_modes)
-        setMentionDevis(data.paiement_mention_devis ?? true)
-        setMentionFacture(data.paiement_mention_facture ?? true)
-      } catch (e) {
-        console.warn('Payment info load failed:', e)
-        if (!cancelled) setIllisible(true)
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    })()
-    return () => { cancelled = true }
-  }, [artisanId])
-
-  const updateMode = (idx: number, patch: Partial<PaymentMode>) => {
-    const updated = [...modes]
-    updated[idx] = { ...updated[idx], ...patch }
-    setModes(updated)
-    setSaved(false)
-  }
-
-  const handleSave = async () => {
-    setSaving(true)
-    try {
-      const token = (await supabase.auth.getSession()).data.session?.access_token
-      if (!token) {
-        toast.error(isPt ? 'Sessão expirada' : 'Session expirée')
-        setSaving(false); return
-      }
-      const res = await fetch('/api/artisan-payment-info', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ paiement_modes: modes, paiement_mention_devis: mentionDevis, paiement_mention_facture: mentionFacture }),
-      })
-      if (res.ok) {
-        setSaved(true)
-        toast.success(isPt ? 'Informações de pagamento guardadas' : 'Informations de paiement enregistrées')
-      } else {
-        const errBody = await res.json().catch(() => ({}))
-        toast.error(`${isPt ? 'Erro' : 'Erreur'}: ${messageRefusDocuments({ message: errBody.error || res.statusText, code: errBody.code }, isPt)}`)
-      }
-    } catch (e) {
-      console.error('Payment info save failed:', e)
-      toast.error(isPt ? 'Erro ao guardar as informações de pagamento' : 'Erreur lors de la sauvegarde des informations de paiement')
-    }
-    setSaving(false)
-  }
+  const { reglages, enregistres, saving, saved, loading, illisible, modifier, updateMode, enregistrer } = useModesDePaiement(artisanId, isPt)
+  useSignalerLaSaisie('paiement', paiementChange({ reglages, enregistres }))
+  const { paiement_modes: modes, paiement_mention_devis: mentionDevis, paiement_mention_facture: mentionFacture } = reglages
+  const handleSave = async () => annoncer(await enregistrer())
 
   const activeModes = modes.filter(m => m.actif)
 
@@ -290,11 +196,11 @@ function PaymentInfoCard({ artisanId, isV5, lectureSeule = false }: { artisanId:
         {/* Toggles affichage */}
         <div className="set-pay-sub">
           <label>
-            <input type="checkbox" checked={mentionDevis} disabled={lectureSeule} onChange={(e) => { setMentionDevis(e.target.checked); setSaved(false) }} />
+            <input type="checkbox" checked={mentionDevis} disabled={lectureSeule} onChange={(e) => modifier({ paiement_mention_devis: e.target.checked })} />
             {isPt ? 'Mostrar nos orçamentos' : 'Afficher sur les devis'}
           </label>
           <label>
-            <input type="checkbox" checked={mentionFacture} disabled={lectureSeule} onChange={(e) => { setMentionFacture(e.target.checked); setSaved(false) }} />
+            <input type="checkbox" checked={mentionFacture} disabled={lectureSeule} onChange={(e) => modifier({ paiement_mention_facture: e.target.checked })} />
             {isPt ? 'Mostrar nas faturas' : 'Afficher sur les factures'}
           </label>
         </div>
@@ -493,57 +399,7 @@ function ParrainageSettingsTab({ artisanId, isV5 }: { artisanId: string; isV5: b
   )
 }
 
-function checkPasswordStrength(val: string) {
-  const hasLen = val.length >= 12
-  const hasUpper = /[A-Z]/.test(val)
-  const hasNum = /[0-9]/.test(val)
-  const hasSpecial = /[^A-Za-z0-9]/.test(val)
-  const score = [hasLen, hasUpper, hasNum, hasSpecial].filter(Boolean).length
-  return { hasLen, hasUpper, hasNum, hasSpecial, score }
-}
-
 // ── Zones d'intervention — phase test : FR = PACA/13, PT = Norte/Porto ────
-
-/** Textes des zones : le pays choisit les listes proposées, la langue de l'écran les mots. */
-const TEXTES_ZONES = {
-  FR: {
-    fr: {
-      departement: 'Département', nombreDepartements: ['département', 'départements'],
-      aideRegion: 'Phase test : seule la région PACA est disponible',
-      aideDepartement: 'Phase test : seul le département 13 (Bouches-du-Rhône) est disponible',
-      ajouterDepartement: 'Ajouter un département (ex : 13, Bouches…)',
-      aideVille: 'Phase test : villes et villages du département 13 (119 communes + 16 arrondissements de Marseille)',
-    },
-    pt: {
-      departement: 'Departamento', nombreDepartements: ['departamento', 'departamentos'],
-      aideRegion: 'Fase de teste: apenas a região PACA está disponível',
-      aideDepartement: 'Fase de teste: apenas o departamento 13 (Bouches-du-Rhône) está disponível',
-      ajouterDepartement: 'Adicionar um departamento (ex.: 13, Bouches…)',
-      aideVille: 'Fase de teste: localidades do departamento 13 (119 municípios + 16 bairros de Marselha)',
-    },
-  },
-  PT: {
-    fr: {
-      departement: 'District', nombreDepartements: ['district', 'districts'],
-      aideRegion: 'Phase test : seule la région Nord (Porto) est disponible',
-      aideDepartement: 'Phase test : seul le district de Porto est disponible',
-      ajouterDepartement: 'Ajouter un district (ex : Porto)',
-      aideVille: 'Phase test : freguesias et municipalités du district de Porto (293 localités)',
-    },
-    pt: {
-      departement: 'Distrito', nombreDepartements: ['distrito', 'distritos'],
-      aideRegion: 'Fase de teste: apenas a região Norte (Porto) está disponível',
-      aideDepartement: 'Fase de teste: apenas o distrito do Porto está disponível',
-      ajouterDepartement: 'Adicionar um distrito (ex.: Porto)',
-      aideVille: 'Fase de teste: freguesias e concelhos do distrito do Porto (293 localidades)',
-    },
-  },
-} as const
-
-const EXEMPLES_VILLES: Record<Country, string> = {
-  FR: 'Marseille, Aubagne, Cassis, Roquefort…',
-  PT: 'Porto, Gaia, Matosinhos, Campanhã…',
-}
 
 function ZonesInterventionCard({ isV5, artisanId, pays, zonesDeLaSociete, lectureSeule = false }: {
   isV5: boolean
@@ -559,10 +415,6 @@ function ZonesInterventionCard({ isV5, artisanId, pays, zonesDeLaSociete, lectur
    */
   zonesDeLaSociete?: unknown
 }) {
-  // Lu par une référence : un nouvel objet `artisan` (après un autre enregistrement) ne recharge pas la carte par-dessus
-  // une sélection en cours.
-  const zonesDeLaSocieteRef = useRef(zonesDeLaSociete)
-  useEffect(() => { zonesDeLaSocieteRef.current = zonesDeLaSociete }, [zonesDeLaSociete])
   const locale = useLocale()
   const isPt = locale === 'pt'
   const auPortugal = pays === 'PT'
@@ -570,10 +422,9 @@ function ZonesInterventionCard({ isV5, artisanId, pays, zonesDeLaSociete, lectur
   const textes = TEXTES_ZONES[pays][isPt ? 'pt' : 'fr']
 
   const [mode, setMode] = useState<'region' | 'dept' | 'city'>('region')
-  const [selectedRegions, setSelectedRegions] = useState<string[]>([])
-  const [selectedDepts, setSelectedDepts] = useState<string[]>([])
-  const [selectedCities, setSelectedCities] = useState<string[]>([])
-  const [saving, setSaving] = useState(false)
+  const { zones, depart, saving, ajouter, retirer, vider, enregistrer } = useZonesIntervention({ artisanId, zonesDeLaSociete, isPt })
+  useSignalerLaSaisie('zones', zonesChangees({ zones, depart }))
+  const { regions: selectedRegions, departments: selectedDepts, cities: selectedCities } = zones
 
   // Autocomplete state (département / distrito)
   const [deptQuery, setDeptQuery] = useState('')
@@ -608,110 +459,26 @@ function ZonesInterventionCard({ isV5, artisanId, pays, zonesDeLaSociete, lectur
 
   const addDept = (d: FRDepartement | PTDistrito) => {
     const label = `${d.code} - ${d.nom}`
-    if (!selectedDepts.includes(label)) setSelectedDepts(prev => [...prev, label])
+    ajouter('departments', label)
     setDeptQuery('')
     setDeptOpen(false)
     setDeptCursor(0)
   }
   const addCity = (c: FRCommune | PTCommune) => {
-    if (!selectedCities.includes(c.nom)) setSelectedCities(prev => [...prev, c.nom])
+    ajouter('cities', c.nom)
     setCityQuery('')
     setCityOpen(false)
     setCityCursor(0)
   }
 
-  // Chargement : DB en priorité, fallback localStorage (ancien modèle)
-  useEffect(() => {
-    let cancelled = false
-    const loadFromLocal = () => {
-      // Compte invité : jamais les zones gardées sur ce poste, une clé commune à tous les comptes qui s'y connectent,
-      // que l'enregistrement aurait écrites sur la fiche de la société. Celles de la fiche, reçues avec le tableau de bord.
-      const deLaSociete = zonesDeLaSocieteRef.current
-      if (deLaSociete !== undefined) {
-        const zones = (deLaSociete ?? {}) as { regions?: unknown; departments?: unknown; cities?: unknown }
-        setSelectedRegions(Array.isArray(zones.regions) ? (zones.regions as string[]) : [])
-        setSelectedDepts(Array.isArray(zones.departments) ? (zones.departments as string[]) : [])
-        setSelectedCities(Array.isArray(zones.cities) ? (zones.cities as string[]) : [])
-        return
-      }
-      try {
-        const raw = localStorage.getItem('vitfix_intervention_zones')
-        if (raw) {
-          const d = JSON.parse(raw)
-          if (Array.isArray(d.regions)) setSelectedRegions(d.regions)
-          if (Array.isArray(d.depts)) setSelectedDepts(d.depts)
-          if (Array.isArray(d.cities)) setSelectedCities(d.cities)
-        }
-      } catch { /* silent */ }
-    }
-    if (!artisanId) { loadFromLocal(); return }
-    ;(async () => {
-      try {
-        const { data, error } = await supabase
-          .from('profiles_artisan')
-          .select('intervention_zones')
-          .eq('id', artisanId)
-          .single()
-        if (cancelled) return
-        const zones = data?.intervention_zones
-        if (!error && zones && (Array.isArray(zones.regions) || Array.isArray(zones.departments) || Array.isArray(zones.cities))) {
-          setSelectedRegions(Array.isArray(zones.regions) ? zones.regions : [])
-          setSelectedDepts(Array.isArray(zones.departments) ? zones.departments : [])
-          setSelectedCities(Array.isArray(zones.cities) ? zones.cities : [])
-        } else {
-          loadFromLocal()
-        }
-      } catch {
-        loadFromLocal()
-      }
-    })()
-    return () => { cancelled = true }
-  }, [artisanId])
-
   const toggleRegion = (r: string) => {
-    setSelectedRegions(prev => prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r])
+    if (selectedRegions.includes(r)) retirer('regions', r)
+    else ajouter('regions', r)
   }
-  const removeRegion = (r: string) => setSelectedRegions(prev => prev.filter(x => x !== r))
-
-  const save = async () => {
-    setSaving(true)
-    // Mirror localStorage pour compat / offline
-    try {
-      localStorage.setItem('vitfix_intervention_zones', JSON.stringify({
-        regions: selectedRegions, depts: selectedDepts, cities: selectedCities,
-      }))
-    } catch { /* silent */ }
-    // Persiste en DB : rend la zone visible sur la fiche publique
-    try {
-      const token = (await supabase.auth.getSession()).data.session?.access_token
-      const res = await fetch('/api/artisan-settings', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          intervention_zones: {
-            regions: selectedRegions,
-            departments: selectedDepts,
-            cities: selectedCities,
-          },
-        }),
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        toast.error(messageRefusDocuments({ message: body.error || (isPt ? 'Erro ao guardar' : 'Erreur lors de la sauvegarde'), code: body.code }, isPt))
-      } else {
-        toast.success(isPt ? 'Zonas de intervenção guardadas' : 'Zones d\'intervention enregistrées')
-      }
-    } catch {
-      toast.error(isPt ? 'Erro de rede ao guardar' : 'Erreur réseau lors de la sauvegarde')
-    }
-    setSaving(false)
-  }
+  const save = async () => annoncer(await enregistrer())
 
   const reset = () => {
-    setSelectedRegions([]); setSelectedDepts([]); setSelectedCities([])
+    vider()
     setDeptQuery(''); setCityQuery('')
   }
 
@@ -747,7 +514,7 @@ function ZonesInterventionCard({ isV5, artisanId, pays, zonesDeLaSociete, lectur
               {selectedRegions.map(r => (
                 <span key={r} className="set-zone-tag">
                   {r}
-                  {!lectureSeule && <button type="button" className="set-zone-tag-remove" onClick={() => removeRegion(r)}>×</button>}
+                  {!lectureSeule && <button type="button" className="set-zone-tag-remove" onClick={() => retirer('regions', r)}>×</button>}
                 </span>
               ))}
             </div>
@@ -833,7 +600,7 @@ function ZonesInterventionCard({ isV5, artisanId, pays, zonesDeLaSociete, lectur
               {selectedDepts.map(d => (
                 <span key={d} className="set-zone-tag">
                   {d}
-                  {!lectureSeule && <button type="button" className="set-zone-tag-remove" onClick={() => setSelectedDepts(prev => prev.filter(x => x !== d))}>×</button>}
+                  {!lectureSeule && <button type="button" className="set-zone-tag-remove" onClick={() => retirer('departments', d)}>×</button>}
                 </span>
               ))}
             </div>
@@ -927,7 +694,7 @@ function ZonesInterventionCard({ isV5, artisanId, pays, zonesDeLaSociete, lectur
               {selectedCities.map(c => (
                 <span key={c} className="set-zone-tag">
                   {c}
-                  {!lectureSeule && <button type="button" className="set-zone-tag-remove" onClick={() => setSelectedCities(prev => prev.filter(x => x !== c))}>×</button>}
+                  {!lectureSeule && <button type="button" className="set-zone-tag-remove" onClick={() => retirer('cities', c)}>×</button>}
                 </span>
               ))}
             </div>
@@ -975,14 +742,11 @@ function PasswordChangeCard({ isV5 }: { isV5: boolean }) {
   const libelleAfficher = (visible: boolean) => isPt
     ? (visible ? 'Ocultar a palavra-passe' : 'Mostrar a palavra-passe')
     : (visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe')
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [msg, setMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
+  const { newPassword, setNewPassword, confirmPassword, setConfirmPassword, saving, strength, changer } = useMotDePasse(t)
+  const [msg, setMsg] = useState<Annonce | null>(null)
   const [showPw1, setShowPw1] = useState(false)
   const [showPw2, setShowPw2] = useState(false)
 
-  const strength = checkPasswordStrength(newPassword)
   const strengthLabels = [
     t('proDash.settings.pwdStrengthWeak'),
     t('proDash.settings.pwdStrengthMedium'),
@@ -992,30 +756,7 @@ function PasswordChangeCard({ isV5 }: { isV5: boolean }) {
 
   const handleChangePassword = async () => {
     setMsg(null)
-    const { hasLen, hasUpper, hasNum, hasSpecial } = strength
-    if (!hasLen || !hasUpper || !hasNum || !hasSpecial) {
-      setMsg({ text: t('proDash.settings.pwdTooShort'), type: 'error' })
-      return
-    }
-    if (newPassword !== confirmPassword) {
-      setMsg({ text: t('proDash.settings.pwdMismatch'), type: 'error' })
-      return
-    }
-    setSaving(true)
-    try {
-      const { error } = await supabase.auth.updateUser({ password: newPassword })
-      if (error) {
-        setMsg({ text: error.message, type: 'error' })
-      } else {
-        setMsg({ text: t('proDash.settings.pwdSuccess'), type: 'success' })
-        setNewPassword('')
-        setConfirmPassword('')
-      }
-    } catch {
-      setMsg({ text: t('proDash.settings.pwdError'), type: 'error' })
-    } finally {
-      setSaving(false)
-    }
+    setMsg(await changer())
   }
 
   return (
@@ -1124,7 +865,7 @@ function sousTitreMonProfil(isPt: boolean, lectureSeule: boolean): string {
 export default function SettingsSection({
   artisan, initials, orgRole, pays, settingsForm, setSettingsForm,
   savingSettings, saveSettings, autoAccept, toggleAutoAccept, ficheModifiable = true, ficheEnTeteSeulement = false,
-  designFinalPermis = false, profilePhotoPreview, setProfilePhotoPreview, profilePhotoFile, setProfilePhotoFile,
+  profilePhotoPreview, setProfilePhotoPreview, profilePhotoFile, setProfilePhotoFile,
   profilePhotoUploading, uploadDocument, setProfilePhotoUploading,
   uploadMsg, setUploadMsg,
 }: SettingsSectionProps) {
@@ -1144,22 +885,22 @@ export default function SettingsSection({
   // écran qui complète ensuite `artisan` (Horaires y remet la présentation de la société) n'y change rien.
   const masquerNonTransmis = ficheEnTeteSeulement
   const lectureSeule = !ficheModifiable || masquerNonTransmis
-  // Fiche publique de la société pour un compte invité (son propre compte n'a pas de fiche), la sienne pour les autres.
-  // Fiche en portugais : sa page portugaise (/pt/empresa/ pour une société, /pt/profissional/ sinon), car /artisan/<…>
-  // renvoie toujours vers la fiche française (next.config). Sans adresse publique (le salarié de terrain ne la reçoit
-  // pas), l'identifiant de la fiche : la page le lit, et redirige vers l'adresse quand la fiche en a une.
-  const idFiche = idFicheDocuments(artisan)
-  const cheminReservation = fichePortugaise(artisan)
-    ? getProfilePath({ slug: artisan?.slug, id: idFiche ?? '', legal_form: artisan?.legal_form }, 'pt')
-    : `/artisan/${artisan?.slug || idFiche || ''}`
-  const lienReservation = `${process.env.NEXT_PUBLIC_APP_URL || 'https://vitfix.io'}${cheminReservation}`
-  // « Lien copié » seulement si le presse-papiers a pris le lien : un refus (page sans focus, permission refusée) est
-  // dit, plutôt qu'une copie annoncée qui n'a pas eu lieu.
-  const copierLien = (url: string) => {
-    navigator.clipboard.writeText(url).then(
-      () => toast.success(t('proDash.settings.lienCopie')),
-      () => toast.error(isPt ? 'Não foi possível copiar a ligação' : 'Impossible de copier le lien'),
-    )
+  const { lien: lienReservation, copier: copierLien, partager: partagerLien } = useLienDeReservation(artisan, isPt)
+  const envoyerImage = async (fichier: File | undefined, image: ImageDuProfil) => {
+    if (!fichier) return
+    const refus = refusDuFichier(fichier, image, isPt)
+    if (refus) { setUploadMsg({ text: refus, type: 'error' }); return }
+    const photo = image === 'profile_photo_url'
+    const occuper = photo ? setProfilePhotoUploading : setLogoUploading
+    occuper(true)
+    try {
+      await enregistrerLImage(fichier, image, { isPt, montrer: photo ? setProfilePhotoPreview : setLogoPreview })
+      setUploadMsg({ text: `✅ ${messageImageEnregistree(image, isPt)}`, type: 'success' })
+    } catch (err: unknown) {
+      setUploadMsg({ text: `❌ ${err instanceof Error ? err.message : String(err)}`, type: 'error' })
+    } finally {
+      occuper(false)
+    }
   }
   const noteFicheEnTete = isPt
     ? 'Os contactos, os dados legais e as definições da sua empresa não são partilhados com a sua conta.'
@@ -1233,30 +974,7 @@ export default function SettingsSection({
                       {!lectureSeule && (<>
                       <label className="bouton-fichier" style={{ cursor: profilePhotoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: profilePhotoUploading ? 0.5 : 1 }}>
                         {profilePhotoUploading ? '⏳ …' : isPt ? '🖼️ Alterar' : '🖼️ Changer'}
-                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={profilePhotoUploading} className="sr-only" onChange={async (e) => {
-                          const f = e.target.files?.[0]
-                          if (!f) return
-                          if (f.size > 10 * 1024 * 1024) { setUploadMsg({ text: isPt ? 'Foto demasiado pesada (máx. 10 MB)' : 'Photo trop lourde (max 10 Mo)', type: 'error' }); return }
-                          setProfilePhotoUploading(true)
-                          try {
-                            // 512 px de côté au plus, WebP : quelques dizaines de Ko envoyés dans Storage (lib/images/redimensionner-image.ts).
-                            const { dataUrl: base64 } = await redimensionnerImage(f)
-                            setProfilePhotoPreview(base64)
-                            const token = (await supabase.auth.getSession()).data.session?.access_token
-                            const res = await fetch('/api/save-logo', {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': `Bearer ${token}` } : {}) },
-                              body: JSON.stringify({ base64, field: 'profile_photo_url' }),
-                            })
-                            const data = await res.json()
-                            if (!res.ok) throw new Error(messageRefusDocuments({ message: data.error || (isPt ? 'Erro' : 'Erreur'), code: data.code }, isPt))
-                            setUploadMsg({ text: isPt ? '✅ Foto guardada!' : '✅ Photo enregistrée !', type: 'success' })
-                          } catch (err: unknown) {
-                            setUploadMsg({ text: `❌ ${err instanceof Error ? err.message : String(err)}`, type: 'error' })
-                          } finally {
-                            setProfilePhotoUploading(false)
-                          }
-                        }} />
+                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={profilePhotoUploading} className="sr-only" onChange={(e) => void envoyerImage(e.target.files?.[0], 'profile_photo_url')} />
                       </label>
                       <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #BBB)', marginTop: 3 }}>{isPt ? 'JPG, PNG, WEBP (máx. 10 MB)' : 'JPG, PNG, WEBP — max 10 Mo'}</div>
                       </>)}
@@ -1279,30 +997,7 @@ export default function SettingsSection({
                       {!lectureSeule && (<>
                       <label className="bouton-fichier" style={{ cursor: logoUploading ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 4, border: '1px solid #E0E0E0', background: '#fff', fontSize: 11, fontWeight: 500, color: '#555', fontFamily: 'inherit', transition: 'all .15s', opacity: logoUploading ? 0.5 : 1 }}>
                         {logoUploading ? '⏳ …' : isPt ? '📁 Importar' : '📁 Importer'}
-                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={logoUploading} className="sr-only" onChange={async (e) => {
-                          const f = e.target.files?.[0]
-                          if (!f) return
-                          if (f.size > 2 * 1024 * 1024) { setUploadMsg({ text: isPt ? 'Logótipo demasiado pesado (máx. 2 MB)' : 'Logo trop lourd (max 2 Mo)', type: 'error' }); return }
-                          setLogoUploading(true)
-                          try {
-                            // 512 px de côté au plus, WebP (transparence conservée) : logo léger pour les PDF et la fiche.
-                            const { dataUrl: base64 } = await redimensionnerImage(f)
-                            setLogoPreview(base64)
-                            const token = (await supabase.auth.getSession()).data.session?.access_token
-                            const res = await fetch('/api/save-logo', {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': `Bearer ${token}` } : {}) },
-                              body: JSON.stringify({ base64, field: 'logo_url' }),
-                            })
-                            const data = await res.json()
-                            if (!res.ok) throw new Error(messageRefusDocuments({ message: data.error || (isPt ? 'Erro' : 'Erreur'), code: data.code }, isPt))
-                            setUploadMsg({ text: isPt ? '✅ Logótipo guardado!' : '✅ Logo enregistré !', type: 'success' })
-                          } catch (err: unknown) {
-                            setUploadMsg({ text: `❌ ${err instanceof Error ? err.message : String(err)}`, type: 'error' })
-                          } finally {
-                            setLogoUploading(false)
-                          }
-                        }} />
+                        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={logoUploading} className="sr-only" onChange={(e) => void envoyerImage(e.target.files?.[0], 'logo_url')} />
                       </label>
                       <div className="aide-champ" style={{ fontSize: 10, color: 'var(--tv-text-mid, #BBB)', marginTop: 3 }}>{isPt ? 'PNG, JPG, WebP (máx. 2 MB)' : 'PNG, JPG, WebP — max 2 Mo'}</div>
                       </>)}
@@ -1439,16 +1134,11 @@ export default function SettingsSection({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <input type="text" readOnly value={lienReservation}
                     className="champ-lien" style={{ flex: 1, padding: '7px 10px', border: '1px solid #E0E0E0', borderRadius: 5, fontSize: 11, fontFamily: 'inherit', background: '#FAFAFA', color: '#888' }} />
-                  <button onClick={() => copierLien(lienReservation)}
+                  <button onClick={copierLien}
                     className="bouton-copier" style={{ padding: '6px 14px', borderRadius: 5, border: 'none', background: 'var(--v5-primary-yellow)', color: '#333', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
                     📋 {t('proDash.settings.copier')}
                   </button>
-                  <button onClick={() => {
-                    const url = lienReservation
-                    // Partage annulé (AbortError) : rien à dire ; partage refusé par le navigateur : le lien est copié.
-                    if (navigator.share) { navigator.share({ url }).catch((err: unknown) => { if ((err as Error)?.name !== 'AbortError') copierLien(url) }) }
-                    else { copierLien(url) }
-                  }}
+                  <button onClick={partagerLien}
                     className="set-btn-secondary" style={{ whiteSpace: 'nowrap' }}>
                     {isPt ? '🔗 Partilhar' : '🔗 Partager'}
                   </button>
@@ -1463,8 +1153,8 @@ export default function SettingsSection({
 
           {/* RIGHT COLUMN */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Design du tableau de bord (artisan et société BTP) : Nouveau ou Rétro, choix du compte, retrouvé sur ses autres appareils (06/12/2026). Le super admin y a aussi Final, dans l'espace société (23/12/2026). */}
-            {isV5 && <CarteDesign isPt={isPt} finalPermis={designFinalPermis} />}
+            {/* Design du tableau de bord (artisan et société BTP) : Nouveau ou Rétro, choix du compte, retrouvé sur ses autres appareils (06/12/2026). Pour une société, Nouveau est le design final (27/12/2026). */}
+            {isV5 && <CarteDesign isPt={isPt} espace={espaceDuDesign(orgRole)} />}
 
             {/* Auto-accept card */}
             {!masquerNonTransmis && (

@@ -4,7 +4,7 @@ import { glisserVers, mouvementReduit, placeDans } from './commun/pastille'
 /** Au-delà, le repère part de plus près : il traverserait tout le menu. */
 const DISTANCE_MAX = 420
 
-/** Le repère jaune glisse de l'entrée quittée à l'entrée ouverte, dont le texte passe du clair à l'encre. */
+/** Le repère jaune glisse de l'entrée quittée à l'entrée ouverte, dont le texte passe de la couleur du menu à l'encre. */
 function glisserLeRepere(menu: HTMLElement, quittee: HTMLElement, ouverte: HTMLElement): void {
   if (mouvementReduit() || menu.getBoundingClientRect().right <= 4) return // tiroir fermé : hors de l'écran
   const depart = placeDans(menu, quittee)
@@ -13,7 +13,8 @@ function glisserLeRepere(menu: HTMLElement, quittee: HTMLElement, ouverte: HTMLE
   if (!depart.width || Math.abs(depart.width - arrivee.width) > 4) return
   const distance = Math.max(-DISTANCE_MAX, Math.min(DISTANCE_MAX, depart.top - arrivee.top))
   glisserVers(menu, ouverte, [{ transform: `translateY(${distance}px)` }, { transform: 'none' }], 420)
-  ouverte.animate([{ color: '#D9D9D4' }, { color: '#D9D9D4', offset: 0.3 }, { color: '#0D0D0D' }], { duration: 300 })
+  const encre = menu.closest('.dn-blanc') ? '#33332F' : '#D9D9D4'
+  ouverte.animate([{ color: encre }, { color: encre, offset: 0.3 }, { color: '#0D0D0D' }], { duration: 300 })
 }
 
 /**

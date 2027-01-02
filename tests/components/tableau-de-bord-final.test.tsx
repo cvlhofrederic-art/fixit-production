@@ -14,6 +14,7 @@ const etat = vi.hoisted(() => ({
   enLecture: new Set<string>(),
   enEchec: new Set<string>(),
   coupees: new Set<string>(),
+  annoncees: new Set<string>(),
   reglages: { objectif_marge_pct: 25 },
   marges: {} as Record<string, number>,
   calculsDeMarge: 0,
@@ -25,10 +26,13 @@ const etat = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/i18n/context', () => ({ useLocale: () => etat.locale }))
 vi.mock('@/lib/hooks/use-btp-data', () => ({
-  useBTPData: ({ table }: { table: string }) => ({
-    items: etat.tables[table] ?? etat.vide, loading: etat.enLecture.has(table), error: etat.enEchec.has(table) ? 'Erreur de chargement' : null,
-    coupee: etat.coupees.has(table),
-  }),
+  useBTPData: ({ table, annoncerEchecs = true }: { table: string; annoncerEchecs?: boolean }) => {
+    if (annoncerEchecs) etat.annoncees.add(table)
+    return {
+      items: etat.tables[table] ?? etat.vide, loading: etat.enLecture.has(table), error: etat.enEchec.has(table) ? 'Erreur de chargement' : null,
+      coupee: etat.coupees.has(table),
+    }
+  },
   useBTPSettings: () => ({
     settings: etat.reglages, loading: etat.enLecture.has('settings'), error: etat.enEchec.has('settings') ? 'Erreur de chargement' : null,
   }),
@@ -109,6 +113,7 @@ beforeEach(() => {
   etat.enLecture.clear()
   etat.enEchec.clear()
   etat.coupees.clear()
+  etat.annoncees.clear()
   etat.pays = []
   etat.calculsDeMarge = 0
   etat.seguros = null
@@ -730,6 +735,23 @@ describe('pendant la lecture', () => {
     const { container } = await ouvrir()
     expect(blocsOu(container, 'Lista incompleta')).toEqual(attendus.filter((titre) => titre !== 'Obras em curso'))
     expect(carte('Obras em curso')).toHaveTextContent('Telhado')
+  })
+
+  // Une société qui pointe depuis des mois dépasse ce que le serveur rend : l'écran ne montre aucun pointage, il n'annonce donc pas une liste incomplète.
+  it('pointages : coupés, la marge reste ; en échec, elle le dit ; aucun message sur une liste absente de l’écran', async () => {
+    etat.coupees.add('pointages')
+    const { unmount } = await ouvrir()
+    await waitFor(() => { expect(indicateur('Margem média')).toHaveTextContent('22,2%') })
+    unmount()
+    etat.enEchec.add('pointages')
+    const premiere = await ouvrir()
+    expect(blocsOu(premiere.container)).toEqual(['Margem média'])
+    premiere.unmount()
+    // Relus en échec, la liste d'une visite d'avant reste en mémoire : la marge ne se calcule pas dessus.
+    etat.tables.pointages = [{ id: 'p1', chantier_id: 'o1', date: '2026-12-01' }]
+    const { container } = await ouvrir()
+    expect(blocsOu(container)).toEqual(['Margem média'])
+    expect([...etat.annoncees].sort((a, b) => a.localeCompare(b))).toEqual(['chantiers', 'depenses', 'membres', 'situations'])
   })
 
   it('numéro du chantier d’un rappel : seulement si toute la liste est connue, un rang serait faux sinon', async () => {

@@ -1642,6 +1642,10 @@ export const serviceEtapesPatchSchema = z.object({
 // ── Rapport IA schema ──────────────────────────────────────────────────────
 export const rapportIaSchema = z.object({
   booking_id: z.string().uuid(),
+  langue: z.enum(['fr', 'pt']).optional().default('fr'),
+  // Jour de la fin de l'intervention, à l'heure du téléphone.
+  jour: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format: YYYY-MM-DD').refine(estDateIsoValide, 'Date invalide').optional(),
+  description: z.string().max(10_000).optional(),
 })
 
 // ── Pro Channel schema ─────────────────────────────────────────────────────

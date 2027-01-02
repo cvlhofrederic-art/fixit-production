@@ -3,12 +3,13 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 
 /**
- * Réglages d'affichage du menu du nouveau design, propres à l'appareil (06/12/2026) : menu réduit aux icônes et
- * rubriques repliées. Rangés dans le stockage du navigateur sous des clés `vitfix_`, hors du miroir user_storage (qui ne
+ * Réglages d'affichage du menu du nouveau design, propres à l'appareil (06/12/2026) : menu réduit aux icônes, couleur du
+ * menu et rubriques repliées. Rangés dans le stockage du navigateur sous des clés `vitfix_`, hors du miroir user_storage (qui ne
  * copie que les clés `fixit_`). Si le stockage est refusé, le réglage vaut pour la page ouverte.
  */
 
 export const CLE_MENU_REDUIT = 'vitfix_menu_reduit'
+export const CLE_COULEUR_MENU = 'vitfix_menu_couleur'
 export const CLE_RUBRIQUES_REPLIEES = 'vitfix_menu_rubriques_repliees'
 
 const EVENEMENT = 'vitfix:reglages-menu'
@@ -54,6 +55,13 @@ export function useMenuReduit(): [boolean, () => void] {
   const reduit = brut === '1'
   const basculer = useCallback(() => ecrire(CLE_MENU_REDUIT, reduit ? '0' : '1'), [reduit])
   return [reduit, basculer]
+}
+
+/** Menu blanc du design final, blanc par défaut (maquette du 27/12/2026), et la fonction qui passe du blanc au noir. */
+export function useMenuBlanc(): [boolean, () => void] {
+  const blanc = useSyncExternalStore(abonner, () => lire(CLE_COULEUR_MENU), rienCoteServeur) !== 'noir'
+  const basculer = useCallback(() => ecrire(CLE_COULEUR_MENU, blanc ? 'noir' : 'blanc'), [blanc])
+  return [blanc, basculer]
 }
 
 /** Pour les tests : oublie les réglages gardés pour la page faute de stockage. */

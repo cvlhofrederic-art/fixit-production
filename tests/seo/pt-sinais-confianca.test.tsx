@@ -158,7 +158,7 @@ describe('sinais de confiança PT : rien d’inventé (audit SEO de décembre 20
     // Bloc des garanties : l'assurance, le registre commercial et le RGPD, réels, restent.
     expect(accueil).not.toMatch(/Qualidade Certificada|Profissionais de Excelência|CERTIFICAÇÕES|O mais popular|certificados e segurados/)
     expect(accueil).toContain('SEGUROS E CONFORMIDADE')
-    for (const garantia of ['Seguros & RCPro', 'Registo Comercial', 'RGPD Conforme']) expect(accueil).toContain(garantia)
+    for (const garantia of ['Seguros & RC Profissional', 'Registo Comercial', 'Conformidade com o RGPD']) expect(accueil).toContain(garantia)
     expect(accueil).toContain('verificados e segurados')
     expect(accueil).toContain('Recomendado')
     const accueilFr = render(
@@ -166,7 +166,7 @@ describe('sinais de confiança PT : rien d’inventé (audit SEO de décembre 20
         <HomePage />
       </LanguageProvider>,
     ).container.textContent ?? ''
-    for (const texte of ['CERTIFICATIONS & PARTENAIRES', 'Qualibat', 'Artisan du Goût', 'Le plus populaire']) expect(accueilFr).toContain(texte)
+    for (const texte of ['CERTIFICATIONS & PARTENAIRES', 'Qualibat', 'Artisan du Goût', 'Le plus populaire', 'Proof of Work', 'RGPD Conforme']) expect(accueilFr).toContain(texte)
     const parceiro = render(<TorneSeParceiroPage />).container.textContent ?? ''
     expect(parceiro).not.toMatch(/Mais popular/i)
     expect(parceiro).toContain('Recomendado')

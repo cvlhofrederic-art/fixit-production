@@ -434,8 +434,8 @@ async function downloadWithV2(doc: SavedDevis, ctx: DownloadContext): Promise<vo
 }
 
 // ─── V3 path — design BTP (inchangé, utilisé uniquement par pro_societe) ───
-// `action` : 'download' (bouton de la liste) ou 'fichier' (téléchargement groupé : rien n'est téléchargé ici,
-// le fichier final — Factur-X compris — est rendu à l'appelant).
+// `action` : 'download' (bouton de la liste), 'preview' (clic sur une facture émise, design final) ou 'fichier'
+// (téléchargement groupé : rien n'est téléchargé ici, le fichier final — Factur-X compris — est rendu à l'appelant).
 // RIB du profil lu une fois par téléchargement : chaque écran crée son contexte au clic, et les PDF d'un même lot
 // (téléchargement groupé) partagent le leur. Un lot d'anciens documents ne relit donc pas le RIB à chaque PDF.
 // Devis et factures à part : Mon profil peut masquer le RIB sur les uns et pas sur les autres.
@@ -456,7 +456,7 @@ function ribDuProfil(ctx: DownloadContext, genre: GenreDocument): Promise<RibPro
 async function genererAvecV3(
   doc: SavedDevis,
   ctx: DownloadContext,
-  action: 'download' | 'fichier',
+  action: 'download' | 'preview' | 'fichier',
 ): Promise<Awaited<ReturnType<typeof generateDevisPdfV3>>> {
   const { artisan } = ctx
   // Fallback IBAN/BIC pour les devis legacy enregistrés avant la persistance
@@ -712,6 +712,11 @@ export async function downloadSavedDevis(doc: SavedDevis, ctx: DownloadContext):
     return
   }
   return downloadWithV2(doc, ctx)
+}
+
+/** Même PDF que `downloadSavedDevis`, ouvert dans un nouvel onglet ; téléchargé si le navigateur le refuse. Société BTP seulement. */
+export async function apercuSavedDevis(doc: SavedDevis, ctx: DownloadContext): Promise<void> {
+  await genererAvecV3(doc, ctx, 'preview')
 }
 
 /** Même PDF que `downloadSavedDevis`, rendu à l'appelant au lieu d'être téléchargé. */

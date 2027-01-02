@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { logger } from '@/lib/logger'
+import { noteArtisan } from '@/lib/note-artisan'
 import { serialiserJsonLd } from '@/lib/seo/json-ld'
 import { fetchArtisanProfile, type LectureProfil } from '@/lib/seo/fiche-artisan'
 import { urlImagePublique } from '@/lib/storage/images-artisan'
@@ -70,7 +71,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const ogLocale = isPT ? 'pt_PT' : 'fr_FR'
   const siteName = isPT ? 'VITFIX' : 'Vitfix'
 
-  const rating = artisan.rating_avg ? artisan.rating_avg.toFixed(1) : null
+  const rating = noteArtisan(artisan)?.toFixed(1)
   const ratingText = isPT
     ? (rating ? ` - Nota: ${rating}/5 (${artisan.rating_count} avaliações)` : '')
     : (rating ? ` - Note : ${rating}/5 (${artisan.rating_count} avis)` : '')

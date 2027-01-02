@@ -131,9 +131,10 @@ export function useBookings(
     }
   }, [artisan, newRdv, services, isPt])
 
-  const updateBookingStatus = useCallback(async (bookingId: string, newStatus: string) => {
+  /** Vrai une fois le statut enregistré ; sinon rien ne change et la raison est déjà à l'écran. */
+  const updateBookingStatus = useCallback(async (bookingId: string, newStatus: string): Promise<boolean> => {
     const updates = await enregistrerStatutReservation(bookingId, newStatus, isPt)
-    if (!updates) return
+    if (!updates) return false
     setBookings(prev => {
       const updated = prev.map(b => b.id === bookingId ? { ...b, ...updates } : b)
       if (newStatus === 'confirmed') {
@@ -144,6 +145,7 @@ export function useBookings(
     })
     setShowBookingDetail(false)
     setSelectedBooking(null)
+    return true
   }, [autoAddClientFromBooking, isPt])
 
   const handleEmptyCellClick = useCallback((date: Date, hour: string) => {

@@ -43,7 +43,7 @@ export default function TarifsPage() {
           <ul className="space-y-3">
             {[
               'Recherche et comparaison d\'artisans illimitée',
-              'Consultation des profils, avis et tarifs',
+              'Consultation des profils et des tarifs',
               'Réservation en ligne en quelques clics',
               'Confirmation par email et rappels automatiques',
               'Messagerie avec l\'artisan',

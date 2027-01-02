@@ -31,10 +31,13 @@ interface LectureDesObras extends ObrasLues {
   relire: () => Promise<unknown>
 }
 
-/** Chantiers de la société, tels que ce compte peut les voir. Rien ne s'écrit : l'import des anciens reste à l'écran Chantiers. */
-export function useObras({ artisan, droits }: Pick<EntreeEcran, 'artisan' | 'droits'>): LectureDesObras {
+/**
+ * Chantiers de la société, tels que ce compte peut les voir. Rien ne s'écrit : l'import des anciens reste à l'écran Chantiers.
+ * `annoncerEchecs` faux : un écran dont les chantiers ne sont pas le sujet (devis en cours de saisie) n'en dit pas l'échec.
+ */
+export function useObras({ artisan, droits, annoncerEchecs }: Pick<EntreeEcran, 'artisan' | 'droits'> & { annoncerEchecs?: boolean }): LectureDesObras {
   const compte = artisan.user_id || artisan.id
-  const lecture = useBTPData<Obra>({ table: 'chantiers', artisanId: compte, userId: compte, orgRole: 'pro_societe', autoImport: false })
+  const lecture = useBTPData<Obra>({ table: 'chantiers', artisanId: compte, userId: compte, orgRole: 'pro_societe', autoImport: false, annoncerEchecs })
   const { items: obras, loading: enLecture } = lecture
   const listeRecue = donneeOuManque(true, estLue(lecture), true as const, lecture.coupee)
   const toutesLesObras = droits.modifie('chantiers') ? listeRecue : 'ferme'

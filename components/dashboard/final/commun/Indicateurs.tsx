@@ -131,8 +131,8 @@ function mettreEnPage(rangee: HTMLElement): void {
 
 interface RangeeIndicateursProps {
   libelle: string
-  /** Présentation des écrans de liste, plus basse. */
-  classe?: 'rg'
+  /** `rg` : présentation des écrans de liste, plus basse. `cb-k3` : trois indicateurs, l'un sous l'autre sur un écran étroit. */
+  classe?: 'rg' | 'cb-k3'
   children: ReactNode
 }
 

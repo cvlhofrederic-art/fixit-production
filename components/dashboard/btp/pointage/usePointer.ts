@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { CONFIRMATION_ARRIVEE_MS, CONFIRMATION_DEPART_MS, distanceAuChantierM, type ChantierPointable } from '@/lib/btp/pointage-geo'
 import { chantierPointable, type ChantierDuTelephone, type ContextePointage } from '@/lib/btp/pointage-regles'
-import { messageAutoDesactive, messageErreurPointage, messageRemplaceParArrierePlan, messageSortieSansTrace } from './textes'
+import {
+  messageAutoDesactive, messageErreurPointage, messageErreurPointageManuel, messageRemplaceParArrierePlan, messageSortieSansTrace,
+} from './textes'
 import { messageArriveeDetectee, messageAttenteManuel, messageChantierBloque, messageSortieDeZone, texteStatut } from './textesPointer'
 import type { CorpsPointage, EnvoyerPointage } from './useContextePointage'
 import { useArrierePlan } from './useArrierePlan'
@@ -126,7 +128,7 @@ export function usePointer({ contexte, isPt, envoyer, recharger }: EntreePointer
     try {
       const resultat = await envoyer(corps)
       if (!resultat.ok) {
-        toast.error(messageErreurPointage(resultat.code, isPt))
+        toast.error(messageErreurPointageManuel(resultat.code, isPt))
         // Changement fait ailleurs entre-temps (gérant, autre appareil, minuit passé page ouverte) : on relit l'écran.
         if (REFUS_QUI_CHANGENT_LE_CONTEXTE.has(resultat.code) || resultat.code === 'aucun_pointage_en_cours') await recharger()
         return

@@ -17,6 +17,10 @@ const REUSSITES = {
   prevu: { pt: 'Marcação de novo prevista', fr: 'Rendez-vous remis à prévu' },
   fait: { pt: 'Marcação terminada', fr: 'Rendez-vous terminé' },
   annule: { pt: 'Marcação cancelada', fr: 'Rendez-vous annulé' },
+  // Demande d'un client : le statut de la réservation.
+  confirmed: { pt: 'Marcação confirmada', fr: 'Rendez-vous confirmé' },
+  cancelled: { pt: 'Marcação cancelada', fr: 'Rendez-vous annulé' },
+  completed: { pt: 'Marcação terminada', fr: 'Rendez-vous terminé' },
   agendaCree: { pt: 'Agenda criada', fr: 'Agenda créé' },
   agendaModifie: { pt: 'Agenda guardada', fr: 'Agenda enregistré' },
   agendaRetire: { pt: 'Agenda retirada', fr: 'Agenda retiré' },
@@ -64,8 +68,9 @@ export function useGestesAgenda(donnees: DonneesAgenda, { updateBookingStatus, c
       if (reponsesEnCours.current.has(id)) return false
       reponsesEnCours.current.add(id)
       try {
-        await updateBookingStatus(id, statut)
-        return true
+        const enregistree = await updateBookingStatus(id, statut)
+        if (enregistree) toast.success(REUSSITES[statut][isPt ? 'pt' : 'fr'])
+        return enregistree
       } finally {
         reponsesEnCours.current.delete(id)
       }

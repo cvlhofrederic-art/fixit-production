@@ -9,15 +9,15 @@ type Langue = 'fr' | 'pt'
 type ParPays<T> = Readonly<Record<Country, Readonly<Record<Langue, T>>>>
 
 interface TextesDeclaration {
-  /** « Déclaration TVA — CA3 Mai 2026 » */
-  titre: (mois: string, annee: number) => string
+  /** « Déclaration TVA — CA3 Mai 2026 », « … T2 2026 », « … 2026 » : la période choisie en haut de l'écran. */
+  titre: (periode: string) => string
   portail: string
   deposer: string
   /** Libellés des deux postes de dépense qui citent une assurance ou un métier du pays. */
   assurance: string
   comptable: string
-  /** Cotisations sociales estimées sur le chiffre d'affaires, dans le résumé de l'assistante. */
-  cotisations: { libelle: string; taux: number; net: string; partNette: number }
+  /** Cotisations sociales estimées, et ce qui reste après elles, dans le résumé de l'assistante. */
+  cotisations: { libelle: string; net: string }
   /** Avertissement sous l'assistante. */
   avertissement: string
 }
@@ -28,32 +28,77 @@ const PORTAIL_PT = 'https://www.portaldasfinancas.gov.pt/'
 export const TEXTES_DECLARATION: ParPays<TextesDeclaration> = {
   FR: {
     fr: {
-      titre: (mois, annee) => `Déclaration TVA — CA3 ${mois} ${annee}`, portail: PORTAIL_FR, deposer: 'Déposer CA3',
+      titre: (periode) => `Déclaration TVA — CA3 ${periode}`, portail: PORTAIL_FR, deposer: 'Déposer CA3',
       assurance: 'Assurance (RC Pro, décennale…)', comptable: 'Expert-comptable & juridique',
-      cotisations: { libelle: 'URSSAF estimé', taux: 0.212, net: 'Net estimé', partNette: 0.771 },
+      cotisations: { libelle: 'URSSAF estimé', net: 'Net estimé' },
       avertissement: 'ℹ️ Léa fournit des informations indicatives basées sur vos données Vitfix. Pour des conseils fiscaux engageant votre responsabilité, consultez un expert-comptable agréé.',
     },
     pt: {
-      titre: (mois, annee) => `Declaração de IVA francesa (CA3): ${mois} ${annee}`, portail: PORTAIL_FR, deposer: 'Submeter a CA3',
+      titre: (periode) => `Declaração de IVA francesa (CA3): ${periode}`, portail: PORTAIL_FR, deposer: 'Submeter a CA3',
       assurance: 'Seguros (RC Prof., garantia decenal…)', comptable: 'Expert-comptable (contabilista) & jurídico',
-      cotisations: { libelle: 'URSSAF est. (21,2%)', taux: 0.212, net: 'Resultado est.', partNette: 0.771 },
+      cotisations: { libelle: 'URSSAF est. (21,2%)', net: 'Resultado est.' },
       avertissement: 'ℹ️ Léa fornece informações indicativas baseadas nos seus dados Vitfix. Para aconselhamento fiscal vinculativo, consulte um expert-comptable (contabilista em França).',
     },
   },
   PT: {
     fr: {
-      titre: (mois, annee) => `Déclaration périodique de TVA (Portugal) : ${mois} ${annee}`, portail: PORTAIL_PT, deposer: 'Déposer la déclaration',
+      titre: (periode) => `Déclaration périodique de TVA (Portugal) : ${periode}`, portail: PORTAIL_PT, deposer: 'Déposer la déclaration',
       assurance: 'Assurance (RC Pro, accidents du travail…)', comptable: 'Comptable (contabilista certificado) & juridique',
-      cotisations: { libelle: 'Séc. sociale est. (21,4 %)', taux: 0.214, net: 'Résultat est.', partNette: 0.786 },
+      cotisations: { libelle: 'Séc. sociale est. (21,4 % de 70 %)', net: 'Résultat est.' },
       avertissement: 'ℹ️ Léa fournit des informations indicatives basées sur vos données Vitfix. Pour des conseils fiscaux engageant votre responsabilité, consultez un contabilista certificado (comptable au Portugal).',
     },
     pt: {
-      titre: (mois, annee) => `Declaração de IVA: ${mois} ${annee}`, portail: PORTAIL_PT, deposer: 'Submeter declaração',
+      titre: (periode) => `Declaração de IVA: ${periode}`, portail: PORTAIL_PT, deposer: 'Submeter declaração',
       assurance: 'Seguros (RC Prof., responsabilidade…)', comptable: 'Contabilista (TOC/ROC) & jurídico',
-      cotisations: { libelle: 'Seg. Social est. (21,4%)', taux: 0.214, net: 'Resultado est.', partNette: 0.786 },
-      avertissement: 'ℹ️ Léa fornece informações indicativas baseadas nos seus dados Vitfix. Para aconselhamento fiscal vinculativo, consulte um TOC/ROC certificado.',
+      cotisations: { libelle: 'Seg. Social est. (21,4% de 70%)', net: 'Resultado est.' },
+      avertissement: 'ℹ️ A Léa fornece informações indicativas baseadas nos seus dados Vitfix. Para aconselhamento fiscal vinculativo, consulte um contabilista certificado.',
     },
   },
+}
+
+/** TVA d'un artisan : il la facture, ou pas (lib/documents/ventes-comptables.ts, `regimeDeTva`). Le titre commence par son émoji. */
+export const TVA_DE_L_ARTISAN = {
+  fr: {
+    titre: '📋 Assujetti à la TVA',
+    message: 'Vos factures portent la TVA : vous la reversez à l\'État et vous récupérez celle de vos achats professionnels.',
+    pasFacturee: 'Sur cette période, vous ne facturez pas la TVA : celle de vos achats ne se récupère pas.',
+  },
+  pt: {
+    titre: '📋 Sujeito a IVA (regime normal)',
+    message: 'As suas faturas incluem IVA: deve entregá-lo ao Estado e pode deduzir o das suas compras profissionais.',
+    pasFacturee: 'Neste período não fatura IVA: o das suas compras não se recupera.',
+  },
+} as const
+
+/** Catégorie d'une dépense saisie dans la Comptabilité : clé enregistrée, et ses mots. */
+interface CategorieDeDepense {
+  key: string
+  icon: string
+  /** Absents : le poste cite une assurance ou un métier du pays (`TEXTES_DECLARATION`). */
+  fr?: string
+  pt?: string
+}
+
+export const CATEGORIES_DE_DEPENSE: readonly CategorieDeDepense[] = [
+  { key: 'materiel', icon: '🔧', fr: 'Matériaux & fournitures chantier', pt: 'Materiais & fornecimentos de obra' },
+  { key: 'mainoeuvre', icon: '👷', fr: 'Main d\'œuvre & sous-traitance', pt: 'Mão de obra & subempreiteiros' },
+  { key: 'transport', icon: '🚗', fr: 'Transport & carburant', pt: 'Transporte & combustível' },
+  { key: 'outillage', icon: '🛠️', fr: 'Outillage & machines', pt: 'Ferramentas & equipamentos' },
+  { key: 'assurance', icon: '🛡️' },
+  { key: 'formation', icon: '📚', fr: 'Formation & certifications', pt: 'Formação & certificações' },
+  { key: 'logiciel', icon: '💻', fr: 'Logiciels & abonnements', pt: 'Software & subscrições' },
+  { key: 'telephone', icon: '📱', fr: 'Téléphone & internet', pt: 'Telefone & internet' },
+  { key: 'comptable', icon: '🧮' },
+  { key: 'publicite', icon: '📣', fr: 'Publicité & marketing', pt: 'Publicidade & marketing' },
+  { key: 'bureau', icon: '🏢', fr: 'Frais de bureau', pt: 'Despesas de escritório' },
+  { key: 'autre', icon: '📦', fr: 'Autres charges', pt: 'Outras despesas' },
+]
+
+/** Nom d'une catégorie ; une clé que le logiciel ne connaît pas est rangée dans « Autres charges ». */
+export function nomDeCategorie(cle: string, isPt: boolean, textesPays: Pick<TextesDeclaration, 'assurance' | 'comptable'>): string {
+  if (cle === 'assurance' || cle === 'comptable') return textesPays[cle]
+  const categorie = CATEGORIES_DE_DEPENSE.find(({ key }) => key === cle) ?? CATEGORIES_DE_DEPENSE[CATEGORIES_DE_DEPENSE.length - 1]
+  return (isPt ? categorie.pt : categorie.fr) ?? ''
 }
 
 /** Impôt et échéances d'une société (IS en France, IRC au Portugal) pour l'année affichée. */
@@ -73,10 +118,10 @@ export interface TextesSociete {
   valeurTaux: string
 }
 
-/** Échéance du trimestre en cours, telle que l'écran français l'affiche. */
+/** Échéance de chaque trimestre, à la fin du mois qui le suit : en janvier, c'est encore le 31 janvier. */
 const PROCHAINE_ECHEANCE_FR: Readonly<Record<Langue, readonly string[]>> = {
-  fr: ['30 Avril', '31 Juillet', '31 Oct', '31 Jan'],
-  pt: ['30 abril', '31 julho', '31 out', '31 jan'],
+  fr: ['31 Jan', '30 Avril', '31 Juillet', '31 Oct'],
+  pt: ['31 jan', '30 abril', '31 julho', '31 out'],
 }
 
 const CALENDRIER_FR: Readonly<Record<Langue, readonly EcheanceFiscale[]>> = {
@@ -96,7 +141,7 @@ const CALENDRIER_FR: Readonly<Record<Langue, readonly EcheanceFiscale[]>> = {
 
 export function textesSociete(pays: Country, isPt: boolean, annee: number, aujourdhui: Date): TextesSociete {
   if (pays === 'FR') {
-    const prochaineDeclaration = PROCHAINE_ECHEANCE_FR[isPt ? 'pt' : 'fr'][Math.floor(aujourdhui.getMonth() / 3)]
+    const prochaineDeclaration = PROCHAINE_ECHEANCE_FR[isPt ? 'pt' : 'fr'][Math.ceil(aujourdhui.getMonth() / 3) % 4]
     return isPt ? {
       assujetti: '📋 Sujeito a TVA (régime réel, França)',
       statut: 'Empresa de construção (régime réel, França)',

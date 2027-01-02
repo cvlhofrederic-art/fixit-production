@@ -19,6 +19,20 @@ export function tauxTvaCatalogue(fiche: Fiche): number {
   return estFormeSociete(fiche?.legal_form) ? tauxTvaParDefaut(localeTva(fichePortugaise(fiche) ? 'pt' : 'fr')) : 0
 }
 
+/**
+ * Un nouveau document de l'artisan s'ouvre-t-il avec la TVA ? Même règle que son formulaire (DevisFactureForm) : le
+ * réglage gardé de ses documents, sinon une société avec, une entreprise individuelle sans.
+ */
+export function nouveauDocumentAvecTva(fiche: Fiche & { id?: string | null } | null | undefined): boolean {
+  try {
+    const { tvaEnabled } = JSON.parse(localStorage.getItem(`fixit_devis_template_${fiche?.id}`) || '{}') as { tvaEnabled?: unknown }
+    if (typeof tvaEnabled === 'boolean') return tvaEnabled
+  } catch (err) {
+    console.warn('[prix-client] Réglage des documents illisible :', err)
+  }
+  return tauxTvaCatalogue(fiche) > 0
+}
+
 /** Prix saisi, TVA ajoutée, non arrondi : `auCentime` (lib/money.ts) l'arrondit une fois multiplié par la quantité. */
 export const avecTva = (prix: number, taux: number): number => prix * (100 + taux) / 100
 

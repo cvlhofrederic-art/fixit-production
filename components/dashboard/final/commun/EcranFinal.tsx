@@ -8,9 +8,10 @@ import { useLayoutEffect, useRef, type ComponentProps, type MouseEvent, type Rea
 import { ChevronRight } from 'lucide-react'
 import { useLocale } from '@/lib/i18n/context'
 import type { Artisan } from '@/lib/types'
-import { classes } from './classes'
+import { classes, couperUnMotLong } from './classes'
 import type { DroitsDuCompte } from './droits'
 import { entrerBlocs, entrerEnTete } from './mouvement'
+import { useSecondClicEcarte } from './secondClic'
 
 /** Ouvre un écran de l'espace pro par sa clé d'adresse (`?p=chantiers`) ; `home` pour le tableau de bord. */
 export type Aller = (ecran: string) => void
@@ -49,9 +50,13 @@ export function LienEcran({ vers, aller, children, ...attributs }: Readonly<Lien
 interface EnTeteEcranProps {
   titre: string
   sousTitre?: ReactNode
+  /** Classe de la feuille qui le met en page : un nom suivi d'étiquettes (`ma-sub`). */
+  classeSousTitre?: string
   /** Rubrique du menu qui contient l'écran, pour le fil « Tableau de bord › Chantiers ». Absente : pas de fil. */
   rubrique?: string
   aller: Aller
+  /** Liste d'où vient cette vue, dernier lien du fil : « Tableau de bord › Commercial › Appels d'offres ». */
+  parent?: { nom: string; vers: string; aller: Aller }
   /** Le compte voit cet écran sans pouvoir le modifier. */
   lectureSeule?: boolean
   /** Après le titre, sur la même ligne : état d'un enregistrement. */
@@ -63,24 +68,31 @@ interface EnTeteEcranProps {
 }
 
 /** En-tête d'un écran du design final : fil, titre, sous-titre et boutons. */
-export function EnTeteEcran({ titre, sousTitre, rubrique, aller, lectureSeule = false, suite, actions, classeActions }: Readonly<EnTeteEcranProps>) {
+export function EnTeteEcran({ titre, sousTitre, classeSousTitre, rubrique, aller, parent, lectureSeule = false, suite, actions, classeActions }: Readonly<EnTeteEcranProps>) {
   const isPt = useLocale() === 'pt'
   return (
     <div className={rubrique ? 'page-head mod' : 'page-head'}>
-      <div>
+      {/* Un fil à trois niveaux ne tient pas sur les plus petits téléphones : il se coupe, sans élargir l'écran. */}
+      <div style={parent && { minWidth: 0 }}>
         {rubrique && (
           <div className="crumb">
             <LienEcran vers="home" aller={aller}>{isPt ? 'Painel' : 'Tableau de bord'}</LienEcran>
             <ChevronRight className="i" aria-hidden="true" />
             <span>{rubrique}</span>
+            {parent && (
+              <>
+                <ChevronRight className="i" aria-hidden="true" />
+                <LienEcran vers={parent.vers} aller={parent.aller}>{parent.nom}</LienEcran>
+              </>
+            )}
           </div>
         )}
         <div className="h1row">
-          <h1>{titre}</h1>
+          <h1 style={couperUnMotLong(titre)}>{titre}</h1>
           {lectureSeule && <span className="tag">{isPt ? 'Só leitura' : 'Lecture seule'}</span>}
           {suite}
         </div>
-        {sousTitre && <p className="sub">{sousTitre}</p>}
+        {sousTitre && <p className={classes('sub', classeSousTitre)}>{sousTitre}</p>}
       </div>
       {actions && <div className={classes('actions', classeActions)}>{actions}</div>}
     </div>
@@ -96,6 +108,8 @@ export function EnLecture() {
 interface EcranFinalProps {
   /** Les blocs de l'écran sont affichés avec leurs vraies données : leur entrée peut jouer. */
   pret?: boolean
+  /** Ce que montre l'écran (la liste, une fiche…) : quand il change, les blocs entrent à nouveau. */
+  vue?: string
   children: ReactNode
 }
 
@@ -103,14 +117,15 @@ interface EcranFinalProps {
  * Cadre d'un écran du design final, à placer directement dans la zone qui défile (`.v5-ct`). Toute la feuille
  * vitfix-pro.css part de ces trois niveaux. L'en-tête entre à l'ouverture, les blocs dès que l'écran est prêt.
  */
-export function EcranFinal({ pret = true, children }: Readonly<EcranFinalProps>) {
+export function EcranFinal({ pret = true, vue: montree, children }: Readonly<EcranFinalProps>) {
   const vue = useRef<HTMLDivElement>(null)
+  const ecarterLeSecondClic = useSecondClicEcarte(montree)
   useLayoutEffect(() => {
     if (vue.current) entrerEnTete(vue.current)
   }, [])
-  useLayoutEffect(() => (pret && vue.current ? entrerBlocs(vue.current) : undefined), [pret])
+  useLayoutEffect(() => (pret && vue.current ? entrerBlocs(vue.current) : undefined), [pret, montree])
   return (
-    <div className="vfx">
+    <div className="vfx" onClickCapture={ecarterLeSecondClic}>
       <div className="vfx-main">
         <div className="wrap view" ref={vue}>{children}</div>
       </div>

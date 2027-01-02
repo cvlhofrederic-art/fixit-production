@@ -6,9 +6,9 @@
  *  - 'provence-pro'    : modèle par défaut + logo vectoriel centré et filet rouge (lib/pdf/modele-provence-pro.ts) ;
  *  - 'method-solucoes' : gabarit « Method Soluções » fourni par la société, document en portugais
  *                        (lib/pdf/modele-method-solucoes.ts) ;
- *  - 'vitfix-orcamento' : gabarit d'orçamento Vitfix (template_orcamento_vitfix.html v1.1), orçamentos
- *                        seulement, en portugais (lib/pdf/modele-vitfix-orcamento.ts) ; ses factures gardent
- *                        le modèle BTP par défaut.
+ *  - 'vitfix-orcamento' : gabarit d'orçamento Vitfix (template_orcamento_vitfix.html v1.1), en portugais
+ *                        (lib/pdf/modele-vitfix-orcamento.ts), et ses factures dans la même mise en page
+ *                        (lib/pdf/modele-vitfix-fatura.ts).
  */
 
 import { PROVENCE_PRO_PROFIL_ID } from '@/lib/pdf/modele-provence-pro'

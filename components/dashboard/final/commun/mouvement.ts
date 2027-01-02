@@ -295,7 +295,58 @@ function entrerContenu(bloc: HTMLElement, retard: number, estVisible: (element: 
   if (bloc.matches('.qa')) tournerIcone(bloc.querySelector('.ic'), retard)
   if (bloc.matches('.mt-c')) entrerPrevisions(bloc, retard)
   if (bloc.matches('.pg-card')) entrerFrise(bloc, retard)
+  if (bloc.matches('.am-det')) entrerEtapes(bloc, retard)
   if (bloc.matches('.ag-card')) entrerAgenda(bloc, retard)
+  if (bloc.matches('.agt-main')) entrerAgent(bloc, retard)
+}
+
+/** Accueil d'un agent IA : son portrait bondit, sa phrase s'écrit, puis les questions montent. Une conversation déjà commencée : ses bulles. */
+export function entrerAgent(carte: Element, retard: number): void {
+  const accueil = carte.querySelector('.agt-ola')
+  if (!accueil) {
+    arriverBulles(tous(carte, '.agt-m').slice(-BULLES_ANIMEES), retard)
+    return
+  }
+  animer(accueil.querySelector('.agt-av'), [{ opacity: 0, transform: 'translateY(26px) scale(.5)' }, { opacity: 1, transform: 'none' }], { delay: retard, duration: 720, easing: RESSORT })
+  const phrase = accueil.querySelector(':scope>p')
+  if (phrase) devoiler(phrase, retard + 320, 900, 'steps(26)')
+  tous(accueil, '.agt-q').forEach((question, i) => animer(question, [
+    { opacity: 0, transform: 'translate(0,10px)' }, { opacity: 1, transform: 'none' },
+  ], { delay: retard + 900 + i * 90, duration: 440 }))
+}
+
+/** Dernières bulles d'une conversation qui s'ouvre ; les autres sont plus haut, hors de vue. */
+const BULLES_ANIMEES = 8
+
+/** Chaque bulle vient de son côté : la question de droite, la réponse de gauche. */
+export function arriverBulles(bulles: readonly HTMLElement[], retard: number): void {
+  bulles.forEach((bulle, i) => {
+    const deMoi = bulle.matches('.eu')
+    bulle.style.transformOrigin = deMoi ? '100% 100%' : '0 100%'
+    animer(bulle, [
+      { opacity: 0, transform: `translate(${deMoi ? 18 : -18}px,10px) scale(.96)` }, { opacity: 1, transform: 'none' },
+    ], { delay: retard + i * 80, duration: 480 })
+  })
+}
+
+/** Parties animées d'une réponse ; la suite d'une longue réponse s'affiche avec elle. */
+const PARTIES_D_UNE_REPONSE = 26
+
+/** La réponse remplace les points d'attente, et ses lignes arrivent l'une après l'autre. */
+export function arriverReponse(bulle: Element): void {
+  const contenu = bulle.querySelector('.agt-b')
+  if (!contenu) return
+  animer(contenu, [{ opacity: 0.3 }, { opacity: 1 }], { duration: 260 })
+  tous(contenu, 'li,p,tbody tr,.agt-card,.agt-doc,.agt-mail,.agt-dia,.agt-go').slice(0, PARTIES_D_UNE_REPONSE)
+    .forEach((partie, i) => glisser(partie, 60 + i * 55, -6, 380))
+}
+
+/** Les étapes d'une situation de travaux se posent l'une après l'autre : le point, puis son nom. */
+function entrerEtapes(carte: HTMLElement, retard: number): void {
+  tous(carte, '.am-steps li').forEach((etape, i) => {
+    surgir(etape.querySelector('.dot'), retard + 120 + i * 130, 0.3)
+    apparaitre(etape.querySelector('.am-s>span:last-child'), retard + 220 + i * 130, 300)
+  })
 }
 
 /** Les jours d'une carte météo montent l'un après l'autre, l'icône du temps tourne en se posant, puis vient la consigne. */
@@ -316,9 +367,23 @@ function entrerIndicateur(carte: HTMLElement, retard: number): void {
   jouerEntreesPropres(carte, retard + 260)
 }
 
+/** Cartes animées dans une colonne du pipeline ; les suivantes s'affichent avec elle. */
+const CARTES_D_UNE_COLONNE = 8
+
+/** Une colonne du pipeline monte, même très haute ; son nombre compte, puis ses cartes arrivent l'une après l'autre. */
+function entrerColonne(colonne: HTMLElement, retard: number, arrive: boolean, estVisible: (element: Element) => boolean): void {
+  const lever = (element: HTMLElement, delay: number, y: number, duration: number) =>
+    animer(element, [{ opacity: 0, transform: `translate(0,${y}px)` }, { opacity: 1, transform: 'none' }], { delay, duration })
+  if (arrive) lever(colonne, retard, 18, 640)
+  compter(colonne.querySelector('.kcount'), retard + 200, 700)
+  tous(colonne, '.pp-c').filter((carte) => estVisible(carte)).slice(0, CARTES_D_UNE_COLONNE)
+    .forEach((carte, i) => lever(carte, retard + 160 + i * 60, 16, 520))
+}
+
 /** Un bloc de l'écran : indicateur, carte ou groupe simple. `monter` : il arrive avec l'écran, au lieu d'y être déjà posé. */
 function entrerBloc(bloc: HTMLElement, retard: number, monter: boolean, zone: Element, estVisible: (element: Element, marge?: number) => boolean): void {
   if (bloc.matches('.kpi,.stat')) { entrerIndicateur(bloc, retard); return }
+  if (bloc.matches('.pp-col')) { entrerColonne(bloc, retard, monter, estVisible); return }
   const carte = bloc.matches(CARTES)
   const tresHaut = bloc.offsetHeight > zone.clientHeight * 1.5
   if (monter && carte && !tresHaut) {

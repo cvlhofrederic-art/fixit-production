@@ -8,8 +8,14 @@ import { formatPrice } from '@/lib/utils'
 import { cleDate } from '@/lib/agenda/dates'
 import { COMPLIANCE_TYPES, getComplianceStatus, type ComplianceDoc, type InterventionProof } from '@/components/pro-mobile/conformite'
 import RapportIABandeau from '@/components/pro-mobile/RapportIABandeau'
+import { lireRapport, texteDuRapport, type DonneesDuTelephone } from '@/components/pro-mobile/rapport-enregistre'
+import type { ContenuRapportIA } from '@/lib/rapport-fin-intervention'
+import ExportComptable from '@/components/pro-mobile/ExportComptable'
+import type { LectureDesFactures } from '@/components/pro-mobile/useRecettesDesFactures'
 import { localeTva, tauxTvaParDefaut } from '@/lib/tva-calculator'
-import { mentionTaxe } from '@/lib/prix-client'
+import { mentionTaxe, tauxTvaCatalogue } from '@/lib/prix-client'
+import { remplir } from '@/lib/i18n/remplir'
+import { deuxDecimales } from '@/lib/documents/devis-rapide'
 
 // API base : '' en web (Workers SSR) comme dans l'appli Vitfix Pro, qui affiche le site
 // (capacitor.config.ts) : fetch relatif. NEXT_PUBLIC_API_URL ne servait qu'à l'ancien
@@ -22,7 +28,6 @@ interface MobileDocumentsSectionProps {
   bookings: any[]
   services: any[]
   serviceRanges: Record<string, { priceMin: number; priceMax: number; durationEstimate?: string; pricingUnit?: string }>
-  completedBookings: any[]
   complianceDocs: ComplianceDoc[]
   locale: string
   dateFmtLocale: string
@@ -41,6 +46,9 @@ interface MobileDocumentsSectionProps {
   setComplianceForm: (fn: (f: any) => any) => void
   ocrInputRef: RefObject<HTMLInputElement | null>
   expiringCount: number
+  /** Factures émises, celles de l'accueil : sous l'export comptable. */
+  nombreFactures?: number
+  lectureFactures?: LectureDesFactures
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -49,7 +57,6 @@ export default function MobileDocumentsSection({
   bookings,
   services,
   serviceRanges,
-  completedBookings,
   complianceDocs,
   locale,
   dateFmtLocale,
@@ -67,7 +74,24 @@ export default function MobileDocumentsSection({
   setComplianceForm,
   ocrInputRef,
   expiringCount,
+  nombreFactures = 0,
+  lectureFactures = 'faite',
 }: MobileDocumentsSectionProps) {
+  // Devis rapide : sans TVA, 0 % ; sinon le taux normal du pays de l'écran.
+  const tvaProposee = tauxTvaCatalogue(artisan) === 0 ? '0' : String(tauxTvaParDefaut(localeTva(locale)))
+  /** Unité de prix d'une prestation : la valeur gardée (« forfait », « heure », « m2 ») ne change pas, seul son nom est traduit. */
+  const uniteLisible = (unite: string) => t(`mob.services.units.${unite}`, unite)
+  /** Jours avant l'échéance d'un document, au singulier quand il n'en reste qu'un ; null sans échéance. */
+  const joursRestants = (jours: number | null) => {
+    if (jours === null) return null
+    return remplir(t(jours === 1 ? 'mob.wallet.dayLeft' : 'mob.wallet.daysLeft'), { n: jours })
+  }
+  /** Ligne du rapport de fin de chantier : son texte, avec sa valeur. */
+  const ligneRapport = (cle: string, valeur: string | number) => remplir(t(`mob.report.${cle}`), { valeur })
+  /** Pour le texte du rapport d'une intervention ; null sans jour de fin. */
+  const donneesRapport = ({ completedAt, description }: InterventionProof): DonneesDuTelephone | null => completedAt
+    ? { langue: locale === 'pt' ? 'pt' : 'fr', jour: cleDate(new Date(completedAt)), artisan: artisan?.company_name, note: description }
+    : null
   return (
     <div>
       <div className="bg-white px-4 pt-12 pb-4 safe-area-pt border-b border-gray-100">
@@ -96,18 +120,18 @@ export default function MobileDocumentsSection({
                   <div className="flex items-center gap-3 mb-3">
                     <div className="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center text-lg">✅</div>
                     <div>
-                      <div className="font-semibold text-sm text-gray-900">{booking?.services?.name || 'Intervention'}</div>
+                      <div className="font-semibold text-sm text-gray-900">{booking?.services?.name || t('proDash.ordres.intervention')}</div>
                       <div className="text-xs text-gray-500">{p.completedAt ? new Date(p.completedAt).toLocaleDateString(dateFmtLocale) : ''}</div>
                     </div>
                     <div className="ml-auto">
-                      <span className="text-[10px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">Archivé</span>
+                      <span className="text-[10px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">{t('mob.docs.archived')}</span>
                     </div>
                   </div>
                   <div className="flex gap-2 text-xs text-gray-500 flex-wrap">
-                    <span>📸 {p.beforePhotos.length} avant</span>
-                    <span>📸 {p.afterPhotos.length} après</span>
+                    <span>📸 {p.beforePhotos.length}{` ${t('mob.docs.before')}`}</span>
+                    <span>📸 {p.afterPhotos.length}{` ${t('mob.docs.after')}`}</span>
                     {p.gpsLat && <span>📍 GPS</span>}
-                    {p.signature && <span>✍️ Signé</span>}
+                    {p.signature && <span>{`✍️ ${t('mob.docs.signed')}`}</span>}
                   </div>
                   {p.beforePhotos.length > 0 && (
                     <div className="flex gap-1.5 mt-2 overflow-x-auto">
@@ -117,19 +141,16 @@ export default function MobileDocumentsSection({
                     </div>
                   )}
                   {/* Indicateur IA + Rapport fin de chantier PDF */}
-                  {isModuleEnabled('rapport_pdf') && <RapportIABandeau bookingId={p.bookingId} />}
+                  {isModuleEnabled('rapport_pdf') && <RapportIABandeau bookingId={p.bookingId} donnees={donneesRapport(p)} />}
                   {isModuleEnabled('rapport_pdf') && (
                   <button
                     onClick={async () => {
                       // Charger le texte IA depuis la DB si disponible
                       const bk = bookings.find(b => b.id === p.bookingId)
-                      let contenuIA: { introduction?: string; travaux_realises?: string; observations?: string; conclusion?: string; source?: string } | null = null
+                      let contenuIA: Partial<ContenuRapportIA> | null = null
                       if (bk?.id) {
                         try {
-                          const { data: bkData } = await supabase.from('bookings').select('rapport_ia_texte_brut, rapport_ia_source').eq('id', bk.id).maybeSingle()
-                          if (bkData?.rapport_ia_texte_brut) {
-                            contenuIA = JSON.parse(bkData.rapport_ia_texte_brut)
-                          }
+                          contenuIA = texteDuRapport(await lireRapport(bk.id), donneesRapport(p))
                         } catch { /* pas de texte IA — on continue avec le texte manuel */ }
                       }
 
@@ -141,16 +162,16 @@ export default function MobileDocumentsSection({
                         doc.rect(0, 0, 210, 30, 'F')
                         doc.setFontSize(18)
                         doc.setTextColor(33, 33, 33)
-                        doc.text('RAPPORT DE FIN DE CHANTIER', 15, 20)
+                        doc.text(t('mob.report.title'), 15, 20)
                         // Artisan info
                         doc.setFontSize(10)
                         doc.setTextColor(100, 100, 100)
-                        doc.text(`Artisan : ${nom}`, 15, 40)
-                        doc.text(`Date : ${p.completedAt ? new Date(p.completedAt).toLocaleDateString(dateFmtLocale, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'N/A'}`, 15, 47)
-                        doc.text(`Service : ${bk?.services?.name || 'Intervention'}`, 15, 54)
-                        doc.text(`Adresse : ${bk?.address || 'N/A'}`, 15, 61)
-                        if (p.gpsLat && p.gpsLng) doc.text(`GPS : ${p.gpsLat.toFixed(5)}, ${p.gpsLng.toFixed(5)}`, 15, 68)
-                        if (bk?.price_ttc) doc.text(`Montant TTC : ${(bk.price_ttc / 100 >= 1 ? bk.price_ttc : bk.price_ttc).toFixed(2)} \u20AC`, 15, 75)
+                        doc.text(ligneRapport('artisan', nom), 15, 40)
+                        doc.text(ligneRapport('date', p.completedAt ? new Date(p.completedAt).toLocaleDateString(dateFmtLocale, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : t('mob.report.unknown')), 15, 47)
+                        doc.text(ligneRapport('service', bk?.services?.name || t('proDash.ordres.intervention')), 15, 54)
+                        doc.text(ligneRapport('address', bk?.address || t('mob.report.unknown')), 15, 61)
+                        if (p.gpsLat && p.gpsLng) doc.text(ligneRapport('gps', `${p.gpsLat.toFixed(5)}, ${p.gpsLng.toFixed(5)}`), 15, 68)
+                        if (bk?.price_ttc) doc.text(ligneRapport('amount', deuxDecimales(bk.price_ttc, locale)), 15, 75)
 
                         let y = 88
 
@@ -159,7 +180,7 @@ export default function MobileDocumentsSection({
                           // Introduction
                           doc.setFontSize(11)
                           doc.setTextColor(33, 33, 33)
-                          doc.text('Contexte :', 15, y); y += 6
+                          doc.text(t('mob.report.context'), 15, y); y += 6
                           doc.setFontSize(10)
                           doc.setTextColor(60, 60, 60)
                           const introLines = doc.splitTextToSize(contenuIA.introduction, 180)
@@ -170,7 +191,7 @@ export default function MobileDocumentsSection({
                           if (contenuIA.travaux_realises) {
                             doc.setFontSize(11)
                             doc.setTextColor(33, 33, 33)
-                            doc.text('Travaux réalisés :', 15, y); y += 6
+                            doc.text(t('mob.report.works'), 15, y); y += 6
                             doc.setFontSize(10)
                             doc.setTextColor(60, 60, 60)
                             const trLines = doc.splitTextToSize(contenuIA.travaux_realises, 180)
@@ -182,7 +203,7 @@ export default function MobileDocumentsSection({
                           if (contenuIA.observations) {
                             doc.setFontSize(11)
                             doc.setTextColor(33, 33, 33)
-                            doc.text('Observations :', 15, y); y += 6
+                            doc.text(t('mob.report.observations'), 15, y); y += 6
                             doc.setFontSize(10)
                             doc.setTextColor(60, 60, 60)
                             const obsLines = doc.splitTextToSize(contenuIA.observations, 180)
@@ -194,7 +215,7 @@ export default function MobileDocumentsSection({
                           if (contenuIA.conclusion) {
                             doc.setFontSize(11)
                             doc.setTextColor(33, 33, 33)
-                            doc.text('Conclusion :', 15, y); y += 6
+                            doc.text(t('mob.report.conclusion'), 15, y); y += 6
                             doc.setFontSize(10)
                             doc.setTextColor(60, 60, 60)
                             const concLines = doc.splitTextToSize(contenuIA.conclusion, 180)
@@ -205,7 +226,7 @@ export default function MobileDocumentsSection({
                           // Fallback : description manuelle (comportement d'avant)
                           doc.setFontSize(12)
                           doc.setTextColor(33, 33, 33)
-                          doc.text('Description des travaux :', 15, y)
+                          doc.text(t('mob.report.description'), 15, y)
                           y += 8
                           doc.setFontSize(10)
                           const lines = doc.splitTextToSize(p.description, 180)
@@ -216,13 +237,13 @@ export default function MobileDocumentsSection({
                         // Photos résumé
                         doc.setFontSize(12)
                         doc.setTextColor(33, 33, 33)
-                        doc.text('Photos jointes :', 15, y)
+                        doc.text(t('mob.report.photos'), 15, y)
                         y += 8
                         doc.setFontSize(10)
                         doc.setTextColor(80, 80, 80)
-                        doc.text(`\u2022 ${p.beforePhotos.length} photo(s) avant intervention`, 20, y); y += 6
-                        if (p.duringPhotos?.length) { doc.text(`\u2022 ${p.duringPhotos.length} photo(s) pendant`, 20, y); y += 6 }
-                        doc.text(`\u2022 ${p.afterPhotos.length} photo(s) apr\u00E8s intervention`, 20, y); y += 10
+                        doc.text(ligneRapport('photosBefore', p.beforePhotos.length), 20, y); y += 6
+                        if (p.duringPhotos?.length) { doc.text(ligneRapport('photosDuring', p.duringPhotos.length), 20, y); y += 6 }
+                        doc.text(ligneRapport('photosAfter', p.afterPhotos.length), 20, y); y += 10
                         // Embed photos
                         const allPhotos = [...p.beforePhotos.slice(0, 2), ...p.afterPhotos.slice(0, 2)]
                         for (const photo of allPhotos) {
@@ -231,7 +252,7 @@ export default function MobileDocumentsSection({
                             doc.addImage(photo.dataUrl, 'JPEG', 15, y, 80, 60)
                             doc.setFontSize(8)
                             doc.setTextColor(120, 120, 120)
-                            doc.text(`${photo.label} \u2014 ${new Date(photo.timestamp).toLocaleString(dateFmtLocale)}`, 15, y + 63)
+                            doc.text(`${photo.label}${t('mob.docs.separator')}${new Date(photo.timestamp).toLocaleString(dateFmtLocale)}`, 15, y + 63)
                             y += 70
                           } catch { /* image format non supporté */ }
                         }
@@ -240,23 +261,26 @@ export default function MobileDocumentsSection({
                           if (y > 240) { doc.addPage(); y = 20 }
                           doc.setFontSize(12)
                           doc.setTextColor(33, 33, 33)
-                          doc.text('Signature client :', 15, y + 5)
+                          doc.text(t('mob.report.signature'), 15, y + 5)
                           doc.setFontSize(8)
                           doc.setTextColor(100, 100, 100)
-                          doc.text('\u270D\uFE0F Signature num\u00E9rique archiv\u00E9e \u2014 Valeur probante', 15, y + 12)
+                          doc.text(t('mob.report.signatureKept'), 15, y + 12)
                           y += 20
                         }
                         // Footer
                         doc.setFontSize(8)
                         doc.setTextColor(150, 150, 150)
-                        doc.text(`G\u00E9n\u00E9r\u00E9 par Vitfix Pro \u2014 ${new Date().toLocaleString(dateFmtLocale)}`, 15, 285)
-                        doc.text(contenuIA?.source === 'groq' ? `Rapport g\u00E9n\u00E9r\u00E9 automatiquement le ${new Date().toLocaleDateString(dateFmtLocale)}` : 'Document \u00E0 valeur probante \u2014 GPS + horodatage + signature client', 15, 290)
-                        doc.save(`Rapport_${bk?.services?.name?.replace(/\s+/g, '_') || 'chantier'}_${p.completedAt ? cleDate(new Date(p.completedAt)) : 'date'}.pdf`)
-                      }).catch(() => toast.error('Erreur lors de la génération du PDF'))
+                        doc.text(ligneRapport('generatedBy', new Date().toLocaleString(dateFmtLocale)), 15, 285)
+                        doc.text(contenuIA?.source === 'groq' ? ligneRapport('automatic', new Date().toLocaleDateString(dateFmtLocale)) : t('mob.report.proof'), 15, 290)
+                        doc.save(remplir(t('mob.report.file'), {
+                          service: bk?.services?.name?.replace(/\s+/g, '_') || t('mob.report.fileService'),
+                          date: p.completedAt ? cleDate(new Date(p.completedAt)) : t('mob.report.fileDate'),
+                        }))
+                      }).catch(() => toast.error(t('mob.docs.reportFailed')))
                     }}
                     className="mt-2 w-full bg-blue-50 border border-blue-200 text-blue-700 py-2 rounded-xl text-xs font-bold active:scale-95 transition"
                   >
-                    📄 Générer rapport PDF
+                    {`📄 ${t('mob.docs.report')}`}
                   </button>
                   )}
                 </div>
@@ -268,16 +292,16 @@ export default function MobileDocumentsSection({
         {/* Motifs section */}
         <div>
           <div className="flex items-center justify-between mb-3">
-            <div className="text-sm font-bold text-gray-700">🔧 Mes motifs ({services.length})</div>
+            <div className="text-sm font-bold text-gray-700">{`🔧 ${remplir(t('mob.services.mine'), { n: services.length })}`}</div>
             <button onClick={() => setMotifModal(true)} className="bg-[#FFC107] text-gray-900 text-xs font-bold px-3 py-1.5 rounded-xl">
-              + Nouveau
+              {t('mob.services.add')}
             </button>
           </div>
           {services.length === 0 ? (
             <div className="bg-white rounded-2xl p-6 text-center border border-gray-100 shadow-sm">
               <div className="text-4xl mb-2">🔧</div>
-              <div className="text-sm text-gray-500">Aucun motif créé</div>
-              <button onClick={() => setMotifModal(true)} className="mt-3 text-[#FFC107] text-sm font-semibold">+ Créer un motif</button>
+              <div className="text-sm text-gray-500">{t('mob.services.none')}</div>
+              <button onClick={() => setMotifModal(true)} className="mt-3 text-[#FFC107] text-sm font-semibold">{t('proDash.motifs.creerMotif')}</button>
             </div>
           ) : (
             <div className="space-y-2">
@@ -285,14 +309,14 @@ export default function MobileDocumentsSection({
                 <div key={s.id} className="bg-white rounded-2xl px-4 py-3 border border-gray-100 shadow-sm flex items-center justify-between">
                   <div>
                     <div className="font-semibold text-sm text-gray-900">{s.name}</div>
-                    <div className="text-xs text-gray-500">{serviceRanges[s.id]?.durationEstimate ? `⏱️ ${serviceRanges[s.id].durationEstimate}` : ''}{serviceRanges[s.id]?.durationEstimate && serviceRanges[s.id]?.pricingUnit ? ' · ' : ''}{serviceRanges[s.id]?.pricingUnit || 'forfait'}</div>
+                    <div className="text-xs text-gray-500">{serviceRanges[s.id]?.durationEstimate ? `⏱️ ${serviceRanges[s.id].durationEstimate}` : ''}{serviceRanges[s.id]?.durationEstimate && serviceRanges[s.id]?.pricingUnit ? ' · ' : ''}{uniteLisible(serviceRanges[s.id]?.pricingUnit || 'forfait')}</div>
                   </div>
                   <div className="text-right">
                     <div className="font-bold text-sm text-green-600">
                       {serviceRanges[s.id] ? `${serviceRanges[s.id].priceMin}€ - ${serviceRanges[s.id].priceMax}€` : formatPrice(s.price_ttc)}{mentionTaxe(artisan, 'ht', locale)}
                     </div>
                     <div className={`text-[10px] font-medium ${s.active ? 'text-green-500' : 'text-gray-500'}`}>
-                      {s.active ? 'Actif' : 'Inactif'}
+                      {t(s.active ? 'proDash.motifs.actif' : 'proDash.motifs.inactif')}
                     </div>
                   </div>
                 </div>
@@ -304,22 +328,22 @@ export default function MobileDocumentsSection({
         {isModuleEnabled('devis_rapide') && (
         <div>
           <div className="flex items-center justify-between mb-3">
-            <div className="text-sm font-bold text-gray-700">📝 Devis rapide</div>
+            <div className="text-sm font-bold text-gray-700">{`📝 ${t('mob.modules.devisRapide')}`}</div>
             <button
-              onClick={() => { setDevisForm({ client: '', service: '', description: '', montantHT: '', tva: String(tauxTvaParDefaut(localeTva(locale))), validite: '30' }); setDevisGenere(null); setShowDevisModal(true) }}
+              onClick={() => { setDevisForm({ client: '', service: '', description: '', montantHT: '', tva: tvaProposee, validite: '30' }); setDevisGenere(null); setShowDevisModal(true) }}
               className="bg-[#FFC107] text-gray-900 text-xs font-bold px-3 py-1.5 rounded-xl"
             >
-              + Créer
+              {t('mob.quickQuote.create')}
             </button>
           </div>
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
-            <div className="text-sm font-semibold text-amber-800 mb-1">📋 Générez un devis en 30 secondes</div>
-            <div className="text-xs text-amber-700 mb-3">Renseignez le client, le service et le montant. Le devis formaté est prêt à envoyer par SMS ou email.</div>
+            <div className="text-sm font-semibold text-amber-800 mb-1">{`📋 ${t('mob.quickQuote.promise')}`}</div>
+            <div className="text-xs text-amber-700 mb-3">{t('mob.quickQuote.intro')}</div>
             <button
-              onClick={() => { setDevisForm({ client: '', service: '', description: '', montantHT: '', tva: String(tauxTvaParDefaut(localeTva(locale))), validite: '30' }); setDevisGenere(null); setShowDevisModal(true) }}
+              onClick={() => { setDevisForm({ client: '', service: '', description: '', montantHT: '', tva: tvaProposee, validite: '30' }); setDevisGenere(null); setShowDevisModal(true) }}
               className="w-full bg-[#FFC107] text-gray-900 font-bold py-2.5 rounded-xl text-sm active:scale-95 transition"
             >
-              📝 Nouveau devis
+              {`📝 ${t('proDash.devis.nouveauDevis')}`}
             </button>
           </div>
         </div>
@@ -327,70 +351,15 @@ export default function MobileDocumentsSection({
 
         {/* ── Export FEC comptable ── */}
         {isModuleEnabled('export_fec') && (
-        <div>
-          <div className="text-sm font-bold text-gray-700 mb-3">📊 Export comptable</div>
-          <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center text-lg">📊</div>
-              <div className="flex-1">
-                <div className="font-semibold text-sm text-gray-900">Fichier des Écritures Comptables</div>
-                <div className="text-xs text-gray-500 mt-0.5">Format FEC (Art. L47 A-1 du LPF)</div>
-              </div>
-            </div>
-            <p className="text-xs text-gray-500 mb-3">Exportez vos écritures au format FEC requis par l&apos;administration fiscale. Inclut toutes les interventions facturées.</p>
-            <button
-              onClick={() => {
-                const headers = 'JournalCode|JournalLib|EcritureNum|EcritureDate|CompteNum|CompteLib|CompAuxNum|CompAuxLib|PieceRef|PieceDate|EcritureLib|Debit|Credit|EcritureLet|DateLet|ValidDate|Montantdevise|Idevise'
-                const lines = [headers]
-                const completedB = bookings.filter(b => b.status === 'completed' && b.price_ttc)
-                completedB.forEach((b: any, idx: number) => {
-                  const num = String(idx + 1).padStart(6, '0')
-                  const date = (b.booking_date || '').replace(/-/g, '')
-                  const ht = ((b.price_ttc || 0) / 1.2).toFixed(2)
-                  const tva = ((b.price_ttc || 0) - Number(ht)).toFixed(2)
-                  const ttc = (b.price_ttc || 0).toFixed(2)
-                  const clientName = b.notes?.match(/Client:\s*([^|.]+)/)?.[1]?.trim() || 'Client'
-                  const ref = `FAC-${date}-${num}`
-                  lines.push(`VE|Journal des Ventes|${num}|${date}|706000|Prestations de services|||${ref}|${date}|${b.services?.name || 'Prestation'}||${ht}||||`)
-                  lines.push(`VE|Journal des Ventes|${num}|${date}|445710|TVA collectée 20%|||${ref}|${date}|TVA ${b.services?.name || 'Prestation'}||${tva}||||`)
-                  lines.push(`VE|Journal des Ventes|${num}|${date}|411000|Clients|${clientName}|${clientName}|${ref}|${date}|${clientName} - ${b.services?.name || 'Prestation'}|${ttc}|||||`)
-                })
-                try {
-                  const expenses = JSON.parse(localStorage.getItem(`fixit_expenses_${artisan?.id}`) || '[]')
-                  expenses.forEach((exp: any, idx: number) => {
-                    const num = String(completedB.length + idx + 1).padStart(6, '0')
-                    const date = (exp.date || '').replace(/-/g, '')
-                    const ref = `ACH-${date}-${num}`
-                    lines.push(`AC|Journal des Achats|${num}|${date}|606000|Achats non stockés|||${ref}|${date}|${exp.label || 'Dépense'}|${(exp.amount || 0).toFixed(2)}|||||`)
-                    lines.push(`AC|Journal des Achats|${num}|${date}|401000|Fournisseurs|||${ref}|${date}|${exp.label || 'Dépense'}||${(exp.amount || 0).toFixed(2)}||||`)
-                  })
-                } catch {}
-                const content = lines.join('\n')
-                const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
-                const url = URL.createObjectURL(blob)
-                const a = document.createElement('a')
-                a.href = url
-                a.download = `FEC_${artisan?.company_name?.replace(/\s+/g, '_') || 'artisan'}_${cleDate(new Date())}.txt`
-                document.body.appendChild(a); a.click(); document.body.removeChild(a)
-                URL.revokeObjectURL(url)
-              }}
-              className="w-full bg-blue-600 text-white py-3 rounded-xl font-bold text-sm active:scale-95 transition"
-            >
-              📥 Télécharger le FEC
-            </button>
-            <div className="text-[10px] text-gray-500 text-center mt-2">
-              {completedBookings.length} écriture(s) de vente · Format compatible DGFiP
-            </div>
-          </div>
-        </div>
+          <ExportComptable fiche={artisan} nombreFactures={nombreFactures} lectureFactures={lectureFactures} locale={locale} t={t} />
         )}
 
         {/* ── Photos Chantier (banque photos géolocalisées) ── */}
         <div>
           <div className="flex items-center justify-between mb-3">
-            <div className="text-sm font-bold text-gray-700">📸 Photos Chantier</div>
+            <div className="text-sm font-bold text-gray-700">{`📸 ${t('proDash.photos.title')}`}</div>
             <label className="cursor-pointer bg-[#FFC107] text-gray-900 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5">
-              📷 Prendre photo
+              {`📷 ${t('mob.sitePhotos.take')}`}
               <input
                 type="file"
                 accept="image/*"
@@ -412,8 +381,8 @@ export default function MobileDocumentsSection({
                     const activeBookings = bookings.filter(b => b.status === 'confirmed' || b.status === 'pending')
                     let selectedBookingId: string | null = null
                     if (activeBookings.length > 0) {
-                      const choices = activeBookings.map((b, i) => `${i + 1}. ${b.services?.name || 'RDV'} — ${b.booking_date}`).join('\n')
-                      const answer = prompt(`Associer à un chantier ?\n\n${choices}\n\n0. Aucun (photo libre)\n\nEntrez le numéro :`)
+                      const choices = activeBookings.map((b, i) => `${i + 1}. ${b.services?.name || t('mob.sitePhotos.booking')}${t('mob.docs.separator')}${b.booking_date}`).join('\n')
+                      const answer = prompt(remplir(t('mob.sitePhotos.link'), { liste: choices }))
                       if (answer && parseInt(answer) > 0 && parseInt(answer) <= activeBookings.length) {
                         selectedBookingId = activeBookings[parseInt(answer) - 1].id
                       }
@@ -435,13 +404,15 @@ export default function MobileDocumentsSection({
                       body: formData,
                     })
                     if (res.ok) {
-                      toast.success('Photo enregistrée avec GPS et horodatage !')
+                      toast.success(t('mob.sitePhotos.saved'))
                     } else {
                       const err = await res.json()
-                      toast.error(err.error || 'Erreur upload')
+                      // La route répond en français : ailleurs, le texte de l'écran.
+                      const refus = t(res.status === 400 ? 'mob.sitePhotos.refused' : 'mob.sitePhotos.failed')
+                      toast.error((locale !== 'pt' && err.error) || refus)
                     }
                   } catch (gpsErr) {
-                    toast.error('GPS requis pour prendre une photo chantier. Activez la géolocalisation.')
+                    toast.error(t('mob.sitePhotos.gpsNeeded'))
                   }
                 }}
               />
@@ -449,15 +420,14 @@ export default function MobileDocumentsSection({
           </div>
           <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm">
             <div className="text-xs text-gray-500 mb-2">
-              📍 Toutes les photos sont géolocalisées et horodatées automatiquement.
-              Depuis le dashboard desktop, vous pouvez les associer à vos chantiers et les joindre à vos devis/factures.
+              {`📍 ${t('mob.sitePhotos.intro')}`}
             </div>
             <div className="flex items-center gap-2 text-xs text-gray-400">
-              <span>📱 Prise depuis l&apos;appli uniquement</span>
+              <span>{`📱 ${t('mob.sitePhotos.fromApp')}`}</span>
               <span>•</span>
-              <span>📍 GPS obligatoire</span>
+              <span>{`📍 ${t('mob.sitePhotos.gpsRequired')}`}</span>
               <span>•</span>
-              <span>🕐 Horodatage auto</span>
+              <span>{`🕐 ${t('mob.sitePhotos.timestamped')}`}</span>
             </div>
           </div>
         </div>
@@ -467,9 +437,9 @@ export default function MobileDocumentsSection({
         <div>
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <div className="text-sm font-bold text-gray-700">🪪 {locale === 'pt' ? 'Documentos pro' : 'Documents pro'}</div>
+              <div className="text-sm font-bold text-gray-700">🪪 {t('mob.wallet.heading')}</div>
               {expiringCount > 0 && (
-                <span className="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">{expiringCount} {locale === 'pt' ? 'alerta' : 'alerte'}{expiringCount > 1 ? 's' : ''}</span>
+                <span className="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">{expiringCount} {t('mob.wallet.alert')}{expiringCount > 1 ? 's' : ''}</span>
               )}
             </div>
             <div className="flex items-center gap-2">
@@ -477,10 +447,10 @@ export default function MobileDocumentsSection({
                 onClick={() => { setOcrResult(null); setShowComplianceModal(true); ocrInputRef.current?.click() }}
                 className="bg-blue-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1"
               >
-                📷 Scanner
+                {`📷 ${t('mob.wallet.scan')}`}
               </button>
               <button onClick={() => { setOcrResult(null); setShowComplianceModal(true) }} className="bg-[#FFC107] text-gray-900 text-xs font-bold px-3 py-1.5 rounded-xl">
-                + Ajouter
+                {t('mob.wallet.add')}
               </button>
             </div>
           </div>
@@ -498,13 +468,13 @@ export default function MobileDocumentsSection({
             return (
               <div className="bg-white rounded-2xl p-3.5 border border-gray-100 shadow-sm mb-3">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-gray-600">{locale === 'pt' ? 'Pontuação conformidade' : 'Score compliance'}</span>
+                  <span className="text-xs font-semibold text-gray-600">{t('mob.wallet.score')}</span>
                   <span className={`text-lg font-black ${healthColor}`}>{healthScore}%</span>
                 </div>
                 <div className="w-full bg-gray-100 rounded-full h-2">
                   <div className={`${healthBg} h-2 rounded-full transition-all duration-500`} style={{ width: `${healthScore}%` }} />
                 </div>
-                <div className="text-[10px] text-gray-500 mt-1.5">{validCount}/{requiredTypes.length} {locale === 'pt' ? 'documentos válidos' : 'documents valides'}</div>
+                <div className="text-[10px] text-gray-500 mt-1.5">{validCount}/{requiredTypes.length} {t('mob.wallet.validCount')}</div>
               </div>
             )
           })()}
@@ -515,13 +485,13 @@ export default function MobileDocumentsSection({
               <div className="flex items-start gap-2">
                 <span className="text-lg">🎓</span>
                 <div className="flex-1">
-                  <div className="text-xs font-bold text-purple-800">{locale === 'pt' ? 'Certificado de Atividade em falta' : 'Passeport Prevention obligatoire'}</div>
-                  <div className="text-[10px] text-purple-600 mt-0.5">{locale === 'pt' ? 'Adicione o seu certificado de atividade profissional para completar o seu dossiê.' : 'Obligatoire depuis mars 2026 pour tous les artisans du BTP. Ajoutez-le maintenant.'}</div>
+                  <div className="text-xs font-bold text-purple-800">{t('mob.wallet.passportTitle')}</div>
+                  <div className="text-[10px] text-purple-600 mt-0.5">{t('mob.wallet.passportText')}</div>
                   <button
                     onClick={() => { setOcrResult(null); setComplianceForm(f => ({ ...f, type: 'passeport_prev' })); setShowComplianceModal(true) }}
                     className="mt-2 bg-purple-600 text-white text-[10px] font-bold px-3 py-1 rounded-lg"
                   >
-                    {locale === 'pt' ? '+ Adicionar certificado' : '+ Ajouter mon Passeport'}
+                    {t('mob.wallet.passportAdd')}
                   </button>
                 </div>
               </div>
@@ -531,13 +501,13 @@ export default function MobileDocumentsSection({
           {complianceDocs.length === 0 ? (
             <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm text-center">
               <div className="text-3xl mb-2">🪪</div>
-              <div className="text-sm font-semibold text-gray-700 mb-1">{locale === 'pt' ? 'Carteira vazia' : 'Portefeuille vide'}</div>
-              <div className="text-xs text-gray-500 mb-3">{locale === 'pt' ? 'Digitalize ou adicione os seus documentos profissionais' : 'Scannez ou ajoutez vos documents pro pour ne jamais rater une echeance'}</div>
+              <div className="text-sm font-semibold text-gray-700 mb-1">{t('mob.wallet.empty')}</div>
+              <div className="text-xs text-gray-500 mb-3">{t('mob.wallet.emptyText')}</div>
               <div className="flex gap-2 justify-center">
                 <button onClick={() => { setOcrResult(null); setShowComplianceModal(true); setTimeout(() => ocrInputRef.current?.click(), 300) }} className="bg-blue-500 text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1">
-                  📷 {locale === 'pt' ? 'Digitalizar' : 'Scanner un document'}
+                  {`📷 ${t('mob.wallet.scanDocument')}`}
                 </button>
-                <button onClick={() => { setOcrResult(null); setShowComplianceModal(true) }} className="text-[#FFC107] text-xs font-bold px-4 py-2 border border-amber-200 rounded-xl">{locale === 'pt' ? '+ Manual' : '+ Manuel'}</button>
+                <button onClick={() => { setOcrResult(null); setShowComplianceModal(true) }} className="text-[#FFC107] text-xs font-bold px-4 py-2 border border-amber-200 rounded-xl">{t('mob.wallet.manual')}</button>
               </div>
             </div>
           ) : (
@@ -548,10 +518,10 @@ export default function MobileDocumentsSection({
                 const status = getComplianceStatus(doc)
                 const days = doc.dateExpiration ? Math.ceil((new Date(doc.dateExpiration).getTime() - Date.now()) / 86400000) : null
                 const statusCfg = {
-                  valid:    { bg: 'bg-green-50 border-green-200', text: 'text-green-700', badge: 'bg-green-100 text-green-700', label: days !== null ? `${days}j restants` : 'Valide' },
-                  expiring: { bg: 'bg-amber-50 border-amber-200', text: 'text-amber-700', badge: 'bg-amber-100 text-amber-700', label: days !== null ? `${days}j restants` : 'Bientot' },
-                  expired:  { bg: 'bg-red-50 border-red-200',     text: 'text-red-700',   badge: 'bg-red-100 text-red-700',   label: 'Expire' },
-                  nodoc:    { bg: 'bg-gray-50 border-gray-200',   text: 'text-gray-600',  badge: 'bg-gray-100 text-gray-600', label: 'Sans date' },
+                  valid:    { bg: 'bg-green-50 border-green-200', text: 'text-green-700', badge: 'bg-green-100 text-green-700', label: joursRestants(days) ?? t('proDash.wallet.valide') },
+                  expiring: { bg: 'bg-amber-50 border-amber-200', text: 'text-amber-700', badge: 'bg-amber-100 text-amber-700', label: joursRestants(days) ?? t('mob.wallet.soon') },
+                  expired:  { bg: 'bg-red-50 border-red-200',     text: 'text-red-700',   badge: 'bg-red-100 text-red-700',   label: t('mob.wallet.expired') },
+                  nodoc:    { bg: 'bg-gray-50 border-gray-200',   text: 'text-gray-600',  badge: 'bg-gray-100 text-gray-600', label: t('mob.wallet.noDate') },
                 }[status]
                 const statusIcon = status === 'valid' ? '✅' : status === 'expiring' ? '⚠️' : status === 'expired' ? '❌' : '📄'
                 return (
@@ -572,7 +542,7 @@ export default function MobileDocumentsSection({
                       </div>
                       {doc.dateExpiration && (
                         <div className="text-xs text-gray-500 mt-0.5">
-                          Exp : {new Date(doc.dateExpiration).toLocaleDateString(dateFmtLocale)}
+                          {`${t('mob.wallet.until')} `}{new Date(doc.dateExpiration).toLocaleDateString(dateFmtLocale)}
                         </div>
                       )}
                       {doc.verificationStatus && (
@@ -580,8 +550,8 @@ export default function MobileDocumentsSection({
                           doc.verificationStatus === 'verified' ? 'text-green-600' :
                           doc.verificationStatus === 'rejected' ? 'text-red-600' : 'text-amber-600'
                         }`}>
-                          {doc.verificationStatus === 'verified' ? '✓ Verifie' :
-                           doc.verificationStatus === 'rejected' ? '✕ Rejete' : '⏳ En attente'}
+                          {doc.verificationStatus === 'verified' ? `✓ ${t('mob.wallet.verified')}` :
+                           doc.verificationStatus === 'rejected' ? `✕ ${t('mob.wallet.rejected')}` : `⏳ ${t('mob.pending')}`}
                         </div>
                       )}
                     </div>
@@ -598,7 +568,7 @@ export default function MobileDocumentsSection({
                   complianceCopied ? 'bg-green-50 border-green-200 text-green-700' : 'bg-white border-gray-200 text-gray-700'
                 }`}
               >
-                {complianceCopied ? '✅ Profil copie !' : '📤 Partager mon profil compliance'}
+                {complianceCopied ? `✅ ${t('mob.wallet.shared')}` : `📤 ${t('mob.wallet.share')}`}
               </button>
             </div>
           )}

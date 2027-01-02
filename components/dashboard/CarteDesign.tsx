@@ -1,36 +1,10 @@
 'use client'
 
-import { toast } from 'sonner'
-import { useDesignPro } from '@/hooks/useDesignPro'
-import { useLibelleRaccourciRecherche } from '@/components/dashboard/menu-pro/raccourci-recherche'
-import { designAffiche, type DesignPro } from '@/lib/design-pro/preference'
+import { saisiesAPerdre } from '@/hooks/dashboard/saisiesDuProfil'
+import { useChoixDuDesign } from '@/hooks/dashboard/useChoixDuDesign'
+import type { DesignPro, EspaceDesign } from '@/lib/design-pro/preference'
 
-interface ChoixDesign {
-  valeur: DesignPro
-  fr: { nom: string; description: string }
-  pt: { nom: string; description: string }
-}
-
-const CHOIX: ReadonlyArray<ChoixDesign> = [
-  {
-    valeur: 'nouveau',
-    fr: { nom: 'Nouveau', description: 'Menu noir, cartes blanches, recherche rapide Ctrl K.' },
-    pt: { nom: 'Novo', description: 'Menu preto, cartões brancos, pesquisa rápida Ctrl K.' },
-  },
-  {
-    valeur: 'retro',
-    fr: { nom: 'Rétro', description: 'Le design d’avant : menu clair, en-tête simple.' },
-    pt: { nom: 'Retro', description: 'O design anterior: menu claro, cabeçalho simples.' },
-  },
-  // Proposé au super admin seul, dans l'espace société (designFinalPermis, décidé par la page).
-  {
-    valeur: 'final',
-    fr: { nom: 'Final', description: 'Visible de vous seul. Les écrans pas encore refaits gardent le design Nouveau.' },
-    pt: { nom: 'Final', description: 'Visível só para si. Os ecrãs ainda por refazer mantêm o design Novo.' },
-  },
-]
-
-/** Aperçu dessiné de chaque design (menu, carte, accent), pour choisir sans essayer. Final reprend celui de Nouveau. */
+/** Aperçu dessiné de chaque design (menu, carte, accent), pour choisir sans essayer. Même dessin pour les deux « Nouveau ». */
 function Apercu({ valeur }: Readonly<{ valeur: DesignPro }>) {
   return (
     <span className={`choix-design-apercu ${valeur === 'final' ? 'nouveau' : valeur}`} aria-hidden="true">
@@ -40,25 +14,25 @@ function Apercu({ valeur }: Readonly<{ valeur: DesignPro }>) {
   )
 }
 
-/**
- * Carte « Design » de Mon profil (artisan et société BTP, 06/12/2026) : le nouveau design (maquette « Vitfix Pro
- * Painel ») ou le design Rétro (V5). Le choix vaut pour le compte connecté, sur tous ses appareils, et s'applique tout
- * de suite. Le super admin y a en plus le design final, dans l'espace société (23/12/2026).
- */
-export default function CarteDesign({ isPt, finalPermis = false }: Readonly<{ isPt: boolean; finalPermis?: boolean }>) {
-  const [choixDuCompte, choisirDesign] = useDesignPro()
-  const design = designAffiche(choixDuCompte, finalPermis)
-  // ⌘K sur Mac, Ctrl K ailleurs : le raccourci que la barre du haut du nouveau design accepte.
-  const raccourci = useLibelleRaccourciRecherche()
+/** Vrai si changer d'écran ne perd aucune saisie de Mon profil, ou si la personne l'accepte. */
+function quitterSansEnregistrer(isPt: boolean): boolean {
+  const perdues = saisiesAPerdre(isPt ? 'pt' : 'fr').join(', ')
+  if (!perdues) return true
+  return globalThis.confirm(isPt
+    ? `Mudar de design sem guardar? Alterações que não foram guardadas: ${perdues}.`
+    : `Changer de design sans enregistrer ? Changements qui n’ont pas été enregistrés : ${perdues}.`)
+}
 
-  const choisir = (valeur: DesignPro) => {
-    if (valeur === design) return
-    const enregistre = choisirDesign(valeur)
-    if (!enregistre) {
-      toast.info(isPt
-        ? 'Design aplicado só a esta página: o navegador não deixa guardar a escolha.'
-        : 'Design appliqué à cette page seulement : le navigateur ne permet pas d’enregistrer ce choix.')
-    }
+/**
+ * Carte « Design » de Mon profil (artisan et société BTP, 06/12/2026) : le nouveau design de l'espace (celui de la
+ * maquette « Vitfix Pro Painel » pour l'artisan, le design final pour la société) ou le design Rétro (V5). Le choix vaut
+ * pour le compte connecté, sur tous ses appareils, et s'applique tout de suite. Une société change alors d'écran Mon
+ * profil : une saisie à enregistrer se dit d'abord. L'artisan garde le même écran, et sa saisie avec lui.
+ */
+export default function CarteDesign({ isPt, espace }: Readonly<{ isPt: boolean; espace: EspaceDesign }>) {
+  const { design, choix: proposes, choisir, coche } = useChoixDuDesign(isPt, espace)
+  const changer = (valeur: DesignPro) => {
+    if (espace === 'artisan' || quitterSansEnregistrer(isPt)) choisir(valeur)
   }
 
   return (
@@ -71,22 +45,22 @@ export default function CarteDesign({ isPt, finalPermis = false }: Readonly<{ is
           <legend className="choix-design-legende">
             {isPt ? 'Escolha o aspeto do painel.' : 'Choisissez l’apparence du tableau de bord.'}
           </legend>
-          {CHOIX.filter(choix => choix.valeur !== 'final' || finalPermis).map(choix => {
-            const textes = isPt ? choix.pt : choix.fr
+          {proposes.map(choix => {
             const actif = design === choix.valeur
             return (
               <label key={choix.valeur} className={`choix-design-option${actif ? ' actif' : ''}`}>
                 <input
+                  ref={actif ? coche : undefined}
                   type="radio"
                   name="design-tableau-de-bord"
                   value={choix.valeur}
                   checked={actif}
-                  onChange={() => choisir(choix.valeur)}
+                  onChange={() => changer(choix.valeur)}
                 />
                 <Apercu valeur={choix.valeur} />
                 <span className="choix-design-texte">
-                  <b>{textes.nom}</b>
-                  <small>{textes.description.replace('Ctrl K', raccourci)}</small>
+                  <b>{choix.nom}</b>
+                  <small>{choix.description}</small>
                 </span>
               </label>
             )
