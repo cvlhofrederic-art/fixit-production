@@ -144,7 +144,8 @@ describe('une écriture ou une lecture qui finit après un changement de mois', 
 })
 
 it('écran quitté pendant une écriture, puis rouvert : le nouveau se relit quand elle aboutit', async () => {
-  const conta = uneConta({ valeur: 30 })
+  // Datée du jour : l’écran ouvre sur le mois en cours (une date fixe ne passe plus une fois son mois fini).
+  const conta = uneConta({ valeur: 30, date: dateDuJour() })
   const serveur = installerServeurContas([conta], { gestion: true })
   const options = { userId: 'fiche', pays: 'FR', isPt: false } as const
   const quitte = renderHook(() => useContas(options))
