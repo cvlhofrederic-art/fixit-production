@@ -140,7 +140,7 @@ Lire le fichier concerné AVANT toute modification de son domaine. Non optionnel
 - API : validation Zod (`lib/validation.ts`), rate limiting sur endpoints IA, aucun détail interne au client.
 - Types dans `lib/types.ts`. Éviter `any` ; `Record<string, unknown>` pour objets dynamiques.
 - PDF : 3 paths (download / aperçu / Factur-X), RC Pro obligatoire, police Liberation Sans (Unicode).
-- Qualité CI (SonarCloud, CodeQL) : duplication du nouveau code < 3 % (factoriser les composants partagés FR/PT au
+- Qualité CI (SonarCloud, CodeQL) : duplication du nouveau code < 3 %, hors `tests/` et `e2e/` (factoriser les composants partagés FR/PT au
   lieu de copier), `toHaveLength`, promesses marquées `void`, tris avec comparateur, regex sans retour arrière,
   métacaractères échappés avant `new RegExp`, pas de `Math.random` pour un identifiant, JSON-LD échappé
   (`serialiserJsonLd`), Markdown des réponses IA rendu par `components/common/MarkdownIA.tsx` (jamais de HTML injecté).
