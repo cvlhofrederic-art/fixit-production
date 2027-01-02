@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { clientDe, travauxDe, type FacturePainel } from '@/lib/btp/painel'
 import { annulerDocument } from '@/lib/documents/annulation-client'
 import { useLocale } from '@/lib/i18n/context'
+import { avisoRascunhoPendente } from '@/lib/invoicexpress/societes'
 import { Champ } from './Champ'
 import { COUPER } from './classes'
 import { Fenetre } from './Fenetre'
@@ -119,6 +120,7 @@ export function FenetreBrouillon({ genre, brouillon, supprimer, fermer }: Readon
       <p style={COUPER}>
         {isPt ? `${verbe} o rascunho${lequel}? Esta ação não pode ser anulada.` : `${verbe} le brouillon${lequel} ? Cette action est irréversible.`}
       </p>
+      {avisoRascunhoPendente(brouillon, isPt) && <p role="alert" style={COUPER}>{avisoRascunhoPendente(brouillon, isPt)}</p>}
     </Fenetre>
   )
 }

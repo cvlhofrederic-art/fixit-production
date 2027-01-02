@@ -58,6 +58,7 @@ vi.mock('@/lib/rib-profil', async (original) => ({
 
 import { toast } from 'sonner'
 import DevisSection from '@/components/dashboard/DevisSection'
+import { VITFIX_SOCIETE_PROFIL_ID } from '@/lib/pdf/modeles-societes'
 import { dateDuJourLocale } from '@/lib/acompte-par-taux'
 import { computeDocumentTotalHT } from '@/lib/devis-totals'
 import { fetchNextDocNumber } from '@/lib/doc-number'
@@ -642,5 +643,36 @@ describe('DevisSection — fin des travaux saisie pour la facture totale (BTP)',
     const facture = emis(setSavedDocuments)
     expect(facture.sourceDevisNumber).toBe('DEV-2026-010')
     expect(facture.prestationDate).toBe(AUJOURD_HUI)
+  })
+})
+
+describe('société InvoiceXpress : confirmation avant l’envoi aux Finanças', () => {
+  const certifiee = { ...ARTISAN, id: VITFIX_SOCIETE_PROFIL_ID } as typeof ARTISAN
+  beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); vi.mocked(chargerRibProfil).mockResolvedValue(null) })
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+  it.each([
+    ['Facture totale', async () => { await cliquerFactureTotale() }],
+    ['Acompte', async () => {
+      await waitFor(() => expect(screen.getByText('DEV-2026-009')).toBeInTheDocument())
+      fireEvent.click(screen.getByText('proDash.devis.facturer'))
+      fireEvent.click(screen.getByRole('button', { name: FACTURE_ACOMPTE }))
+      fireEvent.click(screen.getByRole('button', { name: /Acompte 1.*50/ }))
+    }],
+  ])('%s : annuler n’écrit ni n’envoie rien', async (_, emettre) => {
+    const confirmer = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const f = vi.fn()
+    vi.stubGlobal('fetch', f)
+    const setSavedDocuments = vi.fn()
+    render(<DevisSection {...props(vi.fn(), setSavedDocuments)} artisan={certifiee} />)
+    await emettre()
+
+    await waitFor(() => expect(confirmer).toHaveBeenCalledTimes(1))
+    expect(String(confirmer.mock.calls[0][0])).toContain('Client : A & W SAS')
+    expect(setSavedDocuments).not.toHaveBeenCalled()
+    expect(f).not.toHaveBeenCalled()
+    expect(fetchNextDocNumber).not.toHaveBeenCalled()
+    expect(localStorage.getItem(`fixit_documents_${VITFIX_SOCIETE_PROFIL_ID}`)).toBeNull()
+    expect(localStorage.getItem(`fixit_drafts_${VITFIX_SOCIETE_PROFIL_ID}`)).toBeNull()
   })
 })

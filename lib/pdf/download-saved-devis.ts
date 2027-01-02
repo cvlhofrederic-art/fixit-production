@@ -27,6 +27,8 @@ import { computeTva, type TvaRegime } from '@/lib/tva-calculator'
 import { buildDocumentLines } from '@/lib/devis-totals'
 import { aUneRemiseDeLigne, appliquerRemiseGlobale, libelleRemiseGlobale, lireRemise } from '@/lib/remise-commerciale'
 import { modeleDocumentSociete } from '@/lib/pdf/modeles-societes'
+import { dadosCertificacaoPdf, faturaInvoiceXpressDoDocumento } from '@/lib/invoicexpress/societes'
+import { completarQrInvoiceXpress } from '@/lib/invoicexpress/navegador'
 import { champsDocumentBtp } from '@/lib/devis-btp-libelles'
 import { renduComplet } from '@/lib/version-rendu'
 import { dateDuJourLocale } from '@/lib/documents/date-paiement'
@@ -570,8 +572,13 @@ async function genererAvecV3(
   const assurance = assuranceDocumentBtp(doc, fiche)
   const mediateur = mediateurDocumentBtp(doc, fiche)
 
+  // Fatura certifiée par InvoiceXpress : ATCUD, signature et QR enregistrés à l'émission (QR redemandé s'il manquait).
+  const faturaCertificada = faturaInvoiceXpressDoDocumento(doc)
+  const certificacaoAt = faturaCertificada ? dadosCertificacaoPdf(await completarQrInvoiceXpress(faturaCertificada)) : null
+
   return generateDevisPdfV3({
     action,
+    certificacaoAt,
     locale,
     localeFormats: {
       currencyFormat: (n: number) => currencyFormat(n, locale),

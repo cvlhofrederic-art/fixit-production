@@ -9,7 +9,9 @@ import { jourLocal } from '@/lib/btp/accueil'
 import { documentsLisibles, suivreFactures, type Facture, type FactureSuivie } from '@/lib/btp/factures'
 import { langueDocumentsBtp } from '@/lib/btp/langue-documents'
 import type { ChampRecherche } from '@/lib/documents/recherche-documents'
+import { idFicheDocuments } from '@/lib/documents/identite-documents'
 import { useTranslation } from '@/lib/i18n/context'
+import { faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
 import type { SavedDocument } from '@/lib/types'
 import { BarreOutils, Filtres, Recherche } from '../commun/BarreOutils'
 import { cleDuDocument } from '../commun/cleDuDocument'
@@ -104,6 +106,7 @@ export default function FacturesFinal({ rubrique, aller, droits, modifierDocumen
           </div>
           <ListeDesFactures
             factures={liste.factures} filtre={[requete, type, etat].join('|')} indiceDe={recherche.indiceDe} selection={selection} lectureSeule={lectureSeule}
+            sansAcompte={faturacaoInvoiceXpress(idFicheDocuments(artisan))}
             avoirDe={actions.avoirDe} ouvrir={({ doc }) => ouvrirEditeur(doc)} vide={isPt ? 'Nenhuma fatura encontrada' : 'Aucune facture trouvée'}
             gestes={{
               envoyee: ({ doc }) => actions.noterLEnvoi(() => actions.marquerEnvoyee(doc)),

@@ -77,6 +77,21 @@ describe('effacement du jeton un clic', () => {
 // Relecture 2 de la PR 3 : le Sentry du NAVIGATEUR voyait le jeton du fragment de la page de désinscription (fil d'Ariane
 // de l'effacement par history.replaceState, request.url d'une erreur levée avant). Éprouvé de bout en bout, avec le vrai
 // SDK et le vrai composant : tests/securite/sentry-navigateur-desinscription.test.tsx.
+describe('clé d’API d’InvoiceXpress (serveur et edge)', () => {
+  it('la clé d’une adresse sortante est effacée avec le jeton, sans toucher un paramètre au nom voisin', () => {
+    const evenement = {
+      breadcrumbs: [{ category: 'fetch', data: { url: 'https://compte.app.invoicexpress.com/invoices.json?api_key=CLE-SECRETE&x=1' } }],
+      request: { url: `https://vitfix.io${CHEMIN}` },
+    }
+    const resultat = effacerJetonsServeurSentryQr(evenement)
+    expect(resultat.breadcrumbs[0].data.url).toBe('https://compte.app.invoicexpress.com/invoices.json?api_key=[cle]&x=1')
+    expect(resultat.request.url).toBe('https://vitfix.io/api/vitfixsignal/desinscription/un-clic/[jeton]')
+    expect(JSON.stringify(resultat)).not.toContain('CLE-SECRETE')
+    // Chaîne de requête enregistrée seule, sans « ? ».
+    expect(effacerJetonsServeurSentryQr({ query: 'api_key=CLE-SECRETE&x_api_key=garde' }).query).toBe('api_key=[cle]&x_api_key=garde')
+  })
+})
+
 describe('effacement de tout jeton de lien de diffusion (navigateur : fragment de la page)', () => {
   const PAGE = `/cabinet-exemple/desinscription/#${JETON}`
 

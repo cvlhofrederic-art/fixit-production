@@ -42,7 +42,7 @@ type Props = Readonly<{
   ed: Pick<EditeurDevisBtp,
     | 'langueDoc' | 'txDoc' | 'docType' | 'docValidity' | 'executionDelayDays' | 'executionDelayType' | 'debutChantierAffiche' | 'statutJuridique'
     | 'companyAddress' | 'companyRCS' | 'companyCapital' | 'tvaNumber' | 'tvaEnabled' | 'totaux' | 'insuranceType' | 'insuranceName'
-    | 'insuranceNumber' | 'insuranceCoverage' | 'mediatorName' | 'mediatorUrl' | 'clientType' | 'clientSiret' | 'paymentMode' | 'paymentDelay'
+    | 'insuranceNumber' | 'insuranceCoverage' | 'mediatorName' | 'mediatorUrl' | 'clientType' | 'clientSiret' | 'nifFacultatif' | 'paymentMode' | 'paymentDelay'
     | 'penaltyRate' | 'recoveryFee' | 'escompte'>
   artisan: SocieteDesMentions
 }>
@@ -221,8 +221,8 @@ export function MentionsLegalesBtp({ ed, artisan }: Props) {
   const { langueDoc, docType } = ed
   const devis = docType === 'devis'
   const devisFrancais = devis && langueDoc !== 'pt'
-  // Un client sans numéro d'entreprise est un consommateur.
-  const consommateur = ed.clientSiret.trim().length === 0
+  // Un client sans numéro d'entreprise est un consommateur ; le NIF facultatif d'un particulier n'en est pas un.
+  const consommateur = ed.clientSiret.trim().length === 0 || (ed.nifFacultatif && ed.clientType === 'particulier')
   return (
     <>
       <Identification ed={ed} />

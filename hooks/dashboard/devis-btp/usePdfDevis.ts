@@ -10,6 +10,8 @@ import { modeleDocumentSociete } from '@/lib/pdf/modeles-societes'
 import { idFicheDocuments } from '@/lib/documents/identite-documents'
 import { getDecennaleEligibility } from '@/lib/decennale-eligibility'
 import { champsDocumentBtp } from '@/lib/devis-btp-libelles'
+import { faturaInvoiceXpressDoDocumento } from '@/lib/invoicexpress/societes'
+import { apercuSavedDevis, downloadSavedDevis, type SavedDevis } from '@/lib/pdf/download-saved-devis'
 import * as Sentry from '@sentry/nextjs'
 import { traducteurPour } from '@/lib/i18n/context'
 import { supabase } from '@/lib/supabase'
@@ -58,6 +60,25 @@ export function usePdfDevis({
   const generatePdf = async (action: 'preview' | 'download') => {
     setPdfLoading(true)
     try {
+      // Fatura certifiée (InvoiceXpress) : figée. Son PDF reprend le document émis (initialData), comme le bouton de la
+      // liste, jamais l'écran, qui reste modifiable : un prix ou un client changé ici ne passerait pas sous son QR.
+      if (faturaInvoiceXpressDoDocumento(initialData as { docNumber?: unknown; invoicexpress?: unknown } | undefined)) {
+        const rendre = action === 'preview' ? apercuSavedDevis : downloadSavedDevis
+        await rendre(initialData as unknown as SavedDevis, {
+          locale: langueDoc,
+          t: langueDoc === locale ? t : traducteurPour(langueDoc),
+          artisan: artisan ? {
+            id: idFicheDocuments(artisan),
+            company_name: artisan.company_name,
+            logo_url: ((artisan as Record<string, unknown>).logo_url as string) || null,
+            rm: companyRCS || null,
+            rc_pro: insuranceNumber || null,
+          } : null,
+          useBtpDesign: true,
+        })
+        toast.success(action === 'download' ? tx('PDF téléchargé') : tx('PDF généré'))
+        return
+      }
       // Délai, titre par défaut, type de client et rétractation : mêmes règles que
       // le téléchargement depuis la liste (lib/devis-btp-libelles.ts). Sans délai,
       // executionDelay est vide et le PDF affiche lui-même « À convenir » / « A combinar ».
