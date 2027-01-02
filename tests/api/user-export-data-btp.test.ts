@@ -8,6 +8,8 @@
 // Les autres rôles gardent leur export (règle n° 1 artisan / BTP).
 // Données fictives : @exemple.test.
 
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), withScope: vi.fn() }))
@@ -36,6 +38,8 @@ const SECTIONS_BTP = [
   'outillage', 'pointage_reglages', 'pointages', 'points_outillage', 'rapports', 'retenues', 'seguros', 'settings', 'situations', 'team', 'verifications_outillage',
   // Contas de l'équipe et leurs justificatifs (04/12/2026).
   'contas', 'justificatifs_contas',
+  // Documents des salariés et de l'entreprise, documents pour l'équipe des chantiers (26/12/2026).
+  'documents_salaries', 'documents_obra',
 ]
 const trie = (v: string[]) => [...v].sort((a, b) => a.localeCompare(b))
 
@@ -101,6 +105,15 @@ beforeEach(() => {
     { id: id('dd', 1), owner_id: SOCIETE.id, categorie: 'societe', type_assurance: 'accidents_travail', assureur: 'Assureur Exemple', echeance: '2027-01-31' },
     { id: id('dd', 2), owner_id: AUTRE, categorie: 'societe', type_assurance: 'autre', assureur: 'Assureur ailleurs', echeance: '2027-01-31' },
   ]
+  // Documents des salariés et de l'entreprise (migration 20261204), documents pour l'équipe des chantiers (migration 20261218).
+  t.documents_salaries_btp = [
+    { id: id('de', 1), owner_id: SOCIETE.id, membre_id: id('a1', 1), categorie: 'fiche_paie', titre: 'Paie Exemple', nom_fichier: 'paie.pdf' },
+    { id: id('de', 2), owner_id: AUTRE, membre_id: id('a1', 2), categorie: 'contrat', titre: 'Contrat ailleurs', nom_fichier: 'contrat.pdf' },
+  ]
+  t.documents_obra_btp = [
+    { id: id('df', 1), owner_id: SOCIETE.id, chantier_id: id('c1', 1), categorie: 'planeamento', titre: 'Planning Exemple', nom_fichier: 'planning.pdf' },
+    { id: id('df', 2), owner_id: AUTRE, chantier_id: id('c1', 2), categorie: 'outro', titre: 'Plan ailleurs', nom_fichier: 'plan.pdf' },
+  ]
   t.charges_fixes = [{ id: id('d8', 1), owner_id: SOCIETE.id, label: 'Assurance', montant: 100 }, { id: id('d8', 2), owner_id: AUTRE, label: 'Loyer ailleurs', montant: 900 }]
   t.settings_btp = [{ owner_id: SOCIETE.id, depot_adresse: '1 rue Exemple' }, { owner_id: AUTRE, depot_adresse: '9 rue Ailleurs' }]
   t.pointage_reglages_btp = [
@@ -139,11 +152,13 @@ describe('export d’une société BTP (pro_societe)', () => {
       expect(btp[section], section).toHaveLength(1)
     }
     expect(btp.charges_fixes.map((l) => l.label)).toEqual(['Assurance'])
+    expect(btp.documents_salaries.map((l) => l.titre)).toEqual(['Paie Exemple'])
+    expect(btp.documents_obra.map((l) => l.titre)).toEqual(['Planning Exemple'])
     expect(btp.settings).toEqual([{ owner_id: SOCIETE.id, depot_adresse: '1 rue Exemple' }])
     expect(btp.pointage_reglages).toEqual([REGLAGES_POINTAGE_SOCIETE])
     expect(btp.team.map((m) => m.email)).toEqual(['societe@exemple.test', 'ouvrier@exemple.test'])
     for (const membre of btp.team) expect(membre).not.toHaveProperty('invite_token')
-    for (const donnee of ['Chantier d’une autre société', 'Ailleurs', 'Équipe d’une autre société', 'doc-ailleurs', 'autre@exemple.test', 'Loyer ailleurs', 'Outil ailleurs', 'Agenda ailleurs', 'Assureur ailleurs', 'jeton-invitation-secret']) {
+    for (const donnee of ['Chantier d’une autre société', 'Ailleurs', 'Équipe d’une autre société', 'doc-ailleurs', 'autre@exemple.test', 'Loyer ailleurs', 'Outil ailleurs', 'Agenda ailleurs', 'Assureur ailleurs', 'Contrat ailleurs', 'Plan ailleurs', 'jeton-invitation-secret']) {
       expect(texte).not.toContain(donnee)
     }
   })
@@ -158,10 +173,33 @@ describe('export d’une société BTP (pro_societe)', () => {
   it('sous-compte d’une société : sa propre fiche d’équipe est exportée', async () => {
     simulQr.user = { id: id('0e', 7), email: 'chef@exemple.test', app_metadata: { role: 'pro_societe', pro_team_role: 'CHEF_CHANTIER' } }
     baseQr.etat.tables.pro_team_members.push({ id: id('f1', 4), company_id: SOCIETE.id, user_id: id('0e', 7), email: 'chef@exemple.test', full_name: 'Chef Exemple', role: 'CHEF_CHANTIER', invite_token: null })
-    const { corps } = await exporter()
+    // Sa fiche de salarié, avec un document mis par la société et un justificatif qu'il a envoyé lui-même.
+    baseQr.etat.tables.membres_btp.push({ id: id('a1', 3), owner_id: SOCIETE.id, prenom: 'Chef', nom: 'Exemple', email: 'chef@exemple.test' })
+    baseQr.etat.tables.documents_salaries_btp.push(
+      { id: id('de', 3), owner_id: SOCIETE.id, membre_id: id('a1', 3), categorie: 'fiche_paie', titre: 'Paie du chef', depose_par: SOCIETE.id },
+      { id: id('de', 4), owner_id: SOCIETE.id, membre_id: id('a1', 3), categorie: 'justificatif', titre: 'Justificatif du chef', depose_par: id('0e', 7) },
+    )
+    const { corps, texte } = await exporter()
     const btp = corps.btp as Record<string, Array<Record<string, unknown>>>
     expect(btp.team.map((m) => m.email)).toEqual(['chef@exemple.test'])
     expect(btp.chantiers).toEqual([])
+    // Les documents de sa fiche, même envoyés par lui, restent à la société, qui répond à sa demande d'accès (décision
+    // du 06/12/2026 sur les contas, étendue à ces documents le 19/12/2026).
+    expect(btp.documents_salaries).toEqual([])
+    expect(texte).not.toContain('du chef')
+  })
+
+  it('toute table qu’une migration rattache à la société (owner_id) est lue par l’export : deux y avaient été oubliées (26/12/2026)', async () => {
+    const dossier = join(process.cwd(), 'supabase/migrations')
+    const sql = readdirSync(dossier).filter((f) => f.endsWith('.sql')).map((f) => readFileSync(join(dossier, f), 'utf8')).join('\n')
+    const tables = [...sql.matchAll(/^create table (?:if not exists )?(?:public\.)?"?(\w+)"?\s*\(([\s\S]*?)^\);/gim)]
+      .filter(([, , colonnes]) => /^\s+owner_id\s/im.test(colonnes)).map(([, nom]) => nom)
+    expect(tables).toEqual(expect.arrayContaining(['chantiers_btp', 'documents_salaries_btp', 'documents_obra_btp']))
+    await exporter()
+    const lues = new Set(baseQr.etat.lectures.map((l) => l.table))
+    // Téléphones du pointage en arrière-plan (migration 20261117) : hors de l'export à ce jour, comme les deux tables
+    // qui en dépendent par appareil_id (pointage_evenements_btp et pointage_lignes_appareil_btp).
+    expect(tables.filter((nom) => !lues.has(nom))).toEqual(['pointage_appareils_btp'])
   })
 
   it('table du BTP absente de la base : section vide, export rendu (200)', async () => {
