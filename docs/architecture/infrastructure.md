@@ -84,7 +84,7 @@ graph LR
     subgraph CI["GitHub Actions — Bloquant"]
         BUILD[ci.yml<br/>Build prod]
         TESTS[tests.yml<br/>Vitest + Playwright + Axe]
-        QUALITY[code-quality.yml<br/>ESLint + tsc + SonarCloud]
+        QUALITY[code-quality.yml<br/>ESLint + tsc]
         SEC[security.yml<br/>CodeQL + TruffleHog<br/>+ Semgrep + Giskard + Trivy]
         LH[lighthouse.yml<br/>Perf/A11y/SEO audit]
         AIEVAL[ai-eval.yml<br/>DeepEval prompts]
