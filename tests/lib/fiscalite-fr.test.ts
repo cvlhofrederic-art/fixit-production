@@ -36,7 +36,7 @@ describe('prochaineCa3', () => {
 
 // Le calendrier vaut toute l'année : il porte chaque échéance que la tuile « Prochaine déclaration » peut annoncer.
 describe('calendrierFiscalFr', () => {
-  const lignes = (societe: boolean) => calendrierFiscalFr(societe).map(({ titre, detail, date }) => [titre, detail, date].join(' | '))
+  const lignes = (societe: boolean, factureLaTva?: boolean) => calendrierFiscalFr(societe, factureLaTva).map(({ titre, detail, date }) => [titre, detail, date].join(' | '))
 
   it('société : TVA, quatre acomptes d’IS et liasse, aucune échéance d’indépendant', () => {
     expect(lignes(true)).toEqual([
@@ -55,9 +55,13 @@ describe('calendrierFiscalFr', () => {
   it('indépendant : quatre échéances de l’URSSAF, CFE et revenus, ni CA3 ni impôt sur les sociétés', () => {
     expect(lignes(false)).toEqual([
       'Déclaration URSSAF | Trimestrielle | 30 avr.',
-      'CFE — Cotisation foncière | Avis d\'imposition | 15 déc.',
       'Déclaration revenus | Modèle 2042-C-PRO | mai-juin ⚠️',
       'Déclaration URSSAF | Puis 31 oct. et 31 janv. | 31 juil.',
+      'CFE — Cotisation foncière | Avis d\'imposition | 15 déc.',
     ])
+  })
+
+  it('indépendant qui facture la TVA : la CA3 en plus', () => {
+    expect(lignes(false, true)).toEqual([lignes(true)[0], ...lignes(false)])
   })
 })

@@ -8,7 +8,7 @@ import { validateBody, comptableAiRequestSchema } from '@/lib/validation'
 import { supabaseAdmin } from '@/lib/supabase-server'
 import { lirePerimetreBtp, niveauSur } from '@/lib/btp/perimetre-compte'
 import { avecLesContasDeLObra, type CoutsVueRentabilite } from '@/lib/btp/contas-obra'
-import { depensesDesContas, lectureDesContas, type LectureDesContas } from '@/lib/btp/contas-obra-serveur'
+import { depensesDesContas, lectureDesContas, recupereIva, type LectureDesContas } from '@/lib/btp/contas-obra-serveur'
 import { refusDuPerimetre, reponseRefusPerimetre } from '@/lib/btp/titulaire-documents'
 import { messageRefusFr } from '@/lib/documents/messages-refus'
 import { AUTOLIQUIDACAO_IVA_PT, IVA_OBRAS_PT, LEMBRETE_OBRAS_PT, REGRAS_IVA_OBRAS_PT, TITULO_EMPREITEIRO_PT } from '@/lib/droit-travaux-pt'
@@ -399,13 +399,13 @@ ${docLines.join('\n')}
 ---
 Total orçamentos s/IVA : ${fmt(totalDevisHT)} (${devis.length} orçamentos)
 Total faturas s/IVA : ${fmt(totalFacturesHT)} (${factures.length} faturas)
-Estes documentos, incluindo rascunhos e anulados, não se somam à faturação acima: as faturas emitidas já lá estão.` : `
+Estes documentos, incluindo rascunhos e anulados, não se somam à faturação acima: as faturas emitidas já estão na lista das receitas.` : `
 ═══ DOCUMENTS SAUVEGARDÉS (devis + factures) ═══
 ${docLines.join('\n')}
 ---
 Total devis HT : ${fmt(totalDevisHT)} (${devis.length} devis)
 Total factures HT : ${fmt(totalFacturesHT)} (${factures.length} factures)
-Ces documents, brouillons et annulés compris, ne s'ajoutent pas au chiffre d'affaires ci-dessus : les factures émises y sont déjà.`)
+Ces documents, brouillons et annulés compris, ne s'ajoutent pas au chiffre d'affaires ci-dessus : les factures émises sont déjà dans la liste des recettes.`)
   }
 
   return sections.join('\n')
@@ -689,7 +689,7 @@ ${quarterLines}`
     const seuilTVA = 37500
     const plafondPct = annualHT > 0 ? ((annualHT / plafondMicro) * 100).toFixed(1) : '0'
     const selonLeSeuil = annualHT > seuilTVA ? '⚠️ DÉPASSE le seuil franchise TVA (37 500 €) — TVA obligatoire' : `✅ Sous le seuil franchise TVA (${fmt(seuilTVA)})`
-    const tvaSeuil = ctx.factureLaTva === true ? '❌ Non : ses factures sont déjà au régime réel de TVA' : selonLeSeuil
+    const tvaSeuil = ctx.factureLaTva === true ? '❌ Non : il facture la TVA, au régime réel' : selonLeSeuil
 
     const quarterLines = (ctx.quarterData || [0, 0, 0, 0])
       .map((ca: number, q: number) => {
@@ -1002,6 +1002,8 @@ export async function POST(request: NextRequest) {
     const paysSociete = getUserRole(user) === 'pro_societe'
       ? await lirePaysDeLaSociete(supabaseAdmin, perimetre.societeId) ?? paysDeLaLangue(langue)
       : null
+    // Son régime de TVA aussi : une Lda peut relever de l'isenção de l'art. 53.º, que les écrans ne connaissent pas.
+    if (paysSociete === 'PT' && ctx.factureLaTva === true) ctx.factureLaTva = await recupereIva(supabaseAdmin, perimetre.societeId)
     // Écran dans une autre langue que celle du pays : règles du pays, réponse dans la langue de l'écran.
     const paysAutreLangue = paysSociete && autreLangueQueLePays(paysSociete, langue) ? paysSociete : null
     if (paysSociete) {
@@ -1401,8 +1403,9 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
     }
     const seuilTVA = 37500
     const selonLeSeuil = ht > seuilTVA ? `⚠️ **DÉPASSEMENT** du seuil franchise TVA (${fmt(seuilTVA)}) — vous DEVEZ facturer la TVA` : `✅ Sous le seuil franchise TVA (${fmt(seuilTVA)}) — TVA non applicable (art. 293B CGI)`
-    const etat = ctx.factureLaTva === true ? 'Vos factures sont déjà au **régime réel de TVA** : vous la déclarez, la franchise (art. 293B CGI) ne s\'applique pas' : selonLeSeuil
-    return `💶 **TVA BTP 2026**\n\n${etat}\n\nTaux applicables :\n- **10%** : Travaux rénovation logement >2 ans (art. 279-0 bis CGI)\n- **5,5%** : Éco-rénovation (isolation, PAC, fenêtres RE2020) — art. 278-0 bis CGI\n- **20%** : Construction neuve, locaux professionnels\n\n💡 Seuil franchise 2026 : **37 500 €** (majoré 41 250 € tolérance).`
+    const etat = ctx.factureLaTva === true ? 'Vous facturez la TVA, au **régime réel** : vous la déclarez, la franchise (art. 293B CGI) ne s\'applique pas' : selonLeSeuil
+    const rappelDuSeuil = ctx.factureLaTva === true ? '' : '\n\n💡 Seuil franchise 2026 : **37 500 €** (majoré 41 250 € tolérance).'
+    return `💶 **TVA BTP 2026**\n\n${etat}\n\nTaux applicables :\n- **10%** : Travaux rénovation logement >2 ans (art. 279-0 bis CGI)\n- **5,5%** : Éco-rénovation (isolation, PAC, fenêtres RE2020) — art. 278-0 bis CGI\n- **20%** : Construction neuve, locaux professionnels${rappelDuSeuil}`
   }
 
   if (msgLower.includes('structure') || msgLower.includes('statut') || msgLower.includes('juridique')) {

@@ -42,21 +42,24 @@ export function prochaineCa3(aujourdhui: Date, enPortugais = false): { date: str
   return { date: fenetre(mois), detail: mois === trimestre ? ensemble : ecart + fenetre(trimestre) }
 }
 
-/** Échéances du « Calendrier fiscal » : celles d'une société (exercice clos le 31 décembre) ou d'un indépendant. */
-export function calendrierFiscalFr(societe: boolean): EcheanceFiscale[] {
+const CA3: EcheanceFiscale = { titre: 'CA3 — Déclaration TVA', detail: 'Chaque mois, ou en janv., avr., juil. et oct.', date: '15-24' }
+
+/** Échéances du « Calendrier fiscal » : celles d'une société (exercice clos le 31 décembre) ou d'un indépendant, avec la TVA s'il la facture. */
+export function calendrierFiscalFr(societe: boolean, factureLaTva = societe): EcheanceFiscale[] {
   if (societe) {
     return [
-      { titre: 'CA3 — Déclaration TVA', detail: 'Chaque mois, ou en janv., avr., juil. et oct.', date: '15-24' },
+      CA3,
       { titre: 'Acompte IS — 1er versement', detail: 'Un quart du dernier IS déclaré, s\'il dépasse 3\u00a0000\u00a0€', date: '15 mars' },
       { titre: 'Liasse fiscale', detail: 'Dépôt 2065, clôture au 31/12', date: '18-20 mai ⚠️' },
       { titre: 'Acompte IS — 2e versement', detail: 'Puis 15 sept. et 15 déc.', date: '15 juin' },
     ]
   }
   return [
+    ...(factureLaTva ? [CA3] : []),
     { titre: 'Déclaration URSSAF', detail: 'Trimestrielle', date: '30 avr.' },
-    { titre: 'CFE — Cotisation foncière', detail: 'Avis d\'imposition', date: '15 déc.' },
     { titre: 'Déclaration revenus', detail: 'Modèle 2042-C-PRO', date: 'mai-juin ⚠️' },
     { titre: 'Déclaration URSSAF', detail: 'Puis 31 oct. et 31 janv.', date: '31 juil.' },
+    { titre: 'CFE — Cotisation foncière', detail: 'Avis d\'imposition', date: '15 déc.' },
   ]
 }
 

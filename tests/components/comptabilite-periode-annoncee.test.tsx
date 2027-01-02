@@ -103,7 +103,7 @@ describe('onglet Déclaration, en France', () => {
   const carte = (page: Element, titre: string) => [...page.querySelectorAll('.v5-card')].find((bloc) => lu(bloc.querySelector('.v5-st')) === titre)!
 
   it.each([
-    ['artisan', 'EI', [['Déclaration URSSAF', '30 avr.'], ['CFE — Cotisation foncière', '15 déc.'], ['Déclaration revenus', 'mai-juin ⚠️'], ['Déclaration URSSAF', '31 juil.']]],
+    ['artisan', 'EI', [['Déclaration URSSAF', '30 avr.'], ['Déclaration revenus', 'mai-juin ⚠️'], ['Déclaration URSSAF', '31 juil.'], ['CFE — Cotisation foncière', '15 déc.']]],
     ['pro_societe', 'SARL', [['CA3 — Déclaration TVA', '15-24'], ['Acompte IS — 1er versement', '15 mars'], ['Liasse fiscale', '18-20 mai ⚠️'], ['Acompte IS — 2e versement', '15 juin']]],
   ])('%s : le calendrier fiscal a les échéances du compte', async (orgRole, forme, echeances) => {
     const page = await ouvrir(orgRole, 'fr', forme)

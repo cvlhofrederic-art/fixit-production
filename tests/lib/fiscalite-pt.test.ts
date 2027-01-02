@@ -102,7 +102,7 @@ describe('isencaoIvaPt (Léa) : mêmes paliers que la Contabilidade', () => {
 
   it('ses factures portent déjà l’IVA : pas isento, déclarations dues, quel que soit le chiffre d’affaires', () => {
     for (const ca of [0, 12_000, 16_000, 60_000]) {
-      expect(isencaoIvaPt(ca, true)).toEqual({ texto: '❌ Não: as faturas já estão no regime normal de IVA, com declaração periódica', declararIva: true })
+      expect(isencaoIvaPt(ca, true)).toEqual({ texto: '❌ Não: fatura no regime normal de IVA, com declaração periódica', declararIva: true })
     }
   })
 })

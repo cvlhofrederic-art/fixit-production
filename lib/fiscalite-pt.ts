@@ -118,7 +118,7 @@ export function prochaineDeclarationIvaPt(aujourdhui: Date, enFrancais = false):
  * (Léa) ; declararIva : déclarations périodiques d'IVA dues dès cette année.
  */
 export function isencaoIvaPt(caHT: number, faturaIva = false): { texto: string; declararIva: boolean } {
-  if (faturaIva) return { texto: '❌ Não: as faturas já estão no regime normal de IVA, com declaração periódica', declararIva: true }
+  if (faturaIva) return { texto: '❌ Não: fatura no regime normal de IVA, com declaração periódica', declararIva: true }
   const { status, seuil, seuilMajore } = getTvaStatus(caHT, 'PT')
   const eur = (valor: number) => `${valor.toLocaleString('pt-PT')} €`
   if (status === 'exceeded_majore') {

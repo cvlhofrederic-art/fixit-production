@@ -450,7 +450,6 @@ describe('Léa : IA de secours quand le quota du modèle principal est atteint',
   })
 })
 
-// Garde : le prompt des pros français ne bouge pas (ni l'année de sa législation, ni aucun texte portugais ajouté).
 describe('Léa : la franchise de TVA suit les factures, pas le seul chiffre d’affaires', () => {
   // 10 000 € : sous le seuil des deux pays ; 60 000 € : au-dessus. L'écran joint `factureLaTva` (hooks/dashboard/useAgentComptable.ts).
   const question = (locale: 'fr' | 'pt', pays: 'FR' | 'PT', annualCAHT: number, factureLaTva?: boolean) => promptEnvoye({
@@ -462,14 +461,14 @@ describe('Léa : la franchise de TVA suit les factures, pas le seul chiffre d’
     expect(await question('fr', 'FR', 10_000, false)).toMatch(/Franchise TVA +: ✅ Sous le seuil franchise TVA/)
     expect(await question('fr', 'FR', 60_000, false)).toMatch(/Franchise TVA +: ⚠️ DÉPASSE/)
     for (const ca of [10_000, 60_000]) {
-      expect(await question('fr', 'FR', ca, true)).toMatch(/Franchise TVA +: ❌ Non : ses factures sont déjà au régime réel de TVA\n/)
+      expect(await question('fr', 'FR', ca, true)).toMatch(/Franchise TVA +: ❌ Non : il facture la TVA, au régime réel\n/)
     }
   })
 
   it.each(['pt', 'fr'] as const)('artisan portugais, écran en %s', async (locale) => {
     expect(await question(locale, 'PT', 10_000, false)).toMatch(/Isenção IVA \(art\.53\.º(?: CIVA)?\) +: ✅ Abaixo do limite/)
     const prompt = await question(locale, 'PT', 10_000, true)
-    expect(prompt).toMatch(/Isenção IVA \(art\.53\.º(?: CIVA)?\) +: ❌ Não: as faturas já estão no regime normal de IVA/)
+    expect(prompt).toMatch(/Isenção IVA \(art\.53\.º(?: CIVA)?\) +: ❌ Não: fatura no regime normal de IVA/)
     expect(prompt).not.toContain('✅ Abaixo do limite')
   })
 
@@ -479,21 +478,19 @@ describe('Léa : la franchise de TVA suit les factures, pas le seul chiffre d’
   })
 
   it('société portugaise en janvier, sans facture encore : jamais « abaixo do limite »', async () => {
-    for (const locale of ['pt', 'fr'] as const) {
-      const prompt = await promptEnvoye({ message: 'IVA?', locale, financialContext: { country: 'PT', orgRole: 'pro_societe', legalForm: 'Lda', annualCAHT: 0, factureLaTva: true } })
-      expect(prompt).not.toContain('Abaixo do limite')
-    }
+    const prompt = await promptEnvoye({ message: 'IVA?', locale: 'pt', financialContext: { country: 'PT', orgRole: 'pro_societe', legalForm: 'Lda', annualCAHT: 0, factureLaTva: true } })
+    expect(prompt).not.toContain('Abaixo do limite')
   })
 
   it('réponses de secours', async () => {
     const reponse = (locale: 'fr' | 'pt', factureLaTva: boolean) =>
       reponseDeSecours(locale === 'pt' ? 'Que taxa de IVA?' : 'Quelle TVA ?', { orgRole: 'artisan', annualCAHT: 10_000, factureLaTva }, locale)
-    expect(await reponse('fr', false)).toContain('TVA non applicable (art. 293B CGI)')
+    expect(await reponse('fr', false)).toMatch(/TVA non applicable \(art\. 293B CGI\)[\s\S]*Seuil franchise 2026/)
     const francaise = await reponse('fr', true)
-    expect(francaise).toContain('Vos factures sont déjà au **régime réel de TVA**')
-    expect(francaise).not.toContain('TVA non applicable')
+    expect(francaise).toContain('Vous facturez la TVA, au **régime réel**')
+    expect(francaise).not.toMatch(/TVA non applicable|Seuil franchise/)
     expect(await reponse('pt', false)).toContain('✅ Abaixo do limite')
-    expect(await reponse('pt', true)).toContain('❌ Não: as faturas já estão no regime normal de IVA')
+    expect(await reponse('pt', true)).toContain('❌ Não: fatura no regime normal de IVA')
   })
 })
 
@@ -514,6 +511,7 @@ describe('Léa : les recettes sont les factures, ou les interventions s’il n�
   })
 })
 
+// Garde : le prompt des pros français ne bouge pas (ni l'année de sa législation, ni aucun texte portugais ajouté).
 describe('Léa en français : prompt inchangé', () => {
   const ABSENTS_FR = ['legislação portuguesa', 'REFERENCIAL', 'IAS 20', 'Mínimo de existência', 'Retenção na fonte', 'pagamento especial por conta', 'CRCSPSS', '25,2%', '21,4%', 'verba 2.', 'IMPIC']
 

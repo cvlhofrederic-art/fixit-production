@@ -421,7 +421,7 @@ export default function ComptabiliteSection({ services, navigateTo, ...entree }:
   const isAutoEntrepreneur = !isEntreprise && (isPt ? annualHT < 200000 : annualHT < seuilMicroFR)
 
   const textesFiscaux = textesSociete(paysFiscal, isPt, selectedYear, new Date(), resultatFiscal)
-  const calendrierArtisan = isPt ? calendrierFiscalPt(false) : calendrierFiscalFr(false)
+  const calendrierArtisan = isPt ? calendrierFiscalPt(false) : calendrierFiscalFr(false, tvaFacturee)
   const calendrierFiscal = isEntreprise ? textesFiscaux.calendrier : calendrierArtisan
 
   const formatEur = (v: number) => new Intl.NumberFormat(dateFmtLocale, { style: 'currency', currency: 'EUR' }).format(v)
