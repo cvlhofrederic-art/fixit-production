@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { isDocDraftStatus, useDocumentCancel } from '@/components/dashboard/useDocumentCancel'
+import { faturaInvoiceXpressDoDocumento, faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
+import { ErroFaturaCertificada } from '@/lib/invoicexpress/navegador'
 import type { PaiementSaisi } from '@/hooks/dashboard/usePaiementFacture'
 import { buildAcompteParTauxPrefill } from '@/lib/acompte-par-taux'
 import { buildAcomptePrefill, type AcompteParams } from '@/lib/acompte-prefill'
@@ -101,6 +103,12 @@ export function useFactures({ artisan, savedDocuments, setSavedDocuments, openFa
 
   /** Ouvre la fenêtre d'annulation d'une facture émise, quel que soit le nom de son statut. */
   const demanderAnnulation = (doc: PersistedDocument) => {
+    // Fatura certifiée par InvoiceXpress : l'annuler ici seulement laisserait la fatura finalisée dans InvoiceXpress et
+    // déclarée à l'AT. Elle s'annule dans InvoiceXpress (ou par une nota de crédito).
+    if (estBtp && faturaInvoiceXpressDoDocumento(doc as { docNumber?: unknown; invoicexpress?: unknown })) {
+      toast.error(tx('Facture certifiée (InvoiceXpress) : annulez-la dans InvoiceXpress ou émettez une note de crédit. Elle reste émise dans Vitfix Pro.'))
+      return
+    }
     // BTP : annulation refusée tant qu'une autre facture porte le même numéro (le serveur annule par numéro).
     if (estBtp && numeroPorteParUnAutreDocument(doc, savedDocuments)) {
       toast.error(messageAnnulationNumeroEnDouble(doc.docNumber, tx))
@@ -225,6 +233,11 @@ export function useFactures({ artisan, savedDocuments, setSavedDocuments, openFa
    * la raison est affichée et rien n'a été enregistré.
    */
   const emettreAcompte = async (parent: PersistedDocument, params: AcompteParams): Promise<boolean> => {
+    // Faturas certifiées : la facture porte déjà tout le montant ; un acompte sur elle serait une seconde fatura.
+    if (estBtp && faturacaoInvoiceXpress(idFicheDocuments(artisan))) {
+      toast.error(tx('Cette facture porte déjà le montant total : pour un paiement partiel, émettez un reçu dans InvoiceXpress.'))
+      return false
+    }
     // BTP : une ligne par taux de TVA, dans la langue de la société et non dans celle de l'écran
     // (lib/btp/langue-documents.ts). Artisan : lignes de la facture au pourcentage, inchangé.
     const prefilled = estBtp
@@ -251,7 +264,7 @@ export function useFactures({ artisan, savedDocuments, setSavedDocuments, openFa
         sync: synchroniser,
         ...(estBtp ? { verifierPlaceAvantNumero: true } : {}),
       })
-      setSavedDocuments(prev => [...prev, emitted as unknown as PersistedDocument])
+      setSavedDocuments(prev => [...prev.filter(d => d.id !== emitted.id), emitted as unknown as PersistedDocument])
       // Échéance enregistrée en français (« À la signature »), affichée traduite.
       toast.success(
         tx('Acompte {pourcentage}% émis : {numero} — {declencheur}', {
@@ -263,7 +276,8 @@ export function useFactures({ artisan, savedDocuments, setSavedDocuments, openFa
     } catch (err) {
       console.warn('[AcompteEmit] émission échouée', err)
       // Sur /pt, message portugais général : messageEmissionArretee n'existe qu'en français (comme DevisSection).
-      const message = estBtp && locale !== 'pt' ? messageEmissionArretee(err, 'acompte', 'emission') : null
+      const message = err instanceof ErroFaturaCertificada ? err.message
+        : estBtp && locale !== 'pt' ? messageEmissionArretee(err, 'acompte', 'emission') : null
       toast.error(message ?? tx("Impossible d'émettre l'acompte. Réessayez."), { id: tid })
       return false
     }

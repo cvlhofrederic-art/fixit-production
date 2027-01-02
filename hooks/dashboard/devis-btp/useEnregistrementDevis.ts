@@ -8,6 +8,9 @@ import { messageEmissionArretee, placePourEmettre, StockageNavigateurPleinError 
 import { idFicheDocuments } from '@/lib/documents/identite-documents'
 import { syncDocumentSafe } from '@/lib/document-sync'
 import { factureEmise } from '@/lib/documents/date-facture'
+import { faturaInvoiceXpressDoDocumento, faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
+import { confirmarEnvioAsFinancas } from '@/lib/invoicexpress/confirmacao'
+import { camposDaFaturaInvoiceXpress, pedirFaturaInvoiceXpress, ErroFaturaCertificada } from '@/lib/invoicexpress/navegador'
 import type { LanguesDevis, DocumentDevis, LignesDevis, FactureDevis, PropsEditeurDevis, ContenuDevis, ReglementDevis } from './types'
 
 type Brouillon = ReturnType<ContenuDevis['buildPayload']>
@@ -33,7 +36,7 @@ export function useEnregistrementDevis({
   artisan, initialData, onBack, onSave, lecture = false, garderEnQuittant = false, ecritAilleurs, tx, locale, doc, facture, lignes, clientName,
   ribLu, buildPayload, fetchDocNumber, blockSaveOnRegimeErrors,
 }: Pick<PropsEditeurDevis, 'artisan' | 'initialData' | 'onBack' | 'onSave' | 'lecture' | 'garderEnQuittant' | 'ecritAilleurs'> & Pick<LanguesDevis, 'tx' | 'locale'> & {
-  doc: Pick<DocumentDevis, 'docType' | 'docNumber' | 'docNumberRef'>
+  doc: Pick<DocumentDevis, 'docType' | 'docNumber' | 'docNumberRef' | 'setDocNumber' | 'setDocDate'>
   facture: Pick<FactureDevis, 'factureSubType' | 'parentInvoiceNumber' | 'avoirMotif'>
   lignes: Pick<LignesDevis, 'lines' | 'materialLines' | 'fraisLines' | 'customTables'>
   clientName: string
@@ -42,7 +45,7 @@ export function useEnregistrementDevis({
   fetchDocNumber: () => Promise<string>
   blockSaveOnRegimeErrors: () => boolean
 }) {
-  const { docType, docNumber, docNumberRef } = doc
+  const { docType, docNumber, docNumberRef, setDocNumber, setDocDate } = doc
   const { factureSubType, parentInvoiceNumber, avoirMotif } = facture
   const { lines, materialLines, fraisLines, customTables } = lignes
   // Saving / loading flags
@@ -86,6 +89,11 @@ export function useEnregistrementDevis({
     if (await syncDocumentSafe(payload, idFicheDocuments(artisan) || artisan.id, langueDesMessages(locale))) recues.set(payload.id, numeroDeVersion(payload))
   }
 
+  // Faturas certifiées (lib/invoicexpress/societes.ts) : le numéro, l'ATCUD, la signature et le QR viennent
+  // d'InvoiceXpress à la validation ; aucune numérotation locale. Une fatura certifiée déjà émise est figée.
+  const emissaoInvoiceXpress = docType === 'facture' && faturacaoInvoiceXpress(idFicheDocuments(artisan))
+  const faturaInvoiceXpressEmitida = faturaInvoiceXpressDoDocumento(initialData as { docNumber?: unknown; invoicexpress?: unknown } | undefined)
+
   const saveDraft = (opts?: { silent?: boolean; siChange?: boolean }) => {
     if (lecture) return
     const saisie = saisieDe(buildPayload())
@@ -93,6 +101,10 @@ export function useEnregistrementDevis({
     if (opts?.siChange && saisie === version.current.saisie) return
     if (!artisan?.id) {
       if (!opts?.silent) toast.error(tx('Compte non identifié'))
+      return
+    }
+    if (faturaInvoiceXpressEmitida) {
+      if (!opts?.silent) toast.error(tx('Facture certifiée (InvoiceXpress) : elle ne peut plus être modifiée. Pour la corriger, émettez une note de crédit dans InvoiceXpress.'))
       return
     }
     if (!opts?.silent) setSaving(true)
@@ -197,9 +209,17 @@ export function useEnregistrementDevis({
 
   const saveAndSend = async () => {
     if (lecture || !artisan?.id) return
+    if (faturaInvoiceXpressEmitida) {
+      toast.error(tx('Facture certifiée (InvoiceXpress) : elle ne peut plus être modifiée. Pour la corriger, émettez une note de crédit dans InvoiceXpress.'))
+      return
+    }
     if (!clientName.trim()) { toast.error(tx('Renseignez le nom du client')); return }
     // Avoir : prix négatifs autorisés (annulation). Le check ≠ 0 reste.
     const isAvoir = factureSubType === 'avoir'
+    if (emissaoInvoiceXpress && isAvoir) {
+      toast.error(tx('Les notes de crédit de cette société ne sont pas encore émises par InvoiceXpress depuis Vitfix Pro : émettez-la directement dans InvoiceXpress.'))
+      return
+    }
     const hasChiffredLine = [...lines, ...materialLines, ...fraisLines].some((l) =>
       (l.description || '').trim().length > 0 && (isAvoir ? l.priceHT !== 0 : l.priceHT > 0),
     )
@@ -231,7 +251,35 @@ export function useEnregistrementDevis({
       // Un brouillon ouvert puis abandonné ne consomme donc aucun numéro légal.
       const provisional = docNumberRef.current || docNumber
       let finalNumber = provisional
-      if (!provisional || provisional.toUpperCase().startsWith('BR-')) {
+      // Champs imposés par la fatura certifiée (numéro et date d'InvoiceXpress, ATCUD, signature, QR).
+      let camposInvoiceXpress: Record<string, unknown> = {}
+      // Un document déjà numéroté garde son type (useDocumentDevis, typeFige) : aucun orçamento ne devient fatura ici.
+      if (emissaoInvoiceXpress && (!provisional || provisional.toUpperCase().startsWith('BR-'))) {
+        // Même garde que la numérotation locale : le navigateur doit pouvoir enregistrer la fatura AVANT qu'elle soit
+        // finalisée dans InvoiceXpress.
+        if (!placePourEmettre(`fixit_documents_${artisan.id}`, buildPayload())) {
+          toast.error(locale === 'pt'
+            ? tx('Impossible de valider la facture')
+            : messageEmissionArretee(new StockageNavigateurPleinError(), 'facture', 'validation'))
+          return
+        }
+        // La fatura part aux Finanças et ne s'effacera plus : la personne le confirme d'abord.
+        if (!confirmarEnvioAsFinancas(buildPayload(), locale === 'pt')) return
+        try {
+          const fatura = await pedirFaturaInvoiceXpress({ ...buildPayload(), docNumber: '', status: 'brouillon' })
+          camposInvoiceXpress = camposDaFaturaInvoiceXpress(fatura)
+          finalNumber = fatura.numero
+          docNumberRef.current = fatura.numero
+          setDocNumber(fatura.numero)
+          setDocDate(fatura.data)
+        } catch (err) {
+          // Refus (série non communiquée à l'AT, totaux divergents, InvoiceXpress injoignable…) : aucun numéro, la fatura
+          // reste un brouillon (sauvegarde automatique) et le message du serveur dit pourquoi.
+          console.warn('[DevisBTP] émission InvoiceXpress refusée', err)
+          toast.error(err instanceof ErroFaturaCertificada ? err.message : tx('Impossible de valider la facture'))
+          return
+        }
+      } else if (!provisional || provisional.toUpperCase().startsWith('BR-')) {
         const sujet = docType === 'facture' ? 'facture' : 'devis'
         // Les messages détaillés (lib/emission-hors-serveur.ts) sont en français seulement : en portugais, le message
         // traduit « Impossible de valider… » du formulaire, comme dans DevisSection.
@@ -263,6 +311,7 @@ export function useEnregistrementDevis({
       const maintenant = new Date().toISOString()
       const payload = {
         ...buildPayload(), docNumber: finalNumber, savedAt: maintenant,
+        ...camposInvoiceXpress, emissaoInvoiceXpressPendente: undefined,
         status: dejaEmise ? origine.status : 'envoye', sentAt: dejaEmise ? origine.sentAt : maintenant,
       }
       // Identité = id stable : le doc passe de brouillon (sans numéro) à émis

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback } from 'react'
+import { faturaInvoiceXpressDoDocumento } from '@/lib/invoicexpress/societes'
 import type {
   DocumentInitial, DocumentDevis, EntrepriseDevis, RegimeDevis, ClientDevis, LignesDevis, FactureDevis,
   ReglementDevis, EcheancierDevis, DechetsDevis,
@@ -158,6 +159,12 @@ export function useContenuDevis({ initialData, doc, entreprise, client, regime, 
       bic: profileBic,
       // Notes
       notes,
+      // Fatura certifiée par InvoiceXpress (numéro, ATCUD, signature, QR) : gardée telle quelle, seulement si elle est
+      // bien celle de ce document (lib/invoicexpress/societes.ts) ; un document dupliqué ne l'emporte jamais.
+      invoicexpress: faturaInvoiceXpressDoDocumento(initialData as { docNumber?: unknown; invoicexpress?: unknown } | undefined) ?? undefined,
+      // Brouillon « émission en cours » d'une fatura certifiée (lib/emit-document.ts) : marqueur gardé tant qu'il est un
+      // brouillon, pour que « Faturar » réutilise son identifiant après une ouverture dans l'éditeur.
+      emissaoInvoiceXpressPendente: (initialData as { emissaoInvoiceXpressPendente?: string } | undefined)?.emissaoInvoiceXpressPendente,
       // Rattachement au chantier. Sans cette ligne, l'enregistrement effaçait la liaison : voir l'état plus haut.
       //
       // Un chantier choisi part tel quel. La chaîne vide part seulement si elle a été CHOISIE dans le sélecteur :

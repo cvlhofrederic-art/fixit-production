@@ -6,8 +6,10 @@ import { decouperAdresse } from '@/lib/devis-prerempli'
 import type { DocumentInitial, LanguesDevis } from './types'
 
 /** Client du document (identité, adresse détaillée ou sur une ligne) et lieu d'intervention. */
-export function useClientDevis({ initialData, langueDoc, txDoc }: {
+export function useClientDevis({ initialData, langueDoc, txDoc, nifFacultatif = false }: {
   initialData: DocumentInitial; langueDoc: LanguesDevis['langueDoc']; txDoc: LanguesDevis['txDoc']
+  /** Faturas certifiées : un particulier peut donner son NIF, champ montré aussi pour lui et gardé au changement de type. */
+  nifFacultatif?: boolean
 }) {
   const [clientType, setClientType] = useState<'particulier' | 'professionnel'>(
     (initialData?.clientType as 'particulier' | 'professionnel') || 'particulier'
@@ -106,7 +108,7 @@ export function useClientDevis({ initialData, langueDoc, txDoc }: {
     setClientType(type)
     // Le champ SIRET n'est visible qu'en professionnel : un SIRET resté
     // caché ferait traiter le particulier en pro (sans rétractation).
-    if (type === 'particulier') setClientSiret('')
+    if (type === 'particulier' && !nifFacultatif) setClientSiret('')
   }
 
   return {
@@ -117,6 +119,6 @@ export function useClientDevis({ initialData, langueDoc, txDoc }: {
     clientPostalCode, setClientPostalCode, clientCity, setClientCity, clientCountry, setClientCountry,
     interventionAddress, setInterventionAddress, interventionBatiment, setInterventionBatiment,
     interventionEtage, setInterventionEtage, interventionEspacesCommuns, setInterventionEspacesCommuns,
-    interventionExterieur, setInterventionExterieur, ordreDeService, setOrdreDeService, changerTypeClient,
+    interventionExterieur, setInterventionExterieur, ordreDeService, setOrdreDeService, changerTypeClient, nifFacultatif,
   }
 }

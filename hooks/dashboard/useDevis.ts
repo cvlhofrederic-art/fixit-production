@@ -3,6 +3,9 @@
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { estDevisTerminal, isDocDraftStatus, useDocumentCancel } from '@/components/dashboard/useDocumentCancel'
+import { faturacaoInvoiceXpress } from '@/lib/invoicexpress/societes'
+import { confirmarEnvioAsFinancas } from '@/lib/invoicexpress/confirmacao'
+import { ErroFaturaCertificada, opcaoEmissaoInvoiceXpress } from '@/lib/invoicexpress/navegador'
 import { buildAcompteParTauxPrefill, formaterMontantCents } from '@/lib/acompte-par-taux'
 import { buildAcomptePrefill, type AcompteParams } from '@/lib/acompte-prefill'
 import { adresseSiegeProfil, appliquerAdresseSiegeCourante } from '@/lib/btp/adresse-siege-courante'
@@ -249,6 +252,7 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
       if (resultat.erreur === 'prestation_future' || resultat.erreur === 'fin_travaux_future') proposerUnAcompte?.()
       return false
     }
+    if (faturacaoInvoiceXpress(idFicheDocuments(artisan)) && !confirmarEnvioAsFinancas(resultat.payload, isPt)) return false
     emissionEnCours.current = true
     const tid = toast.loading(isPt ? 'A emitir a fatura…' : 'Émission de la facture…')
     try {
@@ -263,8 +267,10 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
         getNumber: () => fetchNextDocNumber('facture', artisan.id, { repliLocal: false, uidSerie: artisan.user_id }),
         sync: synchroniser,
         verifierPlaceAvantNumero: true,
+        // Faturas certifiées (lib/invoicexpress/societes.ts) : émise par InvoiceXpress, jamais numérotée ici.
+        ...opcaoEmissaoInvoiceXpress(faturacaoInvoiceXpress(idFicheDocuments(artisan)), savedDocuments),
       })
-      setSavedDocuments(prev => [...prev, emitted as unknown as DevisDocument])
+      setSavedDocuments(prev => [...prev.filter(d => d.id !== emitted.id), emitted as unknown as DevisDocument])
       const deduits = resultat.acomptesDeduits.length
       const numero = String(emitted.docNumber)
       // En franchise, aucune TVA n'est facturée : le montant n'est pas « hors taxes ».
@@ -280,7 +286,8 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
     } catch (err) {
       console.warn('[DevisFactureEmit] émission échouée', err)
       // Numéro introuvable sur le serveur ou stockage plein : message en français ; le texte portugais reste inchangé.
-      const message = isPt ? null : messageEmissionArretee(err, 'facture', 'emission')
+      // Refus d'InvoiceXpress : son message (série non communiquée, totaux divergents…), en portugais.
+      const message = err instanceof ErroFaturaCertificada ? err.message : isPt ? null : messageEmissionArretee(err, 'facture', 'emission')
       toast.error(message ?? (isPt ? 'Não foi possível emitir a fatura. Tente novamente.' : 'Impossible d\'émettre la facture. Réessayez.'), { id: tid })
       return false
     } finally {
@@ -320,6 +327,10 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
         toast.error(isPt ? 'Este orçamento não tem nenhum montante: adiantamento não emitido.' : 'Ce devis n\'a aucun montant : acompte non émis.', { id: tid })
         return false
       }
+      if (estBtp && faturacaoInvoiceXpress(idFicheDocuments(artisan)) && !confirmarEnvioAsFinancas(prefilled, isPt)) {
+        toast.dismiss(tid)
+        return false
+      }
       const emitted = await emitDocument({
         payload: prefilled,
         artisanId: artisan.id,
@@ -331,8 +342,10 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
           : () => fetchNextDocNumber('acompte', artisan.id, { portugais: fichePortugaise(artisan) }),
         sync: synchroniser,
         ...(estBtp ? { verifierPlaceAvantNumero: true } : {}),
+        // Faturas certifiées (lib/invoicexpress/societes.ts) : émise par InvoiceXpress, jamais numérotée ici.
+        ...opcaoEmissaoInvoiceXpress(estBtp && faturacaoInvoiceXpress(idFicheDocuments(artisan)), savedDocuments),
       })
-      setSavedDocuments(prev => [...prev, emitted as unknown as DevisDocument])
+      setSavedDocuments(prev => [...prev.filter(d => d.id !== emitted.id), emitted as unknown as DevisDocument])
       toast.success(
         isPt && estBtp
           ? `Adiantamento de ${params.percentage}% emitido: ${String(emitted.docNumber)} (orçamento ${parent.docNumber})`
@@ -344,7 +357,8 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
       console.warn('[DevisAcompteEmit] émission échouée', err)
       // BTP en français : numéro introuvable sur le serveur ou stockage plein, dit clairement. Artisan et texte
       // portugais : inchangés.
-      const message = estBtp && !isPt ? messageEmissionArretee(err, 'acompte', 'emission') : null
+      const message = err instanceof ErroFaturaCertificada ? err.message
+        : estBtp && !isPt ? messageEmissionArretee(err, 'acompte', 'emission') : null
       toast.error(message ?? (isPt && estBtp ? 'Não foi possível emitir o adiantamento. Tente novamente.' : 'Impossible d\'émettre l\'acompte. Réessayez.'), { id: tid })
       return false
     } finally {

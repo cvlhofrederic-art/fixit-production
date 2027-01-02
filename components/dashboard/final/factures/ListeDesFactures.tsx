@@ -29,6 +29,8 @@ interface ListeProps {
   selection: Selection<Facture>
   gestes: GestesDeFacture
   lectureSeule: boolean
+  /** Faturas certifiées (InvoiceXpress) : aucun acompte ne se prend sur une facture. */
+  sansAcompte?: boolean
   avoirDe: (numero: string) => { docNumber: string } | undefined
   ouvrir: (facture: FactureSuivie) => void
   vide: string
@@ -49,9 +51,9 @@ export function ListeDesFactures({ factures, filtre, ouvrir, vide, ...suite }: R
   )
 }
 
-type Contexte = Pick<ListeProps, 'indiceDe' | 'selection' | 'gestes' | 'lectureSeule' | 'avoirDe'> & { isPt: boolean; t: (cle: string) => string }
+type Contexte = Pick<ListeProps, 'indiceDe' | 'selection' | 'gestes' | 'lectureSeule' | 'sansAcompte' | 'avoirDe'> & { isPt: boolean; t: (cle: string) => string }
 
-function colonnesDe({ indiceDe, selection, gestes, lectureSeule, avoirDe, isPt, t }: Contexte): readonly Colonne<FactureSuivie>[] {
+function colonnesDe({ indiceDe, selection, gestes, lectureSeule, sansAcompte, avoirDe, isPt, t }: Contexte): readonly Colonne<FactureSuivie>[] {
   return [
     colonneDeChoix(selection, objetDe, isPt),
     {
@@ -93,7 +95,7 @@ function colonnesDe({ indiceDe, selection, gestes, lectureSeule, avoirDe, isPt, 
         const avoir = numero === '' ? undefined : avoirDe(numero)
         return (
           <ActionsDeFacture
-            facture={facture} gestes={gestes} lectureSeule={lectureSeule} isPt={isPt} acomptePossible={accepteUnAcompte(facture)}
+            facture={facture} gestes={gestes} lectureSeule={lectureSeule} isPt={isPt} acomptePossible={!sansAcompte && accepteUnAcompte(facture)}
             avoirExistant={avoir ? numeroDefinitifOuVide(avoir) : null}
           />
         )

@@ -8,8 +8,10 @@
  *  - total « a pagar », sauf sur une nota de crédito, dont les montants sont négatifs ;
  *  - encadré : motif d'une nota de crédito, mention d'IVA, orçamento d'origine, relatório joint ; absent sans contenu ;
  *  - Pagamento | Condições de pagamento à la place de Pagamento | Aceitação, sauf sur une nota de crédito ;
- *  - pied légal collé en bas de la dernière page, sur une colonne étroite : à sa droite, ces faturas portent l'ATCUD et
- *    le QR code. Vitfix Pro n'étant pas certifié par l'AT, rien n'y est imprimé (ptFiscalData est refusé par le V3).
+ *  - pied légal collé en bas de la dernière page, sur une colonne étroite : à sa droite, une fatura certifiée porte
+ *    l'ATCUD et le QR code, et dessous la mention du programme certifié (`certificacaoAt`, données d'InvoiceXpress
+ *    seulement : lib/invoicexpress/societes.ts) ; l'ATCUD est répété au pied des autres pages. Vitfix Pro n'étant pas
+ *    certifié par l'AT, rien d'autre n'y est imprimé (ptFiscalData est refusé par le V3).
  * Une facture ne montre que ce qui est saisi : pas de pointillés à remplir à la main. Ses notes ne sont pas imprimées, comme
  * au modèle par défaut : ce sont celles du devis d'origine ou un texte de Vitfix Pro (échéance de l'acompte, motif de l'avoir).
  */
@@ -58,6 +60,7 @@ import {
   type Paragraphe,
 } from '@/lib/pdf/modele-vitfix-orcamento'
 import { portugaliserEntreeV3, tituloPt } from '@/lib/pdf/textes-pdf-v3-pt'
+import { atcudImpresso, mencaoProgramaCertificado, type DadosCertificacaoPdf } from '@/lib/invoicexpress/societes'
 import { getMentionLegale } from '@/lib/tva-calculator'
 
 type Pdf = import('jspdf').jsPDF
@@ -68,6 +71,8 @@ export { nomFichierMethodSolucoes as nomeFicheiroFaturaVitfix } from '@/lib/pdf/
 
 /** Place laissée à droite du pied légal (ATCUD et QR code d'une fatura certifiée). */
 const LARGEUR_ATCUD = 100
+/** QR code d'une fatura certifiée : 30 × 30 mm, en points. */
+const LADO_QR = (30 * 72) / 25.4
 
 const avertir = creerAvertisseur('Vitfix', 'vitfix-fatura')
 /** Documents de mesure : le document réel signale les mêmes ressources. */
@@ -81,8 +86,13 @@ class FaturaVitfix extends DocumentVitfix {
   private readonly orcamento: string
   /** Document d'origine : parent d'un adiantamento ou d'une nota de crédito, sinon l'orçamento. */
   private readonly referencia: string
+  /** Page qui porte le QR (la dernière) ; 0 tant qu'il n'est pas dessiné. */
+  private paginaQr = 0
 
-  constructor(pdf: Pdf, police: string, e: PdfV3Input, geo: Geometrie, compacto: boolean) {
+  constructor(
+    pdf: Pdf, police: string, e: PdfV3Input, geo: Geometrie, compacto: boolean,
+    private readonly certificacao: DadosCertificacaoPdf | null,
+  ) {
     super(pdf, police, e, geo, compacto, null)
     this.notaDeCredito = e.factureSubType === 'avoir'
     // Un acompte repassé en facture standard dans l'éditeur garde son ancien parent : il n'est lu que là où il compte.
@@ -260,12 +270,43 @@ class FaturaVitfix extends DocumentVitfix {
       ].filter(Boolean).join(' '),
     ]
     const lignes = paragrafos.flatMap((p) => this.composer([{ texte: insecables(p) }], LARGEUR - LARGEUR_ATCUD, 6.9, COR.gris))
-    const hauteur = 1.5 + 8 + lignes.length * 9.5
+    // Fatura certifiée : colonne de droite = ATCUD (11 pt) puis QR ; la mention du programme certifié (12 pt) passe
+    // sous les deux colonnes, elle est plus large que celle du QR.
+    const corps = this.certificacao ? Math.max(lignes.length * 9.5, 11 + LADO_QR) : lignes.length * 9.5
+    const hauteur = 1.5 + 8 + corps + (this.certificacao ? 12 : 0)
     this.placer(14, hauteur)
     if (ancorar) this.y = this.geo.basPage - hauteur
     this.filet(MARGE_GAUCHE, this.y + 0.75, MARGE_GAUCHE + LARGEUR, COR.texte, 1.5)
     this.dessinerLignes(lignes, MARGE_GAUCHE, this.y + 1.5 + 8, 9.5, 6.9)
+    if (this.certificacao) this.blocoCertificacao(this.certificacao, this.y + 1.5 + 8, corps)
     this.y += hauteur
+  }
+
+  /** Sur une fatura certifiée, le programme qui l'émet est celui de la mention sous le QR, pas Vitfix Pro. */
+  protected textoRodape(): string {
+    const texto = super.textoRodape()
+    return this.certificacao ? texto.replace('Documento emitido por processamento informático (Vitfix Pro) · ', '') : texto
+  }
+
+  /** « ATCUD:… » immédiatement au-dessus du QR, puis les 4 caractères de la signature et le programme certifié. */
+  private blocoCertificacao(c: DadosCertificacaoPdf, haut: number, corps: number) {
+    const direita = { align: 'droite' as const, largeurZone: LARGEUR }
+    this.ecrire(atcudImpresso(c.atcud), MARGE_GAUCHE, haut + 7, { taille: 8, gras: true, couleur: COR.texte, ...direita })
+    this.pdf.addImage(c.qrPng, 'PNG', MARGE_GAUCHE + LARGEUR - LADO_QR, haut + 11, LADO_QR, LADO_QR)
+    this.ecrire(mencaoProgramaCertificado(c.hash4), MARGE_GAUCHE, haut + corps + 9, { taille: 6.9, couleur: COR.texte, ...direita })
+    this.paginaQr = this.pdf.getCurrentPageInfo().pageNumber
+  }
+
+  /** L'ATCUD sur toutes les pages (FAQ 4325 de l'AT) ; sur celle du QR, il est au-dessus du QR. */
+  finaliser() {
+    super.finaliser()
+    if (!this.certificacao) return
+    const base = this.geo.basPage + (this.geo.pageH - this.geo.basPage) / 2 + 0.3465 * 6.9
+    for (let p = 1; p <= this.pdf.getNumberOfPages(); p++) {
+      if (p === this.paginaQr) continue
+      this.pdf.setPage(p)
+      this.ecrire(atcudImpresso(this.certificacao.atcud), MARGE_GAUCHE, base, { taille: 6.9, couleur: COR.gris })
+    }
   }
 }
 
@@ -276,6 +317,8 @@ export async function rendreFaturaVitfix(JsPdf: ConstructeurPdf, entree: PdfV3In
     .replace(/^Situação n\.º \d+(?: - |$)/, '')
     .replace(/^NOTA DE CRÉDITO /, 'Nota de crédito ')
   const e = limparTracos({ ...portugaliserEntreeV3(entree), docTitle })
+  // Lue sur l'entrée d'origine : les données d'InvoiceXpress s'impriment telles quelles.
+  const certificacao = entree.certificacaoAt ?? null
   const [octets, fotos] = await Promise.all([
     chargerOctetsPolice(avertir),
     Promise.all((e.selectedPhotos || []).map((p) => chargerImageJpeg(p.url, avertir))),
@@ -283,7 +326,7 @@ export async function rendreFaturaVitfix(JsPdf: ConstructeurPdf, entree: PdfV3In
   /** Hauteur de la facture dessinée d'un seul tenant sur une page de mesure. */
   const medir = (compacto: boolean) => {
     const pdf = new JsPdf({ orientation: 'portrait', unit: 'pt', format: [GEOMETRIE_MESURE.pageL, HAUTEUR_MESURE] })
-    const documento = new FaturaVitfix(pdf, enregistrerPolice(pdf, octets, sansAvertir), e, GEOMETRIE_MESURE, compacto)
+    const documento = new FaturaVitfix(pdf, enregistrerPolice(pdf, octets, sansAvertir), e, GEOMETRIE_MESURE, compacto, certificacao)
     documento.desenhar(fotos, false)
     return documento.hauteurUtilisee()
   }
@@ -291,7 +334,7 @@ export async function rendreFaturaVitfix(JsPdf: ConstructeurPdf, entree: PdfV3In
   const limite = ALTURA_UTIL - 3
   const compacto = medir(false) > limite && medir(true) <= limite
   const pdf = new JsPdf({ orientation: 'portrait', unit: 'pt', format: 'a4' })
-  const documento = new FaturaVitfix(pdf, enregistrerPolice(pdf, octets, avertir), e, GEOMETRIE, compacto)
+  const documento = new FaturaVitfix(pdf, enregistrerPolice(pdf, octets, avertir), e, GEOMETRIE, compacto, certificacao)
   documento.desenhar(fotos, true)
   documento.finaliser()
   return pdf

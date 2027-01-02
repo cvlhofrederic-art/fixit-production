@@ -38,7 +38,8 @@ export function parsePaymentDelayDays(raw: string | null | undefined): number | 
   if (!raw || typeof raw !== 'string') return null
   // Match strict : nombre suivi de « jours » / « jour » / « dias » / « dia » / « j »
   // (mot complet, pas dans « 50/50 »). Insensible à la casse.
-  const m = raw.match(/(\d+)\s*(?:jours?|dias?|\bj\b)/i)
+  // Un seul essai par suite de chiffres, répétitions bornées : la saisie arrive aussi au serveur (échéance InvoiceXpress).
+  const m = raw.match(/(?<!\d)(\d{1,4})\s{0,10}(?:jours?|dias?|\bj\b)/i)
   if (!m) return null
   const n = parseInt(m[1], 10)
   if (!Number.isFinite(n) || n < 1 || n > 365) return null

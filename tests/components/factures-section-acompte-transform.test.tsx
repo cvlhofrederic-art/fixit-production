@@ -44,6 +44,8 @@ vi.mock('@/lib/doc-number', () => ({
 vi.mock('@/lib/document-sync', () => ({ syncDocumentSafe: vi.fn() }))
 
 import FacturesSection from '@/components/dashboard/FacturesSection'
+import { avisoRascunhoPendente } from '@/lib/invoicexpress/societes'
+import { VITFIX_SOCIETE_PROFIL_ID } from '@/lib/pdf/modeles-societes'
 import { supabase } from '@/lib/supabase'
 import { computeDocumentTotalHT } from '@/lib/devis-totals'
 
@@ -200,5 +202,23 @@ describe('FacturesSection — « → Acompte » dans la langue de la société (
       'Adiantamento de 30 % por conta dos trabalhos sujeitos a IVA à taxa de 20 %',
       'Adiantamento de 30 % por conta dos trabalhos sujeitos a IVA à taxa de 10 %',
     ])
+  })
+})
+
+describe('société InvoiceXpress : la fatura porte déjà tout le montant', () => {
+  beforeEach(() => { localStorage.clear() })
+  afterEach(() => { cleanup() })
+
+  it('aucun « → Acompte » sur une facture émise', async () => {
+    render(<FacturesSection {...baseProps(vi.fn())} artisan={{ ...ARTISAN, id: VITFIX_SOCIETE_PROFIL_ID }} />)
+    await waitFor(() => expect(screen.getByText('FACT-2026-009')).toBeInTheDocument())
+    expect(screen.queryByTitle('proDash.factures.toAcompteTitle')).toBeNull()
+  })
+
+  it('la fenêtre de suppression prévient pour un brouillon à l’émission non confirmée', async () => {
+    const { default: Dialogue } = await vi.importActual<typeof import('@/components/ConfirmDraftDeleteDialog')>('@/components/ConfirmDraftDeleteDialog')
+    render(<Dialogue open docType="facture" label="ce brouillon" aviso={avisoRascunhoPendente({ emissaoInvoiceXpressPendente: 'o' }, true)} onConfirm={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('pode ser emitida duas vezes')
+    expect(avisoRascunhoPendente({ docNumber: '' }, true)).toBeUndefined()
   })
 })

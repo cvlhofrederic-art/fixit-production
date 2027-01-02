@@ -20,6 +20,7 @@ vi.mock('sonner', async () => (await import('../helpers/mocks-formulaires-devis'
 
 import { toast } from 'sonner'
 import { facturationDuPainel, type FacturePainel } from '@/lib/btp/painel'
+import { VITFIX_SOCIETE_PROFIL_ID } from '@/lib/pdf/modeles-societes'
 import { euros } from '@/components/dashboard/final/commun/formats'
 import { bulles, ferme, indicateurs, lignesDuTableau, paroles, poserLesMiniGraphiques, propre } from '../helpers/ecran-final'
 import {
@@ -627,5 +628,23 @@ describe('droits, lecture et documents abîmés', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     act(() => montrer(DOCUMENTS.filter((doc) => doc !== ACOMPTE)))
     expect(boite()).toBeNull()
+  })
+})
+
+describe('société InvoiceXpress (faturas certifiées)', () => {
+  const fiche = { ...SOCIETE, id: VITFIX_SOCIETE_PROFIL_ID }
+
+  it('aucun « Acompte » sur une facture : elle porte déjà tout le montant', () => {
+    ouvrir()
+    expect(ligneDe('FACT-2026-001').queryByTitle('Acompte')).toBeInTheDocument()
+    cleanup()
+    ouvrir({ fiche })
+    expect(ligneDe('FACT-2026-001').queryByTitle('Acompte')).toBeNull()
+  })
+
+  it('supprimer un brouillon à l’émission non confirmée : l’avertissement', () => {
+    ouvrir({ fiche, documents: [{ ...BROUILLON, emissaoInvoiceXpressPendente: 'origine' }] })
+    cliquer('Client Brouillon', 'Supprimer')
+    expect(fenetre().getByRole('alert')).toHaveTextContent('peut être émise deux fois')
   })
 })

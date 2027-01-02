@@ -40,6 +40,7 @@ function TypeDeClient() {
 function NomDuParticulier() {
   const { ed } = useCadre()
   const { isPt } = useTextes()
+  const { nifFacultatif, clientSiret, setClientSiret } = ed
   const { clientFirstName: prenom, clientLastName: famille, clientName, setClientFirstName, setClientLastName, setClientName } = ed
   const nom = prenom || famille ? famille : clientName
   const changer = (nouveauPrenom: string, nouveauNom: string) => {
@@ -51,6 +52,12 @@ function NomDuParticulier() {
     <>
       <ChampTexte libelle={isPt ? 'Apelido' : 'Nom'} requis icone={User} couleur="v" valeur={nom} changer={(valeur) => changer(prenom, valeur)} />
       <ChampTexte libelle={isPt ? 'Nome próprio' : 'Prénom'} requis icone={User} couleur="v" valeur={prenom} changer={(valeur) => changer(valeur, nom)} />
+      {nifFacultatif && (
+        <ChampTexte
+          libelle={isPt ? 'NIF (opcional)' : 'NIF (facultatif)'} icone={Contact} couleur="m" exemple={isPt ? '9 dígitos' : '9 chiffres'} saisie={{ inputMode: 'numeric' }}
+          valeur={clientSiret} changer={setClientSiret}
+        />
+      )}
     </>
   )
 }

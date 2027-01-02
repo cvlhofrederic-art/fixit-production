@@ -87,9 +87,15 @@ export function effacerJetonsConstatQr(texte: string): string {
   return texte.replace(MOTIF_JETON_CONSTAT, '$1[jeton]')
 }
 
-/** Serveur : jeton un clic, jeton du constat et secrets des autres adresses du site. */
+/**
+ * Clé d'API passée en paramètre d'adresse (`api_key=…`, seule forme acceptée par InvoiceXpress, lib/invoicexpress/api.ts) :
+ * une requête sortante du serveur peut finir dans un fil d'Ariane ou un span Sentry avec son adresse complète.
+ */
+const MOTIF_CLE_API = /(\bapi_key=)[^&#\s"'<>]+/gi
+
+/** Serveur : jeton un clic, jeton du constat, clés d'API et secrets des autres adresses du site. */
 const effacerJetonsServeurQr = (texte: string): string =>
-  effacerSecretsAdresse(effacerJetonsConstatQr(effacerJetonsUnClicQr(texte)))
+  effacerSecretsAdresse(effacerJetonsConstatQr(effacerJetonsUnClicQr(texte))).replace(MOTIF_CLE_API, '$1[cle]')
 
 /** Navigateur : tout jeton de lien de diffusion (fragment compris), jeton du constat et secrets des autres adresses. */
 const effacerJetonsNavigateurQr = (texte: string): string =>
