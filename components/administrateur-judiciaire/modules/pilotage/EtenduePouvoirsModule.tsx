@@ -24,24 +24,26 @@ export function EtenduePouvoirsModule() {
   // Régime non reconnu par regimeDepuisFondement (fondement vide, mandat ad hoc, dont celui des art. 29-1 A à 29-1 C,
   // administrateur ad hoc de l'art. 49) : la fiche de régime (« 29-1 » n'importe où → art. 29-1, sinon art. 46) ne
   // s'applique pas ; panneau sur le fondement saisi, sans liste de pouvoirs cochés (réponses du référent métier du
-  // 18/12/2026, #1021 · c3 A)
-  const regime =
-    regimeDepuisFondement(copro.fondement) === null
-      ? {
-          label: (copro.fondement || '').trim() || 'Fondement à compléter',
-          basis: 'à compléter selon le fondement du mandat',
-          mission: "Mission et pouvoirs : ceux que fixe l'ordonnance de désignation.",
-          pouvoirs: [] as string[],
-          duree: "fixée par l'ordonnance",
-        }
-      : ficheRegimeCopro(copro)
+  // 18/12/2026, #1021 · c3 A) ; le chapeau et le vérificateur ne supposent pas non plus un administrateur provisoire ou
+  // un syndic (réponse du 28/12/2026, #1089 · 7 A)
+  const nonReconnu = regimeDepuisFondement(copro.fondement) === null
+  const regime = nonReconnu
+    ? {
+        label: (copro.fondement || '').trim() || 'Fondement à compléter',
+        basis: 'à compléter selon le fondement du mandat',
+        mission: "Mission et pouvoirs : ceux que fixe l'ordonnance de désignation.",
+        pouvoirs: [] as string[],
+        duree: "fixée par l'ordonnance",
+      }
+    : ficheRegimeCopro(copro)
   const decision = MATRICE_POUVOIRS.find((candidate) => candidate.q === question) || MATRICE_POUVOIRS[0]
+  const reponse = (nonReconnu && decision.mandatNonReconnu) || decision
   return (
     <>
       <PageHead
         eyebrow="Pilotage judiciaire"
         title="Étendue des pouvoirs"
-        lede="L'administrateur n'exerce que les pouvoirs conférés par l'ordonnance. Ce garde-fou évite l'excès de pouvoir (ultra vires) et sécurise chaque décision."
+        lede={`${nonReconnu ? 'Le mandataire de justice' : "L'administrateur"} n'exerce que les pouvoirs conférés par l'ordonnance. Ce garde-fou évite l'excès de pouvoir (ultra vires) et sécurise chaque décision.`}
         actions={<SelecteurCopropriete value={code} onChange={choisirCopro} />}
       />
       <div
@@ -147,8 +149,8 @@ export function EtenduePouvoirsModule() {
                 marginBottom: 10,
               }}
             >
-              <Pill kind={decision.pill} noDot>
-                {decision.verdict}
+              <Pill kind={reponse.pill} noDot>
+                {reponse.verdict}
               </Pill>
               <span
                 style={{
@@ -167,7 +169,7 @@ export function EtenduePouvoirsModule() {
                 lineHeight: 1.55,
               }}
             >
-              {decision.why}
+              {reponse.why}
             </p>
           </div>
         </Panel>

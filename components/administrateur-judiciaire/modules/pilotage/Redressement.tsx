@@ -112,7 +112,7 @@ export function RedressementModule() {
                 kind: 'doc',
                 icon: 'coin',
                 title: "Plan d'apurement",
-                eyebrow: 'Syndic judiciaire · Cabinet Delaunay',
+                eyebrow: 'Administrateur provisoire · Cabinet Delaunay',
                 docTitle: "Plan d'apurement de la dette",
                 meta: `${copro.nom} · dette ${formatEuros(copro.impayes)}`,
                 lines: [
