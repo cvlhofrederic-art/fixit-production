@@ -217,7 +217,7 @@ describe('Léa', () => {
     expect(premier).toEqual({
       message: 'Première question', locale: 'fr', conversationHistory: [],
       financialContext: {
-        country: 'FR', locale: 'fr', legalForm: 'SARL', orgRole: role, annualCA: 3000, annualCAHT: 2500, completedCount: 2, tvaCollectee: 500, avgMonthlyCA: 600,
+        country: 'FR', locale: 'fr', legalForm: 'SARL', orgRole: role, annualCA: 3000, annualCAHT: 2500, completedCount: 2, tvaCollectee: 500, factureLaTva: true, avgMonthlyCA: 600,
         totalExpenses: 150, expenseCategories: { materiel: 100, transport: 50, autre: 33.33 }, quarterData: [0, 2500, 0, 0],
         allBookings: [
           { ...RDV[0], price_ht: 2000, clientName: 'Alpha Essai', serviceName: 'Pose' },
