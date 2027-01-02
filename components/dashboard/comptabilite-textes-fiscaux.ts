@@ -2,6 +2,7 @@
 // des échéances et du portail ; la langue de l'écran, des mots. Une société BTP a le pays de sa fiche ; l'artisan, celui de
 // sa langue : il ne lit que les colonnes « France en français » et « Portugal en portugais ».
 
+import { CALENDRIER_SOCIETE_FR_EN_PORTUGAIS, calendrierFiscalFr, libelleTauxIs, prochaineCa3 } from '@/lib/fiscalite-fr'
 import { CALENDRIER_SOCIETE_PT_EN_FRANCAIS, calendrierFiscalPt, libelleTauxIrc, prochaineDeclarationIvaPt, tauxIrc, type EcheanceFiscale } from '@/lib/fiscalite-pt'
 import type { Country } from '@/lib/config/companyTypes'
 
@@ -118,44 +119,25 @@ export interface TextesSociete {
   valeurTaux: string
 }
 
-/** Échéance de chaque trimestre, à la fin du mois qui le suit : en janvier, c'est encore le 31 janvier. */
-const PROCHAINE_ECHEANCE_FR: Readonly<Record<Langue, readonly string[]>> = {
-  fr: ['31 Jan', '30 Avril', '31 Juillet', '31 Oct'],
-  pt: ['31 jan', '30 abril', '31 julho', '31 out'],
-}
-
-const CALENDRIER_FR: Readonly<Record<Langue, readonly EcheanceFiscale[]>> = {
-  fr: [
-    { titre: 'CA3 — Déclaration TVA', detail: 'Mensuelle', date: '15 mai' },
-    { titre: 'Acompte IS — 1er versement', detail: '15% du bénéfice N-1', date: '15 mars' },
-    { titre: 'Liasse fiscale', detail: 'Dépôt 2065', date: '30 avr. ⚠️' },
-    { titre: 'Déclaration TVA + acompte IS', detail: '2e versement', date: '31 juil.' },
-  ],
-  pt: [
-    { titre: 'CA3: declaração de IVA francesa', detail: 'Mensal', date: '15 mai' },
-    { titre: 'IS: 1.º pagamento por conta', detail: '15% do lucro do ano anterior', date: '15 mar' },
-    { titre: 'Liasse fiscale (declaração anual de resultados)', detail: 'Entrega do modelo 2065', date: '30 abr ⚠️' },
-    { titre: 'Declaração de IVA + pagamento por conta do IS', detail: '2.º pagamento', date: '31 jul' },
-  ],
-}
-
-export function textesSociete(pays: Country, isPt: boolean, annee: number, aujourdhui: Date): TextesSociete {
+/** `resultat` : celui de l'année, pour écrire les taux de l'IS qui s'y appliquent. */
+export function textesSociete(pays: Country, isPt: boolean, annee: number, aujourdhui: Date, resultat = 0): TextesSociete {
   if (pays === 'FR') {
-    const prochaineDeclaration = PROCHAINE_ECHEANCE_FR[isPt ? 'pt' : 'fr'][Math.ceil(aujourdhui.getMonth() / 3) % 4]
+    const { date: prochaineDeclaration, detail: declaration } = prochaineCa3(aujourdhui, isPt)
+    const valeurTaux = libelleTauxIs(resultat)
     return isPt ? {
       assujetti: '📋 Sujeito a TVA (régime réel, França)',
       statut: 'Empresa de construção (régime réel, França)',
       message: 'Como sociedade no regime real francês, liquida a TVA a 20% em todas as suas faturas. A isenção de base (franchise en base, art. 293 B do CGI) não se aplica à sua sociedade.',
       taux: 'IS 15% até 42 500 € · 25% acima', estime: 'IS estimado', surResultat: 'IS estimado sobre o resultado', prochaineDeclaration,
-      declaration: 'Declaração de TVA + pagamento por conta do IS', calendrier: CALENDRIER_FR.pt,
-      titreImpot: `IS (imposto francês sobre as sociedades) estimado ${annee}`, tauxApplicable: 'Taxa de IS aplicável', valeurTaux: '15%',
+      declaration, calendrier: CALENDRIER_SOCIETE_FR_EN_PORTUGAIS,
+      titreImpot: `IS (imposto francês sobre as sociedades) estimado ${annee}`, tauxApplicable: 'Taxa de IS aplicável', valeurTaux,
     } : {
       assujetti: '📋 Assujetti à la TVA (régime réel)',
       statut: 'Société BTP (Régime réel)',
       message: 'En tant que société au régime réel, vous collectez la TVA à 20 % sur toutes vos factures. La franchise en base (art. 293B CGI) ne s\'applique pas aux sociétés.',
       taux: 'IS 15% ≤42 500€ · 25% au-delà', estime: 'IS estimé', surResultat: 'IS estimé sur résultat', prochaineDeclaration,
-      declaration: 'Déclaration TVA + acompte IS', calendrier: CALENDRIER_FR.fr,
-      titreImpot: `IS — Impôt sur les sociétés estimé ${annee}`, tauxApplicable: 'Taux IS applicable', valeurTaux: '15%',
+      declaration, calendrier: calendrierFiscalFr(true),
+      titreImpot: `IS — Impôt sur les sociétés estimé ${annee}`, tauxApplicable: 'Taux IS applicable', valeurTaux,
     }
   }
   const { reduit, general } = tauxIrc(annee)

@@ -8,6 +8,7 @@ import { contexteDeLea } from '@/components/dashboard/final/contabilidade/useLea
 import { CATEGORIES_DE_DEPENSE } from '@/components/dashboard/comptabilite-textes-fiscaux'
 import { baremeDeLImpot, impotDeLaSociete } from '@/hooks/dashboard/useComptabilite'
 import { cleDate } from '@/lib/agenda/dates'
+import { prochaineCa3 } from '@/lib/fiscalite-fr'
 import type { Artisan } from '@/lib/types'
 
 const jours = (pays: 'FR' | 'PT', aujourdhui: Date) => prochainesEcheances(pays, aujourdhui).map(({ date }) => cleDate(date))
@@ -17,8 +18,33 @@ describe('échéances', () => {
     expect(jours('PT', new Date(2030, 6, 1))).toEqual(['2030-07-31', '2030-08-20', '2030-09-30', '2030-11-20', '2030-12-15', '2031-02-20', '2031-05-20', '2031-05-31'])
     expect(prochainesEcheances('PT', new Date(2030, 6, 1))[1].titre).toEqual({ pt: 'Declaração periódica de IVA · 2.º trimestre', fr: 'Déclaration périodique de TVA · 2e trimestre' })
   })
-  it('en France : celles de l’autre écran Comptabilité', () => {
-    expect(jours('FR', new Date(2030, 3, 30))).toEqual(['2030-04-30', '2030-04-30', '2030-05-15', '2030-07-31', '2030-10-31', '2031-01-31', '2031-03-15'])
+  it('en France : la TVA du mois et des trimestres, quatre acomptes d’impôt, la liasse', () => {
+    expect(prochainesEcheances('FR', new Date(2030, 1, 10)).map(({ date, titre, tva }) => [cleDate(date), titre.fr, tva])).toEqual([
+      ['2030-02-15', "Déclaration mensuelle de TVA (CA3), du 15 au 24 selon l'entreprise", true], ['2030-03-15', "1er acompte d'IS", undefined],
+      ['2030-04-15', "Déclaration de TVA (CA3), du 15 au 24 selon l'entreprise", true], ['2030-05-18', "Liasse fiscale (formulaire 2065), du 18 au 20 mai selon l'année", undefined],
+      ['2030-06-15', "2e acompte d'IS", undefined], ['2030-07-15', "Déclaration de TVA (CA3), du 15 au 24 selon l'entreprise", true],
+      ['2030-09-15', "3e acompte d'IS", undefined], ['2030-10-15', "Déclaration de TVA (CA3), du 15 au 24 selon l'entreprise", true],
+      ['2030-12-15', "4e acompte d'IS", undefined], ['2031-01-15', "Déclaration de TVA (CA3), du 15 au 24 selon l'entreprise", true],
+    ])
+    // Janvier, avril, juillet et octobre servent aux deux rythmes : la TVA n'y est écrite qu'une fois.
+    expect(prochainesEcheances('FR', new Date(2030, 3, 1))).toHaveLength(9)
+  })
+  // Le jour dépend de l'entreprise, ou de l'année : le premier possible, pour que personne ne soit en retard, puis le dernier.
+  it.each([
+    ['15 janvier', new Date(2030, 0, 15), 'TVA', '2030-01-15'], ['16 janvier', new Date(2030, 0, 16), 'TVA', '2030-01-24'],
+    ['24 janvier', new Date(2030, 0, 24), 'TVA', '2030-01-24'], ['25 janvier', new Date(2030, 0, 25), 'TVA', '2030-02-15'],
+    ['25 décembre', new Date(2030, 11, 25), 'TVA', '2031-01-15'],
+    ['18 mai', new Date(2030, 4, 18), 'Liasse', '2030-05-18'], ['19 mai', new Date(2030, 4, 19), 'Liasse', '2030-05-20'], ['21 mai', new Date(2030, 4, 21), 'Liasse', '2031-05-18'],
+  ])('en France, le %s : la date donnée', (_leJour, aujourdhui, mot, attendue) => {
+    expect(cleDate(prochainesEcheances('FR', aujourdhui).find(({ titre }) => titre.fr.includes(mot))!.date)).toBe(attendue)
+  })
+  it('en France : la même prochaine TVA que l’autre écran Comptabilité, chaque jour de l’année', () => {
+    for (let jour = 1; jour <= 365; jour += 1) {
+      const aujourdhui = new Date(2030, 0, jour)
+      const { date } = prochainesEcheances('FR', aujourdhui).find(({ tva }) => tva)!
+      expect(date >= aujourdhui, cleDate(aujourdhui)).toBe(true)
+      expect(prochaineCa3(aujourdhui).date, cleDate(aujourdhui)).toBe(`15-24 ${date.toLocaleDateString('fr-FR', { month: 'short' })}`)
+    }
   })
   it('celle du jour même est encore à faire ; le lendemain, elle passe à l’année suivante', () => {
     expect(jours('PT', new Date(2030, 11, 15))[0]).toBe('2030-12-15')
