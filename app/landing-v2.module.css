@@ -763,7 +763,7 @@
     .heroCard { max-width: 460px; }
     .servicesGrid { grid-template-columns: repeat(2, 1fr); }
     .howGrid { grid-template-columns: 1fr; max-width: 480px; margin-left: auto; margin-right: auto; }
-    .espaceProInner { grid-template-columns: 1fr; gap: 2.5rem; }
+    .espaceProInner { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
     .pricingGrid { grid-template-columns: minmax(0, 1fr); max-width: 400px; margin-left: auto; margin-right: auto; }
     .footerGrid { grid-template-columns: repeat(2, 1fr); }
 }
@@ -776,4 +776,13 @@
 @media (max-width: 480px) {
     .heroButtons { flex-direction: column; }
     .ctaButtons { flex-direction: column; align-items: center; }
+}
+/* Petits écrans : un mot long (« Déménagement ») ou les trois chiffres de l'exemple poussaient les cartes hors de l'écran. */
+@media (max-width: 374px) {
+    .serviceCard { padding: 2rem 0.5rem; }
+    .artisanCard { padding: 1rem; }
+    .artisanStat { padding: 0.9rem 0.25rem; }
+}
+@media (max-width: 351px) {
+    .servicesGrid { grid-template-columns: 1fr; }
 }

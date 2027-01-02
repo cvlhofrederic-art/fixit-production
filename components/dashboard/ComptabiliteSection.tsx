@@ -10,6 +10,7 @@ import { assainirHtml } from '@/lib/security/assainir-html'
 // DeclarationSocialeSection removed — IS estimation is now inline in Declaration tab
 import { getTvaStatus, type TvaCountry, type TvaStatusResult } from '@/lib/tva-thresholds'
 import { lireDateLocale } from '@/lib/agenda/dates'
+import { calendrierFiscalFr } from '@/lib/fiscalite-fr'
 import { calendrierFiscalPt, prochaineDeclarationIvaPt } from '@/lib/fiscalite-pt'
 import type { Country } from '@/lib/config/companyTypes'
 import { CATEGORIES_DE_DEPENSE, nomDeCategorie, QUESTIONS_AUTRE_LANGUE, TEXTES_DECLARATION, textesSociete, TVA_DE_L_ARTISAN } from './comptabilite-textes-fiscaux'
@@ -66,13 +67,15 @@ const assujettiALaTva = (titre: string, message: string, pays: TvaCountry, caHT:
 
 /* ══════════ AGENT COMPTABLE LÉA ══════════ */
 
-function AgentComptable({ bookings, factures, artisan, services, expenses, annualHT, annualCA, totalExpenses, horsTva, quarterData, currentMonth, currentYear, formatEur, orgRole, paysFiscal }: {
+function AgentComptable({ bookings, factures, artisan, services, expenses, annualHT, annualCA, totalExpenses, horsTva, factureLaTva, quarterData, currentMonth, currentYear, formatEur, orgRole, paysFiscal }: {
   bookings: import('@/lib/types').Booking[]
   /** Factures émises, si l'écran compte sur elles ; absentes, il compte sur les rendez-vous. */
   factures?: readonly VenteComptable[]
   artisan: import('@/lib/types').Artisan; services: import('@/lib/types').Service[]; expenses: Expense[]; annualHT: number; annualCA: number; totalExpenses: number; quarterData: number[]; currentMonth: number; currentYear: number; formatEur: (v: number) => string; orgRole?: string
   /** La TVA récupérée est retirée des dépenses de l'année. */
   horsTva: boolean
+  /** La TVA est facturée aujourd'hui. */
+  factureLaTva: boolean
   /** Pays dont Léa applique les règles : celui de la société, ou de la langue de l'écran pour l'artisan. */
   paysFiscal: Country
 }) {
@@ -81,7 +84,7 @@ function AgentComptable({ bookings, factures, artisan, services, expenses, annua
   const tv = useThemeVars(true)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const financialContext = useContexteFinancier({ bookings, factures, artisan, services, expenses, annualHT, annualCA, totalExpenses, quarterData, currentMonth, currentYear, orgRole, paysFiscal, locale })
+  const financialContext = useContexteFinancier({ bookings, factures, artisan, services, expenses, annualHT, annualCA, totalExpenses, factureLaTva, quarterData, currentMonth, currentYear, orgRole, paysFiscal, locale })
   const { messages, inputValue, setInputValue, isLoading, chatStarted, sendMessage, viderLaConversation } = useAgentComptable({ financialContext, locale, apresReponse: () => inputRef.current?.focus() })
   useQuestionsExternes(sendMessage)
 
@@ -389,7 +392,7 @@ export default function ComptabiliteSection({ services, navigateTo, ...entree }:
     tvaAutoActivate, tvaTogglingLoading, toggleTvaAutoActivate,
     revenusSearch, setRevenusSearch, revenusFilter, setRevenusFilter, filteredRevenus,
     depensesSearch, setDepensesSearch, depensesFilter, setDepensesFilter, searchedExpenses,
-    annualHTDeLAnnee, annualCA, depensesDeLAnnee, horsTvaCetteAnnee, depensesPourLea, trimestresDeLAnnee, tvaFacturee, tvaFactureeSurLaPeriode,
+    annualHTDeLAnnee, annualCA, depensesDeLAnnee, horsTvaCetteAnnee, depensesPourLea, trimestresDeLAnnee, tvaFacturee, tvaFactureeSurLaPeriode, tvaFactureeAujourdhui,
   } = useComptabilite({ ...entree, isPt })
   const textesPays = TEXTES_DECLARATION[paysFiscal][isPt ? 'pt' : 'fr']
 
@@ -417,8 +420,8 @@ export default function ComptabiliteSection({ services, navigateTo, ...entree }:
   const seuilMicroFR = 188700 // Seuil BTP (activités mixtes vente + prestation)
   const isAutoEntrepreneur = !isEntreprise && (isPt ? annualHT < 200000 : annualHT < seuilMicroFR)
 
-  const textesFiscaux = textesSociete(paysFiscal, isPt, selectedYear, new Date())
-  const calendrierArtisan = isPt ? calendrierFiscalPt(false) : null
+  const textesFiscaux = textesSociete(paysFiscal, isPt, selectedYear, new Date(), resultatFiscal)
+  const calendrierArtisan = isPt ? calendrierFiscalPt(false) : calendrierFiscalFr(false, tvaFacturee)
   const calendrierFiscal = isEntreprise ? textesFiscaux.calendrier : calendrierArtisan
 
   const formatEur = (v: number) => new Intl.NumberFormat(dateFmtLocale, { style: 'currency', currency: 'EUR' }).format(v)
@@ -1053,18 +1056,13 @@ export default function ComptabiliteSection({ services, navigateTo, ...entree }:
             <div className="v5-card">
               <div className="v5-st">{isPt ? `Calend\u00e1rio fiscal ${selectedYear}` : `Calendrier fiscal ${selectedYear}`}</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '.5rem' }}>
-                {(calendrierFiscal ? calendrierFiscal.map((echeance, i) => ({
+                {calendrierFiscal.map((echeance, i) => ({
                   title: echeance.titre,
                   sub: echeance.detail,
                   badge: echeance.date,
                   badgeClass: ['badge-yellow', 'badge-blue', 'badge-orange', 'badge-gray'][i] ?? 'badge-gray',
                   highlight: i === 0,
-                })) : [
-                  { title: 'Déclaration URSSAF', sub: 'Trimestrielle', badge: '15 mai', badgeClass: 'badge-yellow', highlight: true },
-                  { title: 'CFE — Cotisation fonci\u00e8re', sub: 'Avis d\'imposition', badge: '15 mars', badgeClass: 'badge-blue', highlight: false },
-                  { title: 'Déclaration revenus', sub: 'Mod\u00e8le 2042-C-PRO', badge: `30 avr. \u26A0\uFE0F`, badgeClass: 'badge-orange', highlight: false },
-                  { title: 'Déclaration TVA + acompte IS', sub: '2e versement', badge: '31 juil.', badgeClass: 'badge-gray', highlight: false },
-                ]).map((item, i) => (
+                })).map((item, i) => (
                   <div key={i} style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                     padding: '.5rem .65rem', borderRadius: 4,
@@ -1212,6 +1210,7 @@ export default function ComptabiliteSection({ services, navigateTo, ...entree }:
               annualCA={annualCA}
               totalExpenses={depensesDeLAnnee}
               horsTva={horsTvaCetteAnnee}
+              factureLaTva={tvaFactureeAujourdhui}
               quarterData={trimestresDeLAnnee}
               currentMonth={currentMonth}
               currentYear={currentYear}

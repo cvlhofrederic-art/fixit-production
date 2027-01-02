@@ -97,6 +97,13 @@ describe('isencaoIvaPt (Léa) : mêmes paliers que la Contabilidade', () => {
 
   it('textes en PT-PT : pas de tiret long ni d’espace avant « : »', () => {
     for (const ca of [10_000, 16_000, 20_000]) expect(texto(ca)).not.toMatch(/[—–]|\S :/)
+    expect(isencaoIvaPt(10_000, true).texto).not.toMatch(/[—–]|\S :/)
+  })
+
+  it('ses factures portent déjà l’IVA : pas isento, déclarations dues, quel que soit le chiffre d’affaires', () => {
+    for (const ca of [0, 12_000, 16_000, 60_000]) {
+      expect(isencaoIvaPt(ca, true)).toEqual({ texto: '❌ Não: fatura no regime normal de IVA, com declaração periódica', declararIva: true })
+    }
   })
 })
 

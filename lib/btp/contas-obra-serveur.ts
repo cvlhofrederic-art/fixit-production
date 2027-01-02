@@ -35,7 +35,7 @@ export function lectureDesContas(user: User, perimetre: PerimetreBtp): LectureDe
  * Portugal : réglage du module Contabilidade, settings_btp.regime_tva). Réglages illisibles : non (prudence, la valeur
  * payée compte en entier) ; jamais enregistrés : oui, le régime normal.
  */
-async function recupereIva(admin: SupabaseClient, societeId: string): Promise<boolean> {
+export async function recupereIva(admin: SupabaseClient, societeId: string): Promise<boolean> {
   const { data, error } = await admin.from('settings_btp').select('regime_tva').eq('owner_id', societeId).maybeSingle()
   if (error) {
     logger.warn('[btp] contas des obras : réglages de la société illisibles, IVA comptée en entier', { code: error.code })
