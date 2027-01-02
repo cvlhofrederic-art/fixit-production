@@ -191,7 +191,7 @@ export function lienCourrielRapport(r: RapportIntervention, { isPt, isBtp, relat
   let designacao = 'relatório de intervenção'
   if (isBtp) designacao = relatorioTecnico ? 'relatório técnico' : 'relatório de obra'
   const date = r.interventionDate ? new Date(`${r.interventionDate}T12:00:00`).toLocaleDateString(dateFmtLocale) : ''
-  const emetteur = r.artisanName || 'Fixit'
+  const emetteur = r.artisanName || 'Vitfix'
   const signature = [r.artisanName || '', ...(r.artisanPhone ? [r.artisanPhone] : [])].join('\n')
   const [sujet, corps] = isPt
     ? [

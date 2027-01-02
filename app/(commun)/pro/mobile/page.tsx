@@ -1504,7 +1504,7 @@ export default function MobileDashboard() {
   if (loading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[#FFC107]">
-        <div className="text-4xl font-black text-gray-900 mb-6">FIXIT</div>
+        <div className="text-4xl font-black text-gray-900 mb-6">VITFIX</div>
         <div className="animate-spin w-10 h-10 border-4 border-gray-900 border-t-transparent rounded-full" />
         <p className="text-gray-900 font-medium mt-4 text-sm">{t('mob.loading')}</p>
       </div>

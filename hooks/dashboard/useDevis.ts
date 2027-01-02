@@ -396,7 +396,7 @@ export function useDevis({ artisan, savedDocuments, setSavedDocuments, ouvrirEdi
   const ouvrirEmail = (doc: DevisDocument) => {
     // E-mail au client d'une société BTP : dans la langue de ses documents, comme le devis joint. Artisan : inchangé.
     const tm: (cle: string) => string = estBtp && langueDocuments !== locale ? traducteurPour(langueDocuments) : t
-    const subject = encodeURIComponent(`${tm('proDash.devis.title')} ${doc.docNumber} — ${artisan?.company_name || 'Fixit'}`)
+    const subject = encodeURIComponent(`${tm('proDash.devis.title')} ${doc.docNumber} — ${artisan?.company_name || 'Vitfix'}`)
     const totalHTMail = computeDevisTotalHT(doc)
     const body = encodeURIComponent(`${tm('proDash.devis.emailSalutation')} ${doc.clientName || ''},\n\n${tm('proDash.devis.emailCorps')} ${doc.docNumber} ${tm('proDash.devis.emailMontant')} ${totalHTMail.toFixed(2)} € ${tm('proDash.devis.montantHT')}.\n\n${tm('proDash.devis.emailCordialement')},\n${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`)
     window.open(`mailto:${encodeURIComponent(doc.clientEmail ?? '')}?subject=${subject}&body=${body}`)

@@ -33,7 +33,7 @@ describe('courriel d’un rapport', () => {
 
   it('sans nom, téléphone ni date : le courriel se prépare quand même', () => {
     const { sujet, corps } = lire({ clientName: '', interventionDate: '' }, { isPt: false, isBtp: false, dateFmtLocale: 'fr-FR' })
-    expect(sujet).toBe('Rapport RAP-2026-001 — Fixit')
+    expect(sujet).toBe('Rapport RAP-2026-001 — Vitfix')
     expect(corps).toBe("Bonjour ,\n\nVeuillez trouver ci-joint le rapport d'intervention RAP-2026-001 du .\n\nCordialement,\n")
   })
 })

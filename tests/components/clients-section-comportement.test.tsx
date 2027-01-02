@@ -219,7 +219,7 @@ describe('base clients : liste et fiche dépliée', () => {
   ])('%s, client qui a un compte : rendez-vous du plus récent au plus ancien, ni « Modifier » ni « Supprimer »', async (role) => {
     await ouvrir(role, { comptes: [COMPTE] })
     fireEvent.click(screen.getByText('Ana Exemple'))
-    expect(screen.getByText('Compte Fixit')).toBeInTheDocument()
+    expect(screen.getByText('Compte Vitfix')).toBeInTheDocument()
     expect(screen.getAllByText(/^(Toiture|Intervention|Peinture|Façade)$/).map((e) => e.textContent)).toEqual(['Toiture', 'Intervention', 'Peinture', 'Façade'])
     expect(screen.queryByRole('button', { name: /Modifier|Suppr/ })).toBeNull()
     cliquer('RDV')

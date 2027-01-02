@@ -20,6 +20,7 @@ import Hub from '@/app/fr/pres-de-chez-moi/[slug]/page'
 import Service from '@/app/fr/services/[slug]/page'
 import Urgence from '@/app/fr/urgence/[slug]/page'
 import Ville from '@/app/fr/ville/[slug]/page'
+import { LOGO_URL } from '@/lib/constants'
 import { FR_CITIES, type FrCityData } from '@/lib/data/fr-seo-pages-data'
 import { faits, quartiers } from '@/data/seo/faits-villes-fr-sources.json'
 
@@ -74,10 +75,11 @@ it.each([
   ['/fr/services/', Service, 'plombier-bandol'],
   ['/fr/urgence/', Urgence, 'plombier-urgence-bandol'],
   ['/fr/ville/', Ville, 'bandol'],
-])('%s : le JSON-LD ne place pas une ville du Var dans les Bouches-du-Rhône', async (_adresse, Page, slug) => {
+])('%s : le JSON-LD ne place pas une ville du Var dans les Bouches-du-Rhône et ne déclare que LOGO_URL comme logo', async (_adresse, Page, slug) => {
   const html = renderToStaticMarkup(await Page({ params: Promise.resolve({ slug }) }))
-  const graphe = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}')['@graph'] as { address?: object }[]
+  const graphe = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}')['@graph'] as { address?: object; logo?: string }[]
   expect(graphe.find((n) => n.address)?.address).toMatchObject({ addressLocality: 'Bandol', addressRegion: "Provence-Alpes-Côte d'Azur" })
+  expect(graphe.flatMap((n) => n.logo ?? []).filter((logo) => logo !== LOGO_URL)).toEqual([])
 })
 
 describe('quartiers', () => {

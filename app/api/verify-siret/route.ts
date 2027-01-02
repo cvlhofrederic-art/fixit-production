@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         response = await fetch(
-          `https://recherche-entreprises.api.gouv.fr/search?q=${cleanSiret}&mtm_campaign=fixit`,
+          `https://recherche-entreprises.api.gouv.fr/search?q=${cleanSiret}&mtm_campaign=vitfix`,
           {
             headers: { 'Accept': 'application/json' },
           }

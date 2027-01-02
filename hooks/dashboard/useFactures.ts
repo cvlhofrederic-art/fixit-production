@@ -316,7 +316,7 @@ export function useFactures({ artisan, savedDocuments, setSavedDocuments, openFa
     // Société BTP : dans la langue de ses documents, comme la facture jointe. Artisan : inchangé.
     const langueMail = langueDocumentsBtp(artisan, locale)
     const tm: (cle: string) => string = estBtp && langueMail !== locale ? traducteurPour(langueMail) : t
-    const subject = encodeURIComponent(`${tm('proDash.factures.title')} ${doc.docNumber} — ${artisan?.company_name || 'Fixit'}`)
+    const subject = encodeURIComponent(`${tm('proDash.factures.title')} ${doc.docNumber} — ${artisan?.company_name || 'Vitfix'}`)
     const corps = tm('proDash.factures.emailCorps').replace('{docNumber}', doc.docNumber).replace('{montant}', computeDocumentTotalHT(doc).toFixed(2))
     const signature = `${artisan?.company_name || ''}${artisan?.phone ? '\n' + artisan.phone : ''}`
     const body = encodeURIComponent(`${tm('proDash.factures.emailSalutation')} ${doc.clientName || ''},\n\n${corps}\n\n${tm('proDash.factures.emailFormule')},\n${signature}`)

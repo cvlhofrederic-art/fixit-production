@@ -1,16 +1,16 @@
 # Politique de Rétention des Données
 
-**Projet :** Fixit Production
+**Projet :** Vitfix
 **Version :** 1.0
 **Date d'entrée en vigueur :** 2026-04-06
 **Prochaine révision :** 2027-04-06
-**Responsable :** DPO / Équipe technique Fixit
+**Responsable :** DPO / Équipe technique Vitfix
 
 ---
 
 ## 1. Objectif
 
-Cette politique définit les durées de conservation applicables à chaque catégorie de données personnelles traitées par Fixit, conformément au principe de limitation de la conservation prévu par le RGPD, article 5(1)(e) :
+Cette politique définit les durées de conservation applicables à chaque catégorie de données personnelles traitées par Vitfix, conformément au principe de limitation de la conservation prévu par le RGPD, article 5(1)(e) :
 
 > *Les données à caractère personnel doivent être conservées sous une forme permettant l'identification des personnes concernées pendant une durée n'excédant pas celle nécessaire au regard des finalités pour lesquelles elles sont traitées.*
 
@@ -205,7 +205,7 @@ Supabase Auth peut écrire son journal d'audit (connexions, rafraîchissements d
 Les demandes peuvent être soumises via :
 
 - Le formulaire de contact sur le site (section "Mes données")
-- Email direct à l'adresse du DPO : `dpo@fixit.com` (à adapter)
+- Email direct à l'adresse du DPO : `dpo@vitfix.io`
 - Courrier postal à l'adresse du siège
 
 ### 5.2 Délai de traitement

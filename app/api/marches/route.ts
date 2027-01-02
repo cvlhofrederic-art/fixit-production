@@ -65,7 +65,7 @@ async function geocodeLocation(city: string, postal?: string): Promise<{lat: num
     // Fallback: Nominatim for Portugal
     const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`, {
       signal: AbortSignal.timeout(3000),
-      headers: { 'User-Agent': 'Fixit/1.0' }
+      headers: { 'User-Agent': 'Vitfix/1.0' }
     })
     if (nomRes.ok) {
       const nomData = await nomRes.json()

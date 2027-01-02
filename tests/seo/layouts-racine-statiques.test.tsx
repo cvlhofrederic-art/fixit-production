@@ -18,6 +18,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Metadata } from 'next'
 import type { Locale } from '@/lib/i18n/config'
 import { CONTACT_EMAIL, PHONE_FR, PHONE_PT } from '@/lib/constants'
+import { buildArticleSchema, buildBusinessSchema } from '@/lib/schemas'
 import { ENTITE_PT } from '@/lib/seo/entite-pt'
 import { METADONNEES_PARTAGEES, metadonneesRacine } from '@/lib/seo/metadonnees-racine'
 import { PLANCHERS, RENDUES_A_LA_DEMANDE, TEMOINS, pagesDesSections, verifierPrerendu } from '../../scripts/seo/verifier-prerendu.mjs'
@@ -295,6 +296,18 @@ describe('coquille commune (components/common/CoquilleRacine.tsx)', () => {
     const noeuds = graphe(rendre('en'))
     expect(noeuds.find((n) => n['@type'] === 'WebSite')).toMatchObject({ inLanguage: 'en', potentialAction: { target: { urlTemplate: 'https://vitfix.io/en/?q={search_term_string}' } } })
     expect(noeuds.find((n) => n['@id'] === 'https://vitfix.io/#business')).toMatchObject({ image: 'https://vitfix.io/api/og/?locale=en' })
+  })
+
+  it('logo déclaré à Google : le logo complet sur fond blanc, le même partout (logo.png affichait « VIT X », l’accueil FR et les articles une capture d’écran)', () => {
+    const url = 'https://vitfix.io/logo-vitfix-fond-blanc.jpg'
+    for (const locale of LOCALES) {
+      const entreprise = graphe(rendre(locale)).find((n) => n['@id'] === 'https://vitfix.io/#business')
+      expect(entreprise, locale).toMatchObject({ logo: { url } })
+    }
+    expect(buildBusinessSchema({ locale: 'fr' })).toMatchObject({ logo: url })
+    const article = { headline: 'Titre', description: 'Texte', url: 'https://vitfix.io/fr/blog/essai/', datePublished: '2026-12-26', author: { name: 'VITFIX' } }
+    expect(buildArticleSchema(article)).toMatchObject({ publisher: { '@id': 'https://vitfix.io/#business', logo: { url } } })
+    expect(existsSync(join(RACINE, 'public', 'logo-vitfix-fond-blanc.jpg'))).toBe(true)
   })
 
   it('lien d’évitement dans la langue, contenu dans <main id="main-content">', () => {

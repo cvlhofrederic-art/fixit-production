@@ -135,7 +135,7 @@ export default function MobileHomeSection({
           <div className="bg-gradient-to-br from-[#FFC107] to-[#FFD54F] px-5 pt-12 pb-6 safe-area-pt">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <div className="text-2xl font-black text-gray-900">FIXIT <span className="text-sm font-bold bg-gray-900 text-[#FFC107] px-2 py-0.5 rounded-full ml-1">PRO</span></div>
+                <div className="text-2xl font-black text-gray-900">VITFIX <span className="text-sm font-bold bg-gray-900 text-[#FFC107] px-2 py-0.5 rounded-full ml-1">PRO</span></div>
                 <div className="text-sm font-medium text-gray-800 mt-0.5">{t('mob.hello')}, {artisan?.company_name?.split(' ')[0]} 👋</div>
               </div>
               <div className="w-12 h-12 rounded-2xl bg-gray-900 flex items-center justify-center text-[#FFC107] font-bold text-lg shadow-lg">

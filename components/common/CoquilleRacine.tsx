@@ -7,7 +7,7 @@ import Providers from "@/components/common/Providers";
 import ConsentAnalytics from "@/components/common/ConsentAnalytics";
 import WebVitalsReporter from "@/components/common/WebVitalsReporter";
 import type { Locale } from "@/lib/i18n/config";
-import { CONTACT_EMAIL, PHONE_FR, PHONE_PT } from "@/lib/constants";
+import { CONTACT_EMAIL, LOGO_URL, PHONE_FR, PHONE_PT } from "@/lib/constants";
 import { ENTITE_PT } from "@/lib/seo/entite-pt";
 import { areaServidaPt } from "@/lib/seo/pt-schemas";
 
@@ -127,7 +127,7 @@ export default function CoquilleRacine({
                   alternateName: 'Vitfix',
                   legalName: 'VITFIX — Empresário em Nome Individual',
                   url: 'https://vitfix.io',
-                  logo: { '@type': 'ImageObject', url: 'https://vitfix.io/logo.png' },
+                  logo: { '@type': 'ImageObject', url: LOGO_URL },
                   image: locale === 'pt' ? 'https://vitfix.io/api/og/?locale=pt' : locale === 'fr' ? 'https://vitfix.io/api/og/?locale=fr' : 'https://vitfix.io/api/og/?locale=en',
                   description: locale === 'pt'
                     ? 'Plataforma de profissionais verificados para reparações e obras, canalização, eletricidade, faz-tudo em Portugal.'

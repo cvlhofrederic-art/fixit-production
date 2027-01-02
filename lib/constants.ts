@@ -24,12 +24,14 @@ export const CONTACT_EMAIL = 'contact@vitfix.io'
 /** Email expéditeur (transactionnel Resend) */
 export const NOREPLY_EMAIL = 'noreply@vitfix.io'
 /** Email support artisan */
-export const SUPPORT_EMAIL = 'support@fixit.fr'
+export const SUPPORT_EMAIL = CONTACT_EMAIL
 
 // ── URLs ─────────────────────────────────────────────────────────────────────
 
 /** URL de production */
 export const SITE_URL = 'https://vitfix.io'
+/** Logo complet sur fond blanc, déclaré aux moteurs de recherche */
+export const LOGO_URL = 'https://vitfix.io/logo-vitfix-fond-blanc.jpg'
 
 /** URLs API externes */
 export const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions'
