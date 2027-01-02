@@ -67,13 +67,15 @@ const assujettiALaTva = (titre: string, message: string, pays: TvaCountry, caHT:
 
 /* ══════════ AGENT COMPTABLE LÉA ══════════ */
 
-function AgentComptable({ bookings, factures, artisan, services, expenses, annualHT, annualCA, totalExpenses, horsTva, quarterData, currentMonth, currentYear, formatEur, orgRole, paysFiscal }: {
+function AgentComptable({ bookings, factures, artisan, services, expenses, annualHT, annualCA, totalExpenses, horsTva, factureLaTva, quarterData, currentMonth, currentYear, formatEur, orgRole, paysFiscal }: {
   bookings: import('@/lib/types').Booking[]
   /** Factures émises, si l'écran compte sur elles ; absentes, il compte sur les rendez-vous. */
   factures?: readonly VenteComptable[]
   artisan: import('@/lib/types').Artisan; services: import('@/lib/types').Service[]; expenses: Expense[]; annualHT: number; annualCA: number; totalExpenses: number; quarterData: number[]; currentMonth: number; currentYear: number; formatEur: (v: number) => string; orgRole?: string
   /** La TVA récupérée est retirée des dépenses de l'année. */
   horsTva: boolean
+  /** La TVA est facturée aujourd'hui. */
+  factureLaTva: boolean
   /** Pays dont Léa applique les règles : celui de la société, ou de la langue de l'écran pour l'artisan. */
   paysFiscal: Country
 }) {
@@ -82,7 +84,7 @@ function AgentComptable({ bookings, factures, artisan, services, expenses, annua
   const tv = useThemeVars(true)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const financialContext = useContexteFinancier({ bookings, factures, artisan, services, expenses, annualHT, annualCA, totalExpenses, quarterData, currentMonth, currentYear, orgRole, paysFiscal, locale })
+  const financialContext = useContexteFinancier({ bookings, factures, artisan, services, expenses, annualHT, annualCA, totalExpenses, factureLaTva, quarterData, currentMonth, currentYear, orgRole, paysFiscal, locale })
   const { messages, inputValue, setInputValue, isLoading, chatStarted, sendMessage, viderLaConversation } = useAgentComptable({ financialContext, locale, apresReponse: () => inputRef.current?.focus() })
   useQuestionsExternes(sendMessage)
 
@@ -390,7 +392,7 @@ export default function ComptabiliteSection({ services, navigateTo, ...entree }:
     tvaAutoActivate, tvaTogglingLoading, toggleTvaAutoActivate,
     revenusSearch, setRevenusSearch, revenusFilter, setRevenusFilter, filteredRevenus,
     depensesSearch, setDepensesSearch, depensesFilter, setDepensesFilter, searchedExpenses,
-    annualHTDeLAnnee, annualCA, depensesDeLAnnee, horsTvaCetteAnnee, depensesPourLea, trimestresDeLAnnee, tvaFacturee, tvaFactureeSurLaPeriode,
+    annualHTDeLAnnee, annualCA, depensesDeLAnnee, horsTvaCetteAnnee, depensesPourLea, trimestresDeLAnnee, tvaFacturee, tvaFactureeSurLaPeriode, tvaFactureeAujourdhui,
   } = useComptabilite({ ...entree, isPt })
   const textesPays = TEXTES_DECLARATION[paysFiscal][isPt ? 'pt' : 'fr']
 
@@ -1208,6 +1210,7 @@ export default function ComptabiliteSection({ services, navigateTo, ...entree }:
               annualCA={annualCA}
               totalExpenses={depensesDeLAnnee}
               horsTva={horsTvaCetteAnnee}
+              factureLaTva={tvaFactureeAujourdhui}
               quarterData={trimestresDeLAnnee}
               currentMonth={currentMonth}
               currentYear={currentYear}

@@ -32,7 +32,7 @@ export function contexteDeLea({ ventes, depenses, pays, aujourdhui, artisan }: E
   const horsTaxe = isPt ? 'valor sem IVA' : 'montant hors taxe'
   return {
     country: pays, locale: isPt ? 'pt' : 'fr', legalForm: artisan.legal_form || undefined, orgRole: 'pro_societe',
-    annualCA: ttc ?? undefined, annualCAHT: ht, tvaCollectee: tva ?? undefined, completedCount: deLAnnee.length,
+    annualCA: ttc ?? undefined, annualCAHT: ht, tvaCollectee: tva ?? undefined, factureLaTva: true, completedCount: deLAnnee.length,
     avgMonthlyCA: ttc === null ? undefined : ttc / (aujourdhui.getMonth() + 1),
     totalExpenses: depensesHT(sorties),
     expenseCategories: Object.fromEntries(repartir(sorties, ({ categorie }) => categorie, (depense) => depense.ht).map(({ nom, montant }) => [nom, montant])),

@@ -494,7 +494,7 @@ describe('Léa', () => {
     expect(demandes).toHaveLength(1)
     expect(demandes[0].message).toBe('Quanto IVA tenho a pagar neste período (4.º trimestre de 2026)?')
     expect(demandes[0].financialContext).toMatchObject({
-      country: 'PT', locale: 'pt', orgRole: 'pro_societe', annualCA: 4920, annualCAHT: 4000, tvaCollectee: 920, completedCount: 4, totalExpenses: 258.5, quarterData: [1000, 0, 0, 3000],
+      country: 'PT', locale: 'pt', orgRole: 'pro_societe', annualCA: 4920, annualCAHT: 4000, tvaCollectee: 920, factureLaTva: true, completedCount: 4, totalExpenses: 258.5, quarterData: [1000, 0, 0, 3000],
       expenseCategories: { materiel: 200, transport: 58.5 }, teamPayroll: [], masseSalariale: 0,
     })
     const { allBookings, allExpenses } = demandes[0].financialContext as Record<string, unknown[]>

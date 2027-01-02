@@ -114,9 +114,11 @@ export function prochaineDeclarationIvaPt(aujourdhui: Date, enFrancais = false):
  * Isenção de IVA de l'art. 53.º du CIVA d'un indépendant, selon le chiffre d'affaires de l'année, avec les paliers de
  * getTvaStatus(…, 'PT') (lib/tva-thresholds.ts) : jusqu'à 15 000 €, isento (si l'année précédente l'était aussi) ;
  * au-delà, isenção maintenue jusqu'au 31 décembre et regime normal au 1er janvier ; au-delà de 18 750 €, cessation
- * immédiate. Texte portugais (Léa) ; declararIva : déclarations périodiques d'IVA dues dès cette année.
+ * immédiate. `faturaIva` : ses factures de l'année portent déjà l'IVA, ou l'autoliquidação ; il n'est pas isento. Texte portugais
+ * (Léa) ; declararIva : déclarations périodiques d'IVA dues dès cette année.
  */
-export function isencaoIvaPt(caHT: number): { texto: string; declararIva: boolean } {
+export function isencaoIvaPt(caHT: number, faturaIva = false): { texto: string; declararIva: boolean } {
+  if (faturaIva) return { texto: '❌ Não: as faturas já estão no regime normal de IVA, com declaração periódica', declararIva: true }
   const { status, seuil, seuilMajore } = getTvaStatus(caHT, 'PT')
   const eur = (valor: number) => `${valor.toLocaleString('pt-PT')} €`
   if (status === 'exceeded_majore') {

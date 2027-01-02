@@ -414,7 +414,15 @@ describe('TVA d’un artisan', () => {
     expect(ecrit()).toContain(PAS_FACTUREE.fr)
     presser('Assistant IA')
     expect(tuilesDeLea().slice(1)).toEqual(['Charges déduites 1 300,00 €', 'URSSAF estimé 911,60 €', 'Net estimé 2 015,30 €'])
-    expect(await demanderALea(/Envoyer/)).toMatchObject({ totalExpenses: 1300, allExpenses: DEPENSES })
+    expect(await demanderALea(/Envoyer/)).toMatchObject({ factureLaTva: false, totalExpenses: 1300, allExpenses: DEPENSES })
+  })
+
+  it('Léa sait qu’il la facture aujourd’hui, même devant une année où il ne la facturait pas', async () => {
+    await ouvrir('artisan', 'fr', [facture('F-1', '2030-02-03', 'paid', 3000, 20, { tvaEnabled: false }), facture('F-2', '2031-05-06', 'paid', 1000, 20)])
+    fireEvent.change(document.querySelector('.cpta-yr select') as Element, { target: { value: '2030' } })
+    expect(statut()).toContain('Franchise en base TVA')
+    presser('Assistant IA')
+    expect((await demanderALea(/Envoyer/)).factureLaTva).toBe(true)
   })
 
   it('avec elle : l’écran ne le dit plus exonéré, et ses achats comptent hors taxe', async () => {

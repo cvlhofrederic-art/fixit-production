@@ -242,6 +242,10 @@ describe('POST /api/comptable-ai — date des devis et des factures (25/12/2026)
     const invite = String((h.appelerIA.mock.calls[0][0] as { messages: Array<{ content: string }> }).messages[0].content)
     const dates = [...invite.matchAll(/^ {2}(\S+) ([DF]-\d) \|.*\| (\d{4}-\d\d-\d\d) \|/gm)].map(([, mot, numero, date]) => `${mot} ${numero} ${date}`)
     expect(dates).toEqual([`${devis} D-1 2027-01-01`, `${devis} D-2 2026-12-29`, `${facture} F-1 2027-01-01`, `${facture} F-2 2026-12-29`])
+    // Les factures émises sont aussi dans les recettes de l'écran (27/12/2026) : ces totaux ne s'y ajoutent pas.
+    expect(invite).toContain(locale === 'pt'
+      ? 'Estes documentos, incluindo rascunhos e anulados, não se somam à faturação acima: as faturas emitidas já lá estão.'
+      : 'Ces documents, brouillons et annulés compris, ne s\'ajoutent pas au chiffre d\'affaires ci-dessus : les factures émises y sont déjà.')
   })
 })
 

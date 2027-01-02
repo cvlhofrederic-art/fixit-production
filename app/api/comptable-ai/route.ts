@@ -398,12 +398,14 @@ Bénéfice brut chantiers : ${fmt(totBenefice)}`)
 ${docLines.join('\n')}
 ---
 Total orçamentos s/IVA : ${fmt(totalDevisHT)} (${devis.length} orçamentos)
-Total faturas s/IVA : ${fmt(totalFacturesHT)} (${factures.length} faturas)` : `
+Total faturas s/IVA : ${fmt(totalFacturesHT)} (${factures.length} faturas)
+Estes documentos, incluindo rascunhos e anulados, não se somam à faturação acima: as faturas emitidas já lá estão.` : `
 ═══ DOCUMENTS SAUVEGARDÉS (devis + factures) ═══
 ${docLines.join('\n')}
 ---
 Total devis HT : ${fmt(totalDevisHT)} (${devis.length} devis)
-Total factures HT : ${fmt(totalFacturesHT)} (${factures.length} factures)`)
+Total factures HT : ${fmt(totalFacturesHT)} (${factures.length} factures)
+Ces documents, brouillons et annulés compris, ne s'ajoutent pas au chiffre d'affaires ci-dessus : les factures émises y sont déjà.`)
   }
 
   return sections.join('\n')
@@ -427,7 +429,7 @@ function buildSystemPrompt(ctx: Record<string, any>, langue?: 'fr' | 'pt'): stri
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
   })
 
-  // ── Sérialisation de toutes les interventions terminées
+  // ── Sérialisation de toutes les recettes : factures émises, ou interventions terminées s'il n'y a aucune facture
   interface BookingEntry { status: string; clientName?: string; serviceName?: string; price_ht?: number; price_ttc?: number; booking_date: string; duration_minutes?: number; address?: string }
   const bookingLines = (ctx.allBookings as BookingEntry[] || [])
     .filter((b) => b.status === 'completed')
@@ -626,7 +628,7 @@ ${!isSARL && !isEURL && !isSAS && !isSASU && !isEI ? '  - Gérant TNS : ~45% SSI
     const net = annualHT - segSocial - irsEstimado - totalExpenses
     const limiteRS = 200000
     const pctRS = annualHT > 0 ? ((annualHT / limiteRS) * 100).toFixed(1) : '0'
-    const ivaStatus = isencaoIvaPt(annualHT).texto
+    const ivaStatus = isencaoIvaPt(annualHT, ctx.factureLaTva === true).texto
 
     const quarterLines = (ctx.quarterData || [0, 0, 0, 0])
       .map((ca: number, q: number) => {
@@ -686,7 +688,8 @@ ${quarterLines}`
     const plafondMicro = 77700
     const seuilTVA = 37500
     const plafondPct = annualHT > 0 ? ((annualHT / plafondMicro) * 100).toFixed(1) : '0'
-    const tvaSeuil = annualHT > seuilTVA ? '⚠️ DÉPASSE le seuil franchise TVA (37 500 €) — TVA obligatoire' : `✅ Sous le seuil franchise TVA (${fmt(seuilTVA)})`
+    const selonLeSeuil = annualHT > seuilTVA ? '⚠️ DÉPASSE le seuil franchise TVA (37 500 €) — TVA obligatoire' : `✅ Sous le seuil franchise TVA (${fmt(seuilTVA)})`
+    const tvaSeuil = ctx.factureLaTva === true ? '❌ Non : ses factures sont déjà au régime réel de TVA' : selonLeSeuil
 
     const quarterLines = (ctx.quarterData || [0, 0, 0, 0])
       .map((ca: number, q: number) => {
@@ -821,10 +824,10 @@ ${country === 'PT' ? 'Estimativa contribuições patronais' : 'Estimation charge
 ${country === 'PT' ? 'Custo total empregador (bruto + contribuições)' : 'Coût total employeur (brut + charges)'} : ${fmt(masseSalarialeTotal * (country === 'PT' ? 1.2375 : 1.45))}` : ''}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📋 ${country === 'PT' ? 'TODAS AS INTERVENÇÕES CONCLUÍDAS (bruto, linha a linha)' : 'TOUTES LES INTERVENTIONS TERMINÉES (brut, ligne par ligne)'}
+📋 ${country === 'PT' ? 'TODAS AS RECEITAS: faturas emitidas, ou intervenções concluídas se não houver nenhuma fatura (bruto, linha a linha)' : 'TOUTES LES RECETTES : factures émises, ou interventions terminées s\'il n\'y a aucune facture (brut, ligne par ligne)'}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ${country === 'PT' ? 'Formato : Data | Serviço | Cliente | s/IVA | IVA | c/IVA | Duração | Morada' : 'Format : Date | Service | Client | HT | TVA | TTC | Durée | Adresse'}
-${bookingLines || (country === 'PT' ? '  (Nenhuma intervenção concluída registada)' : '  (Aucune intervention terminée enregistrée)')}
+${bookingLines || (country === 'PT' ? '  (Nenhuma receita registada)' : '  (Aucune recette enregistrée)')}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🧾 ${country === 'PT' ? 'TODOS OS ENCARGOS (bruto, linha a linha)' : 'TOUTES LES CHARGES (brut, ligne par ligne)'}
@@ -1024,7 +1027,7 @@ export async function POST(request: NextRequest) {
       const retOutros = percentPt(RETENCAO_CAT_B_PT.outrosServicos)
       const dispensaRetencao = eurPt(limiteDispensaRetencaoPt())
 
-      // ── Sérialisation interventions PT
+      // ── Sérialisation recettes PT : factures émises, ou interventions terminées s'il n'y a aucune facture
       interface BookingRecord { status: string; clientName?: string; serviceName?: string; price_ht?: number; price_ttc?: number; booking_date: string; duration_minutes?: number; address?: string }
       const bookingLinesPt = (ctx.allBookings as BookingRecord[] || [])
         .filter((b) => b.status === 'completed')
@@ -1060,7 +1063,7 @@ export async function POST(request: NextRequest) {
       // Limite Regime Simplificado: 200 000 €
       const limiteRS = 200000
       const pctRS = ht > 0 ? ((ht / limiteRS) * 100).toFixed(1) : '0'
-      const isencaoIva = isencaoIvaPt(ht)
+      const isencaoIva = isencaoIvaPt(ht, ctx.factureLaTva === true)
       const ivaStatus = isencaoIva.texto
 
       // ── Declarações trimestrais PT
@@ -1104,10 +1107,10 @@ Declarações trimestrais ${currentYear}:
 ${quarterLinesPt}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📋 TODAS AS INTERVENÇÕES CONCLUÍDAS (bruto, linha a linha)
+📋 TODAS AS RECEITAS: faturas emitidas, ou intervenções concluídas se não houver nenhuma fatura (bruto, linha a linha)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Formato: Data | Serviço | Cliente | s/IVA | IVA | c/IVA | Duração | Endereço
-${bookingLinesPt || '  (Nenhuma intervenção concluída registada)'}
+${bookingLinesPt || '  (Nenhuma receita registada)'}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🧾 TODAS AS DESPESAS (bruto, linha a linha)
@@ -1324,7 +1327,7 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
     }
 
     if (msgLower.includes('iva') || msgLower.includes('taxa')) {
-      const status = isencaoIvaPt(ht).texto
+      const status = isencaoIvaPt(ht, ctx.factureLaTva === true).texto
       const obras = REGRAS_IVA_OBRAS_PT.map(regra => '- ' + regra).join('\n')
       return `💶 **IVA Portugal ${ano}**\n\n${status}\n\nTaxas aplicáveis:\n- **23%** taxa normal\n- **13%** taxa intermédia (restauração)\n- **6%** taxa reduzida\n\n**IVA nas obras:**\n${obras}\n\n**Autoliquidação IVA (art.º 2.º n.º 1 al. j) CIVA):** ${AUTOLIQUIDACAO_IVA_PT}.\n\n💡 Declaração periódica: trimestral (até 650k€) ou mensal. Submissão via **Portal e-Fatura / AT**.\n\n*⚠️ Consulte o CIVA (art. 53.º e ss.) e um TOC.*`
     }
@@ -1397,7 +1400,8 @@ function generateFallbackResponse(message: string, ctx: Record<string, any>, loc
       return `💶 **TVA Entreprise BTP 2026**\n\nEn tant qu'entreprise (SARL/SAS/EURL), vous êtes **obligatoirement assujettie à la TVA** — régime réel normal (CA3 mensuelle) ou simplifié (CA12 annuelle + 2 acomptes).\n\nTaux applicables :\n- **10%** : Travaux rénovation logement >2 ans (art. 279-0 bis CGI)\n- **5,5%** : Éco-rénovation (isolation, PAC, fenêtres RE2020) — art. 278-0 bis CGI\n- **20%** : Construction neuve, locaux professionnels\n\n💡 **TVA récupérable** sur tous vos achats et charges d'exploitation. Sous-traitance : auto-liquidation obligatoire (art. 283-2 nonies CGI).`
     }
     const seuilTVA = 37500
-    const etat = ht > seuilTVA ? `⚠️ **DÉPASSEMENT** du seuil franchise TVA (${fmt(seuilTVA)}) — vous DEVEZ facturer la TVA` : `✅ Sous le seuil franchise TVA (${fmt(seuilTVA)}) — TVA non applicable (art. 293B CGI)`
+    const selonLeSeuil = ht > seuilTVA ? `⚠️ **DÉPASSEMENT** du seuil franchise TVA (${fmt(seuilTVA)}) — vous DEVEZ facturer la TVA` : `✅ Sous le seuil franchise TVA (${fmt(seuilTVA)}) — TVA non applicable (art. 293B CGI)`
+    const etat = ctx.factureLaTva === true ? 'Vos factures sont déjà au **régime réel de TVA** : vous la déclarez, la franchise (art. 293B CGI) ne s\'applique pas' : selonLeSeuil
     return `💶 **TVA BTP 2026**\n\n${etat}\n\nTaux applicables :\n- **10%** : Travaux rénovation logement >2 ans (art. 279-0 bis CGI)\n- **5,5%** : Éco-rénovation (isolation, PAC, fenêtres RE2020) — art. 278-0 bis CGI\n- **20%** : Construction neuve, locaux professionnels\n\n💡 Seuil franchise 2026 : **37 500 €** (majoré 41 250 € tolérance).`
   }
 
