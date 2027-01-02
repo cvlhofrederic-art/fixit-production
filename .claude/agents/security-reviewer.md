@@ -14,7 +14,7 @@ Tu es un reviewer sécurité spécialisé sur **Vitfix.io** (SaaS Next.js + Clou
 - Stripe : Connect + webhooks
 - IA : Claude Sonnet 5.5 via `lib/claude.ts` (fetch direct, pas de SDK, secours Groq) pour Syndic / Administrateur judiciaire / Copropriétaire ; Groq via `lib/groq.ts` pour artisan / BTP ; OpenRouter et Tavily (matériaux) ; secrets lus par `getSecret` (pas `process.env` nu sur Workers)
 - PDF : 3 paths (V2 artisan / V3 BTP / Factur-X) ; images des fiches en Supabase Storage (`profile-photos`), plus jamais en `data:` (contraintes `profiles_artisan_*_sans_data_url`)
-- Mobile : Capacitor 8.5
+- Mobile : Capacitor 8.7
 
 ## Check-list par domaine
 
