@@ -63,7 +63,7 @@ describe('Tableau de bord', () => {
     expect(indicateurs(container)[2]).toBe('Dépenses déductibles 263,50 € TVA déductible : 41 €')
     expect(carte('Statut fiscal')).toHaveTextContent('SIRET 500000000')
     expect(propre(carte('IS estimé').textContent)).toBe('IS estimé · 2026560,48 €sur un résultat de 3 736,50 €, avant salaires')
-    expect(propre(carte('Prochaine déclaration').textContent)).toContain('jusqu\'au 31/01/2027Encore 39 jours')
+    expect(propre(carte('Prochaine déclaration').textContent)).toBe("Prochaine déclarationDéclaration mensuelle de TVA (CA3), du 15 au 24 selon l'entreprisejusqu'au 24/12/2026Encore 1 jour")
   })
 
   it('journal des ventes : un acompte compris dans une facture est grisé et le dit ; la ligne ouvre la facture, une fois', async () => {

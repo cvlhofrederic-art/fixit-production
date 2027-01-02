@@ -5,6 +5,7 @@ import { cleDate, lireDateLocale } from '@/lib/agenda/dates'
 import type { Country } from '@/lib/config/companyTypes'
 import { documentsPourSynthese, type DocumentLisible } from '@/lib/documents/liste-effective'
 import { regimeDeTva, ventesDesFactures, ventesDesRendezVous, type VenteComptable } from '@/lib/documents/ventes-comptables'
+import { BAREME_IS } from '@/lib/fiscalite-fr'
 import { estimerIrc, PLAFOND_TAUX_REDUIT_IRC, tauxIrc } from '@/lib/fiscalite-pt'
 import { auCentime } from '@/lib/money'
 import { nouveauDocumentAvecTva, tauxTvaCatalogue } from '@/lib/prix-client'
@@ -38,9 +39,6 @@ const trimestreDe = (mois: number): number => Math.floor(mois / 3)
 
 /** Taux normal du pays, celui que l'on retire d'une dépense saisie TTC : 20 % en France, 23 % au Portugal continental. */
 export const tauxNormal = (pays: Country): number => (pays === 'PT' ? 0.23 : 0.2)
-
-/** IS en France : 15 % jusqu'à 42 500 € de résultat, 25 % au-delà. */
-const BAREME_IS = { reduit: 0.15, general: 0.25, plafond: 42500 }
 
 /** Taux de l'impôt d'une société, et le résultat jusqu'où le taux réduit s'applique. */
 export const baremeDeLImpot = (annee: number, pays: Country) =>
