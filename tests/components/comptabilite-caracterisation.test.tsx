@@ -2,6 +2,9 @@
  * Comptabilité & Fiscalité (components/dashboard/ComptabiliteSection.tsx), écran partagé par l'artisan et la société : ce
  * qu'il montre, écrit et envoie, relevé avant que sa logique passe dans hooks/dashboard/useComptabilite.ts et
  * useAgentComptable.ts (design final, 26/12/2026). Ces attentes ne changent pas avec le déplacement.
+ *
+ * Le compte d'essai n'a aucune facture : l'écran compte alors les rendez-vous terminés. Avec des factures, voir
+ * comptabilite-factures-d-abord.test.tsx.
  */
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -75,19 +78,19 @@ const lues = () => JSON.parse(localStorage.getItem(CLE) ?? 'null') as Array<Reco
 describe('chiffres de la période', () => {
   it.each(['artisan', 'pro_societe'] as const)('%s : le mois en cours, puis le trimestre et l’année', async (role) => {
     await ouvrir(role)
-    // Mai : 2 400 TTC, 2 000 HT, 120 de dépenses.
+    // Mai : 2 400 TTC, 2 000 HT, 120 de dépenses payées, soit 100 hors taxe (la fiche facture la TVA, 29/12/2026).
     expect(ecrit()).toMatch(/taxes? ?TTC2 400,00 €1 intervention|TTC2 400,00 €/)
     expect(ecrit()).toContain('2 000,00 €TVA : 400,00 €')
-    expect(ecrit()).toContain('1 880,00 €avant impôts')
+    expect(ecrit()).toContain('1 900,00 €avant impôts')
     presser('Trimestre')
     expect(ecrit()).toContain('2 500,00 €TVA : 500,00 €')
-    expect(ecrit()).toContain('2 320,00 €avant impôts')
+    expect(ecrit()).toContain('2 350,00 €avant impôts')
     presser('T1 (Jan-Mars)')
     expect(ecrit()).toContain('0,00 €avant impôts')
     presser('Année')
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '2030' } })
     expect(ecrit()).toContain('400,00 €TVA : 80,00 €')
-    expect(ecrit()).toContain('360,00 €avant impôts')
+    expect(ecrit()).toContain('366,67 €avant impôts')
   })
 
   it('en portugais : IVA de 23 %', async () => {
@@ -96,11 +99,11 @@ describe('chiffres de la période', () => {
   })
 
   it.each([
-    // Année 2031 : 2 500 HT moins les 120 du mois ouvert.
-    ['pro_societe', 'fr', '357,00'],
+    // Année 2031 : 2 500 HT moins les 180 de dépenses de l'année (150 hors taxe), et plus seulement celles du mois ouvert (29/12/2026).
+    ['pro_societe', 'fr', '352,50'],
     ['artisan', 'fr', '530,00'],
-    // 2 439,02 HT, moins 120 : IRC réduit de l'année.
-    ['pro_societe', 'pt', '347,85'],
+    // 2 439,02 HT, moins 180 (146,34 hors taxe) : IRC réduit de l'année.
+    ['pro_societe', 'pt', '343,90'],
     ['artisan', 'pt', '365,37'],
   ] as const)('impôt ou cotisations, %s en %s', async (role, langue, attendu) => {
     await ouvrir(role, langue)
@@ -215,14 +218,18 @@ describe('Léa', () => {
       message: 'Première question', locale: 'fr', conversationHistory: [],
       financialContext: {
         country: 'FR', locale: 'fr', legalForm: 'SARL', orgRole: role, annualCA: 3000, annualCAHT: 2500, completedCount: 2, tvaCollectee: 500, avgMonthlyCA: 600,
-        totalExpenses: 180, expenseCategories: { materiel: 120, transport: 60, autre: 40 }, quarterData: [0, 2500, 0, 0],
+        totalExpenses: 150, expenseCategories: { materiel: 100, transport: 50, autre: 33.33 }, quarterData: [0, 2500, 0, 0],
         allBookings: [
           { ...RDV[0], price_ht: 2000, clientName: 'Alpha Essai', serviceName: 'Pose' },
           { ...RDV[1], price_ht: 500, clientName: 'Client', serviceName: 'Peinture' },
           { ...RDV[2], price_ht: 832.5, clientName: 'Client', serviceName: 'Intervention' },
           { ...RDV[3], price_ht: 400, clientName: 'Client', serviceName: 'Intervention' },
         ],
-        allExpenses: DEPENSES, teamPayroll: [], masseSalariale: 0,
+        // Ce que coûte chaque dépense, et le mot qui le dit.
+        allExpenses: [
+          { ...DEPENSES[0], amount: 100, notes: 'montant hors taxe · dépôt' }, { ...DEPENSES[1], amount: 50, notes: 'montant hors taxe' },
+          { ...DEPENSES[2], amount: 33.33, notes: 'montant hors taxe' },
+        ], teamPayroll: [], masseSalariale: 0,
       },
     })
     expect(second.conversationHistory).toEqual([

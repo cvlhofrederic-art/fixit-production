@@ -483,7 +483,7 @@ export default function SousTraitanceOffresSection({ artisan, orgRole }: { artis
                       <div className="stt-cand-info" style={{ fontSize: 10, color: 'var(--tv-text-secondary, #999)' }}>
                         {cand.profile?.city && cand.profile.city}
                         {cand.experience_years !== undefined && ` · ${cand.experience_years} ${isPt ? 'anos' : 'ans'}`}
-                        {(cand.artisan_rating || cand.profile?.rating_avg) && ` · ⭐ ${(cand.artisan_rating || cand.profile?.rating_avg || 0).toFixed(1)}`}
+                        {!!(cand.artisan_rating || cand.profile?.rating_avg) && ` · ⭐ ${(cand.artisan_rating || cand.profile?.rating_avg || 0).toFixed(1)}`}
                       </div>
                     </div>
                   </div>

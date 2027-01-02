@@ -1,6 +1,6 @@
 /**
  * Mots français du menu, de la recherche rapide et de la déconnexion dans le design final (maquette du 23/12/2026), là
- * où ils diffèrent du design actuel. Le portugais est déjà celui de la maquette.
+ * où ils diffèrent de ceux d'avant. Le portugais est déjà celui de la maquette.
  *
  * Les noms ne remplacent que ceux du menu et de la recherche rapide du design final : ceux de useModulesConfig servent
  * aussi aux autres designs, à l'écran Modules et aux agents IA, et ne bougent pas. L'ancien nom reste un mot de

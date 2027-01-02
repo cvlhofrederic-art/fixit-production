@@ -8,6 +8,8 @@ import { supabase } from '@/lib/supabase'
 import { fetchAllBookings } from '@/lib/bookings-fetch'
 import { subscribeWithReconnect } from '@/lib/realtime-reconnect'
 import { formatPrice, montantLisible } from '@/lib/utils'
+import { remplir } from '@/lib/i18n/remplir'
+import { TAUX_DEVIS_RAPIDE, texteDevisRapide } from '@/lib/documents/devis-rapide'
 import { useTranslation } from '@/lib/i18n/context'
 import { estAppMobile } from '@/lib/app-mobile'
 import { cleDate, dateDeCle } from '@/lib/agenda/dates'
@@ -22,6 +24,7 @@ import dynamic from 'next/dynamic'
 import type { User } from '@supabase/supabase-js'
 import type { Artisan, Booking, Service, Availability, ChatMessage } from '@/lib/types'
 import { COMPLIANCE_TYPES, getComplianceStatus, type ComplianceType, type ComplianceDoc, type ProofPhoto, type InterventionProof } from '@/components/pro-mobile/conformite'
+import { useRecettesDesFactures } from '@/components/pro-mobile/useRecettesDesFactures'
 
 // Dynamic imports for extracted page sections
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -868,6 +871,7 @@ export default function MobileDashboard() {
   const [devisForm, setDevisForm] = useState({ client: '', service: '', description: '', montantHT: '', tva: String(tauxTvaParDefaut(localeTva(locale))), validite: '30' })
   const [devisGenere, setDevisGenere] = useState<string | null>(null)
   const [devisCopied, setDevisCopied] = useState(false)
+  const { recettes: recettesFactures, lecture: lectureFactures } = useRecettesDesFactures(artisan?.id)
 
   const DAY_NAMES = [t('proDash.days.sunShort'), t('proDash.days.monShort'), t('proDash.days.tueShort'), t('proDash.days.wedShort'), t('proDash.days.thuShort'), t('proDash.days.friShort'), t('proDash.days.satShort')]
 
@@ -1173,20 +1177,20 @@ export default function MobileDashboard() {
 
   const copyComplianceProfile = () => {
     const nom = artisan?.company_name || artisan?.user_metadata?.full_name || 'Artisan'
-    const lines = [`📋 Profil compliance — ${nom}`, `Date : ${new Date().toLocaleDateString(dateFmtLocale)}`, '']
+    const lines = [`📋 ${remplir(t('mob.wallet.profile'), { nom })}`, remplir(t('mob.wallet.profileDate'), { date: new Date().toLocaleDateString(dateFmtLocale) }), '']
     COMPLIANCE_TYPES.forEach(ct => {
       const doc = complianceDocs.find(d => d.type === ct.key)
       if (doc) {
         const status = getComplianceStatus(doc)
         const icon = status === 'valid' ? '✅' : status === 'expiring' ? '⚠️' : '❌'
-        const expiry = doc.dateExpiration ? `Exp. ${new Date(doc.dateExpiration).toLocaleDateString(dateFmtLocale)}` : 'Sans date'
-        lines.push(`${icon} ${ct.icon} ${t(ct.labelKey, ct.label)} — ${expiry}`)
+        const expiry = doc.dateExpiration ? remplir(t('mob.wallet.profileUntil'), { date: new Date(doc.dateExpiration).toLocaleDateString(dateFmtLocale) }) : t('mob.wallet.noDate')
+        lines.push(`${icon} ${ct.icon} ${t(ct.labelKey, ct.label)}${t('mob.docs.separator')}${expiry}`)
       }
     })
     navigator.clipboard.writeText(lines.join('\n')).then(() => {
       setComplianceCopied(true)
       setTimeout(() => setComplianceCopied(false), 2500)
-    }).catch(() => toast.error('Impossible de copier dans le presse-papiers'))
+    }).catch(() => toast.error(t('mob.wallet.copyFailed')))
   }
 
   const expiringCount = complianceDocs.filter(d => ['expiring', 'expired'].includes(getComplianceStatus(d))).length
@@ -1570,19 +1574,17 @@ export default function MobileDashboard() {
             // 1. Mettre à jour le statut booking
             await updateBookingStatus(proofBooking.id, 'completed')
 
-            // 2. Génération IA du texte rapport (non-bloquant)
-            try {
-              fetch(`${API_BASE}/api/rapport-ia`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  booking_id: proofBooking.id,
-                  description: proof.description || undefined,
-                  texte_dictee: proof.description || undefined,
-                  notes: proofBooking.notes || undefined,
-                }),
-              }).catch((e) => { console.warn('Rapport IA non généré, fallback en base:', e) })
-            } catch { toast.error('Erreur lors de la génération du rapport IA') }
+            // 2. Texte du rapport, dans la langue de l'écran (sans attendre ; sans lui, le PDF reprend la description)
+            void fetch(`${API_BASE}/api/rapport-ia`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                booking_id: proofBooking.id,
+                langue: locale === 'pt' ? 'pt' : 'fr',
+                jour: cleDate(new Date(proof.completedAt || Date.now())),
+                description: proof.description || undefined,
+              }),
+            }).catch((e) => { console.warn('Texte du rapport non rédigé :', e) })
 
             // 3. Si booking a un syndic_id → envoyer rapport automatiquement
             const syndicId = proofBooking?.syndic_id || proofBooking?.metadata?.syndic_id
@@ -1688,36 +1690,36 @@ export default function MobileDashboard() {
             </div>
             <div className="space-y-4">
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Nom du motif *</label>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">{`${t('proDash.motifs.nomMotif')} *`}</label>
                 <input value={motifForm.name} onChange={e => setMotifForm(p => ({ ...p, name: e.target.value }))}
-                  placeholder="Ex: Installation prise électrique" aria-label="Nom du service" className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
+                  placeholder={t('mob.services.namePlaceholder')} aria-label={t('mob.services.nameLabel')} className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Durée estimée <span className="text-gray-500 font-normal">(optionnel)</span></label>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">{t('mob.services.duration')} <span className="text-gray-500 font-normal">{t('mob.wallet.optional')}</span></label>
                 <input type="text" value={motifForm.duration_estimate} onChange={e => setMotifForm(p => ({ ...p, duration_estimate: e.target.value }))}
-                  placeholder="Ex : 1h à 3h, ~2h, une demi-journée…" className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
-                <p className="text-[10px] text-gray-500 mt-1">Libre — visible par le client uniquement si rempli.</p>
+                  placeholder={t('mob.services.durationPlaceholder')} className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
+                <p className="text-[10px] text-gray-500 mt-1">{t('mob.services.durationHint')}</p>
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Fourchette de prix{mentionTaxe(artisan, 'ht', 'fr')} (€)</label>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">{t('proDash.motifs.fourchettePrix')}{mentionTaxe(artisan, 'ht', locale)} (€)</label>
                 <div className="flex items-center gap-2">
                   <input type="number" value={motifForm.price_min} onChange={e => setMotifForm(p => ({ ...p, price_min: e.target.value }))}
                     placeholder="Min" className="flex-1 min-w-0 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
-                  <span className="text-gray-500 text-sm font-medium">à</span>
+                  <span className="text-gray-500 text-sm font-medium">{t('mob.services.rangeTo')}</span>
                   <input type="number" value={motifForm.price_max} onChange={e => setMotifForm(p => ({ ...p, price_max: e.target.value }))}
                     placeholder="Max" className="flex-1 min-w-0 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]" />
                   <span className="text-xs text-gray-500 flex-shrink-0">€</span>
                 </div>
-                <p className="text-[10px] text-gray-500 mt-1">Fourchette tarifaire. Le prix exact sera ajusté selon le devis.</p>
-                <p className="text-[10px] text-gray-500 mt-1">{notePrixSaisi(artisan, { unit: motifForm.pricing_unit, min: pMin, max: pMax }, 'fr')}</p>
+                <p className="text-[10px] text-gray-500 mt-1">{t('mob.services.rangeHint')}</p>
+                <p className="text-[10px] text-gray-500 mt-1">{notePrixSaisi(artisan, { unit: motifForm.pricing_unit, min: pMin, max: pMax }, locale)}</p>
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-600 block mb-1">Unité de facturation</label>
+                <label className="text-xs font-semibold text-gray-600 block mb-1">{t('mob.services.unit')}</label>
                 <select value={motifForm.pricing_unit} onChange={e => setMotifForm(p => ({ ...p, pricing_unit: e.target.value }))}
                   className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]">
-                  <option value="forfait">Forfait</option>
-                  <option value="heure">À l&apos;heure</option>
-                  <option value="m2">Au m²</option>
+                  <option value="forfait">{t('proDash.motifs.forfait')}</option>
+                  <option value="heure">{t('proDash.motifs.heure')}</option>
+                  <option value="m2">{t('proDash.motifs.m2')}</option>
                 </select>
               </div>
               <button disabled={savingMotif || !motifForm.name} onClick={saveMotif}
@@ -1745,6 +1747,8 @@ export default function MobileDashboard() {
           confirmedBookings={confirmedBookings}
           completedBookings={completedBookings}
           totalRevenue={totalRevenue}
+          recettesFactures={recettesFactures}
+          lectureFactures={lectureFactures}
           activeTrackings={activeTrackings}
           trackingCopied={trackingCopied}
           artisanNotifs={artisanNotifs}
@@ -1900,7 +1904,6 @@ export default function MobileDashboard() {
           bookings={bookings}
           services={services}
           serviceRanges={serviceRanges}
-          completedBookings={completedBookings}
           complianceDocs={complianceDocs}
           locale={locale}
           dateFmtLocale={dateFmtLocale}
@@ -1918,6 +1921,8 @@ export default function MobileDashboard() {
           setComplianceForm={setComplianceForm}
           ocrInputRef={ocrInputRef}
           expiringCount={expiringCount}
+          nombreFactures={recettesFactures?.nombre}
+          lectureFactures={lectureFactures}
         />
       )}
       {/* ── Modal Compliance OCR ── */}
@@ -1925,7 +1930,7 @@ export default function MobileDashboard() {
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => { setShowComplianceModal(false); setOcrResult(null) }}>
           <div className="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:max-w-sm max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-gray-100">
-              <h3 className="font-bold text-gray-800">Ajouter un document</h3>
+              <h3 className="font-bold text-gray-800">{t('mob.wallet.title')}</h3>
               <button onClick={() => { setShowComplianceModal(false); setOcrResult(null) }} className="text-gray-500 text-xl">×</button>
             </div>
             <div className="px-5 py-4 space-y-3">
@@ -1956,15 +1961,15 @@ export default function MobileDashboard() {
                   {ocrScanning ? (
                     <>
                       <span className="animate-spin">⏳</span>
-                      Analyse en cours...
+                      {t('mob.wallet.reading')}
                     </>
                   ) : ocrResult ? (
                     <>
-                      ✅ Document scanne — Rescanner
+                      {`✅ ${t('mob.wallet.scanned')}`}
                     </>
                   ) : (
                     <>
-                      📷 Scanner un document
+                      {`📷 ${t('mob.wallet.scanDocument')}`}
                     </>
                   )}
                 </button>
@@ -1976,20 +1981,20 @@ export default function MobileDashboard() {
                   <div className="flex gap-3 items-start">
                     {ocrResult.photoDataUrl && (
                       <div className="w-16 h-20 rounded-lg overflow-hidden border border-gray-200 flex-shrink-0">
-                        <Image src={ocrResult.photoDataUrl} alt="Document scanne" width={64} height={80} className="w-full h-full object-cover" unoptimized />
+                        <Image src={ocrResult.photoDataUrl} alt={t('mob.wallet.scannedAlt')} width={64} height={80} className="w-full h-full object-cover" unoptimized />
                       </div>
                     )}
                     <div className="flex-1 min-w-0">
                       {ocrResult.detectedType ? (
                         <>
                           <div className="flex items-center gap-1.5 mb-1">
-                            <span className="text-xs font-bold text-gray-700">Type detecte :</span>
+                            <span className="text-xs font-bold text-gray-700">{t('mob.wallet.typeFound')}</span>
                             <span className="text-xs font-bold text-blue-600">
                               {(() => { const ct = COMPLIANCE_TYPES.find(c => c.key === ocrResult.detectedType); return ct ? t(ct.labelKey, ct.label) : ocrResult.detectedType })()}
                             </span>
                           </div>
                           <div className="flex items-center gap-1 mb-1">
-                            <span className="text-[10px] text-gray-500">Confiance :</span>
+                            <span className="text-[10px] text-gray-500">{t('mob.wallet.confidence')}</span>
                             <div className="flex-1 bg-gray-200 rounded-full h-1.5 max-w-[80px]">
                               <div
                                 className={`h-1.5 rounded-full ${(ocrResult.confidence ?? 0) >= 80 ? 'bg-green-500' : (ocrResult.confidence ?? 0) >= 60 ? 'bg-amber-500' : 'bg-red-500'}`}
@@ -2000,13 +2005,13 @@ export default function MobileDashboard() {
                           </div>
                           {ocrResult.suggestedExpiration && (
                             <div className="text-[10px] text-gray-500">
-                              Expiration suggeree : {new Date(ocrResult.suggestedExpiration).toLocaleDateString(dateFmtLocale)}
+                              {remplir(t('mob.wallet.untilGuess'), { date: new Date(ocrResult.suggestedExpiration).toLocaleDateString(dateFmtLocale) })}
                             </div>
                           )}
                         </>
                       ) : (
                         <div className="text-xs text-amber-600 font-semibold">
-                          ⚠️ Type non reconnu — selectionnez manuellement
+                          {`⚠️ ${t('mob.wallet.typeUnknown')}`}
                         </div>
                       )}
                     </div>
@@ -2017,8 +2022,8 @@ export default function MobileDashboard() {
               {/* Document Type Selector */}
               <div>
                 <label className="block text-xs font-bold text-gray-600 mb-1">
-                  Type de document
-                  {ocrResult?.detectedType && <span className="text-blue-500 font-normal ml-1">(auto-detecte)</span>}
+                  {t('mob.wallet.type')}
+                  {ocrResult?.detectedType && <span className="text-blue-500 font-normal ml-1">{t('mob.wallet.auto')}</span>}
                 </label>
                 <select
                   value={complianceForm.type}
@@ -2032,8 +2037,8 @@ export default function MobileDashboard() {
               </div>
               <div>
                 <label className="block text-xs font-bold text-gray-600 mb-1">
-                  Date d&apos;expiration
-                  {ocrResult?.suggestedExpiration && <span className="text-blue-500 font-normal ml-1">(suggeree)</span>}
+                  {t('mob.wallet.expiry')}
+                  {ocrResult?.suggestedExpiration && <span className="text-blue-500 font-normal ml-1">{t('mob.wallet.guessed')}</span>}
                 </label>
                 <input
                   type="date"
@@ -2043,20 +2048,20 @@ export default function MobileDashboard() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-600 mb-1">Notes <span className="text-gray-500 font-normal">(optionnel)</span></label>
+                <label className="block text-xs font-bold text-gray-600 mb-1">{t('mob.notes')} <span className="text-gray-500 font-normal">{t('mob.wallet.optional')}</span></label>
                 <input
                   type="text"
                   value={complianceForm.notes}
                   onChange={e => setComplianceForm(f => ({ ...f, notes: e.target.value }))}
-                  placeholder="N° de police, assureur..."
+                  placeholder={t('mob.wallet.notesPlaceholder')}
                   className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
                 />
               </div>
             </div>
             <div className="flex gap-3 px-5 pb-5">
-              <button onClick={() => { setShowComplianceModal(false); setOcrResult(null) }} className="flex-1 py-2.5 border border-gray-200 text-gray-600 rounded-xl text-sm font-semibold">Annuler</button>
+              <button onClick={() => { setShowComplianceModal(false); setOcrResult(null) }} className="flex-1 py-2.5 border border-gray-200 text-gray-600 rounded-xl text-sm font-semibold">{t('common.cancel')}</button>
               <button onClick={addComplianceDoc} className="flex-1 py-2.5 bg-amber-400 text-gray-900 rounded-xl text-sm font-bold flex items-center justify-center gap-1">
-                {ocrResult ? '📷 Enregistrer (OCR)' : 'Enregistrer'}
+                {ocrResult ? `📷 ${t('mob.wallet.saveOcr')}` : t('common.save')}
               </button>
             </div>
           </div>
@@ -2164,45 +2169,45 @@ export default function MobileDashboard() {
               <div className="w-10 h-1 bg-gray-300 rounded-full" />
             </div>
             <div className="px-5 pb-2 pt-1 flex items-center justify-between border-b border-gray-100">
-              <div className="text-base font-bold text-gray-900">📝 Devis rapide</div>
+              <div className="text-base font-bold text-gray-900">{`📝 ${t('mob.modules.devisRapide')}`}</div>
               <button onClick={() => setShowDevisModal(false)} className="text-gray-500 text-xl p-1">✕</button>
             </div>
 
             {!devisGenere ? (
               <div className="p-5 space-y-4">
                 <div>
-                  <label className="text-xs font-semibold text-gray-500 block mb-1">Client *</label>
+                  <label className="text-xs font-semibold text-gray-500 block mb-1">{`${t('mob.client')} *`}</label>
                   <input
                     type="text"
                     value={devisForm.client}
                     onChange={e => setDevisForm(p => ({ ...p, client: e.target.value }))}
-                    placeholder="Nom du client"
+                    placeholder={t('mob.clientName')}
                     className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-gray-500 block mb-1">Prestation *</label>
+                  <label className="text-xs font-semibold text-gray-500 block mb-1">{t('mob.quickQuote.service')}</label>
                   <input
                     type="text"
                     value={devisForm.service}
                     onChange={e => setDevisForm(p => ({ ...p, service: e.target.value }))}
-                    placeholder="ex: Remplacement robinet, peinture plafond…"
+                    placeholder={t('mob.quickQuote.servicePlaceholder')}
                     className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107]"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-gray-500 block mb-1">Description (optionnel)</label>
+                  <label className="text-xs font-semibold text-gray-500 block mb-1">{t('mob.quickQuote.description')}</label>
                   <textarea
                     value={devisForm.description}
                     onChange={e => setDevisForm(p => ({ ...p, description: e.target.value }))}
                     rows={2}
-                    placeholder="Détails de l'intervention…"
+                    placeholder={t('mob.quickQuote.descriptionPlaceholder')}
                     className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107] resize-none"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs font-semibold text-gray-500 block mb-1">Montant HT (€) *</label>
+                    <label className="text-xs font-semibold text-gray-500 block mb-1">{`${t('proDash.devis.montantHT')} (€) *`}</label>
                     <input
                       type="number"
                       value={devisForm.montantHT}
@@ -2212,42 +2217,26 @@ export default function MobileDashboard() {
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-semibold text-gray-500 block mb-1">TVA (%)</label>
+                    <label className="text-xs font-semibold text-gray-500 block mb-1">{`${t('mob.quickQuote.vat')} (%)`}</label>
                     <select
                       value={devisForm.tva}
                       onChange={e => setDevisForm(p => ({ ...p, tva: e.target.value }))}
                       className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107] bg-white"
                     >
-                      {/* Portugal : taux portugais (le module « Devis rapide » n'est pas encore traduit) */}
-                      {locale === 'pt' ? (
-                        <>
-                          <option value="0">0% (exonéré)</option>
-                          <option value="6">6% (réduit)</option>
-                          <option value="13">13% (intermédiaire)</option>
-                          <option value="23">23% (normal)</option>
-                        </>
-                      ) : (
-                        <>
-                          <option value="0">0% (exonéré)</option>
-                          <option value="5.5">5,5% (réduit)</option>
-                          <option value="10">10% (intermédiaire)</option>
-                          <option value="20">20% (normal)</option>
-                        </>
-                      )}
+                      {TAUX_DEVIS_RAPIDE[locale === 'pt' ? 'pt' : 'fr'].map(([taux, nom]) => (
+                        <option key={taux} value={taux}>{`${taux.replace('.', ',')}% (${t(nom)})`}</option>
+                      ))}
                     </select>
                   </div>
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-gray-500 block mb-1">Validité (jours)</label>
+                  <label className="text-xs font-semibold text-gray-500 block mb-1">{t('devis.validityDays')}</label>
                   <select
                     value={devisForm.validite}
                     onChange={e => setDevisForm(p => ({ ...p, validite: e.target.value }))}
                     className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#FFC107] bg-white"
                   >
-                    <option value="15">15 jours</option>
-                    <option value="30">30 jours</option>
-                    <option value="60">60 jours</option>
-                    <option value="90">90 jours</option>
+                    {['15', '30', '60', '90'].map((n) => <option key={n} value={n}>{remplir(t('mob.quickQuote.days'), { n })}</option>)}
                   </select>
                 </div>
 
@@ -2255,16 +2244,16 @@ export default function MobileDashboard() {
                 {devisForm.montantHT && parseFloat(devisForm.montantHT) > 0 && (
                   <div className="bg-gray-50 rounded-xl p-4 space-y-1 text-sm">
                     <div className="flex justify-between text-gray-600">
-                      <span>Montant HT</span>
-                      <span className="font-semibold">{formatPrice(parseFloat(devisForm.montantHT))}</span>
+                      <span>{t('proDash.devis.montantHT')}</span>
+                      <span className="font-semibold">{formatPrice(Number.parseFloat(devisForm.montantHT), locale)}</span>
                     </div>
                     <div className="flex justify-between text-gray-600">
-                      <span>TVA {devisForm.tva}%</span>
-                      <span className="font-semibold">{formatPrice(parseFloat(devisForm.montantHT) * parseFloat(devisForm.tva) / 100)}</span>
+                      <span>{`${t('mob.quickQuote.vat')} `}{devisForm.tva}%</span>
+                      <span className="font-semibold">{formatPrice(Number.parseFloat(devisForm.montantHT) * Number.parseFloat(devisForm.tva) / 100, locale)}</span>
                     </div>
                     <div className="flex justify-between font-bold text-gray-900 border-t border-gray-200 pt-1 mt-1">
-                      <span>Total TTC</span>
-                      <span className="text-green-600">{formatPrice(parseFloat(devisForm.montantHT) * (1 + parseFloat(devisForm.tva) / 100))}</span>
+                      <span>{t('mob.quickQuote.total')}</span>
+                      <span className="text-green-600">{formatPrice(Number.parseFloat(devisForm.montantHT) * (1 + Number.parseFloat(devisForm.tva) / 100), locale)}</span>
                     </div>
                   </div>
                 )}
@@ -2272,39 +2261,18 @@ export default function MobileDashboard() {
                 <button
                   onClick={() => {
                     if (!devisForm.client || !devisForm.service || !devisForm.montantHT) return
-                    const ht = parseFloat(devisForm.montantHT)
-                    const tva = parseFloat(devisForm.tva)
-                    const ttc = ht * (1 + tva / 100)
-                    const dateDevis = new Date().toLocaleDateString(dateFmtLocale)
-                    const dateValidite = new Date(Date.now() + parseInt(devisForm.validite) * 86400000).toLocaleDateString(dateFmtLocale)
-                    const num = `DEV-${Date.now().toString().slice(-6)}`
-                    const texte = `📋 DEVIS ${num}
-━━━━━━━━━━━━━━━━━━━━━
-Artisan : ${artisan?.company_name || 'Vitfix Pro'}
-Date : ${dateDevis}
-Valide jusqu'au : ${dateValidite}
-━━━━━━━━━━━━━━━━━━━━━
-Client : ${devisForm.client}
-Prestation : ${devisForm.service}${devisForm.description ? `\nDétail : ${devisForm.description}` : ''}
-━━━━━━━━━━━━━━━━━━━━━
-Montant HT : ${ht.toFixed(2)} €
-TVA (${tva}%) : ${(ht * tva / 100).toFixed(2)} €
-Total TTC : ${ttc.toFixed(2)} €
-━━━━━━━━━━━━━━━━━━━━━
-Ce devis est valable ${devisForm.validite} jours.
-Pour accepter, répondez OUI.`
-                    setDevisGenere(texte)
+                    setDevisGenere(texteDevisRapide(devisForm, { artisan: artisan?.company_name || 'Vitfix Pro', locale, dateFmtLocale, t, maintenant: new Date() }))
                   }}
                   disabled={!devisForm.client || !devisForm.service || !devisForm.montantHT}
                   className="w-full bg-[#FFC107] disabled:opacity-40 text-gray-900 font-bold py-4 rounded-2xl text-sm active:scale-95 transition"
                 >
-                  ✨ Générer le devis
+                  {`✨ ${t('mob.quickQuote.generate')}`}
                 </button>
               </div>
             ) : (
               <div className="p-5 space-y-4">
                 <div className="text-xs text-green-700 font-bold bg-green-100 px-3 py-2 rounded-xl">
-                  ✅ Devis généré — prêt à envoyer
+                  {`✅ ${t('mob.quickQuote.ready')}`}
                 </div>
                 <div className="bg-gray-50 border border-gray-200 rounded-xl p-4">
                   <pre className="text-xs text-gray-800 whitespace-pre-wrap font-mono leading-relaxed">{devisGenere}</pre>
@@ -2321,26 +2289,26 @@ Pour accepter, répondez OUI.`
                     }}
                     className={`py-3 rounded-2xl text-sm font-bold border transition active:scale-95 ${devisCopied ? 'bg-green-50 border-green-200 text-green-700' : 'bg-white border-gray-200 text-gray-700'}`}
                   >
-                    {devisCopied ? '✅ Copié !' : '📋 Copier'}
+                    {devisCopied ? `✅ ${t('mob.quickQuote.copied')}` : `📋 ${t('mob.quickQuote.copy')}`}
                   </button>
                   <a
                     href={`sms:?body=${encodeURIComponent(devisGenere || '')}`}
                     className="py-3 rounded-2xl text-sm font-bold bg-blue-600 text-white text-center active:scale-95 transition"
                   >
-                    💬 Envoyer SMS
+                    {`💬 ${t('mob.quickQuote.sms')}`}
                   </a>
                 </div>
                 <a
-                  href={`mailto:?subject=Devis%20-%20${encodeURIComponent(devisForm.service)}&body=${encodeURIComponent(devisGenere || '')}`}
+                  href={`mailto:?subject=${encodeURIComponent(remplir(t('mob.quickQuote.subject'), { service: devisForm.service }))}&body=${encodeURIComponent(devisGenere || '')}`}
                   className="block w-full py-3 rounded-2xl text-sm font-bold border border-purple-200 text-purple-700 bg-purple-50 text-center active:scale-95 transition"
                 >
-                  📧 Envoyer par email
+                  {`📧 ${t('mob.quickQuote.email')}`}
                 </a>
                 <button
                   onClick={() => { setDevisGenere(null) }}
                   className="w-full text-gray-500 text-sm py-2"
                 >
-                  ← Modifier le devis
+                  {`← ${t('mob.quickQuote.edit')}`}
                 </button>
               </div>
             )}

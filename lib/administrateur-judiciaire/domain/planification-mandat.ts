@@ -236,7 +236,7 @@ function composerPlanMandat(regime: Regime, dateOrdonnance: string, dureeMission
                   role: 'Comptabilité' as const,
                 }
               : {
-                  label: "Soumettre l'état de frais à taxation",
+                  label: "Soumettre l'état de frais au président du tribunal",
                   date: dateIsoVersFr(finMission),
                   // J67, R1 : C. com. R. 814-27, et non la vérification des dépens des art. 704 et s. du CPC
                   basis: BASE_ETAT_DE_FRAIS_HORS_ART_29_1,

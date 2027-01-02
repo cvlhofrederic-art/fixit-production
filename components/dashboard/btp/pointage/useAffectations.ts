@@ -13,7 +13,7 @@ import {
   arrondiCoordonnee, ecartAvecPositionEnregistreeM, mesurerPositionSurPlace, type EcartPlacement, type MesurePosition,
 } from './positionSurPlace'
 import {
-  confirmationPlacement, confirmationRelocaliser, messageChantierPlace, messageErreurPointage, messagePlacementImpossible, rappelActivation,
+  confirmationPlacement, confirmationRelocaliser, messageChantierPlace, messageErreurPointageManuel, messagePlacementImpossible, rappelActivation,
 } from './textes'
 import type { EnvoyerPointage } from './useContextePointage'
 
@@ -73,7 +73,7 @@ export function useReglageAuto({ isPt, pays, envoyer, onModifie }: EntreeReglage
     try {
       const resultat = await envoyer({ action: 'reglage_auto', actif: valeur, confirmation: valeur ? confirme : undefined })
       if (!resultat.ok) {
-        toast.error(messageErreurPointage(resultat.code, isPt))
+        toast.error(messageErreurPointageManuel(resultat.code, isPt))
         return
       }
       const active = isPt ? 'Registo automático ativado' : 'Pointage automatique activé'

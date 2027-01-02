@@ -56,11 +56,8 @@ const accueil = (pays: Contabilidade['pays'], isPt: boolean): string => (isPt
 /** Les textes partagés avec l'autre écran commencent par un pictogramme, que ce design n'a pas. */
 const sansPictogramme = (texte: string): string => texte.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')
 
-/** Limites de ses réponses. Au Portugal, le texte partagé porte encore l'ancien nom du logiciel et un titre professionnel aboli. */
-function avertissementDe(pays: Contabilidade['pays'], isPt: boolean): string {
-  if (pays === 'PT' && isPt) return 'A Léa fornece informações indicativas baseadas nos seus dados Vitfix. Para aconselhamento fiscal vinculativo, consulte um contabilista certificado.'
-  return sansPictogramme(TEXTES_DECLARATION[pays][isPt ? 'pt' : 'fr'].avertissement)
-}
+/** Limites de ses réponses. */
+const avertissementDe = (pays: Contabilidade['pays'], isPt: boolean): string => sansPictogramme(TEXTES_DECLARATION[pays][isPt ? 'pt' : 'fr'].avertissement)
 
 /** La conversation défile : le clavier doit pouvoir s'y poser pour la relire. */
 const AU_CLAVIER = { role: 'log', tabIndex: 0 }

@@ -9,12 +9,14 @@ import { annoncer, type Annonce } from '@/hooks/dashboard/annonce'
 import { formatIban, isValidIban, useModesDePaiement } from '@/hooks/dashboard/useModesDePaiement'
 import { useLienDeReservation } from '@/hooks/dashboard/useMonProfil'
 import { useMotDePasse } from '@/hooks/dashboard/useMotDePasse'
+import { paiementChange, useSignalerLaSaisie, zonesChangees } from '@/hooks/dashboard/saisiesDuProfil'
 import { useZonesIntervention } from '@/hooks/dashboard/useZonesIntervention'
 import { SITE_URL } from '@/lib/constants'
 import type { Artisan } from '@/lib/types'
 import { estSousCompteSociete, idFicheDocuments } from '@/lib/documents/identite-documents'
 import { paysOuLangue } from '@/lib/btp/pays-societe'
 import type { Country } from '@/lib/config/companyTypes'
+import { espaceDuDesign } from '@/lib/design-pro/preference'
 import { useThemeVars } from './useThemeVars'
 import { TEXTES_LEGAUX } from './reglages-textes-legaux'
 import { EXEMPLES_VILLES, TEXTES_ZONES } from './reglages-zones'
@@ -55,8 +57,6 @@ interface SettingsSectionProps {
    * affiché, et la page reste en lecture seule. Absent : faux.
    */
   ficheEnTeteSeulement?: boolean
-  /** Ce compte peut choisir le design final (designFinalPermis, lib/design-pro/preference.ts), décidé par la page. Absent : faux. */
-  designFinalPermis?: boolean
   profilePhotoPreview: string
   setProfilePhotoPreview: (v: string) => void
   profilePhotoFile: File | null
@@ -101,7 +101,8 @@ function PaymentInfoCard({ artisanId, isV5, lectureSeule = false }: { artisanId:
   const locale = useLocale()
   const isPt = locale === 'pt'
   const MODE_LABELS = isPt ? MODE_LABELS_PT : MODE_LABELS_FR
-  const { reglages, saving, saved, loading, illisible, modifier, updateMode, enregistrer } = useModesDePaiement(artisanId, isPt)
+  const { reglages, enregistres, saving, saved, loading, illisible, modifier, updateMode, enregistrer } = useModesDePaiement(artisanId, isPt)
+  useSignalerLaSaisie('paiement', paiementChange({ reglages, enregistres }))
   const { paiement_modes: modes, paiement_mention_devis: mentionDevis, paiement_mention_facture: mentionFacture } = reglages
   const handleSave = async () => annoncer(await enregistrer())
 
@@ -421,7 +422,8 @@ function ZonesInterventionCard({ isV5, artisanId, pays, zonesDeLaSociete, lectur
   const textes = TEXTES_ZONES[pays][isPt ? 'pt' : 'fr']
 
   const [mode, setMode] = useState<'region' | 'dept' | 'city'>('region')
-  const { zones, saving, ajouter, retirer, vider, enregistrer } = useZonesIntervention({ artisanId, zonesDeLaSociete, isPt })
+  const { zones, depart, saving, ajouter, retirer, vider, enregistrer } = useZonesIntervention({ artisanId, zonesDeLaSociete, isPt })
+  useSignalerLaSaisie('zones', zonesChangees({ zones, depart }))
   const { regions: selectedRegions, departments: selectedDepts, cities: selectedCities } = zones
 
   // Autocomplete state (département / distrito)
@@ -863,7 +865,7 @@ function sousTitreMonProfil(isPt: boolean, lectureSeule: boolean): string {
 export default function SettingsSection({
   artisan, initials, orgRole, pays, settingsForm, setSettingsForm,
   savingSettings, saveSettings, autoAccept, toggleAutoAccept, ficheModifiable = true, ficheEnTeteSeulement = false,
-  designFinalPermis = false, profilePhotoPreview, setProfilePhotoPreview, profilePhotoFile, setProfilePhotoFile,
+  profilePhotoPreview, setProfilePhotoPreview, profilePhotoFile, setProfilePhotoFile,
   profilePhotoUploading, uploadDocument, setProfilePhotoUploading,
   uploadMsg, setUploadMsg,
 }: SettingsSectionProps) {
@@ -1151,8 +1153,8 @@ export default function SettingsSection({
 
           {/* RIGHT COLUMN */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Design du tableau de bord (artisan et société BTP) : Nouveau ou Rétro, choix du compte, retrouvé sur ses autres appareils (06/12/2026). Le super admin y a aussi Final, dans l'espace société (23/12/2026). */}
-            {isV5 && <CarteDesign isPt={isPt} finalPermis={designFinalPermis} />}
+            {/* Design du tableau de bord (artisan et société BTP) : Nouveau ou Rétro, choix du compte, retrouvé sur ses autres appareils (06/12/2026). Pour une société, Nouveau est le design final (27/12/2026). */}
+            {isV5 && <CarteDesign isPt={isPt} espace={espaceDuDesign(orgRole)} />}
 
             {/* Auto-accept card */}
             {!masquerNonTransmis && (

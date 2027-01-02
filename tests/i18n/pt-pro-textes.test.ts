@@ -19,6 +19,7 @@ const CIBLES = [
   'components/dashboard',
   'components/marches',
   'components/chat/AiChatBot.tsx',
+  'components/common/ReceiptScanner.tsx',
   'hooks/useModulesConfig.ts',
   'hooks/useModuleCategories.ts',
   'hooks/useNotifications.ts',
@@ -284,9 +285,14 @@ describe('portugais du tableau de bord pro : messages d’échec des écrans BTP
   }
 })
 
-describe('portugais du tableau de bord pro : locales/pt.json', () => {
-  it('aucune valeur proDash.* fautive', () => {
+// Onglet Docs de l'appli des artisans (28/12/2026) : il était presque tout en français. Le reste de `mob` n'est pas contrôlé.
+const ONGLET_DOCS = ['docs', 'report', 'reportText', 'services', 'quickQuote', 'sitePhotos', 'wallet']
+
+describe('portugais du pro : locales/pt.json', () => {
+  it.each(['proDash', ...ONGLET_DOCS.map((groupe) => `mob.${groupe}`)])('aucune valeur %s.* fautive', (racine) => {
     const pt = JSON.parse(readFileSync(join(RACINE, 'locales/pt.json'), 'utf8')) as Record<string, unknown>
+    const groupe = racine.split('.').reduce<unknown>((noeud, cle) => (noeud as Record<string, unknown>)[cle], pt)
+    expect(groupe).toBeTypeOf('object')
     const fautes: string[] = []
     const parcourir = (noeud: unknown, chemin: string) => {
       if (typeof noeud === 'string') {
@@ -295,7 +301,7 @@ describe('portugais du tableau de bord pro : locales/pt.json', () => {
       }
       if (noeud && typeof noeud === 'object') for (const [cle, valeur] of Object.entries(noeud)) parcourir(valeur, `${chemin}.${cle}`)
     }
-    parcourir(pt.proDash, 'proDash')
+    parcourir(groupe, racine)
     expect(fautes).toEqual([])
   })
 })

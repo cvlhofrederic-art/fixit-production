@@ -48,7 +48,7 @@ const verificationSteps = [
   {
     icon: '⭐',
     title: 'Avaliações verificadas',
-    description: 'Cada avaliação só pode ser deixada por um cliente que realizou efetivamente uma reserva paga. Zero avaliações falsas ou infladas.',
+    description: 'Só o cliente que fez a reserva pode deixar uma avaliação, e só depois de concluída a intervenção.',
   },
 ]
 
@@ -66,7 +66,7 @@ const faqs = [
   },
   {
     question: 'As avaliações são reais?',
-    answer: 'Absolutamente. Só pode deixar uma avaliação um cliente que realizou uma reserva paga e confirmada através da plataforma. Não aceitamos avaliações anónimas nem convidadas.',
+    answer: 'Absolutamente. Só pode deixar uma avaliação o cliente que fez a reserva na plataforma, depois de concluída a intervenção. Não aceitamos avaliações anónimas.',
   },
   {
     question: 'O que acontece se não ficar satisfeito?',

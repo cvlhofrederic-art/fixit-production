@@ -3,12 +3,27 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { langueDesMessages } from '@/lib/btp/erreurs-base-btp'
-import { isStableDocId } from '@/lib/devis-utils'
+import { brouillonDeLaBase, isStableDocId, numeroDeVersion, versionSuivante } from '@/lib/devis-utils'
 import { messageEmissionArretee, placePourEmettre, StockageNavigateurPleinError } from '@/lib/emission-hors-serveur'
 import { idFicheDocuments } from '@/lib/documents/identite-documents'
 import { syncDocumentSafe } from '@/lib/document-sync'
 import { factureEmise } from '@/lib/documents/date-facture'
-import type { LanguesDevis, DocumentDevis, LignesDevis, FactureDevis, PropsEditeurDevis, ContenuDevis } from './types'
+import type { LanguesDevis, DocumentDevis, LignesDevis, FactureDevis, PropsEditeurDevis, ContenuDevis, ReglementDevis } from './types'
+
+type Brouillon = ReturnType<ContenuDevis['buildPayload']>
+
+/** Ce que la personne a saisi. Sans le RIB : lu dans le profil, il arrive après l'ouverture. */
+const saisieDe = (contenu: object): string => JSON.stringify({ ...contenu, iban: undefined, bic: undefined })
+
+/** Repris de Mon profil à l'ouverture quand le brouillon ne les a pas ; le RIB, lui, est toujours celui du profil. */
+const REPRIS_DU_PROFIL = ['insuranceName', 'insuranceNumber', 'mediatorName', 'mediatorUrl', 'companyPhone', 'companyEmail'] as const
+/** La liste imprime le brouillon tel qu'enregistré : porte-t-il ce que Mon profil donne à celui-ci ? Sans RIB enregistré, elle prend celui du profil. */
+const profilRepris = (enregistre: Partial<Brouillon>, affiche: Brouillon, ribLu: boolean): boolean => (
+  (!ribLu || !enregistre.iban || (enregistre.iban === affiche.iban && (enregistre.bic || '') === affiche.bic))
+  && REPRIS_DU_PROFIL.every((champ) => enregistre[champ] || !affiche[champ]))
+
+/** Par brouillon, la dernière version que la base a reçue de cette page : renvoyée après une panne, l'avant-dernière y arrive après l'autre. */
+const recues = new Map<string, number>()
 
 /**
  * Enregistrement : brouillon à la demande, brouillon automatique 1,5 s après la dernière saisie, validation (numéro du
@@ -16,12 +31,13 @@ import type { LanguesDevis, DocumentDevis, LignesDevis, FactureDevis, PropsEdite
  */
 export function useEnregistrementDevis({
   artisan, initialData, onBack, onSave, lecture = false, garderEnQuittant = false, ecritAilleurs, tx, locale, doc, facture, lignes, clientName,
-  buildPayload, fetchDocNumber, blockSaveOnRegimeErrors,
+  ribLu, buildPayload, fetchDocNumber, blockSaveOnRegimeErrors,
 }: Pick<PropsEditeurDevis, 'artisan' | 'initialData' | 'onBack' | 'onSave' | 'lecture' | 'garderEnQuittant' | 'ecritAilleurs'> & Pick<LanguesDevis, 'tx' | 'locale'> & {
   doc: Pick<DocumentDevis, 'docType' | 'docNumber' | 'docNumberRef'>
   facture: Pick<FactureDevis, 'factureSubType' | 'parentInvoiceNumber' | 'avoirMotif'>
   lignes: Pick<LignesDevis, 'lines' | 'materialLines' | 'fraisLines' | 'customTables'>
   clientName: string
+  ribLu: ReglementDevis['ribLu']
   buildPayload: ContenuDevis['buildPayload']
   fetchDocNumber: () => Promise<string>
   blockSaveOnRegimeErrors: () => boolean
@@ -35,10 +51,46 @@ export function useEnregistrementDevis({
   // (affiché en libellé discret « Enregistré » près du bouton brouillon).
   const [lastAutosaveAt, setLastAutosaveAt] = useState<number | null>(null)
 
+  // Dernière version enregistrée d'ici : ce qui y était saisi, et le document. D'abord, le document ouvert.
+  const [ouverte] = useState(() => ({ saisie: saisieDe(buildPayload()), document: initialData as Partial<Brouillon> | undefined }))
+  const version = useRef(ouverte)
+
+  /** Range dans ce navigateur la version suivante du brouillon, avec son numéro (versionGardee, lib/devis-utils), et dit où elle va. */
+  const rangerBrouillon = (payload: Brouillon, saisie: string, toutSeul: boolean): 'nulle part' | 'ici' | 'base' => {
+    const { document } = version.current
+    const inchange = saisie === version.current.saisie
+    const numero = numeroDeVersion(document)
+    const brouillons = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan.id}`) || '[]') as Array<{ id?: string }>
+    const ici = brouillons.find((d) => d.id === payload.id)
+    // Ouvert, puis enregistré tout seul sans que rien n'y soit saisi : sur une page restée ouverte, cela effaçait ce qu'un autre
+    // onglet, ou un autre appareil, avait écrit depuis. La base a déjà cette version ? Seul ce que Mon profil a de nouveau
+    // s'enregistre, pour la liste d'ici.
+    const sansSaisie = toutSeul && inchange
+    const dejaEnBase = sansSaisie && (brouillonDeLaBase(document) || numero <= (recues.get(payload.id) ?? -1))
+    if (sansSaisie && numeroDeVersion(ici) > numero) return 'nulle part'
+    if (dejaEnBase && profilRepris(document ?? {}, payload, ribLu)) return 'nulle part'
+    // Nouvelle saisie : après la version ouverte, et après celle de ce navigateur si un autre onglet l'a écrite. La même
+    // saisie : juste après la sienne, donc avant ce qu'un autre appareil en a tiré.
+    Object.assign(payload, { versionBrouillon: inchange ? numero + 1 : versionSuivante(document, ici) })
+    localStorage.setItem(`fixit_drafts_${artisan.id}`, JSON.stringify([...brouillons.filter((d) => d.id !== payload.id), payload]))
+    version.current = { saisie, document: payload }
+    if (!dejaEnBase) return 'base'
+    recues.set(payload.id, numeroDeVersion(payload))
+    return 'ici'
+  }
+
+  const envoyerALaBase = async (payload: Brouillon) => {
+    // Fiche de la SOCIÉTÉ pour un salarié invité : /api/devis/sync n'accepte qu'un `profiles_artisan.id` de
+    // sa société. Avec `artisan.id` (son compte), chaque enregistrement répondait 403 APRÈS avoir consommé
+    // un numéro légal — un trou définitif dans la série du gérant, et un écran qui disait « enregistré ».
+    if (await syncDocumentSafe(payload, idFicheDocuments(artisan) || artisan.id, langueDesMessages(locale))) recues.set(payload.id, numeroDeVersion(payload))
+  }
+
   const saveDraft = (opts?: { silent?: boolean; siChange?: boolean }) => {
     if (lecture) return
+    const saisie = saisieDe(buildPayload())
     // Duplicata, avoir ou brouillon ouvert puis refermé sans rien y changer : il n'y a rien à garder.
-    if (opts?.siChange && contenuBrouillon === contenuOuvert) return
+    if (opts?.siChange && saisie === version.current.saisie) return
     if (!artisan?.id) {
       if (!opts?.silent) toast.error(tx('Compte non identifié'))
       return
@@ -64,6 +116,7 @@ export function useEnregistrementDevis({
 
       if (ecritAilleurs?.(payload.id)) return
 
+      let destination: ReturnType<typeof rangerBrouillon> = 'base'
       if (isExistingEmitted) {
         // Mise à jour d'un devis déjà émis : écrit dans `fixit_documents_<id>`
         // (pas dans drafts) pour rester cohérent avec la liste affichée.
@@ -71,22 +124,13 @@ export function useEnregistrementDevis({
         const filtered = docs.filter((d: { id?: string }) => d.id !== payload.id)
         filtered.push(payload)
         localStorage.setItem(`fixit_documents_${artisan.id}`, JSON.stringify(filtered))
-      } else {
-        const drafts = JSON.parse(localStorage.getItem(`fixit_drafts_${artisan.id}`) || '[]')
-        const filtered = drafts.filter((d: { id?: string }) => d.id !== payload.id)
-        filtered.push(payload)
-        localStorage.setItem(`fixit_drafts_${artisan.id}`, JSON.stringify(filtered))
-      }
+      } else destination = rangerBrouillon(payload, saisie, opts?.silent === true)
+      if (destination === 'nulle part') return
       // Ancien brouillon à identifiant horodaté et sans numéro (conversion devis → facture
       // d'avant, duplication) : la synchronisation exige un UUID ou un numéro et répondrait 400
       // (« Document invalide — sync refusée »). Il reste local jusqu'à sa validation, qui lui
       // attribue un numéro.
-      if (isStableDocId(payload.id) || payload.docNumber) {
-        // Fiche de la SOCIÉTÉ pour un salarié invité : /api/devis/sync n'accepte qu'un `profiles_artisan.id` de
-        // sa société. Avec `artisan.id` (son compte), chaque enregistrement répondait 403 APRÈS avoir consommé
-        // un numéro légal — un trou définitif dans la série du gérant, et un écran qui disait « enregistré ».
-        void syncDocumentSafe(payload as Record<string, unknown>, idFicheDocuments(artisan) || artisan.id, langueDesMessages(locale))
-      }
+      if (destination === 'base' && (isStableDocId(payload.id) || payload.docNumber)) void envoyerALaBase(payload)
       if (opts?.silent) {
         setLastAutosaveAt(Date.now())
       } else {
@@ -114,7 +158,6 @@ export function useEnregistrementDevis({
   const contenuBrouillon = JSON.stringify({ ...buildPayload(), docNumber: undefined })
   const saveDraftRef = useRef(saveDraft)
   saveDraftRef.current = saveDraft
-  const [contenuOuvert] = useState(contenuBrouillon)
   const attente = useRef<ReturnType<typeof setTimeout> | null>(null)
   const annulerLAttente = () => {
     if (attente.current) clearTimeout(attente.current)

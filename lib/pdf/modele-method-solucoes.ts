@@ -351,7 +351,7 @@ export function traduireLibellesGeneres(texte: string): string {
 }
 
 /** Ligne « Ref. orçamento: DEV-… » des notes, une fois traduite. */
-const REFERENCE_ORCAMENTO = /^Ref\. orçamento: ?(\S.*)$/
+export const REFERENCE_ORCAMENTO = /^Ref\. orçamento: ?(\S.*)$/
 
 /** Taux d'IVA du continent portugais (normal, intermédiaire, réduit). */
 const TAXAS_IVA_PT: ReadonlySet<number> = new Set([23, 13, 6])
@@ -488,7 +488,7 @@ const ligneRemplie = (l: ProductLine | null | undefined): l is ProductLine =>
 const renseigne = (v: number | null | undefined): v is number => v !== null && v !== undefined
 
 /** Précisions d'une facture d'acompte, de situation ou d'une note de crédito : « Adiantamento n.º 1 de 3 · 30 % · sobre orçamento n.º … ». */
-function detalheFatura(e: PdfV3Input): string[] {
+export function detalheFatura(e: PdfV3Input): string[] {
   if (e.docType !== 'facture') return []
   const parent = textePdf(e.parentInvoiceNumber).trim()
   const typeParent = /^(?:DEV|ORC)-/i.test(parent) ? 'orçamento' : 'fatura'

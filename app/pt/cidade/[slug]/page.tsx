@@ -287,7 +287,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
                 className="p-5 bg-white rounded-2xl border border-border/50 hover:border-yellow hover:shadow-md transition-all group"
               >
                 <span className="text-3xl block mb-3">{guide.icon}</span>
-                <h3 className="font-display font-bold text-dark group-hover:text-yellow transition-colors mb-1">Preços {guide.name}</h3>
+                <h3 className="font-display font-bold text-dark group-hover:text-yellow transition-colors mb-1">Preços de {guide.name.toLowerCase()}</h3>
                 <span className="text-yellow font-semibold text-sm">Ver o guia →</span>
               </Link>
             ))}

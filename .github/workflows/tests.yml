@@ -28,19 +28,22 @@ permissions: {}
 
 jobs:
   # ── Tests unitaires Vitest ─────────────────────────────────────────────────
-  unit:
-    name: "Tests unitaires (Vitest)"
+  # Suite répartie sur quatre runners depuis le 27/12/2026 : 1 785 fichiers, 25 à 48 min sur un seul, coupée à 45 min
+  # sur #1142. Vitest répartit les fichiers (--shard) ; chaque part écrit un rapport « blob », avec sa couverture, et
+  # le job « unit » les réunit. Le nombre de parts est écrit deux fois : liste « part » et « /4 » de PART.
+  unit-parts:
+    name: "Vitest, part ${{ matrix.part }}"
     runs-on: ubuntu-latest
-    # 662 fichiers de tests puis le rapport de couverture : 15 min ne suffisaient plus (coupé à 15 min 16 s
-    # sur #664 le 09/11/2026, tous les tests passés, annulé pendant la couverture). Porté à 30 min le 17/11/2026 :
-    # environ 880 fichiers, 19 à 19,4 min sur les PR du jour, coupé à 20 min 18 s sur #722.
-    # Porté à 45 min le 04/12/2026 : 1 246 fichiers, 23 à 28,5 min du 03 au 04/12 (#936, #937, #916), puis coupé deux
-    # fois à 30 min sur #938, tous les tests passés, pendant l'écriture du rapport de couverture.
-    # Porté à 70 min le 27/12/2026 : 1 750 fichiers, 25 à 40 min selon le runner le 26/12, puis coupé à 45 min 4 s
-    # sur #1142, tous les tests passés, pendant l'envoi de la couverture.
-    timeout-minutes: 70
+    timeout-minutes: 30
     permissions:
       contents: read
+    strategy:
+      # Chaque part va au bout : un échec n'en cache pas un autre.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    env:
+      PART: ${{ matrix.part }}/4
 
     steps:
       - name: Checkout du code
@@ -57,10 +60,62 @@ jobs:
       - name: Installer les dépendances
         run: npm ci
 
-      # Une seule exécution de la suite, avec couverture : la lancer deux fois (tests puis couverture)
-      # dépassait les 10 minutes du job depuis l'ajout des tests du portail copropriétaire.
-      - name: Lancer les tests unitaires (avec couverture)
-        run: npm run test:coverage
+      # github-actions : rapporteur que Vitest n'ajoute de lui-même que si aucun n'est nommé. Couverture sans fichier
+      # (none) : celle d'une part est partielle, le job « unit » écrit la vraie.
+      - name: Lancer les tests unitaires de la part (avec couverture)
+        run: npm run test:coverage -- --shard="$PART" --coverage.reporter=none --reporter=default --reporter=github-actions --reporter=blob
+
+      - name: Transmettre le rapport de la part
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitest-part-${{ matrix.part }}
+          path: .vitest-reports/
+          include-hidden-files: true
+          if-no-files-found: error
+          # 30 jours : délai pendant lequel GitHub permet de relancer « unit » ou une seule part.
+          retention-days: 30
+
+  unit:
+    name: "Tests unitaires (Vitest)"
+    needs: unit-parts
+    # always() : sans lui, une part en échec laisserait ce contrôle « ignoré », ni rouge ni vert.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Vérifier que toutes les parts ont réussi
+        if: needs.unit-parts.result != 'success'
+        run: |
+          echo "::error::Une part de Vitest a échoué ou a été coupée : le détail est dans les contrôles « Vitest, part N »."
+          exit 1
+
+      - name: Checkout du code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Configurer Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+
+      # Aucun script d'installation : ce job ne fait que lire des rapports (Sonar S6505).
+      - name: Installer les dépendances
+        run: npm ci --ignore-scripts
+
+      - name: Récupérer les rapports des parts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: vitest-part-*
+          path: .vitest-reports
+          merge-multiple: true
+
+      - name: Réunir les résultats et la couverture
+        run: npm run test:coverage -- --merge-reports
 
       - name: Uploader la couverture
         if: always()
@@ -138,6 +193,67 @@ jobs:
         with:
           name: playwright-report-${{ matrix.browser }}
           path: playwright-report/
+          retention-days: 14
+
+  # ── Tests E2E du module administrateur judiciaire (premier lot) ────────────
+  # Trésorerie, Appels de fonds et Sinistres, en démonstration et en données réelles (base locale du navigateur), sur un
+  # build de production À PART construit SANS AUCUN SECRET (voie A, décision du 16/12/2026) : NEXT_PUBLIC_SUPABASE_URL
+  # vise le faux serveur d'authentification (e2e-judiciaire/faux-serveur-auth.mjs, 127.0.0.1 seulement), qui ne
+  # reconnaît que deux jetons fictifs ; les clés sont fictives. Aucune porte dérobée, aucun changement du code de
+  # production. Données fictives saisies à l'écran : traces et captures d'échec dans le rapport publié en artefact.
+  # Chromium seul, à chaque passage du workflow. Garde-fous : tests/securite/e2e-judiciaire-garde-fous.test.ts.
+  e2e-judiciaire:
+    name: "E2E administrateur judiciaire (chromium)"
+    # Même raison que le job e2e : Playwright n'installe pas ses navigateurs sur Ubuntu 26.04.
+    runs-on: ubuntu-24.04
+    # Environ 9 min attendues (npm ci, navigateur, build, parcours) ; même marge que le job e2e pour les jours où le
+    # miroir Ubuntu sert lentement les paquets de « playwright install --with-deps ».
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      # Valeurs factices, au build comme à l'exécution : aucune vraie base n'est jointe (lib/env.ts tient pour manquante
+      # une valeur qui contient « placeholder » : ces clés s'en passent).
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54399
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: fictive-a
+      SUPABASE_SERVICE_ROLE_KEY: fictive-s
+      # Accès réservé au cabinet (lib/administrateur-judiciaire/acces-cabinet.ts) : liste fermée réduite au compte FICTIF
+      # titulaire des parcours (ID_COMPTE_FICTIF de e2e-judiciaire/session-fictive.ts, rendu aussi par le faux serveur),
+      # lue par `next start` à l'exécution. Aucun compte réel, aucun secret.
+      AJ_CABINETS_AUTORISES: '00000000-0000-4000-8000-0000000000e2'
+
+    steps:
+      - name: Checkout du code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Configurer Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci --ignore-scripts
+
+      - name: Installer Chromium pour Playwright
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Build de production (faux serveur d'authentification)
+        run: bash scripts/ci-build-avec-reprise.sh
+
+      - name: Lancer les tests E2E du module
+        run: ./node_modules/.bin/playwright test -c playwright.judiciaire.config.ts
+        env:
+          CI: true
+
+      - name: Uploader le rapport HTML Playwright du module
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-judiciaire
+          path: playwright-report-judiciaire/
           retention-days: 14
 
   # ── Axe-core — Accessibilité WCAG (EAA 2025) ──────────────────────────────

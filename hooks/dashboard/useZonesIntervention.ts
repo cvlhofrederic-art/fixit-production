@@ -111,6 +111,8 @@ export function useZonesIntervention({ artisanId, zonesDeLaSociete, copieDuPoste
   const [zones, setZones] = useState(AUCUNE)
   /** Zones que voient les clients ; null tant que la fiche n'a pas pu être lue. */
   const [enregistrees, setEnregistrees] = useState<ZonesIntervention | null>(null)
+  /** Zones montrées à l'ouverture, copie du poste comprise, puis au dernier enregistrement ; null pendant la lecture. */
+  const [depart, setDepart] = useState<ZonesIntervention | null>(null)
   const [lectureImpossible, setLectureImpossible] = useState(false)
   const [saving, setSaving] = useState(false)
   const [lecture, setLecture] = useState(0)
@@ -123,7 +125,9 @@ export function useZonesIntervention({ artisanId, zonesDeLaSociete, copieDuPoste
       if (annule) return
       const recues = zonesDeLaSocieteRef.current
       const deLaSociete = recues === undefined ? undefined : zonesDe(recues)
-      setZones(lues ?? deLaSociete ?? (copieDuPoste ? zonesDuPoste() : AUCUNE))
+      const montrees = lues ?? deLaSociete ?? (copieDuPoste ? zonesDuPoste() : AUCUNE)
+      setZones(montrees)
+      setDepart(montrees)
       const connues = lues ?? deLaSociete ?? (lues === null ? AUCUNE : null)
       setEnregistrees(connues)
       setLectureImpossible(connues === null)
@@ -135,7 +139,7 @@ export function useZonesIntervention({ artisanId, zonesDeLaSociete, copieDuPoste
     setZones((avant) => ({ ...avant, [genre]: suite(avant[genre]) }))
 
   return {
-    zones, enregistrees, lectureImpossible, saving,
+    zones, enregistrees, depart, lectureImpossible, saving,
     ajouter: (genre: GenreDeZone, nom: string) => changer(genre, (avant) => (avant.includes(nom) ? avant : [...avant, nom])),
     retirer: (genre: GenreDeZone, nom: string) => changer(genre, (avant) => avant.filter((garde) => garde !== nom)),
     vider: () => setZones(AUCUNE),
@@ -143,7 +147,10 @@ export function useZonesIntervention({ artisanId, zonesDeLaSociete, copieDuPoste
       setSaving(true)
       garderSurLePoste(zones)
       const annonce = await suivreLEnvoi(`zones-${artisanId}`, envoyerLesZones(zones, isPt))
-      if (annonce.type === 'success') setEnregistrees(zones)
+      if (annonce.type === 'success') {
+        setEnregistrees(zones)
+        setDepart(zones)
+      }
       setSaving(false)
       return annonce
     },

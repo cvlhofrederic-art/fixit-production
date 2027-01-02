@@ -8,20 +8,71 @@ import { useLocale } from '@/lib/i18n/context'
 import { safeMarkdownToHTML } from '@/lib/sanitize'
 import { assainirHtml } from '@/lib/security/assainir-html'
 // DeclarationSocialeSection removed — IS estimation is now inline in Declaration tab
-import { getTvaStatus, type TvaStatusResult } from '@/lib/tva-thresholds'
+import { getTvaStatus, type TvaCountry, type TvaStatusResult } from '@/lib/tva-thresholds'
 import { lireDateLocale } from '@/lib/agenda/dates'
 import { calendrierFiscalPt, prochaineDeclarationIvaPt } from '@/lib/fiscalite-pt'
 import type { Country } from '@/lib/config/companyTypes'
-import { CATEGORIES_DE_DEPENSE, nomDeCategorie, QUESTIONS_AUTRE_LANGUE, TEXTES_DECLARATION, textesSociete } from './comptabilite-textes-fiscaux'
+import { CATEGORIES_DE_DEPENSE, nomDeCategorie, QUESTIONS_AUTRE_LANGUE, TEXTES_DECLARATION, textesSociete, TVA_DE_L_ARTISAN } from './comptabilite-textes-fiscaux'
 import { DepensesParObra } from '@/components/dashboard/btp/DepensesParObra'
-import { montantHorsTaxe } from '@/lib/prix-client'
+import type { EtatVente, VenteComptable } from '@/lib/documents/ventes-comptables'
 import { useAgentComptable, useContexteFinancier, useQuestionsExternes } from '@/hooks/dashboard/useAgentComptable'
-import { MOIS, useComptabilite, type Expense } from '@/hooks/dashboard/useComptabilite'
+import { chargesEstimees, impotDeLaSociete, MOIS, useComptabilite, type DocumentsDeLaPage, type Expense } from '@/hooks/dashboard/useComptabilite'
+
+/** État d'une vente dans les deux tableaux ; un rendez-vous terminé est toujours « Encaissé ». */
+const ETATS_DES_VENTES: Readonly<Record<EtatVente, { fr: string; pt: string; badge: string }>> = {
+  encaissee: { fr: 'Encaissé', pt: 'Recebido', badge: 'badge-green' },
+  aEncaisser: { fr: 'À encaisser', pt: 'Por receber', badge: 'badge-yellow' },
+  soldee: { fr: 'Soldé par avoir', pt: 'Anulado por nota de crédito', badge: 'badge-gray' },
+  deduite: { fr: 'Avoir', pt: 'Nota de crédito', badge: 'badge-gray' },
+}
+
+/** Facture à encaisser dont un acompte est déjà payé. */
+const EN_PARTIE_PAYEE = { fr: 'En partie payée', pt: 'Paga em parte' } as const
+
+/** Mots des ventes de l'écran : des factures ou, s'il n'y en a aucune, des rendez-vous terminés. */
+const MOTS_DES_VENTES = {
+  factures: {
+    fr: { nom: 'Facture', nombre: 'facture(s)', colonne: 'Facture', vide: 'Aucune facture émise sur cette période' },
+    pt: { nom: 'Fatura', nombre: 'fatura(s)', colonne: 'Fatura', vide: 'Nenhuma fatura emitida neste período' },
+  },
+  rendezVous: {
+    fr: { nom: 'Intervention', nombre: 'intervention(s)', colonne: 'Service', vide: 'Aucune intervention terminée sur cette période' },
+    pt: { nom: 'Intervenção', nombre: 'intervenção(ões)', colonne: 'Serviço', vide: 'Nenhuma intervenção concluída neste período' },
+  },
+} as const
+
+/** « 3 facture(s), 1 avoir(s) » : un avoir n'est pas une facture de plus. */
+function facturesEtAvoirs(ventes: readonly VenteComptable[], isPt: boolean): string {
+  const avoirs = ventes.filter(({ etat }) => etat === 'deduite').length
+  const factures = `${ventes.length - avoirs} ${MOTS_DES_VENTES.factures[isPt ? 'pt' : 'fr'].nombre}`
+  return avoirs === 0 ? factures : `${factures}, ${avoirs} ${isPt ? 'nota(s) de crédito' : 'avoir(s)'}`
+}
+
+/** « 2 (F-7, F-8) » : combien, et lesquelles, cinq au plus. */
+function combienEtLesquelles(ventes: readonly VenteComptable[]): string {
+  const numeros = ventes.map(({ piece }) => piece).filter(Boolean)
+  return numeros.length === 0 ? `${ventes.length}` : `${ventes.length} (${numeros.slice(0, 5).join(', ')}${numeros.length > 5 ? '…' : ''})`
+}
+
+/** Encadré « Assujetti à la TVA », sans seuil : une société, ou un artisan qui la facture. */
+const assujettiALaTva = (titre: string, message: string, pays: TvaCountry, caHT: number): TvaStatusResult => ({
+  status: 'exceeded', percent: 100, caHT,
+  seuil: 0, taux: pays === 'PT' ? 0.23 : 0.20,
+  color: '#3b82f6', bgColor: 'rgba(59,130,246,0.08)',
+  badge: { fr: 'ASSUJETTI TVA', pt: 'SUJEITO A IVA' },
+  title: { fr: titre, pt: titre },
+  message: { fr: message, pt: message },
+})
 
 /* ══════════ AGENT COMPTABLE LÉA ══════════ */
 
-function AgentComptable({ bookings, artisan, services, expenses, annualHT, annualCA, totalExpenses, quarterData, currentMonth, currentYear, formatEur, orgRole, paysFiscal }: {
-  bookings: import('@/lib/types').Booking[]; artisan: import('@/lib/types').Artisan; services: import('@/lib/types').Service[]; expenses: Expense[]; annualHT: number; annualCA: number; totalExpenses: number; quarterData: number[]; currentMonth: number; currentYear: number; formatEur: (v: number) => string; orgRole?: string
+function AgentComptable({ bookings, factures, artisan, services, expenses, annualHT, annualCA, totalExpenses, horsTva, quarterData, currentMonth, currentYear, formatEur, orgRole, paysFiscal }: {
+  bookings: import('@/lib/types').Booking[]
+  /** Factures émises, si l'écran compte sur elles ; absentes, il compte sur les rendez-vous. */
+  factures?: readonly VenteComptable[]
+  artisan: import('@/lib/types').Artisan; services: import('@/lib/types').Service[]; expenses: Expense[]; annualHT: number; annualCA: number; totalExpenses: number; quarterData: number[]; currentMonth: number; currentYear: number; formatEur: (v: number) => string; orgRole?: string
+  /** La TVA récupérée est retirée des dépenses de l'année. */
+  horsTva: boolean
   /** Pays dont Léa applique les règles : celui de la société, ou de la langue de l'écran pour l'artisan. */
   paysFiscal: Country
 }) {
@@ -30,7 +81,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
   const tv = useThemeVars(true)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const financialContext = useContexteFinancier({ bookings, artisan, services, expenses, annualHT, annualCA, totalExpenses, quarterData, currentMonth, currentYear, orgRole, paysFiscal, locale })
+  const financialContext = useContexteFinancier({ bookings, factures, artisan, services, expenses, annualHT, annualCA, totalExpenses, quarterData, currentMonth, currentYear, orgRole, paysFiscal, locale })
   const { messages, inputValue, setInputValue, isLoading, chatStarted, sendMessage, viderLaConversation } = useAgentComptable({ financialContext, locale, apresReponse: () => inputRef.current?.focus() })
   useQuestionsExternes(sendMessage)
 
@@ -48,6 +99,15 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
 
   const textesPays = TEXTES_DECLARATION[paysFiscal][isPt ? 'pt' : 'fr']
   const { cotisations } = textesPays
+  // Une société paie l'IS ou l'IRC sur son résultat (onglet Déclaration) ; un artisan, des cotisations sur son chiffre d'affaires.
+  const resultat = annualHT - totalExpenses
+  const { cotisationsSociales, impotRevenu } = chargesEstimees(isEntreprise, isPt, impotDeLaSociete(resultat, currentYear, paysFiscal), annualHT)
+  // Le net d'un artisan français retire aussi l'impôt payé avec les cotisations ; l'IRS portugais se paie à part.
+  const prelevement = isEntreprise
+    ? { libelle: textesSociete(paysFiscal, isPt, currentYear, new Date()).estime, montant: impotRevenu, net: resultat - impotRevenu }
+    : { libelle: cotisations.libelle, montant: cotisationsSociales, net: resultat - cotisationsSociales - (isPt ? 0 : impotRevenu) }
+  const interventions = bookings.filter(b => b.status === 'completed').length
+  const ventesConnues = factures ? facturesEtAvoirs(factures, isPt) : `${interventions} ${isPt ? 'intervenções' : 'interventions'}`
   const questionsDeLaLangue = isPt ? [
     { label: '🔧 Materiais vs mão de obra', q: 'Dá-me o total gasto em materiais e em mão de obra separadamente desde o início do ano, com o detalhe linha a linha.' },
     { label: '💳 Contribuições Seg. Social', q: 'Quanto vou pagar à Segurança Social este trimestre e no ano inteiro? Detalha por trimestre.' },
@@ -97,7 +157,7 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
             <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#4ade80', animation: 'pulse 2s infinite' }} />
-            <span style={{ fontSize: 11, color: '#86efac', fontWeight: 500 }}>En ligne</span>
+            <span style={{ fontSize: 11, color: '#86efac', fontWeight: 500 }}>{isPt ? 'Online' : 'En ligne'}</span>
           </div>
         </div>
         <p style={{ fontSize: 12, color: '#ccc', position: 'relative', margin: 0, lineHeight: 1.5 }}>
@@ -111,14 +171,14 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
       <div className="v22-stats">
         {(isPt ? [
           { label: 'Faturação anual c/IVA', value: formatEur(annualCA), icon: '💰', variant: 'green' },
-          { label: 'Despesas deduzidas', value: formatEur(totalExpenses), icon: '🧾', variant: 'red' },
-          { label: cotisations.libelle, value: formatEur(annualHT * cotisations.taux), icon: '🏛️', variant: '' },
-          { label: cotisations.net, value: formatEur(annualHT * cotisations.partNette - totalExpenses), icon: '📈', variant: 'yellow' },
+          { label: horsTva ? 'Despesas deduzidas s/IVA' : 'Despesas deduzidas', value: formatEur(totalExpenses), icon: '🧾', variant: 'red' },
+          { label: prelevement.libelle, value: formatEur(prelevement.montant), icon: '🏛️', variant: '' },
+          { label: cotisations.net, value: formatEur(prelevement.net), icon: '📈', variant: 'yellow' },
         ] : [
           { label: 'CA TTC annuel', value: formatEur(annualCA), icon: '💰', variant: 'green' },
-          { label: 'Charges déduites', value: formatEur(totalExpenses), icon: '🧾', variant: 'red' },
-          { label: cotisations.libelle, value: formatEur(annualHT * cotisations.taux), icon: '🏛️', variant: '' },
-          { label: cotisations.net, value: formatEur(annualHT * cotisations.partNette - totalExpenses), icon: '📈', variant: 'yellow' },
+          { label: horsTva ? 'Charges déduites HT' : 'Charges déduites', value: formatEur(totalExpenses), icon: '🧾', variant: 'red' },
+          { label: prelevement.libelle, value: formatEur(prelevement.montant), icon: '🏛️', variant: '' },
+          { label: cotisations.net, value: formatEur(prelevement.net), icon: '📈', variant: 'yellow' },
         ]).map((stat, i) => (
           <div key={i} className={`v22-stat ${stat.variant === 'yellow' ? 'v22-stat-yellow' : ''}`}
             style={stat.variant === 'green' ? { background: tv.greenLight } : stat.variant === 'red' ? { background: tv.redBg } : undefined}>
@@ -139,16 +199,16 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
             <div style={{ fontWeight: 600, fontSize: 13, color: tv.text }}>{isPt ? 'Léa, contabilista IA' : 'Léa — Agent Comptable IA'}</div>
             <div style={{ fontSize: 11, color: tv.textMuted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {isPt ? (
-                <>Acesso a <strong style={{ color: tv.textMid }}>{bookings.filter(b => b.status === 'completed').length} intervenções</strong> · <strong style={{ color: tv.textMid }}>{expenses.length} despesas</strong> · cálculos em qualquer período</>
+                <>Acesso a <strong style={{ color: tv.textMid }}>{ventesConnues}</strong> · <strong style={{ color: tv.textMid }}>{expenses.length} despesas</strong> · cálculos em qualquer período</>
               ) : (
-                <>Accès à <strong style={{ color: tv.textMid }}>{bookings.filter(b => b.status === 'completed').length} interventions</strong> · <strong style={{ color: tv.textMid }}>{expenses.length} dépenses</strong> · calculs sur toute période</>
+                <>Accès à <strong style={{ color: tv.textMid }}>{ventesConnues}</strong> · <strong style={{ color: tv.textMid }}>{expenses.length} dépenses</strong> · calculs sur toute période</>
               )}
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
               <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#4ade80', animation: 'pulse 2s infinite' }} />
-              <span style={{ fontSize: 11, color: tv.green, fontWeight: 500 }}>En ligne</span>
+              <span style={{ fontSize: 11, color: tv.green, fontWeight: 500 }}>{isPt ? 'Online' : 'En ligne'}</span>
             </div>
             {messages.length > 0 && (
               <button onClick={viderLaConversation}
@@ -170,11 +230,11 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
                   <p style={{ fontSize: 13, color: tv.text, lineHeight: 1.6, margin: 0 }}>
                     {isPt ? (
                       <>Olá! Sou a <strong>Léa</strong>, a sua contabilista IA especializada em construção e serviços.<br /><br />
-                      Tenho acesso em tempo real a <strong>todos os seus dados</strong>: cada intervenção, cada despesa com a data e categoria exatas.<br /><br />
+                      Tenho acesso em tempo real a <strong>todos os seus dados</strong>: {factures ? 'cada fatura' : 'cada intervenção'}, cada despesa com a data e categoria exatas.<br /><br />
                       Pode perguntar-me qualquer cálculo em qualquer período — por exemplo <em>&ldquo;quanto gastei em materiais de 1 de janeiro a 15 de março&rdquo;</em> e farei o cálculo linha a linha.</>
                     ) : (
                       <>Bonjour ! Je suis <strong>Léa</strong>, votre agent comptable IA spécialisée BTP.<br /><br />
-                      J&apos;ai accès en temps réel à <strong>toutes vos données</strong> : chaque intervention, chaque dépense avec leur date et catégorie exactes.<br /><br />
+                      J&apos;ai accès en temps réel à <strong>toutes vos données</strong> : {factures ? 'chaque facture' : 'chaque intervention'}, chaque dépense avec leur date et catégorie exactes.<br /><br />
                       Vous pouvez me demander n&apos;importe quel calcul sur n&apos;importe quelle période — par exemple <em>&ldquo;combien j&apos;ai dépensé en matériaux du 1er janvier au 15 mars&rdquo;</em> et je ferai le calcul ligne par ligne.</>
                     )}
                   </p>
@@ -237,14 +297,18 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
               { label: '👷 Mão de obra', q: 'Total gasto em mão de obra e subempreiteiros este ano?' },
               { label: '📆 Este mês', q: 'Resultado líquido do mês em curso: receitas menos despesas menos contribuições?' },
               { label: '💳 SS trimestre atual', q: 'Quanto devo pagar à Segurança Social no trimestre atual?' },
-              { label: '📊 Por serviço', q: 'Qual é a minha faturação por tipo de intervenção este ano?' },
+              factures
+                ? { label: '👥 Por cliente', q: 'Qual é a minha faturação por cliente este ano?' }
+                : { label: '📊 Por serviço', q: 'Qual é a minha faturação por tipo de intervenção este ano?' },
               { label: '🧾 Top despesas', q: 'Quais são as minhas 5 maiores despesas do ano?' },
             ] : [
               { label: '🔧 Matériaux', q: 'Total dépensé en matériaux cette année, détail ligne par ligne ?' },
               { label: '👷 Main d\'œuvre', q: 'Total dépensé en main d\'œuvre et sous-traitance cette année ?' },
               { label: '📆 Ce mois', q: 'Résultat net du mois en cours : revenus moins charges moins cotisations ?' },
               { label: '💳 URSSAF T en cours', q: 'Combien je dois payer à l\'URSSAF pour le trimestre en cours ?' },
-              { label: '📊 Par service', q: 'Quel est mon chiffre d\'affaires par type d\'intervention cette année ?' },
+              factures
+                ? { label: '👥 Par client', q: 'Quel est mon chiffre d\'affaires par client cette année ?' }
+                : { label: '📊 Par service', q: 'Quel est mon chiffre d\'affaires par type d\'intervention cette année ?' },
               { label: '🧾 Top dépenses', q: 'Quelles sont mes 5 plus grosses dépenses de l\'année ?' },
             ]).map((s, i) => (
               <button key={i} onClick={() => sendMessage(s.q)}
@@ -299,10 +363,18 @@ function AgentComptable({ bookings, artisan, services, expenses, annualHT, annua
 
 /* ══════════ COMPTABILITÉ SECTION ══════════ */
 
-export default function ComptabiliteSection({ bookings, artisan, services, orgRole, navigateTo, pays }: { bookings: import('@/lib/types').Booking[]; artisan: import('@/lib/types').Artisan; services: import('@/lib/types').Service[]; orgRole?: string; navigateTo?: (page: string) => void
+interface ComptabiliteSectionProps extends DocumentsDeLaPage {
+  bookings: import('@/lib/types').Booking[]
+  artisan: import('@/lib/types').Artisan
+  services: import('@/lib/types').Service[]
+  orgRole?: string
+  navigateTo?: (page: string) => void
   /** Pays de la fiche d'une société BTP (lib/btp/pays-societe.ts) ; absent (artisan) : celui de la langue de l'écran. */
   pays?: Country
-}) {
+}
+
+export default function ComptabiliteSection({ services, navigateTo, ...entree }: Readonly<ComptabiliteSectionProps>) {
+  const { bookings, artisan, orgRole, relireDocuments } = entree
   const locale = useLocale()
   const isPt = locale === 'pt'
   const dateFmtLocale = isPt ? 'pt-PT' : 'fr-FR'
@@ -311,13 +383,14 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
     currentYear, currentMonth, isEntreprise, paysFiscal, tvaCountry,
     selectedYear, setSelectedYear, selectedPeriod, setSelectedPeriod, selectedMonth, setSelectedMonthC, getQuarter, periodeChoisie,
     expenses, showAddExpense, setShowAddExpense, expenseForm, setExpenseForm, saveExpense, deleteExpense, filteredExpenses, totalExpenses, totalDeLaCategorie,
-    completedFiltered, chiffreAffaires, chiffreAffairesHT, tvaCollectee, resultatNet, caParMois, quarterData, annualHT,
+    lecture, parFactures, ventes, ventesDeLaPeriode, ventesDeLAnnee,
+    chiffreAffaires, chiffreAffairesHT, tvaCollectee, resultatNet, caParMois, annualHT, resultatFiscal,
     cotisationsSociales, impotRevenu, tvaDeductible, tvaCreditDebit, telechargerLaTva,
     tvaAutoActivate, tvaTogglingLoading, toggleTvaAutoActivate,
     revenusSearch, setRevenusSearch, revenusFilter, setRevenusFilter, filteredRevenus,
     depensesSearch, setDepensesSearch, depensesFilter, setDepensesFilter, searchedExpenses,
-    annualHTDeLAnnee, annualCA, depensesDeLAnnee, trimestresDeLAnnee,
-  } = useComptabilite({ bookings, artisan, orgRole, isPt, pays })
+    annualHTDeLAnnee, annualCA, depensesDeLAnnee, horsTvaCetteAnnee, depensesPourLea, trimestresDeLAnnee, tvaFacturee, tvaFactureeSurLaPeriode,
+  } = useComptabilite({ ...entree, isPt })
   const textesPays = TEXTES_DECLARATION[paysFiscal][isPt ? 'pt' : 'fr']
 
   const MONTH_NAMES = isPt
@@ -350,18 +423,48 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
 
   const formatEur = (v: number) => new Intl.NumberFormat(dateFmtLocale, { style: 'currency', currency: 'EUR' }).format(v)
 
+  // ── Ventes : ce que les deux tableaux écrivent d'une facture, ou d'un rendez-vous s'il n'y a aucune facture ──
+  const motsDesVentes = MOTS_DES_VENTES[parFactures ? 'factures' : 'rendezVous'][isPt ? 'pt' : 'fr']
+  const etatEnMots = (etat: EtatVente) => ETATS_DES_VENTES[etat][isPt ? 'pt' : 'fr']
+  const jourDe = ({ jour }: VenteComptable) => lireDateLocale(jour).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' })
+  const clientDe = ({ client }: VenteComptable) => client || (isPt ? 'Cliente' : 'Client')
+  const travauxDe = ({ travaux, etat }: VenteComptable) => travaux || (etat === 'deduite' ? etatEnMots(etat) : motsDesVentes.nom)
+  const etatDe = ({ etat, reste }: VenteComptable) => (
+    <span className={`badge ${ETATS_DES_VENTES[etat].badge}`}>{reste === undefined ? etatEnMots(etat) : EN_PARTIE_PAYEE[isPt ? 'pt' : 'fr']}</span>
+  )
+  const etatsProposes: readonly EtatVente[] = parFactures ? ['encaissee', 'aEncaisser', 'soldee', 'deduite'] : ['encaissee']
+
+  // Un chiffre incomplet le dit : il passerait sinon pour le bon dans une déclaration.
+  const lectureEnCours = lecture === 'en cours'
+  const sansDate = ventes.filter(({ jour }) => jour === '')
+  // Sans détail : celles des montants de l'onglet ouvert. Le tableau de bord en a de toute l'année choisie, Léa de l'année en cours.
+  const montrees = {
+    dashboard: ventesDeLAnnee(selectedYear), assistant: ventesDeLAnnee(currentYear), revenus: ventesDeLaPeriode, declaration: ventesDeLaPeriode, depenses: [],
+  }[activeComptaTab]
+  const sansDetail = montrees.filter(({ tvaInconnue }) => tvaInconnue)
+  const avis = [
+    lectureEnCours && (isPt ? 'A ler as faturas…' : 'Lecture des factures en cours…'),
+    lecture === 'en échec' && (isPt
+      ? 'Não foi possível ler as faturas: estes valores podem estar incompletos.'
+      : "Les factures n'ont pas pu être lues : ces chiffres peuvent être incomplets."),
+    sansDate.length > 0 && (isPt
+      ? `Faturas sem data, não incluídas nestes valores: ${combienEtLesquelles(sansDate)}.`
+      : `Factures sans date, absentes de ces chiffres : ${combienEtLesquelles(sansDate)}.`),
+    sansDetail.length > 0 && (isPt
+      ? `Faturas sem detalhe, IVA não contabilizado: ${combienEtLesquelles(sansDetail)}.`
+      : `Factures sans détail, TVA non comptée : ${combienEtLesquelles(sansDetail)}.`),
+  ].filter(Boolean)
+
   // ── TVA : calcul status en temps réel ────────────────────────────────────
-  // Sociétés au régime réel : toujours assujetties à la TVA (pas de franchise art. 293B)
-  const tvaStatus: TvaStatusResult = isEntreprise
-    ? {
-        status: 'exceeded' as const, percent: 100, caHT: annualHT,
-        seuil: 0, taux: tvaCountry === 'PT' ? 0.23 : 0.20,
-        color: '#3b82f6', bgColor: 'rgba(59,130,246,0.08)',
-        badge: { fr: 'ASSUJETTI TVA', pt: 'SUJEITO A IVA' },
-        title: { fr: textesFiscaux.assujetti, pt: textesFiscaux.assujetti },
-        message: { fr: textesFiscaux.message, pt: textesFiscaux.message },
-      }
-    : getTvaStatus(annualHT, tvaCountry)
+  // Sociétés au régime réel : toujours assujetties à la TVA (pas de franchise art. 293B). Un artisan qui la facture n'a plus de seuil.
+  const tvaDeLArtisan = TVA_DE_L_ARTISAN[isPt ? 'pt' : 'fr']
+  const artisanAvecTva = !isEntreprise && tvaFacturee
+  const statutDeTva = (): TvaStatusResult => {
+    if (isEntreprise) return assujettiALaTva(textesFiscaux.assujetti, textesFiscaux.message, tvaCountry, annualHT)
+    if (artisanAvecTva) return assujettiALaTva(tvaDeLArtisan.titre, tvaDeLArtisan.message, tvaCountry, annualHT)
+    return getTvaStatus(Math.max(annualHT, 0), tvaCountry)
+  }
+  const tvaStatus = statutDeTva()
   // Les titres (lib/tva-thresholds.ts et ci-dessus) commencent par un émoji suivi d'une espace : le nouveau design le
   // masque (.emoji-retro), le Rétro le garde.
   const titreTva = isPt ? tvaStatus.title.pt : tvaStatus.title.fr
@@ -457,6 +560,15 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
         ))}
       </div>
 
+      {avis.length > 0 && activeComptaTab !== 'depenses' && (
+        <output className="encadre-doux" style={{ background: 'var(--tv-pending-bg, #FFF8E1)', border: '1px solid var(--tv-pending-bg, #FFE082)', borderRadius: 5, padding: '.65rem .75rem', marginBottom: '.85rem', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <span>{avis.join(' ')}</span>
+          {lecture === 'en échec' && relireDocuments && (
+            <button type="button" className="v5-btn v5-btn-sm" onClick={relireDocuments}>{isPt ? 'Tentar novamente' : 'Réessayer'}</button>
+          )}
+        </output>
+      )}
+
       {/* ══════════════════════════════════════════════════════════════
            TAB 1: TABLEAU DE BORD
          ══════════════════════════════════════════════════════════════ */}
@@ -467,7 +579,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
             <div className="cpta-kpi">
               <div className="cpta-kpi-lbl">{isPt ? 'Fatura\u00e7ão c/IVA' : "Chiffre d'affaires TTC"}</div>
               <div className="cpta-kpi-val green">{formatEur(chiffreAffaires)}</div>
-              <div className="cpta-kpi-sub">{completedFiltered.length} {isPt ? 'interven\u00e7ão(\u00f5es)' : 'intervention(s)'}</div>
+              <div className="cpta-kpi-sub">{parFactures ? facturesEtAvoirs(ventesDeLaPeriode, isPt) : `${ventesDeLaPeriode.length} ${motsDesVentes.nombre}`}</div>
             </div>
             <div className="cpta-kpi">
               <div className="cpta-kpi-lbl">{isPt ? 'Fatura\u00e7ão s/IVA' : 'CA Hors Taxes'}</div>
@@ -477,7 +589,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
             <div className="cpta-kpi">
               <div className="cpta-kpi-lbl">{isPt ? 'Despesas dedut\u00edveis' : 'Charges déductibles'}</div>
               <div className="cpta-kpi-val red">{formatEur(totalExpenses)}</div>
-              <div className="cpta-kpi-sub">{filteredExpenses.length} {isPt ? 'despesa(s)' : 'dépense(s)'}</div>
+              <div className="cpta-kpi-sub">{filteredExpenses.length} {isPt ? 'despesa(s)' : 'dépense(s)'}{tvaDeductible > 0 && (isPt ? ', sem IVA' : ', hors TVA')}</div>
             </div>
             <div className="cpta-kpi">
               <div className="cpta-kpi-lbl">{isPt ? 'Resultado l\u00edquido' : 'Résultat net'}</div>
@@ -499,16 +611,18 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
               </span>
             </div>
             <div className="cpta-tva-desc">{isPt ? tvaStatus.message.pt : tvaStatus.message.fr}</div>
-            <div className="cpta-tva-prog">
-              <span style={{ fontSize: 10, color: '#999' }}>0</span>
-              <div className="cpta-tva-prog-bg">
-                <div className="cpta-tva-prog-fill" style={{ width: `${Math.min(tvaStatus.percent, 100)}%` }} />
+            {!artisanAvecTva && (
+              <div className="cpta-tva-prog">
+                <span style={{ fontSize: 10, color: '#999' }}>0</span>
+                <div className="cpta-tva-prog-bg">
+                  <div className="cpta-tva-prog-fill" style={{ width: `${Math.min(tvaStatus.percent, 100)}%` }} />
+                </div>
+                <span className="cpta-tva-prog-label">{tvaStatus.percent}% {isPt ? 'do limite' : 'du seuil'}</span>
+                <span style={{ fontSize: 10, color: '#999' }}>
+                  {new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(tvaStatus.seuil)}
+                </span>
               </div>
-              <span className="cpta-tva-prog-label">{tvaStatus.percent}% {isPt ? 'do limite' : 'du seuil'}</span>
-              <span style={{ fontSize: 10, color: '#999' }}>
-                {new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(tvaStatus.seuil)}
-              </span>
-            </div>
+            )}
           </div>
 
           {/* CA Chart */}
@@ -556,7 +670,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   ? textesFiscaux.taux
                   : isPt
                     ? 'Regime Simplificado (Recibos Verdes)'
-                    : 'Franchise en base TVA'}
+                    : (artisanAvecTva ? 'Assujetti à la TVA' : 'Franchise en base TVA')}
               </div>
             </div>
             <div className="cpta-stat-card">
@@ -566,7 +680,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
               <div className="cpta-stat-sub">
                 {isEntreprise
                   ? textesFiscaux.surResultat
-                  : isPt ? '21,4% SS sobre rend. relevante' : '21,7% du CA HT annuel'}
+                  : isPt ? '21,4% SS sobre rend. relevante' : '21,2% du CA HT annuel'}
               </div>
             </div>
             <div className="cpta-stat-card">
@@ -595,16 +709,16 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                 ? `Jornal de vendas: ${periodeChoisie}`
                 : `Journal de ventes — ${periodeChoisie}`}
             </div>
-            {completedFiltered.length === 0 ? (
+            {ventesDeLaPeriode.length === 0 ? (
               <div className="etat-vide etat-vide-t" style={{ padding: 30, textAlign: 'center', color: '#999', fontSize: 12 }}>
-                {isPt ? 'Nenhuma interven\u00e7ão conclu\u00edda neste per\u00edodo' : 'Aucune intervention terminée sur cette période'}
+                {motsDesVentes.vide}
               </div>
             ) : (
               <div style={{ overflowX: 'auto' }}>
                 <table className="v5-dt">
                   <thead>
                     <tr>
-                      <th>Date</th>
+                      <th>{isPt ? 'Data' : 'Date'}</th>
                       <th>{isPt ? 'Pe\u00e7a' : 'Pi\u00e8ce'}</th>
                       <th>{isPt ? 'Descri\u00e7ão' : 'Libellé'}</th>
                       <th>{isPt ? 'Débito' : 'Débit'}</th>
@@ -613,20 +727,17 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                     </tr>
                   </thead>
                   <tbody>
-                    {completedFiltered.sort((a, b) => (b.booking_date ?? '').localeCompare(a.booking_date ?? '')).map((b, idx) => {
-                      const clientName = b.notes?.match(/Client:\s*([^|.]+)/)?.[1]?.trim() || (isPt ? 'Cliente' : 'Client')
-                      const serviceName = b.services?.name || (isPt ? 'Interven\u00e7ão' : 'Intervention')
-                      return (
-                        <tr key={b.id || idx}>
-                          <td>{b.booking_date ? lireDateLocale(b.booking_date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
-                          <td style={{ fontWeight: 600 }}>FAC-{String(idx + 1).padStart(3, '0')}</td>
-                          <td>{clientName} — {serviceName}</td>
-                          <td>—</td>
-                          <td style={{ fontWeight: 600, color: 'var(--tv-green, #2E7D32)' }}>{formatEur(b.price_ttc || 0)}</td>
-                          <td><span className="badge badge-green">{isPt ? 'Recebido' : 'Encaissé'}</span></td>
-                        </tr>
-                      )
-                    })}
+                    {/* Un avoir s'écrit à l'envers, au débit. Un rendez-vous n'a pas de numéro de facture. */}
+                    {ventesDeLaPeriode.map(vente => (
+                      <tr key={vente.cle}>
+                        <td>{jourDe(vente)}</td>
+                        <td style={{ fontWeight: 600 }}>{vente.piece || '—'}</td>
+                        <td>{clientDe(vente)} — {travauxDe(vente)}</td>
+                        <td style={vente.ttc < 0 ? { fontWeight: 600 } : undefined}>{vente.ttc < 0 ? formatEur(-vente.ttc) : '—'}</td>
+                        <td style={vente.ttc < 0 ? undefined : { fontWeight: 600, color: 'var(--tv-green, #2E7D32)' }}>{vente.ttc < 0 ? '—' : formatEur(vente.ttc)}</td>
+                        <td>{etatDe(vente)}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -655,7 +766,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
               onChange={e => setRevenusFilter(e.target.value)}
             >
               <option value="all">{isPt ? 'Todos os estados' : 'Tous statuts'}</option>
-              <option value="completed">{isPt ? 'Recebido' : 'Encaissé'}</option>
+              {etatsProposes.map(etat => <option key={etat} value={etat}>{etatEnMots(etat)}</option>)}
             </select>
             <button
               className="v5-btn v5-btn-p"
@@ -677,30 +788,25 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                 <table className="v5-dt">
                   <thead>
                     <tr>
-                      <th>Date</th>
-                      <th>{isPt ? 'Servi\u00e7o' : 'Service'}</th>
-                      <th>Client</th>
+                      <th>{isPt ? 'Data' : 'Date'}</th>
+                      <th>{motsDesVentes.colonne}</th>
+                      <th>{isPt ? 'Cliente' : 'Client'}</th>
                       <th>{isPt ? 's/IVA' : 'HT'}</th>
                       <th>{isPt ? 'c/IVA' : 'TTC'}</th>
                       <th>{isPt ? 'Estado' : 'Statut'}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredRevenus.sort((a, b) => (b.booking_date ?? '').localeCompare(a.booking_date ?? '')).map((b, idx) => {
-                      const clientName = b.notes?.match(/Client:\s*([^|.]+)/)?.[1]?.trim() || (isPt ? 'Cliente' : 'Client')
-                      const serviceName = b.services?.name || (isPt ? 'Interven\u00e7ão' : 'Intervention')
-                      const ht = montantHorsTaxe(b, artisan)
-                      return (
-                        <tr key={b.id || idx}>
-                          <td>{b.booking_date ? lireDateLocale(b.booking_date).toLocaleDateString(dateFmtLocale, { day: 'numeric', month: 'short' }) : '—'}</td>
-                          <td style={{ fontWeight: 600 }}>{serviceName}</td>
-                          <td>{clientName}</td>
-                          <td>{formatEur(ht)}</td>
-                          <td style={{ fontWeight: 600 }}>{formatEur(b.price_ttc || 0)}</td>
-                          <td><span className="badge badge-green">{isPt ? 'Recebido' : 'Encaissé'}</span></td>
-                        </tr>
-                      )
-                    })}
+                    {filteredRevenus.map(vente => (
+                      <tr key={vente.cle}>
+                        <td>{jourDe(vente)}</td>
+                        <td style={{ fontWeight: 600 }}>{[vente.piece, travauxDe(vente)].filter(Boolean).join(' · ')}</td>
+                        <td>{clientDe(vente)}</td>
+                        <td>{formatEur(vente.ht)}</td>
+                        <td style={{ fontWeight: 600 }}>{formatEur(vente.ttc)}</td>
+                        <td>{etatDe(vente)}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -773,7 +879,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                   </select>
                 </div>
                 <div className="v5-fg">
-                  <label className="v5-fl">Date</label>
+                  <label className="v5-fl">{isPt ? 'Data' : 'Date'}</label>
                   <input type="date" value={expenseForm.date} onChange={e => setExpenseForm(p => ({ ...p, date: e.target.value }))} className="v5-fi" />
                 </div>
                 <div className="v5-fg" style={{ gridColumn: 'span 2' }}>
@@ -829,11 +935,11 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                 <table className="v5-dt">
                   <thead>
                     <tr>
-                      <th>Date</th>
+                      <th>{isPt ? 'Data' : 'Date'}</th>
                       <th>{isPt ? 'Descri\u00e7ão' : 'Libellé'}</th>
                       <th>{isPt ? 'Categoria' : 'Catégorie'}</th>
                       <th>{isPt ? 'Montante' : 'Montant'}</th>
-                      <th>Notes</th>
+                      <th>{isPt ? 'Notas' : 'Notes'}</th>
                       <th></th>
                     </tr>
                   </thead>
@@ -878,6 +984,14 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
          ══════════════════════════════════════════════════════════════ */}
       {activeComptaTab === 'declaration' && (
         <div>
+          {parFactures && (
+            <p className="aide-champ" style={{ fontSize: 12, color: 'var(--tv-text-mid, #666)', margin: '0 0 .75rem' }}>
+              {isPt ? 'Estes valores incluem todas as faturas emitidas, pagas ou não.' : 'Ces montants comprennent toutes les factures émises, payées ou non.'}
+            </p>
+          )}
+          {!tvaFactureeSurLaPeriode && (
+            <p className="aide-champ" style={{ fontSize: 12, color: 'var(--tv-text-mid, #666)', margin: '0 0 .75rem' }}>{tvaDeLArtisan.pasFacturee}</p>
+          )}
           {/* TVA + Calendar grid */}
           <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '.75rem', marginBottom: '1rem' }}>
             {/* TVA Declaration Card */}
@@ -982,8 +1096,8 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
                 <div style={{ fontSize: 10, color: '#999', textTransform: 'uppercase', fontWeight: 600, marginBottom: 4 }}>
                   {isPt ? 'Resultado fiscal' : 'Résultat fiscal'}
                 </div>
-                <div style={{ fontSize: 16, fontWeight: 700, color: resultatNet >= 0 ? 'var(--tv-text, #1a1a1a)' : 'var(--tv-red, #E53935)' }}>
-                  {formatEur(resultatNet)}
+                <div style={{ fontSize: 16, fontWeight: 700, color: resultatFiscal >= 0 ? 'var(--tv-text, #1a1a1a)' : 'var(--tv-red, #E53935)' }}>
+                  {formatEur(resultatFiscal)}
                 </div>
               </div>
               <div className="tuile-chiffre" style={{ textAlign: 'center', padding: '.75rem', background: 'var(--tv-bg, #F5F5F5)', borderRadius: 5 }}>
@@ -1061,8 +1175,9 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
       {/* ══════════════════════════════════════════════════════════════
            TAB 5: ASSISTANT IA (design v7) — FAQ en chips haut + chat pleine largeur
          ══════════════════════════════════════════════════════════════ */}
+      {/* Pendant la lecture des factures, aucune question ne part : Léa répondrait sur un compte vide. */}
       {activeComptaTab === 'assistant' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '.75rem', width: '100%' }}>
+        <fieldset disabled={lectureEnCours} style={{ display: 'flex', flexDirection: 'column', gap: '.75rem', width: '100%', minWidth: 0, margin: 0, padding: 0, border: 0 }}>
           {/* FAQ chips — ribbon haut */}
           <div className="card" style={{ padding: '.65rem .9rem' }}>
             <div className="st" style={{ marginBottom: '.5rem' }}>{isPt ? 'Perguntas frequentes' : 'Questions fréquentes'}</div>
@@ -1089,12 +1204,14 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
           <div className="card" style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
             <AgentComptable
               bookings={bookings}
+              factures={parFactures ? ventes : undefined}
               artisan={artisan}
               services={services}
-              expenses={expenses}
+              expenses={depensesPourLea}
               annualHT={annualHTDeLAnnee}
               annualCA={annualCA}
               totalExpenses={depensesDeLAnnee}
+              horsTva={horsTvaCetteAnnee}
               quarterData={trimestresDeLAnnee}
               currentMonth={currentMonth}
               currentYear={currentYear}
@@ -1103,7 +1220,7 @@ export default function ComptabiliteSection({ bookings, artisan, services, orgRo
               paysFiscal={paysFiscal}
             />
           </div>
-        </div>
+        </fieldset>
       )}
     </div>
   )

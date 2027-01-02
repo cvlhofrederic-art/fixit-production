@@ -3,7 +3,7 @@
 // Cities × Services = Landing Pages
 // ============================================================
 
-import { DATA_FACTOS_CIDADES, DATA_FONTES_BLOG, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO, DATA_VIANA_DO_CASTELO } from '@/lib/seo/pt-datas'
+import { DATA_ENUNCIADOS_CORRIGIDOS, DATA_FACTOS_CIDADES, DATA_FONTES_BLOG, DATA_LIGACOES_AGUEDA_TELHADOS, DATA_PONTE_DE_LIMA, DATA_PRECOS_SEM_FONTE, DATA_REGRAS_DIREITO, DATA_VIANA_DO_CASTELO } from '@/lib/seo/pt-datas'
 
 export interface NotableFreguesia {
   name: string
@@ -1255,7 +1255,7 @@ export const CITIES: CityData[] = [
       'Chuvadas fortes: 22,2 dias por ano com 20 mm de chuva ou mais na mesma normal, que dá como maior valor diário 176,7 mm, a 22 de setembro de 1999: caleiras, tubos de queda e terraços têm de escoar muita água de uma vez',
       'Clima ameno junto ao mar: temperatura média de 15,2 °C e 7,9 dias de geada por ano na mesma normal; o desgaste vem mais da humidade e da chuva do que do gelo',
       'Orla costeira com troços de elevado risco de galgamento, inundação e erosão costeira, segundo o Programa da Orla Costeira Caminha-Espinho (Resolução do Conselho de Ministros n.º 111/2021), que fixa faixas de risco com regras próprias para obras',
-      'Zonas inundáveis junto ao rio e ao mar com regime próprio no PDM, adaptado em 2025 ao Plano de Gestão de Riscos de Inundações (Aviso n.º 8101/2025/2): a consultar antes de obras em caves e rés-do-chão',
+      'Zonas inundáveis junto ao rio e ao mar com regime próprio no PDM, adaptado em 2025 ao Plano de Gestão de Riscos de Inundações (Aviso n.º 8101/2025/2): a consultar antes de obras em caves e rés do chão',
     ],
     notableFreguesias: [
       { name: 'Viana do Castelo (Santa Maria Maior e Monserrate) e Meadela', context: 'Freguesia da cidade e a mais populosa do concelho (25 157 habitantes em 2021), com o centro histórico, área de reabilitação urbana desde 2013.' },
@@ -1286,7 +1286,7 @@ export const CITIES: CityData[] = [
         intro: 'Telhadores em Viana do Castelo para telhas partidas, infiltrações, caleiras e rufos. A normal 1981-2010 do IPMA para Viana do Castelo (Meadela) dá 10 dias por ano com 30 mm de chuva ou mais e um máximo diário de 176,7 mm: caleiras e tubos de queda subdimensionados ou entupidos transbordam para as paredes. A limpeza e a impermeabilização de telhados são feitas pela própria equipa VITFIX.',
       },
       'impermeabilizacao': {
-        intro: 'Impermeabilização de terraços, coberturas planas, caves e paredes enterradas em Viana do Castelo. Com 1 466,3 mm de chuva por ano na normal 1981-2010 do IPMA, e zonas inundáveis junto ao Lima e ao mar com regime próprio no PDM desde 2025 (Aviso n.º 8101/2025/2), caves e rés-do-chão destas zonas pedem uma impermeabilização feita antes das chuvas de outono.',
+        intro: 'Impermeabilização de terraços, coberturas planas, caves e paredes enterradas em Viana do Castelo. Com 1 466,3 mm de chuva por ano na normal 1981-2010 do IPMA, e zonas inundáveis junto ao Lima e ao mar com regime próprio no PDM desde 2025 (Aviso n.º 8101/2025/2), caves e rés do chão destas zonas pedem uma impermeabilização feita antes das chuvas de outono.',
       },
       'isolamento-termico': {
         intro: 'Isolamento térmico em Viana do Castelo: capoto (ETICS) aplicado pela própria equipa VITFIX, isolamento de coberturas e correção de pontes térmicas. Junto ao mar a geada é rara e o calor é moderado (7,9 dias de geada e 72,7 dias com 25 °C ou mais por ano na normal 1981-2010 do IPMA para Viana do Castelo): o capoto serve sobretudo para guardar o calor no inverno húmido e evitar a condensação nas paredes frias.',
@@ -1635,7 +1635,7 @@ export const SERVICES: ServiceData[] = [
       // Délai de retour (« 6 a 10 anos », calculé sur l'ancienne fourchette 40-80 €/m²) retiré le 27/10/2026 : il contredisait le
       // prix réel affiché juste au-dessus, comme la phrase équivalente retirée de l'article capoto.
       { question: 'O isolamento térmico paga-se a si próprio?', answer: 'Sim, o isolamento térmico pode reduzir a fatura energética entre 25% e 40%. Além disso, valoriza o imóvel ao melhorar a sua classe energética, o que é cada vez mais importante na compra e venda de casas em Portugal.' },
-      { question: 'Posso aplicar capoto sem licença da câmara?', answer: 'A aplicação de capoto altera o aspeto exterior do edifício, pelo que em muitos municípios é necessária uma comunicação prévia à Câmara Municipal. No entanto, o processo é geralmente simples e rápido. Em edifícios de apartamentos, é necessária a aprovação do condomínio. A VITFIX ajuda com todo o processo burocrático.' },
+      { question: 'Posso aplicar capoto sem licença da câmara?', answer: 'A aplicação de capoto altera o aspeto exterior do edifício, pelo que em muitos municípios é necessária uma comunicação prévia à Câmara Municipal. No entanto, o processo é geralmente simples e rápido. Em edifícios de apartamentos, é necessária a aprovação do condomínio. A VITFIX ajuda em todo o processo burocrático.' },
       { question: 'Qual a diferença entre EPS e lã mineral no capoto?', answer: 'O EPS (poliestireno expandido) é mais económico, leve e fácil de aplicar, e é a escolha mais comum. A lã mineral oferece melhor isolamento acústico e é incombustível (classe A1 de reação ao fogo), sendo recomendada para edifícios altos ou zonas com requisitos especiais de proteção contra incêndio. Ambos oferecem excelente desempenho térmico.' },
     ],
     urgency: {
@@ -1831,7 +1831,7 @@ export const SERVICES: ServiceData[] = [
         'Fechadura avariada: não consegue entrar ou sair',
         'Vidro partido que precisa de proteção imediata',
         'Fuga de água simples (torneira, autoclismo)',
-        'Necessidade urgente de montagem (ex: berço, cama)',
+        'Necessidade urgente de montagem (ex.: berço, cama)',
       ],
       avgResponseTime: '2 a 4 horas',
       availableSchedule: 'Segunda a sábado, 8h às 20h',
@@ -2851,7 +2851,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'eletricidade',
     icon: '🔋',
     datePublished: '2026-03-18',
-    dateModified: DATA_PRECOS_SEM_FONTE,
+    dateModified: DATA_ENUNCIADOS_CORRIGIDOS,
     intro: 'Quando o disjuntor dispara, está a cumprir a sua função: proteger-nos de uma situação perigosa. Mas se dispara repetidamente, há um problema subjacente que precisa de ser resolvido. Este guia completo explica todas as causas possíveis, como diagnosticar o problema e quando precisa de um eletricista.',
     sections: [
       {
@@ -2864,7 +2864,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Curto-circuito: disparo imediato',
-        content: 'Se o disjuntor dispara instantaneamente ao ser ligado, em menos de um segundo, há provavelmente um curto-circuito no circuito que ele protege. Isto pode ser causado por um aparelho eletrodoméstico defeituoso (motor queimado, cabo danificado), uma tomada ou interruptor danificado com contactos internos em curto-circuito, cablagem deteriorada dentro das paredes (isolamento danificado por humidade, roedores ou envelhecimento), ou uma ligação mal feita (por exemplo após uma reparação amadora). Para diagnosticar, desligue todos os aparelhos ligados ao circuito afetado e religue o disjuntor. Se se mantiver ligado, vá ligando os aparelhos um a um até identificar qual causa o disparo. Se dispara mesmo sem nenhum aparelho ligado, o problema está na cablagem fixa ou numa tomada: precisa de um eletricista.',
+        content: 'Se o disjuntor dispara instantaneamente ao ser ligado, em menos de um segundo, há provavelmente um curto-circuito no circuito que ele protege. Isto pode ser causado por um aparelho eletrodoméstico defeituoso (motor queimado, cabo danificado), uma tomada ou interruptor danificado com contactos internos em curto-circuito, cablagem deteriorada dentro das paredes (isolamento danificado por humidade, roedores ou envelhecimento), ou uma ligação mal feita (por exemplo após uma reparação amadora). Para diagnosticar, desligue todos os aparelhos ligados ao circuito afetado e religue o disjuntor, mas só se não houver fumo, faíscas, cheiro a queimado, marcas escuras nem humidade (veja "Como testar e diagnosticar"). Se se mantiver ligado, vá ligando os aparelhos um a um até identificar qual causa o disparo. Se dispara mesmo sem nenhum aparelho ligado, o problema está na cablagem fixa ou numa tomada: precisa de um eletricista.',
       },
       {
         heading: 'Diferencial vs. disjuntor: qual disparou?',
@@ -2876,7 +2876,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Como testar e diagnosticar',
-        content: 'Se o seu disjuntor dispara repetidamente, siga este processo de diagnóstico sistemático. Primeiro, identifique que disjuntor disparou (individual ou geral). Se foi um disjuntor individual, desligue todos os aparelhos e todas as luzes desse circuito. Religue o disjuntor. Se se mantiver ligado, ligue os aparelhos um a um, esperando alguns minutos entre cada um. O aparelho que causa o disparo é provavelmente o culpado: desligue-o e não o use até ser verificado. Se o disjuntor dispara mesmo sem aparelhos, desaperte as tomadas do circuito e verifique visualmente se há sinais de danos ou humidade. Se é o diferencial que dispara, desligue todos os disjuntores individuais, religue o diferencial, e ligue os disjuntores um a um. O circuito que causa o disparo do diferencial tem uma fuga de corrente à terra. Se não consegue identificar a causa, um eletricista pode usar equipamento como um megóhmetro para medir a resistência de isolamento de cada circuito.',
+        content: 'Se o seu disjuntor dispara repetidamente, siga este processo de diagnóstico sistemático. Primeiro, identifique que disjuntor disparou (individual ou geral). Antes de o religar, verifique, sem abrir nada, as tomadas, os interruptores e o quadro. Se houver fumo ou faíscas, não toque em nada, saia de casa e ligue 112. Se houver cheiro a queimado, marcas escuras ou humidade, não religue nada, desligue o disjuntor geral (só se o quadro estiver seco e sem sinais de queimado) e chame um eletricista. Se foi um disjuntor individual, desligue todos os aparelhos e todas as luzes desse circuito. Religue o disjuntor. Se se mantiver ligado, ligue os aparelhos um a um, esperando alguns minutos entre cada um. O aparelho que causa o disparo é provavelmente o culpado: desligue-o e não o use até ser verificado. Se o disjuntor dispara mesmo sem aparelhos, não abra as tomadas: deixe o disjuntor desligado e chame um eletricista, porque o defeito pode estar na cablagem, numa tomada ou no próprio disjuntor. Se é o diferencial que dispara, desligue todos os disjuntores individuais, religue o diferencial, e ligue os disjuntores um a um. O circuito que causa o disparo do diferencial tem uma fuga de corrente à terra: deixe-o desligado e chame um eletricista. Se não consegue identificar a causa, um eletricista pode usar equipamento como um megóhmetro para medir a resistência de isolamento de cada circuito.',
       },
       {
         heading: 'Disjuntor antigo ou defeituoso',
@@ -2899,12 +2899,12 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'canalizacao',
     icon: '🆘',
     datePublished: '2026-03-18',
-    dateModified: DATA_REGRAS_DIREITO,
+    dateModified: DATA_ENUNCIADOS_CORRIGIDOS,
     intro: 'Nem todos os problemas de canalização são urgências que justifiquem chamar um canalizador a meio da noite. Mas algumas situações exigem ação imediata para evitar danos graves e dispendiosos. Este guia completo ajuda-o a distinguir uma verdadeira urgência de uma situação que pode esperar, e explica como escolher o profissional certo.',
     sections: [
       {
         heading: 'Situações de urgência real: chame imediatamente',
-        content: 'Algumas situações de canalização exigem intervenção imediata, independentemente da hora. Deve chamar um canalizador de urgência se tem um cano rebentado com água a jorrar: cada minuto que passa aumenta os danos. Se sente cheiro a gás, a prioridade é ligar para o 112 e para a empresa de gás, mas um canalizador certificado também deve intervir para reparar a fuga. Uma inundação ativa que não consegue parar fechando a torneira geral é uma emergência que pode causar danos estruturais. Esgoto a transbordar dentro de casa é não só uma emergência de canalização mas também um risco sanitário grave. Se há água a escorrer para instalações elétricas, deve desligar a eletricidade e chamar canalizador e eletricista. Nestas situações, cada minuto conta: os danos causados pela água aumentam exponencialmente com o tempo.',
+        content: 'Algumas situações de canalização exigem intervenção imediata, independentemente da hora. Deve chamar um canalizador de urgência se tem um cano rebentado com água a jorrar: cada minuto que passa aumenta os danos. Se sentir cheiro a gás, não acione interruptores nem aparelhos elétricos, não acenda chamas, abra portas e janelas, feche a torneira do gás, saia de casa e ligue de fora para o 112 e para a empresa de gás; a reparação cabe a uma entidade instaladora de gás autorizada pela DGEG (Lei n.º 15/2015, artigos 2.º e 4.º). Uma inundação ativa que não consegue parar fechando a torneira geral é uma emergência que pode causar danos estruturais. Esgoto a transbordar dentro de casa é não só uma emergência de canalização mas também um risco sanitário grave. Se há água a escorrer para instalações elétricas, deve desligar a eletricidade (só se o quadro estiver seco e se conseguir lá chegar sem pisar água) e chamar canalizador e eletricista. Nestas situações, cada minuto conta: os danos causados pela água aumentam exponencialmente com o tempo.',
       },
       {
         heading: 'Situações que podem esperar até ao dia seguinte',
@@ -2928,7 +2928,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Direitos do consumidor',
-        content: 'Ao contratar um canalizador, tem direitos que deve conhecer. O profissional é obrigado a apresentar orçamento antes de iniciar o trabalho, identificando os materiais a utilizar e o custo da mão de obra. Tem direito a uma fatura com NIF (contribuinte) pela prestação do serviço. O trabalho deve ter garantia: o prazo mínimo legal para serviços de construção e reparação é de 5 anos para defeitos estruturais e 2 anos para outros defeitos. Se o trabalho não ficar bem feito, tem direito à reparação gratuita. Em caso de danos causados pelo profissional durante a intervenção, o seu seguro de responsabilidade civil deve cobri-los. Nunca pague a totalidade antes de o trabalho estar concluído: o habitual é pagar apenas os materiais antecipadamente (se necessário) e o restante após conclusão satisfatória.',
+        content: 'Ao contratar um canalizador, tem direitos que deve conhecer. Antes de fechar o contrato, o profissional é obrigado a dizer-lhe o preço total com IVA ou, se ainda não o puder calcular, como o vai calcular (Lei n.º 24/96, artigo 8.º). Tem direito a uma fatura com NIF (contribuinte) pela prestação do serviço. O trabalho tem garantia legal: 5 anos a contar da entrega para os defeitos das obras de construção, modificação ou reparação do edifício (artigo 1225.º do Código Civil) e pelo menos 3 anos para os equipamentos novos que o profissional fornece, como uma torneira ou um esquentador (Decreto-Lei n.º 84/2021, artigo 12.º). Se o trabalho não ficar bem feito, tem direito à reparação gratuita. Comunique o defeito por escrito logo que o descubra: se esperar, pode perder esse direito. Em caso de danos causados pelo profissional durante a intervenção, o seu seguro de responsabilidade civil deve cobri-los. Nunca pague a totalidade antes de o trabalho estar concluído: o habitual é pagar apenas os materiais antecipadamente (se necessário) e o restante após conclusão satisfatória.',
       },
       {
         heading: 'Manutenção preventiva da canalização',
@@ -3214,7 +3214,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'obras',
     icon: '🤝',
     datePublished: '2026-03-18',
-    dateModified: DATA_REGRAS_DIREITO,
+    dateModified: DATA_ENUNCIADOS_CORRIGIDOS,
     intro: 'Escolher o empreiteiro certo é provavelmente a decisão mais importante de qualquer obra. Um bom empreiteiro transforma a experiência de remodelar numa operação tranquila. Um mau empreiteiro pode transformá-la num pesadelo de atrasos, custos adicionais e trabalho mal feito. Este guia ajuda-o a tomar a decisão certa.',
     sections: [
       {
@@ -3223,7 +3223,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Sinais de alerta: quando não contratar',
-        content: 'Esteja atento a estes sinais que indicam potenciais problemas. Recusa em apresentar orçamento detalhado por escrito: um profissional sério formaliza sempre a proposta. Pedido de pagamento integral ou maioritário antes de começar a obra: o habitual é um adiantamento de 10-20% e pagamentos faseados conforme o progresso. Preço muito abaixo dos outros orçamentos: pode significar que vai usar materiais inferiores, subcontratar a preços muito baixos, ou que não incluiu tudo no orçamento. Sem NIF ou empresa registada: significa que não pode emitir fatura e o trabalho não terá garantia legal. Indisponibilidade para assinar contrato: um contrato protege ambas as partes e é essencial para obras de valor significativo. Pressão para decidir rapidamente: um profissional de confiança dá-lhe tempo para pensar e comparar.',
+        content: 'Esteja atento a estes sinais que indicam potenciais problemas. Recusa em apresentar orçamento detalhado por escrito: um profissional sério formaliza sempre a proposta. Pedido de pagamento integral ou maioritário antes de começar a obra: o habitual é um adiantamento de 10-20% e pagamentos faseados conforme o progresso. Preço muito abaixo dos outros orçamentos: pode significar que vai usar materiais inferiores, subcontratar a preços muito baixos, ou que não incluiu tudo no orçamento. Sem NIF ou empresa registada: significa que não pode emitir fatura e que, sem ela, será mais difícil provar a obra e fazer valer a garantia legal. Indisponibilidade para assinar contrato: um contrato protege ambas as partes e é essencial para obras de valor significativo. Pressão para decidir rapidamente: um profissional de confiança dá-lhe tempo para pensar e comparar.',
       },
       {
         heading: 'O orçamento: o que deve incluir',
@@ -3231,7 +3231,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'O contrato de empreitada',
-        content: 'Para obras acima de 5 000€, um contrato escrito é altamente recomendado. O contrato deve incluir a identificação completa das partes (nome, NIF, morada), a descrição detalhada dos trabalhos (pode remeter para o orçamento como anexo), o preço total e as condições de pagamento, o prazo de execução e as penalizações por atraso, a garantia sobre os trabalhos (mínimo legal: 5 anos para defeitos estruturais, 2 anos para outros defeitos), as condições de resolução do contrato por ambas as partes, a responsabilidade por imprevistos e trabalhos adicionais, e o seguro de responsabilidade civil e acidentes de trabalho. Um contrato bem feito previne a maioria dos conflitos e dá-lhe proteção legal em caso de problemas.',
+        content: 'Para obras acima de 5 000€, um contrato escrito é altamente recomendado; acima de 20 000€, é obrigatório (Lei n.º 41/2015, artigo 26.º). O contrato deve incluir a identificação completa das partes (nome, NIF, morada), o número do alvará ou certificado do empreiteiro, a descrição detalhada dos trabalhos (pode remeter para o orçamento como anexo), o preço total e as condições de pagamento, o prazo de execução e as penalizações por atraso, a garantia sobre os trabalhos (a legal é de 5 anos para os defeitos da obra e de pelo menos 3 anos para os equipamentos novos), as condições de resolução do contrato por ambas as partes, a responsabilidade por imprevistos e trabalhos adicionais, e o seguro de responsabilidade civil e acidentes de trabalho. Um contrato bem feito previne a maioria dos conflitos e dá-lhe proteção legal em caso de problemas.',
       },
       {
         heading: 'Pagamentos: como estruturar',
@@ -3239,7 +3239,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Garantias e direitos do consumidor',
-        content: 'Em Portugal, os seus direitos como consumidor em obras de construção e remodelação são protegidos pela lei. A garantia legal para defeitos em obras de construção e remodelação é de 5 anos para defeitos estruturais (fundações, paredes, telhado) e de 2 anos para defeitos em equipamentos e acabamentos. Se detetar defeitos dentro do prazo de garantia, deve comunicá-los por escrito ao empreiteiro no prazo de 1 ano após a deteção. O empreiteiro é obrigado a reparar os defeitos gratuitamente. Se o empreiteiro não reparar no prazo acordado, pode contratar outro profissional e exigir o reembolso. Em caso de litígio, pode recorrer ao Centro de Arbitragem de Conflitos de Consumo da sua região. Guarde sempre toda a documentação: contrato, orçamento, faturas, e comunicações escritas (email, mensagens).',
+        content: 'Em Portugal, os seus direitos como consumidor em obras de construção e remodelação são protegidos pela lei. A garantia legal das obras numa casa é de 5 anos a contar da entrega e não cobre só a estrutura (artigo 1225.º do Código Civil). Os equipamentos novos que o empreiteiro fornece, como uma torneira ou um esquentador, têm garantia de pelo menos 3 anos (Decreto-Lei n.º 84/2021, artigo 12.º). Antes de aceitar a obra, verifique-a e comunique por escrito os defeitos visíveis: quem a aceita sem reserva pode perder a garantia quanto a eles (artigo 1219.º do Código Civil). Se descobrir um defeito mais tarde, comunique-o logo por escrito ao empreiteiro: tem 1 ano após a descoberta para o fazer, sempre dentro dos 5 anos. Em ambos os casos, tem 1 ano a contar da comunicação para agir em tribunal. O empreiteiro é obrigado a reparar os defeitos gratuitamente; se não o fizer, o cliente pode exigir a redução do preço ou, se a obra ficar inadequada ao fim a que se destina, a resolução do contrato. Antes de exigir a redução do preço, de resolver o contrato ou de contratar outro profissional e pedir o reembolso, dê ao empreiteiro, por escrito, um último prazo razoável e avise-o de que, passado esse prazo, considera a obrigação definitivamente não cumprida: sem esse aviso, o tribunal pode não lhe dar razão, salvo se o empreiteiro recusar claramente a reparação ou se esta falhar. Em caso de urgência manifesta, para evitar um dano maior, também pode mandar reparar sem dar esse prazo. Se mandar construir a casa a um profissional, a proteção é maior (Decreto-Lei n.º 84/2021, artigos 23.º a 25.º): 10 anos nos elementos estruturais, direito a escolher, em regra, entre a reparação, a redução do preço e a resolução do contrato, e 3 anos para agir depois de comunicar o defeito. Em caso de litígio, pode recorrer ao Centro de Arbitragem de Conflitos de Consumo da sua região. Guarde sempre toda a documentação: contrato, orçamento, faturas, e comunicações escritas (email, mensagens).',
       },
     ],
     ctaText: 'Procura um empreiteiro de confiança? Na VITFIX, todos os profissionais são verificados e dão garantia.',
@@ -3533,12 +3533,12 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     category: 'canalizacao',
     icon: '🏠',
     datePublished: '2026-03-18',
-    dateModified: DATA_PRECOS_SEM_FONTE,
+    dateModified: DATA_ENUNCIADOS_CORRIGIDOS,
     intro: 'Um teto a pingar é uma situação urgente que exige ação imediata. Quanto mais tempo se espera, maiores são os danos: a água pode danificar a estrutura, o mobiliário e os equipamentos elétricos e favorecer o aparecimento de bolores prejudiciais à saúde. Neste guia urgente, explicamos o que fazer nos primeiros minutos, como identificar a causa e como resolver definitivamente o problema.',
     sections: [
       {
         heading: 'O que fazer imediatamente',
-        content: 'Se o teto está a pingar, aja nos primeiros minutos: coloque um balde ou recipiente sob o ponto de fuga para conter a água. Proteja o mobiliário e os equipamentos elétricos que estejam por baixo: afaste-os ou cubra-os com plástico. Se houver uma bolha de água no teto (barriga), NÃO a rebente: pode libertar uma grande quantidade de água de uma vez. Em vez disso, fure a bolha com um prego fino sobre o balde para deixar a água escorrer de forma controlada. Desligue a eletricidade do circuito correspondente a essa divisão: água e eletricidade são uma combinação perigosa. Verifique se há algum vizinho de cima (em apartamentos) que possa ter uma fuga: muitas vezes o problema vem do andar superior. Contacte um profissional o mais rapidamente possível: cada hora conta.'
+        content: 'Se o teto está a pingar, aja nos primeiros minutos. Antes de mais, e só se o quadro elétrico estiver seco, desligue a eletricidade dessa divisão (ou o disjuntor geral, se não souber qual é o circuito): água e eletricidade são uma combinação perigosa. Se o quadro estiver molhado, não lhe toque e chame um eletricista; se houver fumo ou faíscas, saia de casa e ligue 112. Se a fuga puder vir da sua canalização, feche também a torneira de segurança geral, geralmente junto ao contador de água. Se o teto estiver inchado ou a ceder, sobretudo se for de pladur, não lhe toque e saia da divisão: pode cair sem aviso. Aproxime-se só com a eletricidade desligada e o teto firme: coloque um balde ou recipiente sob o ponto de fuga para conter a água. Proteja o mobiliário e os equipamentos elétricos que estejam por baixo: afaste-os ou cubra-os com plástico, sem tocar nos que estiverem molhados. Se houver uma bolha de água na tinta, NÃO a rebente: pode libertar uma grande quantidade de água de uma vez. Em vez disso, se tiver a certeza de que o teto não é de pladur, fure-a com um prego fino sobre o balde para deixar a água escorrer de forma controlada. Verifique se há algum vizinho de cima (em apartamentos) que possa ter uma fuga: muitas vezes o problema vem do andar superior. Contacte um profissional o mais rapidamente possível: cada hora conta.'
       },
       {
         heading: 'Causas mais comuns de teto a pingar',
@@ -3546,7 +3546,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Teto a pingar em apartamento',
-        content: 'Em apartamentos, o problema mais frequente é uma fuga de água na canalização do andar superior. Os passos a seguir são: contacte imediatamente o vizinho de cima e peça-lhe para verificar se tem alguma fuga visível na casa de banho, cozinha ou lavandaria. Contacte a administração do condomínio: se a fuga vem de partes comuns (coluna de esgoto, canalização geral), a reparação é responsabilidade do condomínio. Documente os danos com fotografias e vídeos: serão necessários para o seguro e para eventual responsabilização. Se o vizinho não está em casa ou não colabora, o condomínio pode autorizar a intervenção com acesso ao apartamento de cima. Em termos legais, o proprietário do apartamento de onde provém a fuga é responsável pelos danos causados ao vizinho (artigo 493.º do Código Civil).'
+        content: 'Em apartamentos, o problema mais frequente é uma fuga de água na canalização do andar superior. Os passos a seguir são: contacte imediatamente o vizinho de cima e peça-lhe para verificar se tem alguma fuga visível na casa de banho, cozinha ou lavandaria. Contacte a administração do condomínio: se a fuga vem de partes comuns (coluna de esgoto, canalização geral), a reparação é responsabilidade do condomínio. Documente os danos com fotografias e vídeos: serão necessários para o seguro e para eventual responsabilização. Se o vizinho não está em casa ou não colabora, peça à administração que o contacte e que corte a água da coluna do prédio; se houver perigo para alguém, ligue 112. O condomínio não pode autorizar a entrada no apartamento do vizinho: contra a vontade de quem lá vive, só um tribunal a pode ordenar (artigo 34.º da Constituição). Quem tem a seu cargo o apartamento de onde vem a fuga responde pelos danos que ela causar, salvo se provar que não teve culpa (artigo 493.º do Código Civil).'
       },
       {
         heading: 'Teto a pingar em moradia',

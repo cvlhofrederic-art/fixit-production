@@ -189,6 +189,17 @@ describe('devis envoyé qu’on corrige', () => {
 })
 
 describe('brouillon automatique', () => {
+  it('texte remis comme à l’ouverture après un enregistrement, puis éditeur quitté aussitôt : c’est lui qui reste', async () => {
+    ouvrir({ ouvert: { ...pret, docTitle: 'À l’ouverture' } })
+    const titres = () => lire('drafts').map(({ docTitle }) => docTitle)
+    await faire((ed) => ed.setDocTitle('Essai'))
+    await attendre(1600)
+    expect(titres()).toEqual(['Essai'])
+    await faire((ed) => ed.setDocTitle('À l’ouverture'))
+    await cliquer('Retour à la liste')
+    expect(titres()).toEqual(['À l’ouverture'])
+  })
+
   it.each([['brouillon', pret], ['duplicata', { ...pret, isDuplicate: true }]])('%s ouvert puis refermé aussitôt : rien ne s’écrit', async (_nom, ouvert) => {
     ouvrir({ ouvert, documents: [] })
     await cliquer('Retour à la liste')

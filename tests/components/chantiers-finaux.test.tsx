@@ -334,10 +334,11 @@ describe('ce qui n’a pas été lu, ou que ce compte n’a pas', () => {
 describe('compte qui ne fait que lire', () => {
   const lecture = { droits: ferme({ modules: ['chantiers', 'compta_btp'], ecrans: ['clients', 'devis', 'factures'] }) }
 
-  it('ses chantiers, sans client, chef, montant, documents ni bouton qui écrit', async () => {
+  it('ses chantiers et leur adresse, sans client, chef, montant, documents ni bouton qui écrit', async () => {
     etat.base.chantiers = [{ ...VILLA, client: undefined, budget: undefined }]
     const { container } = await ouvrir('pt', lecture)
     expect(screen.getAllByRole('columnheader').map((e) => propre(e.textContent))).toEqual(['Obra', 'Início', 'Fim', 'Avanço', 'Estado'])
+    expect([...container.querySelectorAll('.ob-cli')].map((e) => e.textContent)).toEqual(['Rua do Ensaio 1, 4000-001 Porto'])
     expect(propre(container.querySelector('.page-head')?.textContent)).toContain('Só leitura')
     expect(container.querySelector('.kpi')).toBeNull()
     expect(screen.queryByRole('combobox')).toBeNull()

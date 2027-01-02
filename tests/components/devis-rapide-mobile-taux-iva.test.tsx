@@ -14,7 +14,7 @@ function ouvrirDevisRapide(locale: 'fr' | 'pt', forme: string | null, language: 
   const setShowDevisModal = vi.fn()
   render(
     <MobileDocumentsSection
-      artisan={{ id: 'art-mobile-iva', legal_form: forme, language }} bookings={[]} services={[]} serviceRanges={{}} completedBookings={[]}
+      artisan={{ id: 'art-mobile-iva', legal_form: forme, language }} bookings={[]} services={[]} serviceRanges={{}}
       complianceDocs={[]} locale={locale} dateFmtLocale={locale === 'pt' ? 'pt-PT' : 'fr-FR'} t={(cle) => cle}
       isModuleEnabled={(module) => module === 'devis_rapide'}
       setMotifModal={vi.fn()} setShowDevisModal={setShowDevisModal} setShowComplianceModal={vi.fn()}
@@ -39,7 +39,7 @@ describe('devis rapide de l\'appli : taux à l\'ouverture', () => {
     ['forme juridique inconnue', 'fr', null, 'fr', '0'],
   ] as const)('%s, par les deux boutons', (_cas, locale, forme, langue, tva) => {
     const { setDevisForm, setShowDevisModal } = ouvrirDevisRapide(locale, forme, langue)
-    for (const bouton of [screen.getByText('+ Créer'), screen.getByText('📝 Nouveau devis')]) fireEvent.click(bouton)
+    for (const bouton of [screen.getByText('mob.quickQuote.create'), screen.getByText('📝 proDash.devis.nouveauDevis')]) fireEvent.click(bouton)
     expect(setShowDevisModal).toHaveBeenCalledWith(true)
     const attendu = expect.objectContaining({ tva, validite: '30' })
     expect(setDevisForm.mock.calls).toEqual([[attendu], [attendu]])
