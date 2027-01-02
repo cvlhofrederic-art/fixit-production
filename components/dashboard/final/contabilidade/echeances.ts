@@ -1,4 +1,5 @@
 import type { Country } from '@/lib/config/companyTypes'
+import { moisDeLaProchaineCa3 } from '@/lib/fiscalite-fr'
 import { trimestreEnMots } from './periode'
 import type { Mots } from './mots'
 
@@ -6,6 +7,8 @@ interface Echeance {
   /** 1 à 12. */
   mois: number
   jour: number
+  /** Dernier jour possible, quand il change avec l'entreprise ou l'année : compté une fois `jour` passé. */
+  dernierJour?: number
   /** Déclaration de TVA : la carte « Prochaine déclaration » montre la première. */
   tva?: true
   titre: Mots
@@ -19,9 +22,17 @@ const tvaTrimestrielle = (trimestre: number, mois: number): Echeance => ({
   },
 })
 
+/** La CA3 se dépose au mois ou au trimestre, selon l'entreprise : celles des trimestres, et la prochaine si son mois est entre deux. */
+const ca3 = (aujourdhui: Date): Echeance[] => [...new Set([moisDeLaProchaineCa3(aujourdhui) % 12 + 1, 1, 4, 7, 10])].map((mois) => ({
+  mois, jour: 15, dernierJour: 24, tva: true,
+  titre: mois % 3 === 1
+    ? { pt: 'Declaração de IVA francesa (CA3), de 15 a 24 consoante a empresa', fr: "Déclaration de TVA (CA3), du 15 au 24 selon l'entreprise" }
+    : { pt: 'Declaração mensal de IVA francesa (CA3), de 15 a 24 consoante a empresa', fr: "Déclaration mensuelle de TVA (CA3), du 15 au 24 selon l'entreprise" },
+}))
+
 /**
  * Échéances d'une société que le logiciel connaît déjà : au Portugal, celles de lib/fiscalite-pt.ts ; en France, celles de
- * l'autre écran Comptabilité (comptabilite-textes-fiscaux.ts). Aucune autre ne s'ajoute ici sans l'accord d'un comptable.
+ * lib/fiscalite-fr.ts, la TVA à part. Aucune autre ne s'ajoute ici sans l'accord d'un comptable.
  */
 const ECHEANCES: Readonly<Record<Country, readonly Echeance[]>> = {
   PT: [
@@ -32,24 +43,24 @@ const ECHEANCES: Readonly<Record<Country, readonly Echeance[]>> = {
     { mois: 12, jour: 15, titre: { pt: '3.º pagamento por conta de IRC', fr: "3e acompte d'IRC" } },
   ],
   FR: [
-    ...[{ mois: 1, jour: 31 }, { mois: 4, jour: 30 }, { mois: 7, jour: 31 }, { mois: 10, jour: 31 }].map((date): Echeance => ({
-      ...date, tva: true, titre: { pt: 'Declaração de IVA francesa e pagamento por conta do IS', fr: "Déclaration de TVA et acompte d'IS" },
-    })),
     { mois: 3, jour: 15, titre: { pt: '1.º pagamento por conta do IS', fr: "1er acompte d'IS" } },
-    { mois: 4, jour: 30, titre: { pt: 'Liasse fiscale (modelo 2065)', fr: 'Liasse fiscale (formulaire 2065)' } },
-    { mois: 5, jour: 15, tva: true, titre: { pt: 'Declaração de IVA francesa (CA3)', fr: 'Déclaration de TVA (CA3)' } },
+    { mois: 5, jour: 18, dernierJour: 20, titre: { pt: 'Liasse fiscale (modelo 2065), de 18 a 20 de maio consoante o ano', fr: "Liasse fiscale (formulaire 2065), du 18 au 20 mai selon l'année" } },
+    { mois: 6, jour: 15, titre: { pt: '2.º pagamento por conta do IS', fr: "2e acompte d'IS" } },
+    { mois: 9, jour: 15, titre: { pt: '3.º pagamento por conta do IS', fr: "3e acompte d'IS" } },
+    { mois: 12, jour: 15, titre: { pt: '4.º pagamento por conta do IS', fr: "4e acompte d'IS" } },
   ],
 }
 
-export interface EcheanceDatee extends Omit<Echeance, 'mois' | 'jour'> {
+export interface EcheanceDatee extends Omit<Echeance, 'mois' | 'jour' | 'dernierJour'> {
   date: Date
 }
 
 /** Les échéances des douze mois qui viennent, la plus proche d'abord ; celle d'aujourd'hui en est. */
 export function prochainesEcheances(pays: Country, aujourdhui: Date): EcheanceDatee[] {
   const annee = aujourdhui.getFullYear()
-  return ECHEANCES[pays].map(({ mois, jour, ...reste }) => {
-    const date = new Date(annee, mois - 1, jour)
-    return { ...reste, date: date < aujourdhui ? new Date(annee + 1, mois - 1, jour) : date }
+  const echeances = pays === 'FR' ? [...ca3(aujourdhui), ...ECHEANCES.FR] : ECHEANCES.PT
+  return echeances.map(({ mois, jour, dernierJour = jour, ...reste }) => {
+    const deLAnnee = [new Date(annee, mois - 1, jour), new Date(annee, mois - 1, dernierJour)]
+    return { ...reste, date: deLAnnee.find((date) => date >= aujourdhui) ?? new Date(annee + 1, mois - 1, jour) }
   }).sort((a, b) => a.date.getTime() - b.date.getTime())
 }
