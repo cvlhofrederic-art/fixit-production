@@ -520,6 +520,10 @@ export default function OutilSignalEauQr({
   // Première étape de l'autre partie : ce que la personne peut en faire ; le lien n'est cité que s'il existe ou peut être créé.
   const lienPossible = lien !== null || nouveauLienPossible
   const autrePartie = T.etapes.autrePartie[`${origine === 'communes' ? 'cabinet' : 'personne'}${lienPossible ? '' : 'SansLien'}`]
+  // Dernière étape de la partie du résident (demande du 11/12/2026) : le lien de l'autre partie se crée à la fin du
+  // constat ; rappelé seulement quand il peut encore l'être.
+  const derniereResident = etapes.reduce((dernier, e, i) => (e.partie !== undefined && e.partie !== autre ? i : dernier), -1)
+  const lienEnFin = lien === null && nouveauLienPossible && etape === derniereResident
   const notes = origine && origine !== 'inconnu' ? T.signatures[origine] : null
   const derniere = etape === DERNIERE
   // Copie de la réponse du lien en cours, pour son écran : signature importée encore là, retirée (ou effacée à l'écran
@@ -546,6 +550,11 @@ export default function OutilSignalEauQr({
           </div>
         )}
       />
+      {lienEnFin && (
+        <div className={parEspaces(styles.card, styles.acc)}>
+          <p className={styles.small}>{remplir(T.etapes.lienEnFin[origine === 'communes' ? 'cabinet' : 'personne'], { ...jetons, bouton: T.lien.ouvrir })}</p>
+        </div>
+      )}
       {courante.cle === 'sign' && (
         <>
           <p className={parEspaces(styles.small, styles.muted)}>{T.signature.aide}</p>

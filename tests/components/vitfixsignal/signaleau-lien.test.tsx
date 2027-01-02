@@ -168,6 +168,76 @@ describe('première étape de l’autre partie : ce que la personne peut en fair
   })
 })
 
+// Demande du 11/12/2026 : à la dernière étape de sa propre partie, le résident apprend que le lien de l'autre partie se
+// crée à la fin du constat ; sans cela, il ne le découvre qu'au récapitulatif.
+describe('dernière étape de votre partie : le lien se crée à la fin du constat', () => {
+  const COMMUNES: ValeursSignalEau = { origin: 'communes', me: 'A', s_adr: ADRESSE, a_nom: 'Camille Exemple' }
+  const CHEZ_MOI: ValeursSignalEau = { origin: 'chezmoi', me: 'B', s_adr: ADRESSE }
+  const INCONNUE: ValeursSignalEau = { origin: 'inconnu', me: 'A', s_adr: ADRESSE }
+  const texte = (cle: keyof typeof T.etapes.lienEnFin) => remplir(T.etapes.lienEnFin[cle], { cabinet: CABINET, bouton: T.lien.ouvrir })
+  /** Index de la dernière étape de `partie`. */
+  const derniere = (valeurs: ValeursSignalEau, partie: 'A' | 'B') =>
+    etapesSignalEau(valeurs).reduce((dernier, e, i) => (e.partie === partie ? i : dernier), -1)
+  /** Va à l'étape `n` (index) des étapes de `valeurs`. */
+  const aller = (valeurs: ValeursSignalEau, n: number) => {
+    const etapes = etapesSignalEau(valeurs)
+    fireEvent.click(bouton(remplir(T.etapes.aller, { n: n + 1, titre: etapes[n].titre })))
+  }
+
+  it.each([
+    ['fuite chez le voisin : fin de la partie A, celle du résident', VOISIN, 'A', 'personne'],
+    ['parties communes : fin de la partie A, invitation de {cabinet}', COMMUNES, 'A', 'cabinet'],
+    ['fuite chez moi : fin de la partie B, celle du résident', CHEZ_MOI, 'B', 'personne'],
+    ['origine inconnue : fin de la partie A, celle du résident', INCONNUE, 'A', 'personne'],
+  ] as const)('%s', (_cas, valeurs, partie, cle) => {
+    auRecap(valeurs)
+    aller(valeurs, derniere(valeurs, partie))
+    expect(screen.getByText(texte(cle))).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/[{][a-z]+[}]/)
+  })
+
+  it.each([
+    ['résident en partie A', VOISIN, 'A'],
+    ['résident en partie B', CHEZ_MOI, 'B'],
+  ] as const)('sur cette étape seulement (%s)', (_cas, valeurs, partie) => {
+    auRecap(valeurs)
+    const cible = derniere(valeurs, partie)
+    etapesSignalEau(valeurs).forEach((_e, n) => {
+      aller(valeurs, n)
+      if (n === cible) expect(screen.getByText(texte('personne'))).toBeInTheDocument()
+      else expect(screen.queryByText(texte('personne'))).toBeNull()
+    })
+  })
+
+  it('lien éteint par le cabinet : aucun avertissement', () => {
+    auRecap(VOISIN, null, { lienActif: false })
+    aller(VOISIN, derniere(VOISIN, 'A'))
+    expect(screen.queryByText(texte('personne'))).toBeNull()
+  })
+
+  it('sans preuve de signalement : aucun avertissement (le lien ne pourrait pas être créé)', () => {
+    enregistrerBrouillonConstatDde({ jeton: JETON, etape: RECAP, valeurs: VOISIN })
+    rendre()
+    fireEvent.click(screen.getByRole('button', { name: T.accueil.reprendre }))
+    aller(VOISIN, derniere(VOISIN, 'A'))
+    expect(screen.queryByText(texte('personne'))).toBeNull()
+  })
+
+  it('lien déjà créé : aucun avertissement', () => {
+    reponses = { suivi: ok({ etat: 'en_attente' }) }
+    auRecap(VOISIN, LIEN_VOISIN)
+    aller(VOISIN, derniere(VOISIN, 'A'))
+    expect(screen.queryByText(texte('personne'))).toBeNull()
+  })
+
+  it('textes : aller jusqu’à la fin du constat, avec le nom du bouton', () => {
+    expect(T.etapes.lienEnFin).toEqual({
+      personne: 'Pour faire remplir sa partie à l’autre personne, sur son téléphone, allez jusqu’à la fin du constat : le lien se crée à la dernière étape, avec le bouton « {bouton} ».',
+      cabinet: 'Pour inviter {cabinet} à remplir sa partie, allez jusqu’à la fin du constat : l’invitation se crée à la dernière étape, avec le bouton « {bouton} ».',
+    })
+  })
+})
+
 describe('lien de l’autre partie : création', () => {
   it('fuite chez le voisin : pas de choix du cabinet ; aucune requête avant « Créer le lien » ; prévenu que la reprise ne se fait que depuis ce téléphone', async () => {
     auRecap()
