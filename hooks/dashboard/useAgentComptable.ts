@@ -20,6 +20,8 @@ interface EntreeContexteFinancier {
   annualHT: number
   annualCA: number
   totalExpenses: number
+  /** La TVA est facturée aujourd'hui : Léa ne parle plus du seuil de la franchise. */
+  factureLaTva: boolean
   quarterData: number[]
   currentMonth: number
   currentYear: number
@@ -76,7 +78,7 @@ function facturePourLea({ jour, piece, client, travaux, ht, ttc, etat, tvaInconn
 
 /** Ce que l'écran partagé avec l'artisan donne à lire à Léa : les factures, à défaut les rendez-vous de l'Agenda, et les dépenses saisies. */
 export function useContexteFinancier({
-  bookings, factures, artisan, services, expenses, annualHT, annualCA, totalExpenses, quarterData, currentMonth, currentYear, orgRole, paysFiscal, locale,
+  bookings, factures, artisan, services, expenses, annualHT, annualCA, totalExpenses, factureLaTva, quarterData, currentMonth, currentYear, orgRole, paysFiscal, locale,
 }: EntreeContexteFinancier) {
   const isPt = locale === 'pt'
   // ── Enrichir chaque booking avec clientName et serviceName déjà résolus, et sa part hors taxe
@@ -101,6 +103,7 @@ export function useContexteFinancier({
     annualCAHT: annualHT,
     completedCount: allBookingsEnriched.filter((b) => b.status === 'completed' && b.booking_date && lireDateLocale(b.booking_date).getFullYear() === currentYear).length,
     tvaCollectee: annualCA - annualHT,
+    factureLaTva,
     avgMonthlyCA: annualCA / (currentMonth + 1),
     totalExpenses,
     expenseCategories: totauxParCategorie(expenses),

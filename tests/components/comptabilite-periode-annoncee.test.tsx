@@ -5,6 +5,8 @@
  *  - « Journal de ventes » et « Déclaration TVA » : titrés d'un mois au-dessus des montants d'un trimestre ou d'une année ;
  *  - CSV de TVA : nommé et titré de l'année en cours, avec les montants de la période choisie ;
  *  - assistant : hors taxe et trimestres de l'année choisie, TTC et charges de l'année en cours.
+ * Puis, en France, les échéances et les taux de chaque compte (relevé du 25/12/2026) : « Prochaine déclaration » d'une société
+ * datée par l'URSSAF, calendrier fiscal aux dates fausses, IS dit à 15 % quel que soit le résultat.
  * Horloge au 1er janvier 2027 à 0 h 30, heure de Paris, travaux de 2026. Données fictives.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -45,7 +47,7 @@ async function ouvrir(orgRole: string, langue: Langue, legal_form: string, deman
 }
 const choisirAnnee = (page: Element, annee: number) => fireEvent.change(page.querySelector('.cpta-yr select')!, { target: { value: String(annee) } })
 const onglet = (nom: RegExp) => fireEvent.click(screen.getByRole('button', { name: nom }))
-const tuile = (page: Element, titre: RegExp) => lu([...page.querySelectorAll('.cpta-stat-card')].find((carte) => titre.test(lu(carte)))?.querySelector('.cpta-stat-val'))
+const tuile = (page: Element, titre: RegExp, partie: 'val' | 'sub' = 'val') => lu([...page.querySelectorAll('.cpta-stat-card')].find((carte) => titre.test(lu(carte)))?.querySelector(`.cpta-stat-${partie}`))
 const ASSISTANT = /^Assistant IA$|^Assistente IA$/
 /** Les chiffres que l'écran envoie à la route de l'assistant avec une question. */
 async function contexteEnvoye() {
@@ -69,20 +71,53 @@ afterEach(() => {
 
 describe('« Prochaine déclaration »', () => {
   // Le trimestre se déclare à l'URSSAF jusqu'à la fin du mois qui le suit : ce mois-là, son échéance est encore la prochaine.
-  // La société lit les mêmes dates, alors que l'écran dit sa CA3 mensuelle : relevé à part, seul le mois sauté est corrigé.
   const ECHEANCES = ['31 Jan', '30 Avril', '30 Avril', '30 Avril', '31 Juillet', '31 Juillet', '31 Juillet', '31 Oct', '31 Oct', '31 Oct', '31 Jan', '31 Jan']
-  it.each([['artisan', 'EI'], ['pro_societe', 'SARL']])('%s en France : l’échéance du mois en cours n’est plus sautée', async (orgRole, forme) => {
+  it('artisan en France : l’échéance du mois en cours n’est plus sautée', async () => {
     const affichees: string[] = []
     for (let mois = 0; mois < 12; mois += 1) {
       vi.setSystemTime(new Date(2027, mois, 1, 0, 30))
-      affichees.push(tuile(await ouvrir(orgRole, 'fr', forme), /Prochaine déclaration/))
+      affichees.push(tuile(await ouvrir('artisan', 'fr', 'EI'), /Prochaine déclaration/))
       cleanup()
     }
     expect(affichees).toEqual(ECHEANCES)
   })
 
+  // La CA3 se dépose entre le 15 et le 24 du mois qui suit la période. Rien ne dit si la société la dépose au mois ou au
+  // trimestre : la tuile donne les deux dates quand elles diffèrent.
+  it.each([
+    ['1er janvier', 0, 1, '15-24 janv.', 'TVA (CA3) mensuelle ou trimestrielle'],
+    ['10 février', 1, 10, '15-24 févr.', 'TVA (CA3) mensuelle ; trimestrielle : 15-24 avr.'],
+    ['25 mars', 2, 25, '15-24 avr.', 'TVA (CA3) mensuelle ou trimestrielle'],
+  ])('société BTP en France, le %s : sa TVA, pas l’URSSAF', async (_leJour, mois, jour, date, detail) => {
+    vi.setSystemTime(new Date(2027, mois, jour, 0, 30))
+    const page = await ouvrir('pro_societe', 'fr', 'SARL')
+    expect([tuile(page, /Prochaine déclaration/), tuile(page, /Prochaine déclaration/, 'sub')]).toEqual([date, detail])
+  })
+
   it.each([['artisan', 'ENI'], ['pro_societe', 'Lda']])('%s au Portugal : l’échéance d’IVA, inchangée', async (orgRole, forme) => {
     expect(tuile(await ouvrir(orgRole, 'pt', forme), /Próxima declaração/)).toBe('20 fev (IVA T4)')
+  })
+})
+
+describe('onglet Déclaration, en France', () => {
+  const carte = (page: Element, titre: string) => [...page.querySelectorAll('.v5-card')].find((bloc) => lu(bloc.querySelector('.v5-st')) === titre)!
+
+  it.each([
+    ['artisan', 'EI', [['Déclaration URSSAF', '30 avr.'], ['Déclaration revenus', 'mai-juin ⚠️'], ['Déclaration URSSAF', '31 juil.'], ['CFE — Cotisation foncière', '15 déc.']]],
+    ['pro_societe', 'SARL', [['CA3 — Déclaration TVA', '15-24'], ['Acompte IS — 1er versement', '15 mars'], ['Liasse fiscale', '18-20 mai ⚠️'], ['Acompte IS — 2e versement', '15 juin']]],
+  ])('%s : le calendrier fiscal a les échéances du compte', async (orgRole, forme, echeances) => {
+    const page = await ouvrir(orgRole, 'fr', forme)
+    onglet(/^Déclaration$/)
+    const lignes = [...carte(page, 'Calendrier fiscal 2027').querySelectorAll('.bande-etat')]
+    expect(lignes.map((ligne) => [lu(ligne.firstElementChild?.firstElementChild), lu(ligne.querySelector('.badge'))])).toEqual(echeances)
+  })
+
+  // 42 500 € de résultat à 15 %, le reste à 25 %.
+  it.each([[30_000, '15%', '4 500,00 €'], [60_000, '15% / 25%', '10 750,00 €']])('société, %i € de résultat : les taux écrits sont ceux du calcul', async (ht, taux, impot) => {
+    const page = await ouvrir('pro_societe', 'fr', 'SARL', [terminee('2027-01-01', 1.2 * ht)])
+    onglet(/^Déclaration$/)
+    const chiffres = [...carte(page, 'IS — Impôt sur les sociétés estimé 2027').querySelectorAll('.tuile-chiffre')].map((bloc) => lu(bloc.lastElementChild))
+    expect(chiffres.slice(1, 3)).toEqual([taux, impot])
   })
 })
 
