@@ -34,20 +34,20 @@ vi.mock('@/lib/supabase', () => ({
 
 const PHRASES = {
   fr: {
-    texte: 'Les documents de vos salariés et de l\'entreprise, vos notes de frais et les documents pour l\'équipe de vos chantiers sont effacés avec le compte : téléchargez-les avant, sur vitfix.io.',
+    texte: 'Les documents de vos salariés et de l\'entreprise, vos notes de frais et les documents pour l\'équipe de vos chantiers sont effacés avec le compte : téléchargez-les avant, sur vitfix.io (écrans Équipes, Notes de frais et Chantiers).',
     lien: 'Voir ce qui est effacé',
     adresse: '/fr/confidentialite/suppression-compte/',
     bouton: fr.rgpd.deleteButton,
   },
   pt: {
-    texte: 'Os documentos dos seus trabalhadores e da empresa, as compras da equipa registadas em Contas e os documentos para a equipa das suas obras são eliminados com a conta: descarregue-os antes, em vitfix.io.',
+    texte: 'Os documentos dos seus trabalhadores e da empresa, as compras da equipa registadas em Contas e os documentos para a equipa das suas obras são eliminados com a conta: descarregue-os antes, em vitfix.io (ecrãs Equipas, Contas e Obras).',
     lien: 'Ver o que é eliminado',
     adresse: '/pt/privacidade/eliminar-conta/',
     bouton: pt.rgpd.deleteButton,
   },
   // La page publique n'existe pas en anglais : lien vers la portugaise, comme la politique de confidentialité.
   en: {
-    texte: 'Your employees\' documents, your company documents, your expense claims and the documents for the teams on your construction sites are deleted with the account: download them first, on vitfix.io.',
+    texte: 'Your employees\' documents, your company documents, your expense claims and the documents for the teams on your construction sites are deleted with the account: download them first, on vitfix.io (Equipas, Contas and Obras screens).',
     lien: 'See what is deleted (in Portuguese)',
     adresse: '/pt/privacidade/eliminar-conta/',
     bouton: en.rgpd.deleteButton,

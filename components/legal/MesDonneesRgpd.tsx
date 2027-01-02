@@ -372,7 +372,7 @@ export default function MesDonneesRgpd({ variante = 'fr' }: Readonly<{ variante?
               anglais : la page EN mène à la portugaise, comme la politique de confidentialité. */}
           {user?.titulaireSociete && (
             <p className="text-sm font-medium text-red-700 mb-4">
-              {t('rgpd.deleteCompanyDocs', 'Les documents de vos salariés et de l\'entreprise, vos notes de frais et les documents pour l\'équipe de vos chantiers sont effacés avec le compte : téléchargez-les avant, sur vitfix.io.')}{' '}
+              {t('rgpd.deleteCompanyDocs', 'Les documents de vos salariés et de l\'entreprise, vos notes de frais et les documents pour l\'équipe de vos chantiers sont effacés avec le compte : téléchargez-les avant, sur vitfix.io (écrans Équipes, Notes de frais et Chantiers).')}{' '}
               <a href={CHEMIN_PAGE_SUPPRESSION[locale === 'fr' ? 'fr' : 'pt']} className="underline">
                 {t('rgpd.deleteCompanyDocsLink', 'Voir ce qui est effacé')}
               </a>
