@@ -226,7 +226,7 @@ describe('connexion', () => {
   it('sans réponse : « Sem ligação » en 15 secondes, et « Entrar » se touche de nouveau', async () => {
     envoi.mockImplementation(bloque)
     await lancer()
-    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'salarie@exemple.pt' } })
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'salarie@example.com' } })
     fireEvent.change(screen.getByLabelText('Palavra-passe'), { target: { value: 'x' } })
     fireEvent.click(bouton('Entrar'))
     await passer(14_999)

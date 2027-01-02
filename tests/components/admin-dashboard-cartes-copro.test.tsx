@@ -17,7 +17,7 @@ vi.mock('@/lib/supabase', () => ({
   supabase: {
     auth: {
       refreshSession: vi.fn(async () => ({ data: {}, error: null })),
-      getUser: vi.fn(async () => ({ data: { user: { id: 'id-super-admin', email: 'admin@exemple.fr', app_metadata: { role: 'super_admin' } } } })),
+      getUser: vi.fn(async () => ({ data: { user: { id: 'id-super-admin', email: 'admin@example.com', app_metadata: { role: 'super_admin' } } } })),
       getSession: vi.fn(async () => ({ data: { session: { access_token: 'jeton-admin' } } })),
       signOut: vi.fn(async () => ({ error: null })),
     },

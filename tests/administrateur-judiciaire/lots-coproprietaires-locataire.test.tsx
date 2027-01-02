@@ -168,14 +168,14 @@ describe('Lots & copropriétaires — saisie du locataire', () => {
     saisir('Nom du locataire', 'Roux')
     saisir('Prénom du locataire', 'Léa')
     saisir('Téléphone du locataire', '06 00 00 00 01')
-    saisir('Courriel du locataire', 'lea.roux@email.fr')
+    saisir('Courriel du locataire', 'lea.roux@example.com')
     fireEvent.click(within(formulaire).getByRole('button', { name: 'Enregistrer' }))
 
     let fiche = screen.getByRole('dialog', { name: occupant.nom })
     expect(valeurSous(fiche, 'Nom du locataire')).toBe('Roux')
     expect(valeurSous(fiche, 'Prénom du locataire')).toBe('Léa')
     expect(valeurSous(fiche, 'Téléphone du locataire')).toBe('06 00 00 00 01')
-    expect(valeurSous(fiche, 'Courriel du locataire')).toBe('lea.roux@email.fr')
+    expect(valeurSous(fiche, 'Courriel du locataire')).toBe('lea.roux@example.com')
 
     fireEvent.click(within(fiche).getByRole('button', { name: /Modifier la fiche/ }))
     formulaire = screen.getByRole('dialog', { name: `Modifier la fiche — ${occupant.nom}` })

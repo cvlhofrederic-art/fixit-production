@@ -37,8 +37,8 @@ beforeEach(() => {
 
 describe('verifierMotDePasseDuCompte', () => {
   it('bon mot de passe : « valide », session de vérification refermée, rien de conservé', async () => {
-    expect(await verifierMotDePasseDuCompte('claire@exemple.fr', 'AncienMdp')).toBe('valide')
-    expect(h.signInWithPassword).toHaveBeenCalledWith({ email: 'claire@exemple.fr', password: 'AncienMdp' })
+    expect(await verifierMotDePasseDuCompte('claire@example.com', 'AncienMdp')).toBe('valide')
+    expect(h.signInWithPassword).toHaveBeenCalledWith({ email: 'claire@example.com', password: 'AncienMdp' })
     expect(h.signOut).toHaveBeenCalledWith({ scope: 'local' })
     expect(h.options[0]).toMatchObject({ auth: { persistSession: false, autoRefreshToken: false } })
   })
@@ -51,7 +51,7 @@ describe('verifierMotDePasseDuCompte', () => {
     ['400 sans code, autre message', { status: 400, message: 'Bad request' }, 'erreur'],
   ])('refus %s : « %s »', async (_cas, erreur, attendu) => {
     h.signInWithPassword.mockResolvedValue({ data: { session: null }, error: erreur })
-    expect(await verifierMotDePasseDuCompte('claire@exemple.fr', 'Mauvais1')).toBe(attendu)
+    expect(await verifierMotDePasseDuCompte('claire@example.com', 'Mauvais1')).toBe(attendu)
     expect(h.signOut).not.toHaveBeenCalled()
   })
 
@@ -61,20 +61,20 @@ describe('verifierMotDePasseDuCompte', () => {
     ['exception réseau', () => h.signInWithPassword.mockRejectedValue(new Error('réseau'))],
   ])('%s : « erreur », jamais « refuse »', async (_cas, preparer) => {
     preparer()
-    expect(await verifierMotDePasseDuCompte('claire@exemple.fr', 'AncienMdp')).toBe('erreur')
+    expect(await verifierMotDePasseDuCompte('claire@example.com', 'AncienMdp')).toBe('erreur')
   })
 })
 
 describe('ouvrirSessionInvite', () => {
   it('connexion réussie : jetons de la session', async () => {
-    expect(await ouvrirSessionInvite('claire@exemple.fr', 'MotDePasse1')).toEqual({ access_token: 'a', refresh_token: 'r', expires_in: 3600 })
+    expect(await ouvrirSessionInvite('claire@example.com', 'MotDePasse1')).toEqual({ access_token: 'a', refresh_token: 'r', expires_in: 3600 })
   })
 
   it('connexion refusée ou en panne : null', async () => {
     h.signInWithPassword.mockResolvedValue({ data: { session: null }, error: { status: 400 } })
-    expect(await ouvrirSessionInvite('claire@exemple.fr', 'x')).toBeNull()
+    expect(await ouvrirSessionInvite('claire@example.com', 'x')).toBeNull()
     h.signInWithPassword.mockRejectedValue(new Error('réseau'))
-    expect(await ouvrirSessionInvite('claire@exemple.fr', 'x')).toBeNull()
+    expect(await ouvrirSessionInvite('claire@example.com', 'x')).toBeNull()
   })
 })
 

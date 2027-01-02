@@ -128,7 +128,7 @@ describe('EcranQuestion — démonstration (jeton null)', () => {
     const syndic = bulles(container, 'fixy')[3].textContent
     expect(syndic).toContain('Cabinet Dupont')
     expect(syndic).toContain('04 91 00 00 00')
-    expect(syndic).toContain('contact@cabinet-dupont.fr')
+    expect(syndic).toContain('contact@cabinet-dupont.example')
 
     poser(QUESTIONS[1])
     await waitFor(() => expect(bulles(container, 'fixy')).toHaveLength(5))
@@ -317,7 +317,7 @@ describe('reponseDemo — réponses locales à partir de l’espace', () => {
     expect(r).toContain('Cabinet Dupont')
     expect(r).toContain('Camille Martin')
     expect(r).toContain('04 91 00 00 00')
-    expect(r).toContain('contact@cabinet-dupont.fr')
+    expect(r).toContain('contact@cabinet-dupont.example')
     expect(r).toContain('45 avenue du Prado, 13008 Marseille')
   })
 
@@ -359,7 +359,7 @@ describe('reponseDemo — réponses locales à partir de l’espace', () => {
     expect(reponseDemo(tp.question.questions[0], espace, tp, 'pt')).toContain(euros(855, 'pt'))
     expect(reponseDemo(tp.question.questions[1], espace, tp, 'pt')).toContain(tp.demandes.statuts.en_attente)
     expect(reponseDemo(tp.question.questions[2], espace, tp, 'pt')).toContain('19')
-    expect(reponseDemo(tp.question.questions[3], espace, tp, 'pt')).toContain('contact@cabinet-dupont.fr')
+    expect(reponseDemo(tp.question.questions[3], espace, tp, 'pt')).toContain('contact@cabinet-dupont.example')
     expect(reponseDemo('Que horas são?', espace, tp, 'pt')).toContain(tp.menu.charges)
   })
 })

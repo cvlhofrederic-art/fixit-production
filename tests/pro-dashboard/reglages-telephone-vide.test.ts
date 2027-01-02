@@ -32,7 +32,7 @@ const t = (cle: string) => cle
 async function initialiserPuisEnregistrer(profil: Profil) {
   const setArtisan = vi.fn()
   const { result } = renderHook(() => useSettings(profil, setArtisan, false, t))
-  act(() => { result.current.initSettingsForm(profil, 'contact@exemple.fr') })
+  act(() => { result.current.initSettingsForm(profil, 'contact@example.com') })
   const champTelephone = result.current.settingsForm.phone
   act(() => { result.current.setSettingsForm({ ...result.current.settingsForm, bio: 'Plomberie' }) })
   await act(async () => { await result.current.saveSettings() })
@@ -56,7 +56,7 @@ describe('useSettings : téléphone d’un professionnel sans numéro', () => {
   const profilBase: Profil = {
     id: 'profil-de-test',
     company_name: 'Entreprise Exemple',
-    email: 'contact@exemple.fr',
+    email: 'contact@example.com',
     bio: 'Plomberie et chauffage',
     auto_reply_message: 'Je vous rappelle dans la journée.',
   }

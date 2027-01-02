@@ -42,7 +42,7 @@ const publier = (surcharge: Record<string, string> = {}) =>
   POST(new NextRequest('https://vitfix.io/api/marches', {
     method: 'POST',
     body: JSON.stringify({
-      publisher_name: 'Cliente Exemplo', publisher_email: 'cliente@exemplo.pt', title: 'Peinture de deux chambres',
+      publisher_name: 'Cliente Exemplo', publisher_email: 'cliente@example.com', title: 'Peinture de deux chambres',
       description: 'Deux chambres à repeindre, murs et plafonds.', category: 'pintura', location_city: 'Marseille', deadline: '2099-12-31', ...surcharge,
     }),
   }))

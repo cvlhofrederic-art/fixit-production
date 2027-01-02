@@ -30,7 +30,7 @@ describe('syndic v54 — api fetchers (Phase 2)', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ coproprios: [{
         id: 'x1', immeuble: 'Edifício Aurora', batiment: 'A', etage: 2, numero_porte: '2B',
-        nom_proprietaire: 'Silva', prenom_proprietaire: 'Ana', email_proprietaire: 'ana@x.pt',
+        nom_proprietaire: 'Silva', prenom_proprietaire: 'Ana', email_proprietaire: 'ana@x.example',
         tel_proprietaire: '910000000', est_occupe: true,
       }] }), { status: 200 }),
     )

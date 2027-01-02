@@ -47,7 +47,7 @@ type Props = Parameters<typeof FacturesSection>[0]
 type Doc = Record<string, unknown>
 
 const SOCIETE_FR = {
-  id: 'soc-fr', user_id: 'u-fr', company_name: 'BÂTIMENT EXEMPLE', email: 'contact@exemple.fr', phone: '', bio: '',
+  id: 'soc-fr', user_id: 'u-fr', company_name: 'BÂTIMENT EXEMPLE', email: 'contact@example.com', phone: '', bio: '',
   language: 'fr',
 } as unknown as Props['artisan']
 const SOCIETE_PT = { ...SOCIETE_FR, id: 'soc-pt', company_name: 'CONSTRUÇÕES EXEMPLO, LDA', language: 'pt' } as unknown as Props['artisan']
@@ -556,7 +556,7 @@ describe('suites du 02/12/2026 (« fais au mieux méthode pro »)', () => {
 
   it('e-mail d’une facture payée : le message part, le statut ne recule pas', async () => {
     const ouvrir = vi.spyOn(window, 'open').mockImplementation(() => null)
-    await liste(SOCIETE_FR, [FACTURE, { ...AC_SUR_DEVIS_PAYE, clientEmail: 'client@exemple.fr' }])
+    await liste(SOCIETE_FR, [FACTURE, { ...AC_SUR_DEVIS_PAYE, clientEmail: 'client@example.com' }])
     fireEvent.click(within(ligneDe('AC-2026-012')).getByText('Envoyer par email'))
     expect(ouvrir).toHaveBeenCalledTimes(1)
     expect(setSavedDocuments).not.toHaveBeenCalled()

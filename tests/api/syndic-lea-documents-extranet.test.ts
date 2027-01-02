@@ -57,7 +57,7 @@ const detail = await import('@/app/api/syndic/lea-documents/[id]/route')
 const ID_CABINET = '389c1c99-49f3-41d9-8bb3-e19ecbfb3dd4'
 const ID_DOC = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
 const ID_COPRO = '0b6d2c1e-5f1a-4b7e-9c3d-2a1b3c4d5e6f'
-const SYNDIC = { id: ID_CABINET, email: 'syndic@exemple.fr', app_metadata: { role: 'syndic' } }
+const SYNDIC = { id: ID_CABINET, email: 'syndic@example.com', app_metadata: { role: 'syndic' } }
 
 const DOC = { id: ID_DOC, filename: 'pv-ag-2026.pdf', type: 'pv_assemblee', status: 'processed', immeuble_id: 'imm-1' }
 

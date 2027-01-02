@@ -47,7 +47,7 @@ function simulerServeur(lecture: Lecture, acceptation: { statut?: number; corps:
       return Response.json(acceptation.corps, { status: acceptation.statut ?? 200 })
     }
     return Response.json({
-      valid: true, email: 'cl***@exemple.fr', full_name: 'Claire Martin', role: lecture.role ?? 'GERANT',
+      valid: true, email: 'cl***@example.com', full_name: 'Claire Martin', role: lecture.role ?? 'GERANT',
       company_name: 'Société BTP', langue: lecture.langue ?? 'fr', etat_compte: lecture.etat_compte,
     })
   }))

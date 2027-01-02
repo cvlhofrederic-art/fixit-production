@@ -16,7 +16,7 @@ const h = vi.hoisted(() => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }))
 
-const FICHE = { id: 'fiche-1', cabinet_id: 'cab-1', artisan_user_id: null, email: 'Plombier@Exemple.fr', nom: 'Damien Perrin', statut: 'actif', rc_pro_valide: false, assurance_decennale_valide: false }
+const FICHE = { id: 'fiche-1', cabinet_id: 'cab-1', artisan_user_id: null, email: 'Plombier@example.com', nom: 'Damien Perrin', statut: 'actif', rc_pro_valide: false, assurance_decennale_valide: false }
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), withScope: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ logger: h.logger }))
@@ -35,7 +35,7 @@ vi.mock('@/lib/supabase-server', () => {
   const resultat = (r: Requete) => {
     if (r.op === 'update') return { data: null, error: h.erreurUpdate }
     if (r.table === 'syndic_artisans') return { data: [{ ...FICHE }], error: null }
-    if (r.table === 'profiles_artisan') return { data: [{ id: 'profil-1', user_id: 'compte-1', email: 'plombier@exemple.fr' }], error: null }
+    if (r.table === 'profiles_artisan') return { data: [{ id: 'profil-1', user_id: 'compte-1', email: 'plombier@example.com' }], error: null }
     return { data: [], error: null }
   }
   const from = (table: string) => {

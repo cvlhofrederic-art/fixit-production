@@ -163,7 +163,7 @@ const PEDIDOS = [
 ]
 
 const membre = (id: string, role: string, extra: Record<string, unknown> = {}) => ({
-  id, email: `${id}@exemplo.pt`, full_name: `Pessoa ${id.toUpperCase()}`, phone: '', role, contract_type: 'cdi', assigned_chantiers: [],
+  id, email: `${id}@example.com`, full_name: `Pessoa ${id.toUpperCase()}`, phone: '', role, contract_type: 'cdi', assigned_chantiers: [],
   invite_sent_at: null, accepted_at: '2026-02-01T00:00:00Z', last_login_at: '2026-11-16T10:00:00', is_active: true,
   created_at: '2026-02-01T00:00:00Z', permission_overrides: [], ...extra,
 })
@@ -201,8 +201,8 @@ const obra = (id: string, lat: number | null, extra: Record<string, unknown> = {
 const routeurMeteo = async (url: string) => json(PREVISOES[new URL(url).searchParams.get('latitude') ?? ''] ?? previsao({}))
 
 const SUBEMPREITEIROS = [
-  { id: 's1', entreprise: 'Canalizações Lda', siret: '501234567', responsable: 'José Pereira', email: 'jp@exemplo.pt', telephone: '912345678', adresse: 'Rua A, Porto', chantier: 'Moradia Gaia', lot: 'Lote 3 Canalização', montantMarche: 12500, tauxTVA: 20, statut: 'en_attente', dc4Genere: false },
-  { id: 's2', entreprise: 'Eletro Norte', siret: '509876543', responsable: 'Rita Sousa', email: 'rs@exemplo.pt', telephone: '913333333', adresse: 'Rua B, Braga', chantier: 'Moradia Gaia', lot: 'Lote 4 Eletricidade', montantMarche: 8000, tauxTVA: 20, statut: 'agréé', dateAgrement: '2026-11-02', dc4Genere: true },
+  { id: 's1', entreprise: 'Canalizações Lda', siret: '501234567', responsable: 'José Pereira', email: 'jp@example.com', telephone: '912345678', adresse: 'Rua A, Porto', chantier: 'Moradia Gaia', lot: 'Lote 3 Canalização', montantMarche: 12500, tauxTVA: 20, statut: 'en_attente', dc4Genere: false },
+  { id: 's2', entreprise: 'Eletro Norte', siret: '509876543', responsable: 'Rita Sousa', email: 'rs@example.com', telephone: '913333333', adresse: 'Rua B, Braga', chantier: 'Moradia Gaia', lot: 'Lote 4 Eletricidade', montantMarche: 8000, tauxTVA: 20, statut: 'agréé', dateAgrement: '2026-11-02', dc4Genere: true },
 ]
 const ANALISES = [
   { id: 'a1', titre: 'Escola de Gaia', country: 'PT', projectType: 'Rénovation', createdAt: '2026-11-03T10:00:00Z', status: 'done', result: { scoring: { technique: 72, prix: 65, probabilite: 40 }, analyse_marche: 'Texto da IA', exigences: 'Requisitos da IA', strategie: 'Estratégia da IA' } },
@@ -238,17 +238,17 @@ async function convidar(langue: Langue, reponse: Record<string, unknown>, status
   cliquer(c.querySelector('button.v5-btn.v5-btn-p'))
   await pause()
   saisir(c.querySelector('.v22-modal input[type="text"]'), 'Pessoa Nova')
-  saisir(c.querySelector('.v22-modal input[type="email"]'), ' Nova@Exemplo.pt ')
+  saisir(c.querySelector('.v22-modal input[type="email"]'), ' Nova@example.com ')
   cliquer(c.querySelector('.v22-modal-foot .v22-btn-primary'))
   await pause()
   return c
 }
 // Réponse réelle du serveur : son `message` est toujours en français, quelle que soit la langue de l'écran.
-const CONVITE_ENVIADO = { member: { id: 'm9', email: 'nova@exemplo.pt' }, email_sent: true, message: 'Invitation envoyée par email à nova@exemplo.pt' }
+const CONVITE_ENVIADO = { member: { id: 'm9', email: 'nova@example.com' }, email_sent: true, message: 'Invitation envoyée par email à nova@example.com' }
 const CONVITE_SEM_EMAIL = {
-  member: { id: 'm9', email: 'nova@exemplo.pt' },
+  member: { id: 'm9', email: 'nova@example.com' },
   email_sent: false,
-  message: "L'invitation pour nova@exemplo.pt est créée, mais l'e-mail n'a pas pu être envoyé. Vérifiez l'adresse puis renvoyez l'invitation.",
+  message: "L'invitation pour nova@example.com est créée, mais l'e-mail n'a pas pu être envoyé. Vérifiez l'adresse puis renvoyez l'invitation.",
 }
 // Adresse déjà dans l'équipe : refus 409 du serveur (app/api/pro/team/route.ts, REFUS_EQUIPE).
 const CONVITE_DUPLICADO = { error: 'Cet email est déjà membre de votre équipe', code: 'deja_membre' }
@@ -367,7 +367,7 @@ describe('modules BTP du tableau de bord pro en portugais (pt-PT)', () => {
 
   it('Contas de utilizadores : convite enviado, confirmação em português (o servidor responde em francês)', async () => {
     const c = await convidar('pt', CONVITE_ENVIADO)
-    expect(etat.toasts).toEqual(['Convite enviado por e-mail para nova@exemplo.pt'])
+    expect(etat.toasts).toEqual(['Convite enviado por e-mail para nova@example.com'])
     expect(etat.avertissements).toEqual([])
     expect(c.querySelector('.v22-modal')).toBeNull()
     expect(ecartsPortugais(c, etat.toasts)).toEqual([])
@@ -376,7 +376,7 @@ describe('modules BTP du tableau de bord pro en portugais (pt-PT)', () => {
   it('Contas de utilizadores : convite criado sem e-mail, aviso (não sucesso) em português, com o caminho real (eliminar e convidar)', async () => {
     const c = await convidar('pt', CONVITE_SEM_EMAIL)
     expect(etat.avertissements).toEqual([
-      'O convite para nova@exemplo.pt foi criado, mas o e-mail não pôde ser enviado. Verifique o endereço. Para o enviar de novo, elimine este convite e convide outra vez.',
+      'O convite para nova@example.com foi criado, mas o e-mail não pôde ser enviado. Verifique o endereço. Para o enviar de novo, elimine este convite e convide outra vez.',
     ])
     expect(etat.toasts).toEqual(etat.avertissements)
     expect(ecartsPortugais(c, etat.toasts)).toEqual([])
@@ -384,7 +384,7 @@ describe('modules BTP du tableau de bord pro en portugais (pt-PT)', () => {
 
   it('Contas de utilizadores : sem membro na resposta, o endereço digitado (sem espaços, em minúsculas) é mostrado', async () => {
     await convidar('pt', { email_sent: true })
-    expect(etat.toasts).toEqual(['Convite enviado por e-mail para nova@exemplo.pt'])
+    expect(etat.toasts).toEqual(['Convite enviado por e-mail para nova@example.com'])
   })
 
   it('Contas de utilizadores : e-mail já na equipa (409), mensagem em português em vez de « Erro »', async () => {
@@ -547,12 +547,12 @@ describe('les mêmes modules en français : textes inchangés', () => {
 
   it('Comptes utilisateurs : invitation envoyée, puis e-mail non parti (avertissement, pas un succès)', async () => {
     await convidar('fr', CONVITE_ENVIADO)
-    expect(etat.toasts).toEqual(['Invitation envoyée par email à nova@exemplo.pt'])
+    expect(etat.toasts).toEqual(['Invitation envoyée par email à nova@example.com'])
     expect(etat.avertissements).toEqual([])
     etat.toasts = []
     await convidar('fr', CONVITE_SEM_EMAIL)
     expect(etat.avertissements).toEqual([
-      "L'invitation pour nova@exemplo.pt est créée, mais l'e-mail n'a pas pu être envoyé. Vérifiez l'adresse. Pour la renvoyer, supprimez cette invitation puis invitez de nouveau.",
+      "L'invitation pour nova@example.com est créée, mais l'e-mail n'a pas pu être envoyé. Vérifiez l'adresse. Pour la renvoyer, supprimez cette invitation puis invitez de nouveau.",
     ])
     etat.toasts = []
     await convidar('fr', CONVITE_DUPLICADO, 409)

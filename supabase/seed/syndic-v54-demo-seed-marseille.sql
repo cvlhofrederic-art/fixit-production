@@ -25,7 +25,7 @@
 --   - 5 polices d'assurance (4 multirisques immeuble + 1 dommages-ouvrage) ;
 --   - 17 factures copropriétaires (appels de provisions sans TVA, frais et état daté à 20 %) ;
 --   - 6 impayés (charges courantes, travaux, frais ; dont 1 en recouvrement et 1 soldé).
---   Les noms, adresses, entreprises, assureurs, e-mails (@example.fr) et téléphones
+--   Les noms, adresses, entreprises, assureurs, e-mails (@example.com) et téléphones
 --   (+33 6 00 00 00 xx) sont fictifs.
 --
 -- IDEMPOTENCE
@@ -139,49 +139,49 @@ BEGIN
   -- Provision trimestrielle = budget annuel × tantièmes / 1000 / 4 (ex. 30 000 × 92 / 1000 / 4 = 690,00 €).
   -- Résidence Le Prado (budget 30 000 €)
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Résidence Le Prado', 'A', 2, '2B', 'Martin', 'Sophie', 'sophie.martin@example.fr', '+33 6 00 00 00 01', true, 92, -690.00, true)
+  VALUES (v_cab, 'Résidence Le Prado', 'A', 2, '2B', 'Martin', 'Sophie', 'sophie.martin@example.com', '+33 6 00 00 00 01', true, 92, -690.00, true)
   RETURNING id INTO v_c1;
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Résidence Le Prado', 'A', 3, '3A', 'Bernard', 'Philippe', 'philippe.bernard@example.fr', '+33 6 00 00 00 02', true, 88, 0.00, true)
+  VALUES (v_cab, 'Résidence Le Prado', 'A', 3, '3A', 'Bernard', 'Philippe', 'philippe.bernard@example.com', '+33 6 00 00 00 02', true, 88, 0.00, true)
   RETURNING id INTO v_c2;
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Résidence Le Prado', 'B', 1, '1C', 'Dubois', 'Claire', 'claire.dubois@example.fr', '+33 6 00 00 00 03', false, 71, 0.00, false)
+  VALUES (v_cab, 'Résidence Le Prado', 'B', 1, '1C', 'Dubois', 'Claire', 'claire.dubois@example.com', '+33 6 00 00 00 03', false, 71, 0.00, false)
   RETURNING id INTO v_c3;
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Résidence Le Prado', 'B', 4, '4A', 'Moreau', 'Laurent', 'laurent.moreau@example.fr', '+33 6 00 00 00 04', true, 104, 125.00, true)
+  VALUES (v_cab, 'Résidence Le Prado', 'B', 4, '4A', 'Moreau', 'Laurent', 'laurent.moreau@example.com', '+33 6 00 00 00 04', true, 104, 125.00, true)
   RETURNING id INTO v_c4;
   -- Copropriété Les Terrasses du Vieux-Port (budget 26 000 € ; commerces en rez-de-chaussée)
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Copropriété Les Terrasses du Vieux-Port', '', 5, '5A', 'Lefèvre', 'Thomas', 'thomas.lefevre@example.fr', '+33 6 00 00 00 05', false, 131, -1739.00, false)
+  VALUES (v_cab, 'Copropriété Les Terrasses du Vieux-Port', '', 5, '5A', 'Lefèvre', 'Thomas', 'thomas.lefevre@example.com', '+33 6 00 00 00 05', false, 131, -1739.00, false)
   RETURNING id INTO v_c5;
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Copropriété Les Terrasses du Vieux-Port', '', 0, 'Commerce 1', 'Fontaine', 'Isabelle', 'isabelle.fontaine@example.fr', '+33 6 00 00 00 06', true, 168, 0.00, true)
+  VALUES (v_cab, 'Copropriété Les Terrasses du Vieux-Port', '', 0, 'Commerce 1', 'Fontaine', 'Isabelle', 'isabelle.fontaine@example.com', '+33 6 00 00 00 06', true, 168, 0.00, true)
   RETURNING id INTO v_c6;
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Copropriété Les Terrasses du Vieux-Port', '', 3, '3B', 'Garnier', 'Antoine', 'antoine.garnier@example.fr', '+33 6 00 00 00 07', true, 112, 0.00, true)
+  VALUES (v_cab, 'Copropriété Les Terrasses du Vieux-Port', '', 3, '3B', 'Garnier', 'Antoine', 'antoine.garnier@example.com', '+33 6 00 00 00 07', true, 112, 0.00, true)
   RETURNING id INTO v_c7;
   -- Résidence Castellane (budget 27 000 € ; bâtiments A et B)
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Résidence Castellane', 'A', 3, '3G', 'Girard', 'Nathalie', 'nathalie.girard@example.fr', '+33 6 00 00 00 08', true, 97, -1571.40, true)
+  VALUES (v_cab, 'Résidence Castellane', 'A', 3, '3G', 'Girard', 'Nathalie', 'nathalie.girard@example.com', '+33 6 00 00 00 08', true, 97, -1571.40, true)
   RETURNING id INTO v_c8;
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Résidence Castellane', 'A', 0, 'RDC G', 'Roux', 'Michel', 'michel.roux@example.fr', '+33 6 00 00 00 09', true, 84, 0.00, false)
+  VALUES (v_cab, 'Résidence Castellane', 'A', 0, 'RDC G', 'Roux', 'Michel', 'michel.roux@example.com', '+33 6 00 00 00 09', true, 84, 0.00, false)
   RETURNING id INTO v_c9;
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Résidence Castellane', 'B', 2, '2D', 'Faure', 'Élodie', 'elodie.faure@example.fr', '+33 6 00 00 00 10', true, 101, 0.00, true)
+  VALUES (v_cab, 'Résidence Castellane', 'B', 2, '2D', 'Faure', 'Élodie', 'elodie.faure@example.com', '+33 6 00 00 00 10', true, 101, 0.00, true)
   RETURNING id INTO v_c10;
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Résidence Castellane', 'B', 4, '4D', 'Mercier', 'Jean-Pierre', 'jean-pierre.mercier@example.fr', '+33 6 00 00 00 11', false, 118, 0.00, true)
+  VALUES (v_cab, 'Résidence Castellane', 'B', 4, '4D', 'Mercier', 'Jean-Pierre', 'jean-pierre.mercier@example.com', '+33 6 00 00 00 11', false, 118, 0.00, true)
   RETURNING id INTO v_c11;
   -- Résidence Euroméditerranée (budget 28 000 €)
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Résidence Euroméditerranée', '', 4, '4B', 'Rousseau', 'Julien', 'julien.rousseau@example.fr', '+33 6 00 00 00 12', true, 106, -742.00, true)
+  VALUES (v_cab, 'Résidence Euroméditerranée', '', 4, '4B', 'Rousseau', 'Julien', 'julien.rousseau@example.com', '+33 6 00 00 00 12', true, 106, -742.00, true)
   RETURNING id INTO v_c12;
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Résidence Euroméditerranée', '', 2, '2A', 'Blanc', 'Camille', 'camille.blanc@example.fr', '+33 6 00 00 00 13', true, 94, 0.00, true)
+  VALUES (v_cab, 'Résidence Euroméditerranée', '', 2, '2A', 'Blanc', 'Camille', 'camille.blanc@example.com', '+33 6 00 00 00 13', true, 94, 0.00, true)
   RETURNING id INTO v_c13;
   INSERT INTO syndic_coproprios (cabinet_id, immeuble, batiment, etage, numero_porte, nom_proprietaire, prenom_proprietaire, email_proprietaire, tel_proprietaire, est_occupe, tantieme, solde, acces_portail)
-  VALUES (v_cab, 'Résidence Euroméditerranée', '', 6, '6C', 'Chevalier', 'Marc', 'marc.chevalier@example.fr', '+33 6 00 00 00 14', true, 121, 0.00, false)
+  VALUES (v_cab, 'Résidence Euroméditerranée', '', 6, '6C', 'Chevalier', 'Marc', 'marc.chevalier@example.com', '+33 6 00 00 00 14', true, 121, 0.00, false)
   RETURNING id INTO v_c14;
 
   -- ── 4. Missions (statuts variés : urgente + en_cours/acceptee → Urgences) ──

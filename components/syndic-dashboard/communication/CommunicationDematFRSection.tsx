@@ -104,12 +104,12 @@ const formatDateShort = (s: string) => {
 
 function generateDemoData(userId: string) {
   const copropriétaires: Copropriétaire[] = [
-    { id: 'cp1', nom: 'Martin Dupont', lot: 'A-101', tantiemes: 125, immeubleId: 'imm1', immeubleNom: 'Résidence Les Oliviers', email: 'martin.dupont@email.fr', canalPrefere: 'email', statutPaiement: 'a_jour' },
-    { id: 'cp2', nom: 'Sophie Laurent', lot: 'A-203', tantiemes: 98, immeubleId: 'imm1', immeubleNom: 'Résidence Les Oliviers', email: 'sophie.laurent@email.fr', canalPrefere: 'email', statutPaiement: 'a_jour' },
-    { id: 'cp3', nom: 'Pierre Moreau', lot: 'B-102', tantiemes: 150, immeubleId: 'imm1', immeubleNom: 'Résidence Les Oliviers', email: 'pierre.moreau@email.fr', canalPrefere: 'courrier', statutPaiement: 'en_retard' },
-    { id: 'cp4', nom: 'Claire Petit', lot: 'A-301', tantiemes: 110, immeubleId: 'imm2', immeubleNom: 'Le Parc Saint-Charles', email: 'claire.petit@email.fr', canalPrefere: 'email', statutPaiement: 'a_jour' },
-    { id: 'cp5', nom: 'Jean Leroy', lot: 'B-205', tantiemes: 85, immeubleId: 'imm2', immeubleNom: 'Le Parc Saint-Charles', email: 'jean.leroy@email.fr', canalPrefere: 'email', statutPaiement: 'en_retard' },
-    { id: 'cp6', nom: 'Marie Bernard', lot: 'A-102', tantiemes: 140, immeubleId: 'imm2', immeubleNom: 'Le Parc Saint-Charles', email: 'marie.bernard@email.fr', canalPrefere: 'email', statutPaiement: 'a_jour' },
+    { id: 'cp1', nom: 'Martin Dupont', lot: 'A-101', tantiemes: 125, immeubleId: 'imm1', immeubleNom: 'Résidence Les Oliviers', email: 'martin.dupont@example.com', canalPrefere: 'email', statutPaiement: 'a_jour' },
+    { id: 'cp2', nom: 'Sophie Laurent', lot: 'A-203', tantiemes: 98, immeubleId: 'imm1', immeubleNom: 'Résidence Les Oliviers', email: 'sophie.laurent@example.com', canalPrefere: 'email', statutPaiement: 'a_jour' },
+    { id: 'cp3', nom: 'Pierre Moreau', lot: 'B-102', tantiemes: 150, immeubleId: 'imm1', immeubleNom: 'Résidence Les Oliviers', email: 'pierre.moreau@example.com', canalPrefere: 'courrier', statutPaiement: 'en_retard' },
+    { id: 'cp4', nom: 'Claire Petit', lot: 'A-301', tantiemes: 110, immeubleId: 'imm2', immeubleNom: 'Le Parc Saint-Charles', email: 'claire.petit@example.com', canalPrefere: 'email', statutPaiement: 'a_jour' },
+    { id: 'cp5', nom: 'Jean Leroy', lot: 'B-205', tantiemes: 85, immeubleId: 'imm2', immeubleNom: 'Le Parc Saint-Charles', email: 'jean.leroy@example.com', canalPrefere: 'email', statutPaiement: 'en_retard' },
+    { id: 'cp6', nom: 'Marie Bernard', lot: 'A-102', tantiemes: 140, immeubleId: 'imm2', immeubleNom: 'Le Parc Saint-Charles', email: 'marie.bernard@example.com', canalPrefere: 'email', statutPaiement: 'a_jour' },
   ]
 
   const modeles: ModeleMessage[] = [

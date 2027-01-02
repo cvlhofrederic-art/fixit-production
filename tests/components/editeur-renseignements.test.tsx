@@ -534,8 +534,8 @@ describe('langue de l’écran et pays de la société', () => {
   })
 
   it.each([
-    ['fr', FRANCAISE, 'contact@email.fr', /^06 /], ['fr', PORTUGAISE, 'contacto@email.pt', /^9\d\d /],
-    ['pt', PORTUGAISE, 'contacto@email.pt', /^9\d\d /], ['pt', FRANCAISE, 'contact@email.fr', /^06 /],
+    ['fr', FRANCAISE, 'contact@example.com', /^06 /], ['fr', PORTUGAISE, 'contacto@example.com', /^9\d\d /],
+    ['pt', PORTUGAISE, 'contacto@example.com', /^9\d\d /], ['pt', FRANCAISE, 'contact@example.com', /^06 /],
   ] as const)('exemples du client, écran %s : ceux du pays de la société', async (locale, artisan, courriel, telephone) => {
     ecran.locale = locale
     await monter({ artisan })

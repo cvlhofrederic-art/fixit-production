@@ -112,7 +112,7 @@ const EXEMPLES = {
   registre: { FR: 'RCS Marseille 123 456 789', PT: 'Alvará IMPIC n.º 12345' },
   taxe: { FR: 'FR 00 123456789', PT: 'PT 123456789' },
   activite: { FR: '4339Z', PT: '43390' },
-  email: { FR: 'contact@email.fr', PT: 'contacto@email.pt' },
+  email: { FR: 'contact@example.com', PT: 'contacto@example.com' },
   telephone: { FR: '06 12 34 56 78', PT: '912 345 678' },
   capital: { FR: '10 000 €', PT: '5 000 €' },
   assureur: { FR: 'MAAF Assurances', PT: 'Fidelidade Seguros' },

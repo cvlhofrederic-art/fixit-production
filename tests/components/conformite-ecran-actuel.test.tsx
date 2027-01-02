@@ -174,10 +174,10 @@ describe('date, retrait, dossier', () => {
   ] as const)('dossier en %s : un e-mail prêt à relire', async (langue, sujet, texte) => {
     ranger({ kbis: depose('b.pdf') })
     await ouvrir(langue)
-    fireEvent.change(document.querySelector('input[type="email"]')!, { target: { value: 'cliente@exemple.pt' } })
+    fireEvent.change(document.querySelector('input[type="email"]')!, { target: { value: 'cliente@example.com' } })
     fireEvent.click(screen.getByText(/^📧/))
     const adresse = new URL(vi.mocked(window.open).mock.calls[0][0] as string)
-    expect([decodeURIComponent(adresse.pathname), decodeURIComponent(/subject=([^&]*)/.exec(adresse.search)![1])]).toEqual(['cliente@exemple.pt', sujet])
+    expect([decodeURIComponent(adresse.pathname), decodeURIComponent(/subject=([^&]*)/.exec(adresse.search)![1])]).toEqual(['cliente@example.com', sujet])
     const message = decodeURIComponent(/body=(.*)$/.exec(adresse.search)![1])
     expect(message).toMatch(typeof texte === 'string' ? new RegExp(`^${texte.replaceAll(/[.*+?^${}()|[\]\\/]/g, String.raw`\$&`)}$`) : texte)
   })

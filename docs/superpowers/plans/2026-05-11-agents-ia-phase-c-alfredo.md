@@ -441,7 +441,7 @@ describe('loadClientContext', () => {
       coproprios: [{
         id: 'c1',
         nom: 'Dupont',
-        email: 'a@b.fr',
+        email: 'a@b.example',
         lot_ref: 'B12',
         tantiemes: 250,
         statut: 'occupant',
@@ -451,7 +451,7 @@ describe('loadClientContext', () => {
     const ctx = await loadClientContext(client, {
       syndicId: 's1',
       syndicRole: 'syndic_admin',
-      emailAddress: 'a@b.fr',
+      emailAddress: 'a@b.example',
       locale: 'fr',
     })
     expect(ctx.copro_status).toBe('identified')
@@ -460,14 +460,14 @@ describe('loadClientContext', () => {
 
   it('inclut financial pour syndic_admin', async () => {
     const client = mockClient({
-      coproprios: [{ id: 'c1', email: 'a@b.fr' }],
+      coproprios: [{ id: 'c1', email: 'a@b.example' }],
       syndic_impayes: [{ montant: 500, depuis: '2026-01-01' }],
     }) as unknown as Parameters<typeof loadClientContext>[0]
 
     const ctx = await loadClientContext(client, {
       syndicId: 's1',
       syndicRole: 'syndic_admin',
-      emailAddress: 'a@b.fr',
+      emailAddress: 'a@b.example',
       locale: 'fr',
     })
     expect(ctx.financial).toBeDefined()
@@ -476,13 +476,13 @@ describe('loadClientContext', () => {
 
   it('omet financial pour syndic_tech', async () => {
     const client = mockClient({
-      coproprios: [{ id: 'c1', email: 'a@b.fr' }],
+      coproprios: [{ id: 'c1', email: 'a@b.example' }],
     }) as unknown as Parameters<typeof loadClientContext>[0]
 
     const ctx = await loadClientContext(client, {
       syndicId: 's1',
       syndicRole: 'syndic_tech',
-      emailAddress: 'a@b.fr',
+      emailAddress: 'a@b.example',
       locale: 'fr',
     })
     expect(ctx.financial).toBeUndefined()
@@ -491,14 +491,14 @@ describe('loadClientContext', () => {
 
   it('client_token est déterministe', async () => {
     const client = mockClient({
-      coproprios: [{ id: 'c1', email: 'a@b.fr' }],
+      coproprios: [{ id: 'c1', email: 'a@b.example' }],
     }) as unknown as Parameters<typeof loadClientContext>[0]
 
     const ctx1 = await loadClientContext(client, {
-      syndicId: 's1', syndicRole: 'syndic_admin', emailAddress: 'a@b.fr', locale: 'fr',
+      syndicId: 's1', syndicRole: 'syndic_admin', emailAddress: 'a@b.example', locale: 'fr',
     })
     const ctx2 = await loadClientContext(client, {
-      syndicId: 's1', syndicRole: 'syndic_admin', emailAddress: 'a@b.fr', locale: 'fr',
+      syndicId: 's1', syndicRole: 'syndic_admin', emailAddress: 'a@b.example', locale: 'fr',
     })
     expect(ctx1.client_token).toBe(ctx2.client_token)
   })
@@ -948,7 +948,7 @@ describe('processIncomingEmail (alfredo pipeline)', () => {
       syndicRole: 'syndic_admin',
       locale: 'fr',
       email: {
-        from: 'marie@gmail.com',
+        from: 'marie@example.com',
         subject: 'Fuite eau',
         body_text: 'Bonjour, il y a une fuite...',
         gmail_message_id: 'gm_001',
@@ -961,7 +961,7 @@ describe('processIncomingEmail (alfredo pipeline)', () => {
     })
 
     expect(classifyMock).toHaveBeenCalled()
-    expect(loadContextMock).toHaveBeenCalledWith(expect.objectContaining({ emailAddress: 'marie@gmail.com' }))
+    expect(loadContextMock).toHaveBeenCalledWith(expect.objectContaining({ emailAddress: 'marie@example.com' }))
     expect(draftMock).toHaveBeenCalled()
     expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({
       draft_status: 'pending_review',
@@ -982,7 +982,7 @@ describe('processIncomingEmail (alfredo pipeline)', () => {
       syndicId: 's1',
       syndicRole: 'syndic_admin',
       locale: 'fr',
-      email: { from: 'spam@x.com', subject: 'Win', body_text: '...', gmail_message_id: 'gm_002', received_at: '2026-05-13T10:00:00Z' },
+      email: { from: 'spam@x.example', subject: 'Win', body_text: '...', gmail_message_id: 'gm_002', received_at: '2026-05-13T10:00:00Z' },
       classifyFn: classifyMock,
       loadContextFn: vi.fn(),
       draftFn: vi.fn(),

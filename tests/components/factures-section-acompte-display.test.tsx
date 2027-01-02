@@ -63,7 +63,7 @@ const ARTISAN = {
   id: 'art-sudtravaux',
   user_id: 'user-sudtravaux',
   company_name: 'SUD TRAVAUX',
-  email: 'sudtravaux@test.fr',
+  email: 'sudtravaux@example.com',
   phone: '',
   bio: '',
 } as Parameters<typeof FacturesSection>[0]['artisan']

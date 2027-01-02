@@ -36,7 +36,7 @@ const FICHE_SOCIETE: Profil = {
   id: 'fiche-de-test',
   language: 'fr',
   company_name: 'Bâtiment Exemple',
-  email: 'contact@exemple.fr',
+  email: 'contact@example.com',
   phone: '01 02 03 04 05',
   bio: 'Gros œuvre et rénovation',
   rcs_number: 'RCS Exempleville 000 000 000',
@@ -49,7 +49,7 @@ const t = (cle: string) => cle
 function monter(profil: Profil) {
   const setArtisan = vi.fn()
   const rendu = renderHook(() => useSettings(profil, setArtisan, false, t))
-  act(() => { rendu.result.current.initSettingsForm(profil, 'connexion@exemple.fr') })
+  act(() => { rendu.result.current.initSettingsForm(profil, 'connexion@example.com') })
   return { ...rendu, setArtisan }
 }
 
@@ -78,7 +78,7 @@ beforeEach(() => {
 describe('Mon profil, société BTP ou artisan : seuls les champs changés sont enregistrés', () => {
   it('le champ e-mail montre celui de la fiche (devis et factures), pas celui de connexion', () => {
     const rendu = monter(FICHE_SOCIETE)
-    expect(rendu.result.current.settingsForm.email).toBe('contact@exemple.fr')
+    expect(rendu.result.current.settingsForm.email).toBe('contact@example.com')
   })
 
   it('un enregistrement fait pour autre chose ne renvoie ni l’e-mail, ni le téléphone, ni l’assurance', async () => {
@@ -118,12 +118,12 @@ describe('Mon profil, société BTP ou artisan : seuls les champs changés sont 
     modifier(rendu, { phone: '09 08 07 06 05' })
     act(() => { rendu.result.current.initSettingsForm({ ...FICHE_SOCIETE, email: null, zone_radius_km: 50, bio: 'Peinture' }, '') })
     expect(rendu.result.current.settingsForm).toMatchObject({
-      bio: 'Peinture', zone_radius_km: 50, phone: '09 08 07 06 05', email: 'connexion@exemple.fr',
+      bio: 'Peinture', zone_radius_km: 50, phone: '09 08 07 06 05', email: 'connexion@example.com',
     })
 
     modifier(rendu, { bio: 'Gros œuvre et rénovation' })
     await enregistrer(rendu)
-    expect(corpsEnvoyes()).toEqual([{ bio: 'Gros œuvre et rénovation', phone: '09 08 07 06 05', email: 'connexion@exemple.fr' }])
+    expect(corpsEnvoyes()).toEqual([{ bio: 'Gros œuvre et rénovation', phone: '09 08 07 06 05', email: 'connexion@example.com' }])
   })
 
   it('un champ enregistré n’est pas renvoyé au clic suivant ; sans changement, aucun envoi et le profil est dit à jour', async () => {
@@ -138,11 +138,11 @@ describe('Mon profil, société BTP ou artisan : seuls les champs changés sont 
 
   it('fiche sans e-mail : l’e-mail de connexion affiché est enregistré au premier clic, comme avant', async () => {
     const rendu = monter({ ...FICHE_SOCIETE, email: null })
-    expect(rendu.result.current.settingsForm.email).toBe('connexion@exemple.fr')
+    expect(rendu.result.current.settingsForm.email).toBe('connexion@example.com')
     modifier(rendu, { ape_code: '4399C' })
     await enregistrer(rendu)
 
-    expect(corpsEnvoyes()).toEqual([{ email: 'connexion@exemple.fr', ape_code: '4399C' }])
+    expect(corpsEnvoyes()).toEqual([{ email: 'connexion@example.com', ape_code: '4399C' }])
   })
 
   // Une fiche dont la langue n'est pas posée est celle d'une société française : seul le portugais en sort
@@ -151,7 +151,7 @@ describe('Mon profil, société BTP ou artisan : seuls les champs changés sont 
     ['absente', Object.fromEntries(Object.entries(FICHE_SOCIETE).filter(([cle]) => cle !== 'language'))],
   ])('fiche sans langue posée (langue %s) : e-mail de la fiche, et seuls les champs changés partent', async (_cas, fiche) => {
     const rendu = monter(fiche)
-    expect(rendu.result.current.settingsForm.email).toBe('contact@exemple.fr')
+    expect(rendu.result.current.settingsForm.email).toBe('contact@example.com')
     modifier(rendu, { tva_intra: 'FR00 000000000' })
     await enregistrer(rendu)
 
@@ -189,10 +189,10 @@ describe('Mon profil d’un compte invité : la fiche de la société n’est ja
 })
 
 describe('Mon profil d’une société inscrite au Portugal (fiche en portugais) : mêmes règles que la société française', () => {
-  const FICHE_PT: Profil = { ...FICHE_SOCIETE, language: 'pt', company_name: 'Construções Exemplo, Lda', email: 'geral@exemplo.pt' }
+  const FICHE_PT: Profil = { ...FICHE_SOCIETE, language: 'pt', company_name: 'Construções Exemplo, Lda', email: 'geral@example.com' }
 
   it('le champ e-mail montre celui de la fiche, pas celui de connexion', () => {
-    expect(monter(FICHE_PT).result.current.settingsForm.email).toBe('geral@exemplo.pt')
+    expect(monter(FICHE_PT).result.current.settingsForm.email).toBe('geral@example.com')
   })
 
   // Deux clics sur « Enregistrer ». Avant : les 18 champs partaient à chaque clic, l'e-mail et l'assurance du
@@ -200,7 +200,7 @@ describe('Mon profil d’une société inscrite au Portugal (fiche en portugais)
   it.each<[string, Profil, Profil, Profil]>([
     ['un champ changé part seul, et une seule fois', FICHE_PT, { tva_intra: 'PT000000000' }, { tva_intra: 'PT000000000' }],
     ['fiche sans e-mail : celui de connexion part avec le champ changé, au premier clic seulement',
-      { ...FICHE_PT, email: null }, { ape_code: '00000' }, { email: 'connexion@exemple.fr', ape_code: '00000' }],
+      { ...FICHE_PT, email: null }, { ape_code: '00000' }, { email: 'connexion@example.com', ape_code: '00000' }],
   ])('%s', async (_cas, fiche, changement, envoi) => {
     const rendu = monter(fiche)
     modifier(rendu, changement)

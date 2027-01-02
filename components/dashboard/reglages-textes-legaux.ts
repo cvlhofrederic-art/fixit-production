@@ -46,7 +46,7 @@ export const TEXTES_LEGAUX: Readonly<Record<Country, Readonly<Record<'fr' | 'pt'
       assurance: 'Repris sur tous vos devis et factures : assurance de responsabilité civile professionnelle / garantie décennale et organisme de règlement extrajudiciaire des litiges (RAL).',
       exempleAssureur: 'Ex : Fidelidade', exempleCouverture: 'Portugal continental',
       mediateur: 'Organisme de règlement des litiges (RAL)', exempleMediateur: 'Ex : Centro de Arbitragem de Conflitos de Consumo',
-      siteMediateur: 'Site web de l’organisme RAL', exempleSite: 'https://www.exemplo.pt',
+      siteMediateur: 'Site web de l’organisme RAL', exempleSite: 'https://www.example.com',
     },
     pt: {
       titre: 'Informações legais (Certidão permanente)', registre: 'Registo comercial', exempleRegistre: 'Ex.: Conservatória de Lisboa 12345',
@@ -54,7 +54,7 @@ export const TEXTES_LEGAUX: Readonly<Record<Country, Readonly<Record<'fr' | 'pt'
       assurance: 'Retomados em todos os seus orçamentos e faturas: seguro de responsabilidade civil profissional / garantia decenal e entidade de resolução alternativa de litígios (RAL).',
       exempleAssureur: 'Ex.: Fidelidade', exempleCouverture: 'Portugal continental',
       mediateur: 'Entidade de resolução de litígios (RAL)', exempleMediateur: 'Ex.: Centro de Arbitragem de Conflitos de Consumo',
-      siteMediateur: 'Sítio web da entidade RAL', exempleSite: 'https://www.exemplo.pt',
+      siteMediateur: 'Sítio web da entidade RAL', exempleSite: 'https://www.example.com',
     },
   },
 }

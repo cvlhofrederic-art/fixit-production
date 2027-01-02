@@ -34,7 +34,7 @@ function entree(surcharge: Partial<PdfV3Input> = {}): PdfV3Input {
     companySiret: '', companyAddress: '1 rue A 13001 Marseille', companyRCS: '', companyCapital: '', companyPhone: '',
     companyEmail: '', tvaEnabled: true, tvaNumber: '', insuranceName: '', insuranceNumber: '', insuranceCoverage: '',
     insuranceType: 'rc_pro', decennaleEligibility: 'never', mediatorName: '', mediatorUrl: '', isHorsEtablissement: false,
-    clientName: 'Entreprise Générale du Sud', clientEmail: 'travaux@entreprise-generale-du-sud.fr',
+    clientName: 'Entreprise Générale du Sud', clientEmail: 'travaux@entreprise-generale-du-sud.example',
     clientAddress: 'Cabinet Exemplaire, service des copropriétés, 10 cours Jean Exemple 13006 Marseille',
     clientPhone: '04 91 00 00 00', clientSiret: SIRET_CLIENT, clientType: 'professionnel',
     interventionAddress: 'Résidence Les Terrasses du Vieux-Port, 12 boulevard Charles Livon 13007 Marseille',
@@ -151,7 +151,7 @@ function entreePt(surcharge: Partial<PdfV3Input> = {}): PdfV3Input {
     locale: 'pt', docNumber: 'FA-2026-001', docTitle: 'Reparacao do beirado', companyStatus: 'lda',
     companyName: 'CONSTRUCOES EXEMPLO, LDA', companyAddress: MORADA_LONGA, companySiret: '123456789',
     companyRCS: REGISTO, companyAPE: '41000-R4', companyCapital: '5.000,00', companyPhone: '+351 900 000 000',
-    companyEmail: 'geral@exemplo.pt', clientName: 'Cliente Exemplo', clientAddress: 'Rua Exemplo, 1, 4000-000 Porto',
+    companyEmail: 'geral@example.com', clientName: 'Cliente Exemplo', clientAddress: 'Rua Exemplo, 1, 4000-000 Porto',
     clientEmail: '', clientPhone: '', clientSiret: '', clientType: 'particulier', interventionAddress: '',
     interventionBatiment: '', interventionEtage: '', interventionEspacesCommuns: '', interventionExterieur: '',
     regimeTva: 'classique',
@@ -239,7 +239,7 @@ describe('PDF V3 — encadré émetteur', () => {
 
   it('typographie portugaise linéaire : une longue suite d\'espaces ne bloque pas', () => {
     expect(typographiePt('Morada : Rua A, 1 ; NIF : 123')).toBe('Morada: Rua A, 1 ; NIF: 123')
-    expect(typographiePt('Hora 10:30 e https://exemplo.pt')).toBe('Hora 10:30 e https://exemplo.pt')
+    expect(typographiePt('Hora 10:30 e https://example.com')).toBe('Hora 10:30 e https://example.com')
     const debut = performance.now()
     typographiePt(`${' '.repeat(80_000)}x`)
     expect(performance.now() - debut).toBeLessThan(200)

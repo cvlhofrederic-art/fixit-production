@@ -25,7 +25,7 @@ import type { FicheCoproprio } from '@/lib/coproprietaire/acces'
 import type { FactureCopro, ImpayeCopro, StatutFacture, StatutImpaye } from '@/lib/coproprietaire/types'
 import { espaceDemo } from '@/lib/coproprietaire/demo'
 
-const CTX = { email: 'geraldine.xavier@email.com', emailLocataire: 'paul@exemple.fr', immeuble: 'Résidence Le Prado', batiment: 'D', etage: '4', numLot: '12' }
+const CTX = { email: 'geraldine.xavier@email.com', emailLocataire: 'paul@example.com', immeuble: 'Résidence Le Prado', batiment: 'D', etage: '4', numLot: '12' }
 const MES_FICHES = new Set(['f1'])
 
 function mission(surcharge: Partial<LigneMission> & { id: string }): LigneMission {
@@ -43,7 +43,7 @@ function mission(surcharge: Partial<LigneMission> & { id: string }): LigneMissio
 const FICHE: FicheCoproprio = {
   id: 'f1', cabinet_id: 'cab', immeuble: 'Résidence Le Prado', batiment: 'D', etage: 4, numero_porte: '12',
   nom_proprietaire: 'Xavier', prenom_proprietaire: 'Géraldine', email_proprietaire: 'Geraldine.Xavier@Email.com',
-  tel_proprietaire: '06 12 34 56 78', nom_locataire: 'Durand', prenom_locataire: 'Paul', email_locataire: 'paul@exemple.fr',
+  tel_proprietaire: '06 12 34 56 78', nom_locataire: 'Durand', prenom_locataire: 'Paul', email_locataire: 'paul@example.com',
   tel_locataire: '06 00 00 00 00', est_occupe: true, tantieme: '450', solde: '-855.5', acces_portail: true,
 }
 
@@ -67,7 +67,7 @@ describe('outils', () => {
     expect(normaliserLot(null)).toBe('')
   })
   it('masquerCoordonnees retire téléphones et e-mails des textes libres', () => {
-    expect(masquerCoordonnees('Appelez Marc au 06 12 34 56 78 ou marc@plomberie.fr'))
+    expect(masquerCoordonnees('Appelez Marc au 06 12 34 56 78 ou marc@plomberie.example'))
       .toBe('Appelez Marc au [numéro masqué] ou [e-mail masqué]')
     expect(masquerCoordonnees('+33 6 12 34 56 78 / 04.91.00.00.00')).toBe('[numéro masqué] / [numéro masqué]')
     expect(masquerCoordonnees('Remplacement de 6 blocs LED, devis 380 € le 15/10/2026')).toBe('Remplacement de 6 blocs LED, devis 380 € le 15/10/2026')
@@ -87,7 +87,7 @@ describe('outils', () => {
   it('pdfFactureDisponible : chemin de stockage oui, URL brute non', () => {
     expect(pdfFactureDisponible('cabinet/factures/FC-1.pdf')).toBe(true)
     expect(pdfFactureDisponible('syndic-documents/x.pdf')).toBe(true)
-    expect(pdfFactureDisponible('https://exemple.fr/f.pdf')).toBe(false)
+    expect(pdfFactureDisponible('https://example.com/f.pdf')).toBe(false)
     expect(pdfFactureDisponible('javascript:alert(1)')).toBe(false)
     expect(pdfFactureDisponible('')).toBe(false)
     expect(pdfFactureDisponible(null)).toBe(false)
@@ -108,7 +108,7 @@ describe('profil, lots, immeuble, syndic', () => {
   })
   it('profil locataire : coordonnées du locataire, solde et tantièmes du propriétaire masqués', () => {
     const p = construireProfil(FICHE, 'locataire', 10000, 48, 48)
-    expect(p).toMatchObject({ prenom: 'Paul', nom: 'Durand', email: 'paul@exemple.fr', role: 'locataire', solde: 0, tantiemes: 0, quotePart: 0 })
+    expect(p).toMatchObject({ prenom: 'Paul', nom: 'Durand', email: 'paul@example.com', role: 'locataire', solde: 0, tantiemes: 0, quotePart: 0 })
   })
   it('autres lots : tous sauf celui affiché', () => {
     const autre: FicheCoproprio = { ...FICHE, id: 'f2', batiment: 'A', etage: 1, numero_porte: '3' }
@@ -131,8 +131,8 @@ describe('profil, lots, immeuble, syndic', () => {
   })
   it('syndic : champs vides quand le cabinet est inconnu', () => {
     expect(construireSyndic(null)).toEqual({ nom: '', adresse: '', ville: '', codePostal: '', telephone: '', email: '' })
-    expect(construireSyndic({ nom: ' Cabinet VitFix ', adresse: null, ville: null, code_postal: null, telephone: '04', email: 'A@B.fr' }))
-      .toMatchObject({ nom: 'Cabinet VitFix', email: 'a@b.fr', telephone: '04' })
+    expect(construireSyndic({ nom: ' Cabinet VitFix ', adresse: null, ville: null, code_postal: null, telephone: '04', email: 'A@b.example' }))
+      .toMatchObject({ nom: 'Cabinet VitFix', email: 'a@b.example', telephone: '04' })
   })
 })
 
@@ -144,8 +144,8 @@ describe('interventions de l’immeuble', () => {
     mission({ id: 'mon-lot', num_lot: 'Lot 12', batiment: 'd', etage: '4' }),
     mission({ id: 'ma-demande', num_lot: '12', batiment: 'D', etage: '4', signalement_id: 'sig-1' }),
     mission({ id: 'par-email', num_lot: '12', batiment: 'D', etage: '4', demandeur_email: ' GERALDINE.xavier@email.com ' }),
-    mission({ id: 'par-mon-locataire', num_lot: '12', batiment: 'D', etage: '4', demandeur_email: 'paul@exemple.fr' }),
-    mission({ id: 'autre-lot', num_lot: '7', batiment: 'A', etage: '1', demandeur_email: 'autre@exemple.fr' }),
+    mission({ id: 'par-mon-locataire', num_lot: '12', batiment: 'D', etage: '4', demandeur_email: 'paul@example.com' }),
+    mission({ id: 'autre-lot', num_lot: '7', batiment: 'A', etage: '1', demandeur_email: 'autre@example.com' }),
     mission({ id: 'meme-lot-autre-bat', num_lot: '12', batiment: 'A', etage: '4' }),
     mission({ id: 'meme-lot-autre-etage', num_lot: '12', batiment: 'D', etage: '3' }),
     mission({ id: 'privee-sans-lot', locataire: 'M. Durand', telephone_locataire: '06 00 00 00 01' }),
@@ -289,7 +289,7 @@ describe('charges, factures, impayés', () => {
   })
   it('factures : PDF disponible seulement pour un chemin de stockage, jamais une URL relayée', () => {
     const factures = construireFactures([
-      { id: 'f1', numero_facture: 'FC-1', emise_le: '2026-09-30', echeance: '2026-10-15', montant_ht: '690', tva_taux: '0', montant_ttc: '690', description: 'Provisions T4', statut: 'a_regler', pdf_url: 'https://exemple.fr/f.pdf' },
+      { id: 'f1', numero_facture: 'FC-1', emise_le: '2026-09-30', echeance: '2026-10-15', montant_ht: '690', tva_taux: '0', montant_ttc: '690', description: 'Provisions T4', statut: 'a_regler', pdf_url: 'https://example.com/f.pdf' },
       { id: 'f2', numero_facture: 'FC-2', emise_le: '2026-10-05', echeance: null, montant_ht: 100, tva_taux: 20, montant_ttc: 120, description: null, statut: 'reglee', pdf_url: 'cab/factures/FC-2.pdf' },
     ])
     expect(factures.map(f => f.id)).toEqual(['f2', 'f1'])

@@ -187,7 +187,7 @@ const ATTENDU_FR: Record<string, string[]> = {
   calendrier: ['Choisissez votre créneau', 'Sélectionnez une date et un horaire disponible', 'LunMarMerJeuVenSamDim', "Aujourd'hui",
     'Sélectionné', 'Indisponible', 'Sélectionnez une date', 'Choisissez un jour disponible dans le calendrier ci-dessus', 'Récapitulatif',
     'Service', '50 unité(s)', 'Date', 'Durée', 'Total TTC', 'Estimation indicative', 'Vos informations', 'Nom complet', 'Ex: Marie Dupont',
-    'marie@exemple.com', 'Téléphone', '06 12 34 56 78', "Adresse d'intervention", '123 rue de la Paix, 13600 La Ciotat',
+    'marie@example.com', 'Téléphone', '06 12 34 56 78', "Adresse d'intervention", '123 rue de la Paix, 13600 La Ciotat',
     "Note supplémentaire / Question pour l'artisan", "infos d'accès (code porte, étage, parking, etc.)",
     "L'artisan pourra vous répondre via la messagerie après la réservation",
     "J'accepte les conditions générales d'utilisation et la politique de confidentialité. *", 'Confirmer la réservation',
@@ -373,7 +373,7 @@ describe.each(['pt', 'fr'] as const)('fiche publique, parcours de réservation s
     etat.session = {
       access_token: 'jeton',
       user: {
-        id: 'client-1', email: 'maria@exemplo.pt',
+        id: 'client-1', email: 'maria@example.com',
         user_metadata: { full_name: 'Maria Silva', phone: '912345678', address: 'Rua da Paz 123', postal_code: '1000-001', city: 'Lisboa' },
       },
     }

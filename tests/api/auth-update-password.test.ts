@@ -52,9 +52,9 @@ const sessionDeRecuperation = () =>
     expires_in: 3600,
     expires_at: MAINTENANT_S + 3600,
     refresh_token: 'jeton-rafraichissement-de-recuperation',
-    user: { id: '7d0c3b6e-1a2b-4c5d-8e9f-0a1b2c3d4e5f', aud: 'authenticated', role: 'authenticated', email: 'titulaire@example.fr', app_metadata: {}, user_metadata: {} },
+    user: { id: '7d0c3b6e-1a2b-4c5d-8e9f-0a1b2c3d4e5f', aud: 'authenticated', role: 'authenticated', email: 'titulaire@example.com', app_metadata: {}, user_metadata: {} },
   })
-const utilisateur = () => json({ id: '7d0c3b6e-1a2b-4c5d-8e9f-0a1b2c3d4e5f', aud: 'authenticated', role: 'authenticated', email: 'titulaire@example.fr' })
+const utilisateur = () => json({ id: '7d0c3b6e-1a2b-4c5d-8e9f-0a1b2c3d4e5f', aud: 'authenticated', role: 'authenticated', email: 'titulaire@example.com' })
 const erreurGoTrue = (statut: number, code: string, message: string) => () => json({ code, error_code: code, msg: message, message }, statut)
 
 beforeEach(() => {
@@ -234,7 +234,7 @@ describe('POST /api/auth/update-password — retour d’un gestionnaire Vitfix S
   const sessionAvec = (appMetadata: Record<string, unknown>) => () => json({
     access_token: JETON_ACCES, token_type: 'bearer', expires_in: 3600, expires_at: MAINTENANT_S + 3600,
     refresh_token: 'jeton-rafraichissement-de-recuperation',
-    user: { id: '7d0c3b6e-1a2b-4c5d-8e9f-0a1b2c3d4e5f', aud: 'authenticated', role: 'authenticated', email: 'titulaire@example.fr', app_metadata: appMetadata, user_metadata: {} },
+    user: { id: '7d0c3b6e-1a2b-4c5d-8e9f-0a1b2c3d4e5f', aud: 'authenticated', role: 'authenticated', email: 'titulaire@example.com', app_metadata: appMetadata, user_metadata: {} },
   })
 
   it('gestionnaire avec le repère de son cabinet : connexion de son cabinet', async () => {

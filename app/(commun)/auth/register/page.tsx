@@ -533,7 +533,7 @@ export default function RegisterPage() {
                       onChange={(e) => handleEmailChange(e.target.value)}
                       required
                       className={`w-full px-4 py-3 border-[1.5px] rounded-xl bg-warm-gray focus:border-yellow focus:bg-white focus:outline-none ${emailError ? 'border-red-400' : 'border-[#E0E0E0]'}`}
-                      placeholder={clientType === 'entreprise' ? 'contact@entreprise.fr' : 'votre@email.com'}
+                      placeholder={clientType === 'entreprise' ? 'contact@example.com' : 'votre@example.com'}
                     />
                     {emailError && <p className="mt-1 text-xs text-red-500">{emailError}</p>}
                   </div>

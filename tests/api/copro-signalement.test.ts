@@ -101,7 +101,7 @@ beforeEach(() => {
 
 describe('POST /api/coproprietaire/signalement — cabinet du compte connecté', () => {
   it('super admin (Syndic v54 ou espace copro en direct) : cabinet = son id, même si un autre cabinet est transmis', async () => {
-    h.etat.user = { id: ID_FREDERIC, email: 'frederic@exemple.fr', app_metadata: { role: 'super_admin' } }
+    h.etat.user = { id: ID_FREDERIC, email: 'frederic@example.com', app_metadata: { role: 'super_admin' } }
     const res = await poster({ ...CORPS, cabinetId: CABINET_TRANSMIS })
     expect(res.status).toBe(200)
     expect(insere().cabinet_id).toBe(ID_FREDERIC)
@@ -110,9 +110,9 @@ describe('POST /api/coproprietaire/signalement — cabinet du compte connecté',
 
   it('super admin sur une fiche de son cabinet (lot transmis, vue copropriétaire) : identité de la fiche, provenance « portail »', async () => {
     const LOT = '077e370e-b5c1-4bce-9e8f-dc82040f6234'
-    h.etat.user = { id: ID_FREDERIC, email: 'frederic@exemple.fr', app_metadata: { role: 'coproprio', _original_role: 'super_admin', _admin_override: true } }
+    h.etat.user = { id: ID_FREDERIC, email: 'frederic@example.com', app_metadata: { role: 'coproprio', _original_role: 'super_admin', _admin_override: true } }
     h.etat.coproprios = [{ id: LOT, cabinet_id: ID_FREDERIC, immeuble: 'Résidence Le Prado', batiment: 'D', etage: 4, numero_porte: '12', nom_proprietaire: 'Xavier', prenom_proprietaire: 'Géraldine', email_proprietaire: 'geraldine.xavier@email.com', tel_proprietaire: '+33 6 12 34 56 78', acces_portail: true }]
-    const res = await poster({ ...CORPS, lot: LOT, demandeurNom: 'Quelqu’un d’autre', demandeurEmail: 'autre@exemple.fr' })
+    const res = await poster({ ...CORPS, lot: LOT, demandeurNom: 'Quelqu’un d’autre', demandeurEmail: 'autre@example.com' })
     expect(res.status).toBe(200)
     expect(insere()).toMatchObject({ cabinet_id: ID_FREDERIC, demandeur_nom: 'Géraldine Xavier', demandeur_email: 'geraldine.xavier@email.com', demandeur_role: 'coproprio', batiment: 'D', etage: '4', num_lot: '12', origine: 'portail' })
     expect(requetesSur('syndic_coproprios')[0].filtres).toContainEqual(['eq', 'id', LOT])
@@ -120,14 +120,14 @@ describe('POST /api/coproprietaire/signalement — cabinet du compte connecté',
   })
 
   it('syndic : cabinet = son id (resolveCabinetId)', async () => {
-    h.etat.user = { id: 'id-syndic', email: 'syndic@exemple.fr', app_metadata: { role: 'syndic' } }
+    h.etat.user = { id: 'id-syndic', email: 'syndic@example.com', app_metadata: { role: 'syndic' } }
     await poster(CORPS)
     expect(insere().cabinet_id).toBe('id-syndic')
   })
 
   it('super admin en vue copropriétaire (rôle emprunté « coproprio ») : cabinet = son propre id, sans recherche par e-mail', async () => {
     h.etat.user = {
-      id: ID_FREDERIC, email: 'frederic@exemple.fr',
+      id: ID_FREDERIC, email: 'frederic@example.com',
       app_metadata: { role: 'coproprio', _original_role: 'super_admin', _admin_override: true },
     }
     const res = await poster(CORPS)
@@ -137,37 +137,37 @@ describe('POST /api/coproprietaire/signalement — cabinet du compte connecté',
   })
 
   it('copropriétaire : cabinet de sa fiche syndic_coproprios, e-mail comparé sans tenir compte de la casse', async () => {
-    h.etat.user = { id: 'id-copro', email: 'Sophie.Martin@Example.fr', app_metadata: { role: 'coproprio' } }
+    h.etat.user = { id: 'id-copro', email: 'Sophie.Martin@example.com', app_metadata: { role: 'coproprio' } }
     h.etat.coproprios = [
       // Ligne renvoyée par un motif trop large : écartée, l'égalité exacte est vérifiée côté serveur.
-      { cabinet_id: 'cab-intrus', email_proprietaire: 'sophie.martinez@example.fr', immeuble: 'Autre' },
-      { cabinet_id: 'cab-prado', email_proprietaire: 'sophie.martin@example.fr', immeuble: 'Résidence Le Prado' },
+      { cabinet_id: 'cab-intrus', email_proprietaire: 'sophie.martinez@example.com', immeuble: 'Autre' },
+      { cabinet_id: 'cab-prado', email_proprietaire: 'sophie.martin@example.com', immeuble: 'Résidence Le Prado' },
     ]
     await poster({ ...CORPS, cabinetId: CABINET_TRANSMIS })
     expect(insere().cabinet_id).toBe('cab-prado')
-    expect(requetesSur('syndic_coproprios')[0].filtres).toContainEqual(['ilike', 'email_proprietaire', 'sophie.martin@example.fr'])
+    expect(requetesSur('syndic_coproprios')[0].filtres).toContainEqual(['ilike', 'email_proprietaire', 'sophie.martin@example.com'])
   })
 
   it('copropriétaire : les jokers de LIKE de son e-mail sont neutralisés', async () => {
-    h.etat.user = { id: 'id-copro', email: 'jean_dupont@exemple.fr', app_metadata: { role: 'coproprio' } }
-    h.etat.coproprios = [{ cabinet_id: 'cab-1', email_proprietaire: 'jean_dupont@exemple.fr', immeuble: 'Résidence Le Prado' }]
+    h.etat.user = { id: 'id-copro', email: 'jean_dupont@example.com', app_metadata: { role: 'coproprio' } }
+    h.etat.coproprios = [{ cabinet_id: 'cab-1', email_proprietaire: 'jean_dupont@example.com', immeuble: 'Résidence Le Prado' }]
     await poster(CORPS)
-    expect(requetesSur('syndic_coproprios')[0].filtres).toContainEqual(['ilike', 'email_proprietaire', 'jean\\_dupont@exemple.fr'])
+    expect(requetesSur('syndic_coproprios')[0].filtres).toContainEqual(['ilike', 'email_proprietaire', 'jean\\_dupont@example.com'])
     expect(insere().cabinet_id).toBe('cab-1')
   })
 
   it('copropriétaire présent dans deux cabinets : celui de l’immeuble signalé', async () => {
-    h.etat.user = { id: 'id-copro', email: 'claire.dubois@example.fr', app_metadata: { role: 'locataire' } }
+    h.etat.user = { id: 'id-copro', email: 'claire.dubois@example.com', app_metadata: { role: 'locataire' } }
     h.etat.coproprios = [
-      { cabinet_id: 'cab-lyon', email_proprietaire: 'claire.dubois@example.fr', immeuble: 'Résidence Bellecour' },
-      { cabinet_id: 'cab-marseille', email_proprietaire: 'claire.dubois@example.fr', immeuble: 'Résidence Le Prado' },
+      { cabinet_id: 'cab-lyon', email_proprietaire: 'claire.dubois@example.com', immeuble: 'Résidence Bellecour' },
+      { cabinet_id: 'cab-marseille', email_proprietaire: 'claire.dubois@example.com', immeuble: 'Résidence Le Prado' },
     ]
     await poster(CORPS)
     expect(insere().cabinet_id).toBe('cab-marseille')
   })
 
   it('copropriétaire sans fiche : retour au comportement public (immeuble nommé, chez le cabinet transmis)', async () => {
-    h.etat.user = { id: 'id-copro', email: 'inconnu@example.fr', app_metadata: { role: 'coproprio' } }
+    h.etat.user = { id: 'id-copro', email: 'inconnu@example.com', app_metadata: { role: 'coproprio' } }
     h.etat.immeubles = [PRADO]
     await poster({ ...CORPS, cabinetId: CABINET_TRANSMIS })
     expect(insere().cabinet_id).toBe(CABINET_TRANSMIS)
@@ -175,7 +175,7 @@ describe('POST /api/coproprietaire/signalement — cabinet du compte connecté',
 
   // L'espace connecté n'a pas de champ « immeuble » et ne transmet pas de cabinet : « immeuble inconnu » n'y voudrait rien dire.
   it('copropriétaire, recherche en erreur : 500 journalisé, jamais « inconnu », rien n’est écrit', async () => {
-    h.etat.user = { id: 'id-copro', email: 'sophie.martin@example.fr', app_metadata: { role: 'coproprio' } }
+    h.etat.user = { id: 'id-copro', email: 'sophie.martin@example.com', app_metadata: { role: 'coproprio' } }
     h.etat.erreurCoproprios = { code: '42P01', message: 'relation introuvable' }
     const res = await poster(CORPS)
     expect(res.status).toBe(500)
@@ -191,7 +191,7 @@ describe('POST /api/coproprietaire/signalement — cabinet du compte connecté',
   })
 
   it('autre rôle (artisan) sans emprunt : comportement public', async () => {
-    h.etat.user = { id: 'id-artisan', email: 'artisan@example.fr', app_metadata: { role: 'artisan' } }
+    h.etat.user = { id: 'id-artisan', email: 'artisan@example.com', app_metadata: { role: 'artisan' } }
     h.etat.immeubles = [PRADO]
     await poster({ ...CORPS, cabinetId: CABINET_TRANSMIS })
     expect(insere().cabinet_id).toBe(CABINET_TRANSMIS)
@@ -278,7 +278,7 @@ describe('POST /api/coproprietaire/signalement — appel public (sans jeton)', (
 
 describe('POST /api/coproprietaire/signalement — erreur d’écriture', () => {
   it('insertion refusée : 500 sans détail pour le client, erreur journalisée avec le cabinet', async () => {
-    h.etat.user = { id: ID_FREDERIC, email: 'frederic@exemple.fr', app_metadata: { role: 'super_admin' } }
+    h.etat.user = { id: ID_FREDERIC, email: 'frederic@example.com', app_metadata: { role: 'super_admin' } }
     h.etat.erreurInsertion = { code: '23503', message: 'violates foreign key constraint "fk_syndic_signalements_cabinet"', details: 'Key is not present' }
     const res = await poster(CORPS)
     expect(res.status).toBe(500)
@@ -306,7 +306,7 @@ describe('GET /api/coproprietaire/signalement — suivi par e-mail', () => {
 
   it('lecture en erreur : 500 et erreur journalisée', async () => {
     h.etat.erreurLecture = { code: '57014', message: 'timeout' }
-    const res = await lire('https://vitfix.io/api/coproprietaire/signalement?email=a%40b.fr')
+    const res = await lire('https://vitfix.io/api/coproprietaire/signalement?email=a%40b.example')
     expect(res.status).toBe(500)
     expect(h.loggerError).toHaveBeenCalledWith(expect.stringContaining('suivi'), expect.objectContaining({ code: '57014' }))
   })

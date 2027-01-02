@@ -53,7 +53,7 @@ vi.mock('@/lib/supabase', () => {
   return {
     supabase: {
       auth: {
-        getSession: async () => ({ data: { session: { access_token: 'jeton-essai', user: { id: 'u1', email: 'gerente@exemplo.pt' } } } }),
+        getSession: async () => ({ data: { session: { access_token: 'jeton-essai', user: { id: 'u1', email: 'gerente@example.com' } } } }),
         getUser: async () => ({ data: { user: { id: 'u1' } } }),
       },
       from: (table: string) => requete(table),
@@ -185,7 +185,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks() })
 
 // ── Données fictives (valeurs enregistrées telles qu'en production : statuts, unités, rôles et catégories en français) ──
-const ARTISAN = { id: 'art-1', user_id: 'u1', company_name: 'Construções Ribeiro, Lda', category: '', bio: '', specialties: [], email: 'geral@exemplo.pt', phone: '' } as never
+const ARTISAN = { id: 'art-1', user_id: 'u1', company_name: 'Construções Ribeiro, Lda', category: '', bio: '', specialties: [], email: 'geral@example.com', phone: '' } as never
 
 const REGLAGES_FR = {
   country: 'FR', company_type: 'sarl', depot_rayon_m: 100, cout_horaire_ouvrier: 22, cout_horaire_chef_chantier: 30,

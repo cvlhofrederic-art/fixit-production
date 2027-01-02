@@ -27,7 +27,7 @@ vi.mock('@/lib/logger', async () => (await import('../helpers/mocks-routes-api')
 // au cabinet, lib/administrateur-judiciaire/acces-cabinet-serveur.ts).
 vi.mock('@/lib/supabase-server-component', () => ({
   createServerSupabaseClient: vi.fn(async () => ({
-    auth: { getUser: async () => ({ data: { user: { id: CAB, email: 'titulaire@exemple.fr', app_metadata: { role: 'syndic' } } } }) },
+    auth: { getUser: async () => ({ data: { user: { id: CAB, email: 'titulaire@example.com', app_metadata: { role: 'syndic' } } } }) },
   })),
 }))
 vi.mock('@/lib/langfuse', () => ({

@@ -45,7 +45,7 @@ vi.mock('@/lib/email', () => {
 vi.mock('@/lib/auth-helpers', () => ({
   getAuthUser: vi.fn(async () => ({
     id: EQUIPE_ID,
-    email: 'titulaire@equipe.fr',
+    email: 'titulaire@equipe.example',
     app_metadata: { role: h.espace === 'pro' ? 'pro_societe' : 'syndic' },
     user_metadata: { company_name: 'Société Test', cabinet_name: 'Cabinet Test' },
   })),
@@ -74,7 +74,7 @@ const EQUIPE_ID = '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d'
 const AUTRE_EQUIPE = '99999999-8888-4777-8666-555555555555'
 const INVITE_ID = '6f1c2b8e-3a4d-4e5f-8a9b-0c1d2e3f4a5b'
 const NONCE = 'a1'.repeat(24)
-const EMAIL = 'claire@exemple.fr'
+const EMAIL = 'claire@example.com'
 const SESSION = { access_token: 'jeton-acces', refresh_token: 'jeton-renouvellement', expires_in: 3600 }
 const COMPTE_EXISTANT = { data: { users: [{ id: 'compte-existant', email: EMAIL }] }, error: null }
 const DEJA_INSCRIT = { data: { user: null }, error: { message: 'A user with this email address has already been registered' } }
@@ -182,7 +182,7 @@ describe.each(CAS)('invitation d\'équipe $espace', (cas) => {
   /** Lien envoyé avant le format v2 : même jeton de ligne, signature sans le rôle. */
   const jetonV1 = async () => `${NONCE}.${await signatureV1(espace, designation)}`
   const inviter = () => equipe.POST(requete(`https://vitfix.io/api/${espace}/team`, {
-    method: 'POST', body: { email: 'Claire@Exemple.fr', full_name: 'Claire Martin', memberRole: cas.role },
+    method: 'POST', body: { email: 'Claire@example.com', full_name: 'Claire Martin', memberRole: cas.role },
   }))
   const lire = (token: string) => invite.GET(requete(`https://vitfix.io/api/${espace}/invite?token=${encodeURIComponent(token)}`))
   const accepter = (token: string) => invite.POST(requete(`https://vitfix.io/api/${espace}/invite`, {
@@ -242,7 +242,7 @@ describe.each(CAS)('invitation d\'équipe $espace', (cas) => {
 
     it("e-mail de la ligne modifié après l'envoi : 404", async () => {
       const token = await jetonSigne()
-      h.base.lignes[table] = [ligne({ email: 'autre@exemple.fr' })]
+      h.base.lignes[table] = [ligne({ email: 'autre@example.com' })]
       expect((await lire(token)).status).toBe(404)
     })
 
@@ -256,7 +256,7 @@ describe.each(CAS)('invitation d\'équipe $espace', (cas) => {
       h.base.lignes[table] = [ligne()]
       const res = await lire(await jetonSigne())
       expect(res.status).toBe(200)
-      expect(await res.json()).toMatchObject({ valid: true, email: 'cl***@exemple.fr', role: cas.role })
+      expect(await res.json()).toMatchObject({ valid: true, email: 'cl***@example.com', role: cas.role })
     })
 
     it('invitation expirée : 410', async () => {
@@ -285,7 +285,7 @@ describe.each(CAS)('invitation d\'équipe $espace', (cas) => {
     })
 
     it.each([
-      ['e-mail', { email: 'autre@exemple.fr' }],
+      ['e-mail', { email: 'autre@example.com' }],
       ['équipe', { [cas.colonneEquipe]: AUTRE_EQUIPE }],
       // R36 : avant le format v2, ce lien restait valable et le compte recevait le rôle réécrit.
       ['rôle', { role: cas.autreRole }],
@@ -489,11 +489,11 @@ describe('invitation pro : compte existant prouvé par son mot de passe, session
       preparer()
       const corps = await (await lire()).json()
       expect(corps.etat_compte).toBe(attendu)
-      expect(corps.email).toBe('cl***@exemple.fr')
+      expect(corps.email).toBe('cl***@example.com')
     })
 
     it("adresse en majuscules dans Supabase Auth : le compte est reconnu", async () => {
-      h.admin.listUsers.mockResolvedValue({ data: { users: [{ id: 'compte-existant', email: 'Claire@Exemple.FR' }] }, error: null })
+      h.admin.listUsers.mockResolvedValue({ data: { users: [{ id: 'compte-existant', email: 'Claire@example.com' }] }, error: null })
       expect((await (await lire()).json()).etat_compte).toBe('existant')
     })
 
@@ -641,7 +641,7 @@ describe('invitation pro : compte existant prouvé par son mot de passe, session
   })
 
   it('liste des comptes sans fin : plafond de pages, état « inconnu » plutôt qu’une boucle sans fin', async () => {
-    const pagePleine = Array.from({ length: 100 }, (_v, i) => ({ id: `c${i}`, email: `autre${i}@exemple.fr` }))
+    const pagePleine = Array.from({ length: 100 }, (_v, i) => ({ id: `c${i}`, email: `autre${i}@example.com` }))
     h.admin.listUsers.mockResolvedValue({ data: { users: pagePleine }, error: null })
     expect((await (await lire()).json()).etat_compte).toBe('inconnu')
     expect(h.admin.listUsers).toHaveBeenCalledTimes(200)
@@ -651,13 +651,13 @@ describe('invitation pro : compte existant prouvé par son mot de passe, session
 describe('masquerEmail', () => {
   // Mêmes résultats que l'ancien masquage par expression régulière, vérifiés cas par cas.
   it.each([
-    ['claire@exemple.fr', 'cl***@exemple.fr'],
-    ['ab@x.fr', 'ab***@x.fr'],
-    ['a@b.fr', 'a@b.fr'],
-    ['a@b@c.fr', 'a@***@c.fr'],
-    ['pr.nom+tag@sous.domaine.pt', 'pr***@sous.domaine.pt'],
+    ['claire@example.com', 'cl***@example.com'],
+    ['ab@example.com', 'ab***@example.com'],
+    ['a@b.example', 'a@b.example'],
+    ['a@b@c.example', 'a@***@c.example'],
+    ['pr.nom+tag@sous.domaine.example', 'pr***@sous.domaine.example'],
     ['sansarobase', 'sansarobase'],
-    ['@x.fr', '@x.fr'],
+    ['@example.com', '@example.com'],
   ])('%s → %s', (email, attendu) => {
     expect(masquerEmail(email)).toBe(attendu)
   })

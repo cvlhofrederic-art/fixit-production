@@ -32,7 +32,7 @@ const INITIAL_PEDIDOS: Pedido[] = [
   {
     id: 'ped-demo-1',
     condominoNom: 'Maria João Ferreira',
-    condominoEmail: 'mj.ferreira@gmail.com',
+    condominoEmail: 'mj.ferreira@example.com',
     condominoTelefone: '+351 912 458 731',
     condominoFracao: 'Fração D — 3.º Esquerdo',
     imovelNom: 'Condomínio Efficiente',
@@ -49,7 +49,7 @@ const INITIAL_PEDIDOS: Pedido[] = [
   {
     id: 'ped-demo-2',
     condominoNom: 'António Silva Pereira',
-    condominoEmail: 'antonio.pereira@hotmail.com',
+    condominoEmail: 'antonio.pereira@example.com',
     condominoTelefone: '+351 936 217 904',
     condominoFracao: 'Fração B — Rés-do-chão',
     imovelNom: 'Edifício Marina Plaza',

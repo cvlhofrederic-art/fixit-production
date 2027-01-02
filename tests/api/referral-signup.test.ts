@@ -55,7 +55,7 @@ const corps = (surcharge: Record<string, unknown> = {}) => ({ code: 'PARRAIN1', 
 beforeEach(() => {
   h.base = nouvelleBase()
   h.base.lignes.profiles_artisan = [
-    { id: ARTISAN_ID, user_id: USER_ID, email: 'filleul@exemple.fr' },
+    { id: ARTISAN_ID, user_id: USER_ID, email: 'filleul@example.com' },
     { id: AUTRE_ARTISAN_ID, user_id: 'autre-user' },
   ]
   h.sessionUser = { id: USER_ID }

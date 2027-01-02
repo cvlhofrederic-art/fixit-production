@@ -21,7 +21,7 @@ const h = vi.hoisted(() => {
     })
     return requete
   }
-  const utilisateur = { id: 'u-test', email: 'gestion@exemple.fr', app_metadata: { role: 'syndic' }, user_metadata: { full_name: 'Gestion Test' } }
+  const utilisateur = { id: 'u-test', email: 'gestion@example.com', app_metadata: { role: 'syndic' }, user_metadata: { full_name: 'Gestion Test' } }
   return {
     utilisateur,
     chaine,
@@ -57,7 +57,7 @@ vi.mock('@/lib/groq', async (orig) => ({ ...(await orig<object>()), callGroqWith
 vi.mock('@/lib/cerebras', async (orig) => ({ ...(await orig<object>()), callCerebrasWithRetry: h.cerebras }))
 vi.mock('@/lib/langfuse', async (orig) => ({ ...(await orig<object>()), traceAgent: vi.fn((_m: unknown, appel: () => unknown) => appel()) }))
 vi.mock('@/lib/syndic/fixy-context-loader', () => ({
-  loadFixyContext: vi.fn(async () => ({ coproprios: [{ nom: 'Durand', email: 'jean.durand@exemple.fr' }] })),
+  loadFixyContext: vi.fn(async () => ({ coproprios: [{ nom: 'Durand', email: 'jean.durand@example.com' }] })),
 }))
 vi.mock('@/lib/syndic/max-legal-rag', async (orig) => ({ ...(await orig<object>()), retrieveLegalChunks: h.retrieveLegalChunks }))
 
@@ -168,13 +168,13 @@ describe('Fixy — historique masqué, modèle renvoyé', () => {
       locale: 'fr',
       conversation_history: [
         { role: 'user', content: 'Coordonnées de M. Durand ?' },
-        { role: 'assistant', content: 'M. Durand : jean.durand@exemple.fr' },
+        { role: 'assistant', content: 'M. Durand : jean.durand@example.com' },
       ],
     })
     expect(json.response).toBe('Voici le point du jour.')
     expect(json.modele).toBe('claude-sonnet-5-5')
     const envoye = JSON.stringify(corpsAnthropic[0])
-    expect(envoye).not.toContain('jean.durand@exemple.fr')
+    expect(envoye).not.toContain('jean.durand@example.com')
     expect(envoye).toMatch(/<email:[0-9a-f]{8}>/)
   })
 })

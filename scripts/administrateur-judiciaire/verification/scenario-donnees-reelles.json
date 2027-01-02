@@ -97,7 +97,7 @@
   {
    "saisir": {
     "selecteur": "main .content textarea",
-    "valeur": "Nom;Lot;Tantièmes;Solde;Téléphone;E-mail\nGarnier Sophie;Lot 27 — Apt 4G;308/10000;-1840;06 22 11 90 04;sophie.garnier@email.fr\nBenali Karim;Lot 5 — Apt 1B;250/10000;-620,50;;\nMercier Laurent;Lot 12 — Apt B3;412;0;06 12 34 56 78;l.mercier@email.fr\nDubois Hélène;Lot 4;\"1 200/10000\";1 250,00;;\nLefèvre Inès;Lot 31;abc;;;\nGarnier Sophie;Lot 27 — Apt 4G;308/10000;-1840;;"
+    "valeur": "Nom;Lot;Tantièmes;Solde;Téléphone;E-mail\nGarnier Sophie;Lot 27 — Apt 4G;308/10000;-1840;06 22 11 90 04;sophie.garnier@example.com\nBenali Karim;Lot 5 — Apt 1B;250/10000;-620,50;;\nMercier Laurent;Lot 12 — Apt B3;412;0;06 12 34 56 78;l.mercier@example.com\nDubois Hélène;Lot 4;\"1 200/10000\";1 250,00;;\nLefèvre Inès;Lot 31;abc;;;\nGarnier Sophie;Lot 27 — Apt 4G;308/10000;-1840;;"
    }
   },
   {

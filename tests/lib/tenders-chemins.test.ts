@@ -42,7 +42,7 @@ const INCONNU = /Unknown department/
 const tender: Tender = {
   id: 't1', title: 'Réfection de toiture', city: 'Marseille', source: 'boamp', source_id: 'b-1',
   publication_date: '2026-10-27T00:00:00.000Z', deadline: '2026-11-30', description: 'Toiture école',
-  url: 'https://exemple.fr/t1', category: 'BTP', department: '13', region: 'PACA', synced_at: '2026-10-28T00:00:00.000Z',
+  url: 'https://example.com/t1', category: 'BTP', department: '13', region: 'PACA', synced_at: '2026-10-28T00:00:00.000Z',
 }
 const resultat = (department: string, tenders: Tender[]): ScanResult => ({
   tenders,

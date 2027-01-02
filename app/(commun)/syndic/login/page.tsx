@@ -92,7 +92,7 @@ export default function SyndicLoginPage() {
                 required
                 autoComplete="email"
                 className="w-full px-4 py-3 bg-warm-gray border-[1.5px] border-[#E0E0E0] rounded-xl focus:border-yellow focus:bg-white focus:outline-none"
-                placeholder="contact@monsyndic.fr"
+                placeholder="contact@monsyndic.example"
               />
             </div>
             <div>

@@ -21,7 +21,7 @@ describe('texteCorrespond', () => {
     expect(texteCorrespond('pont', ['Jean Dupont'])).toBe(true)
     expect(texteCorrespond('élec', ['Électricien'])).toBe(true)
     expect(texteCorrespond('œuvre', ['Main d’oeuvre'])).toBe(true)
-    expect(texteCorrespond('martin', ['Jean Dupont', 'jean@exemple.pt'])).toBe(false)
+    expect(texteCorrespond('martin', ['Jean Dupont', 'jean@example.com'])).toBe(false)
   })
 
   it('chaque mot doit se trouver, dans le même texte ou dans un autre', () => {
@@ -30,7 +30,7 @@ describe('texteCorrespond', () => {
   })
 
   it('un e-mail et un numéro se trouvent par morceaux, un numéro aussi sans les espaces du texte', () => {
-    expect(texteCorrespond('dupont@exemple', ['jean.dupont@exemple.pt'])).toBe(true)
+    expect(texteCorrespond('dupont@exampl', ['jean.dupont@example.com'])).toBe(true)
     expect(texteCorrespond('912 345', ['+351 912 345 678'])).toBe(true)
     expect(texteCorrespond('912345', ['+351 912 345 678'])).toBe(true)
     expect(texteCorrespond('912346', ['+351 912 345 678'])).toBe(false)

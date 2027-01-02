@@ -14,8 +14,8 @@ const realData: SyndicData = {
   immeubles: [],
   artisans: [],
   coproprios: [
-    { id: 'c1', immeuble: 'Edifício Aurora', batiment: 'A', etage: 2, numeroPorte: '2B', proprietario: 'Ana Silva', email: 'ana@x.pt', telefone: '910000000', ocupado: true },
-    { id: 'c2', immeuble: 'Edifício Aurora', batiment: 'A', etage: 3, numeroPorte: '3A', proprietario: 'Carlos Mendes', email: 'carlos@x.pt', telefone: '911000000', ocupado: false },
+    { id: 'c1', immeuble: 'Edifício Aurora', batiment: 'A', etage: 2, numeroPorte: '2B', proprietario: 'Ana Silva', email: 'ana@x.example', telefone: '910000000', ocupado: true },
+    { id: 'c2', immeuble: 'Edifício Aurora', batiment: 'A', etage: 3, numeroPorte: '3A', proprietario: 'Carlos Mendes', email: 'carlos@x.example', telefone: '911000000', ocupado: false },
   ],
 }
 

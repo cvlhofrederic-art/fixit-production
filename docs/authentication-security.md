@@ -397,7 +397,7 @@ Retention : 1 an (nettoyage via cron job recommande). Acces : `service_role` uni
 
 ### 9.4 Masquage des emails dans les logs
 
-Les tentatives de connexion loggent l'email masque : `jo***@domaine.fr`. La fonction de masquage conserve les 2 premiers caracteres et le domaine.
+Les tentatives de connexion loggent l'email masque : `jo***@example.com`. La fonction de masquage conserve les 2 premiers caracteres et le domaine.
 
 ### 9.5 Page "Mes donnees"
 

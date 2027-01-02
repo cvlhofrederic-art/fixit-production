@@ -37,8 +37,8 @@ import { generateRapportPDF, type RapportPDFData } from '@/lib/rapport-pdf'
 const RAPPORT = {
   id: 'rap_1', rapportNumber: 'RAP-2026-001', createdAt: '2026-11-10T10:00:00Z', linkedBookingId: null, linkedPhotoIds: [],
   refDevisFact: 'DEV-2026-004', artisanName: 'Construções Ribeiro, Lda', artisanAddress: 'Rua do Almada, 10, Porto',
-  artisanPhone: '912 000 000', artisanEmail: 'geral@exemplo.pt', artisanSiret: '509999999', artisanInsurance: 'Seguradora X',
-  clientName: 'Ana Costa', clientPhone: '913 000 000', clientEmail: 'ana@exemplo.pt', clientAddress: 'Rua de Cedofeita, 20, Porto',
+  artisanPhone: '912 000 000', artisanEmail: 'geral@example.com', artisanSiret: '509999999', artisanInsurance: 'Seguradora X',
+  clientName: 'Ana Costa', clientPhone: '913 000 000', clientEmail: 'ana@example.com', clientAddress: 'Rua de Cedofeita, 20, Porto',
   interventionDate: '2026-11-10', startTime: '09:00', endTime: '11:30', siteAddress: 'Rua de Cedofeita, 20, Porto',
   motif: 'Fuga de água', travaux: ['Substituição da torneira'], materiaux: ['Torneira (1 u)'],
   observations: 'Sem outras fugas', recommendations: 'Rever a pressão', status: 'termine',
@@ -70,7 +70,7 @@ describe('PDF des rapports selon la langue', () => {
     await generateRapportPDF(RAPPORT, [], 'fr-FR', 'pro_societe')
     const tout = ecrits.textes.join(' | ')
     for (const attendu of ["Rapport d'intervention", 'Établi le', 'Statut', 'Terminé', 'Lié à : DEV-2026-004', 'PRESTATAIRE', 'CLIENT',
-      'Tél : 912 000 000', 'E-mail : geral@exemplo.pt', 'SIRET : 509999999', 'Assurance : Seguradora X', "DÉTAILS DE L'INTERVENTION",
+      'Tél : 912 000 000', 'E-mail : geral@example.com', 'SIRET : 509999999', 'Assurance : Seguradora X', "DÉTAILS DE L'INTERVENTION",
       'HEURE DÉBUT', 'HEURE FIN', 'DURÉE', 'Adresse chantier : ', "MOTIF D'INTERVENTION", 'TRAVAUX RÉALISÉS', 'MATÉRIAUX UTILISÉS',
       'DÉSIGNATION', 'QUANTITÉ', 'OBSERVATIONS / RECOMMANDATIONS', 'Recommandations', 'PHOTOS CHANTIER', 'Aucune photo liée.',
       'Ajoutez des photos depuis le module pour les inclure dans le rapport.', 'VALIDATION ET SIGNATURES', 'SIGNATURE PRESTATAIRE',

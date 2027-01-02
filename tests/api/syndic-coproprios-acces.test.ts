@@ -122,13 +122,13 @@ const { logger } = await import('@/lib/logger')
 
 const CABINET = '389c1c99-49f3-41d9-8bb3-e19ecbfb3dd4'
 const FICHE = '0b6d2c1e-5f1a-4b7e-9c3d-2a1b3c4d5e6f'
-const SOPHIE = 'sophie.martin@example.fr'
+const SOPHIE = 'sophie.martin@example.com'
 const MOT_DE_PASSE = 'Mimosa2027'
 
 const ficheDuLot = (): Ligne => ({
   id: FICHE, cabinet_id: CABINET, immeuble: 'Résidence Le Prado',
-  nom_proprietaire: 'Martin', prenom_proprietaire: 'Sophie', email_proprietaire: 'Sophie.Martin@Example.fr',
-  nom_locataire: 'Dubois', prenom_locataire: 'Claire', email_locataire: 'claire.dubois@example.fr',
+  nom_proprietaire: 'Martin', prenom_proprietaire: 'Sophie', email_proprietaire: 'Sophie.Martin@Example.com',
+  nom_locataire: 'Dubois', prenom_locataire: 'Claire', email_locataire: 'claire.dubois@example.com',
   acces_portail: false, acces_portail_locataire: false,
   invitation_portail_expire_le: null, invitation_portail_locataire_expire_le: null,
 })
@@ -170,7 +170,7 @@ beforeEach(() => {
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'cle-de-test')
   vi.stubEnv('NEXT_PUBLIC_APP_URL', '')
   Object.assign(h.etat, {
-    user: { id: CABINET, email: 'syndic@exemple.fr', app_metadata: { role: 'syndic' } },
+    user: { id: CABINET, email: 'syndic@example.com', app_metadata: { role: 'syndic' } },
     fiches: [ficheDuLot()], comptes: [], erreurs: {}, emails: [], emailPart: true,
     cabinets: [{ id: 'c-1', user_id: 'autre-cabinet', nom: 'Cabinet Voisin' }, { id: 'c-2', user_id: CABINET, nom: 'Cabinet Durand' }],
   })
@@ -203,7 +203,7 @@ describe('le syndic invite', () => {
 
   it('cabinet sans fiche, ou illisible (journalisé) : le nom de son compte ; sans aucun nom : « Votre syndic »', async () => {
     h.etat.erreurs['cabinet.select'] = { message: 'timeout' }
-    h.etat.comptes = [{ ...ancienCompte(), id: CABINET, email: 'syndic@exemple.fr', user_metadata: { company_name: 'Syndic Test' } }]
+    h.etat.comptes = [{ ...ancienCompte(), id: CABINET, email: 'syndic@example.com', user_metadata: { company_name: 'Syndic Test' } }]
     await envoyerInvitation()
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('nom du cabinet illisible'), { message: 'timeout' })
     h.etat.erreurs = {}
@@ -234,7 +234,7 @@ describe('le syndic invite', () => {
   it('sans e-mail, e-mail mal écrit, accès déjà ouvert, compte d’un autre espace, comptes illisibles : refus, aucun e-mail', async () => {
     fiche().email_proprietaire = '  '
     expect(await envoyerInvitation()).toEqual({ statut: 400, corps: { error: 'email_manquant' } })
-    for (const adresse of ['sophie.martin', 'sophie.martin@example', 'sophie martin@example.fr']) {
+    for (const adresse of ['sophie.martin', 'sophie.martin@example', 'sophie martin@example.com']) {
       fiche().email_proprietaire = adresse
       expect(await envoyerInvitation(), adresse).toEqual({ statut: 400, corps: { error: 'email_invalide' } })
     }
@@ -279,7 +279,7 @@ describe('le résident ouvre son espace', () => {
     await envoyerInvitation()
     expect(await ouvrirLien()).toEqual({
       statut: 200,
-      corps: { email: 'so***@example.fr', nom: 'Sophie Martin', cabinet: 'Cabinet Durand', immeuble: 'Résidence Le Prado', compteExistant: false },
+      corps: { email: 'so***@example.com', nom: 'Sophie Martin', cabinet: 'Cabinet Durand', immeuble: 'Résidence Le Prado', compteExistant: false },
     })
     expect(fiche().acces_portail).toBe(false)
 
@@ -296,11 +296,11 @@ describe('le résident ouvre son espace', () => {
 
   it('locataire : rôle locataire et son propre accès, jamais celui du propriétaire', async () => {
     await envoyerInvitation({ occupant: 'locataire', langue: 'fr' })
-    expect(h.etat.emails[0].to).toBe('claire.dubois@example.fr')
+    expect(h.etat.emails[0].to).toBe('claire.dubois@example.com')
     expect((await choisirMotDePasse()).statut).toBe(200)
-    expect(h.etat.comptes[0]).toMatchObject({ email: 'claire.dubois@example.fr', app_metadata: { role: 'locataire' } })
+    expect(h.etat.comptes[0]).toMatchObject({ email: 'claire.dubois@example.com', app_metadata: { role: 'locataire' } })
     expect(fiche()).toMatchObject({ acces_portail: false, acces_portail_locataire: true })
-    expect(await lotDe('claire.dubois@example.fr')).toBe(FICHE)
+    expect(await lotDe('claire.dubois@example.com')).toBe(FICHE)
   })
 
   it('compte existant : son mot de passe est exigé et gardé, le rôle s’ajoute au reste', async () => {
@@ -437,7 +437,7 @@ describe('un lien ne vaut que pour ce qu’il désigne', () => {
 
   it('e-mail du lot changé depuis l’envoi : l’ancien destinataire n’entre plus', async () => {
     await envoyerInvitation()
-    fiche().email_proprietaire = 'nouveau@example.fr'
+    fiche().email_proprietaire = 'nouveau@example.com'
     expect(await ouvrirLien()).toEqual(INVALIDE)
     expect(await choisirMotDePasse()).toEqual(INVALIDE)
   })

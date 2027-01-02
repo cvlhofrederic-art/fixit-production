@@ -382,7 +382,7 @@ describe('photos', () => {
     expect(verifierPhoto(JPEG.replace('image/jpeg', 'image/heic'))).toEqual(refus)
     expect(verifierPhoto(JPEG.replace('image/jpeg', 'image/svg+xml'))).toEqual(refus)
     expect(verifierPhoto(JPEG.replace('image/jpeg', 'application/pdf'))).toEqual(refus)
-    expect(verifierPhoto('https://exemple.pt/foto.jpg')).toEqual(refus)
+    expect(verifierPhoto('https://example.com/foto.jpg')).toEqual(refus)
     expect(verifierPhoto('data:image/jpeg;base64,')).toEqual(refus)
     expect(verifierPhoto(`${JPEG}<script>`)).toEqual(refus)
     expect(verifierPhoto('data:image/jpeg,texte-sans-base64-du-tout')).toEqual(refus)

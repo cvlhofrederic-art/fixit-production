@@ -143,7 +143,7 @@ const joursDepuis = (dateStr: string) => {
 function generateDemoData() {
   const copros: CoproConnexion[] = [
     {
-      id: 'cp1', nom: 'Martin Dupont', email: 'martin.dupont@email.fr', lot: 'Lot 12 - T3', derniereConnexion: '2026-03-12T14:30:00',
+      id: 'cp1', nom: 'Martin Dupont', email: 'martin.dupont@example.com', lot: 'Lot 12 - T3', derniereConnexion: '2026-03-12T14:30:00',
       solde: 0, chargesDeductibles: 4280,
       appelsFonds: [
         { id: 'af1', trimestre: 'T1 2026', montant: 1250, paye: true, dateLimite: '2026-01-15', dateReglement: '2026-01-12' },
@@ -157,7 +157,7 @@ function generateDemoData() {
       ],
     },
     {
-      id: 'cp2', nom: 'Sophie Laurent', email: 'sophie.laurent@email.fr', lot: 'Lot 5 - T2', derniereConnexion: '2026-03-10T09:15:00',
+      id: 'cp2', nom: 'Sophie Laurent', email: 'sophie.laurent@example.com', lot: 'Lot 5 - T2', derniereConnexion: '2026-03-10T09:15:00',
       solde: -1250, chargesDeductibles: 3120,
       appelsFonds: [
         { id: 'af3', trimestre: 'T1 2026', montant: 980, paye: false, dateLimite: '2026-01-15' },
@@ -169,7 +169,7 @@ function generateDemoData() {
       ],
     },
     {
-      id: 'cp3', nom: 'Jean-Pierre Bernard', email: 'jpbernard@email.fr', lot: 'Lot 1 - Local commercial', derniereConnexion: '2026-02-28T16:45:00',
+      id: 'cp3', nom: 'Jean-Pierre Bernard', email: 'jpbernard@example.com', lot: 'Lot 1 - Local commercial', derniereConnexion: '2026-02-28T16:45:00',
       solde: 0, chargesDeductibles: 6850,
       appelsFonds: [
         { id: 'af5', trimestre: 'T1 2026', montant: 2100, paye: true, dateLimite: '2026-01-15', dateReglement: '2026-01-14' },
@@ -181,7 +181,7 @@ function generateDemoData() {
       ],
     },
     {
-      id: 'cp4', nom: 'Marie Lefevre', email: 'marie.lefevre@email.fr', lot: 'Lot 8 - T4', derniereConnexion: '2026-03-11T11:20:00',
+      id: 'cp4', nom: 'Marie Lefevre', email: 'marie.lefevre@example.com', lot: 'Lot 8 - T4', derniereConnexion: '2026-03-11T11:20:00',
       solde: 0, chargesDeductibles: 5200,
       appelsFonds: [
         { id: 'af7', trimestre: 'T1 2026', montant: 1580, paye: true, dateLimite: '2026-01-15', dateReglement: '2026-01-10' },
@@ -192,7 +192,7 @@ function generateDemoData() {
       ],
     },
     {
-      id: 'cp5', nom: 'Ahmed Benali', email: 'ahmed.benali@email.fr', lot: 'Lot 15 - T2', derniereConnexion: '2026-01-20T08:00:00',
+      id: 'cp5', nom: 'Ahmed Benali', email: 'ahmed.benali@example.com', lot: 'Lot 15 - T2', derniereConnexion: '2026-01-20T08:00:00',
       solde: -980, chargesDeductibles: 2900,
       appelsFonds: [
         { id: 'af9', trimestre: 'T1 2026', montant: 850, paye: false, dateLimite: '2026-01-15' },
@@ -203,7 +203,7 @@ function generateDemoData() {
       ],
     },
     {
-      id: 'cp6', nom: 'Christine Moreau', email: 'christine.moreau@email.fr', lot: 'Lot 3 - T3', derniereConnexion: '2026-03-13T07:30:00',
+      id: 'cp6', nom: 'Christine Moreau', email: 'christine.moreau@example.com', lot: 'Lot 3 - T3', derniereConnexion: '2026-03-13T07:30:00',
       solde: 0, chargesDeductibles: 4100,
       appelsFonds: [
         { id: 'af11', trimestre: 'T1 2026', montant: 1180, paye: true, dateLimite: '2026-01-15', dateReglement: '2026-01-08' },

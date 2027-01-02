@@ -16,7 +16,7 @@ const VISIBLES_DEVIS: ReadonlySet<ChampRecherche> = new Set<ChampRecherche>(['nu
 
 const DEVIS_DUPONT = {
   id: 'd1', docType: 'devis', docNumber: 'DEV-2026-012', docTitle: 'Rénovation salle de bains',
-  docDate: '2026-10-07', clientName: 'Jean Dupont', clientEmail: 'jean.dupont@example.fr',
+  docDate: '2026-10-07', clientName: 'Jean Dupont', clientEmail: 'jean.dupont@example.com',
   clientPhone: '06 12 34 56 78', clientAddress: '3 impasse des Lilas, 13008 Marseille',
   interventionAddress: '12 rue de la Paix, 42000 Saint-Étienne', interventionBatiment: 'B', interventionEtage: '2',
   lines: [{ id: 1, description: 'Pose carrelage 30x60', lineDetail: 'Faïence murale', qty: 12, priceHT: 40, totalHT: 480 }],

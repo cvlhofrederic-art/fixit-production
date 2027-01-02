@@ -119,7 +119,7 @@ function fiche(surcharge: Ligne = {}): Ligne {
   return {
     id: ID_FICHE_1, cabinet_id: CABINET, immeuble: 'Résidence Le Prado', batiment: 'D', etage: 4, numero_porte: '12',
     nom_proprietaire: 'Xavier', prenom_proprietaire: 'Géraldine', email_proprietaire: 'Geraldine.Xavier@Email.com',
-    tel_proprietaire: null, nom_locataire: 'Durand', prenom_locataire: 'Paul', email_locataire: 'paul.durand@exemple.fr',
+    tel_proprietaire: null, nom_locataire: 'Durand', prenom_locataire: 'Paul', email_locataire: 'paul.durand@example.com',
     tel_locataire: null, est_occupe: true, tantieme: 450, solde: 0, acces_portail: true, acces_portail_locataire: true,
     ...surcharge,
   }
@@ -178,7 +178,7 @@ describe('POST /api/coproprietaire/assemblees/vote — refus', () => {
   })
 
   it('locataire → 403 role_interdit, aucune lecture de la résolution', async () => {
-    h.etat.user = utilisateur('locataire', 'paul.durand@exemple.fr')
+    h.etat.user = utilisateur('locataire', 'paul.durand@example.com')
     const res = await voter({ resolutionId: RES_ID, vote: 'pour' })
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: 'role_interdit' })

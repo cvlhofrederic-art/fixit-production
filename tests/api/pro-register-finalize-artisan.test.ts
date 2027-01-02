@@ -81,7 +81,7 @@ vi.mock('@/lib/supabase-server', () => ({
 function utilisateur(surcharge: Record<string, unknown> = {}) {
   return {
     id: USER_ID,
-    email: 'artisan@exemple.fr',
+    email: 'artisan@example.com',
     created_at: new Date().toISOString(),
     app_metadata: { role: 'artisan' },
     user_metadata: { role: 'artisan', full_name: 'Paul Durand' },

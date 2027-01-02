@@ -32,7 +32,7 @@ const numeros = () => screen.queryAllByRole('row').slice(1).map((ligne) => ligne
 
 /** Champs de la fenêtre, retrouvés par leur exemple (leurs libellés ne leur sont pas rattachés). */
 const CHAMPS = {
-  client: 'Jean Dupont', telephone: '06 00 00 00 00', email: 'client@exemple.fr', adresse: /^12 rue de la Paix/,
+  client: 'Jean Dupont', telephone: '06 00 00 00 00', email: 'client@example.com', adresse: /^12 rue de la Paix/,
   chantier: "Adresse d'intervention...", motif: /^Fuite sous evier/, travail: /^Depose et remplacement/,
   materiau: /^Robinet mitigeur/, observations: /^Constatations sur place/, reference: /^Ou saisir manuellement/,
 }

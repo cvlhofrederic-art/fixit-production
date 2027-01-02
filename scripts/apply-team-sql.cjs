@@ -22,7 +22,7 @@ async function main() {
       // Valeurs d'exemple (dépôt public) : y mettre le cabinet, le compte et l'e-mail du membre à ajouter.
       cabinet_id: '00000000-0000-4000-8000-000000000001',
       user_id: '00000000-0000-4000-8000-000000000002',
-      email: 'membre@exemple.fr',
+      email: 'membre@example.com',
       full_name: 'Membre Exemple',
       role: 'syndic_tech',
       accepted_at: new Date().toISOString(),

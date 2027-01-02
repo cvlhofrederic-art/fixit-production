@@ -52,9 +52,9 @@ function stubFetch(jeton: { status?: number; body: Record<string, unknown> }) {
       return new Response(JSON.stringify(jeton.body), { status: jeton.status ?? 200 })
     }
     if (url.startsWith('https://graph.microsoft.com/v1.0/me')) {
-      return new Response(JSON.stringify({ mail: 'gestion@exemple.fr', userPrincipalName: 'gestion@exemple.fr' }))
+      return new Response(JSON.stringify({ mail: 'gestion@example.com', userPrincipalName: 'gestion@example.com' }))
     }
-    if (url === 'https://www.googleapis.com/oauth2/v2/userinfo') return new Response(JSON.stringify({ email: 'frederic@gmail.com' }))
+    if (url === 'https://www.googleapis.com/oauth2/v2/userinfo') return new Response(JSON.stringify({ email: 'frederic@example.com' }))
     if (url === 'https://vitfix.io/api/email-agent/poll') return new Response(JSON.stringify({ success: true }))
     throw new Error(`fetch inattendu : ${url}`)
   }))
@@ -108,7 +108,7 @@ describe('GET /api/email-agent/callback/microsoft', () => {
   it('nonce valide : échange le code, écrit la ligne provider « microsoft », efface le nonce, redirige', async () => {
     const res = await retourMicrosoft(`code=code-ms&state=${CABINET}:${NONCE}&session_state=abc`)
     expect(res.status).toBe(307)
-    expect(parametresRedirection(res)).toEqual({ email_connected: 'true', email: 'gestion@exemple.fr', email_provider: 'microsoft' })
+    expect(parametresRedirection(res)).toEqual({ email_connected: 'true', email: 'gestion@example.com', email_provider: 'microsoft' })
 
     const echange = appels.find(a => a.url === 'https://login.microsoftonline.com/common/oauth2/v2.0/token')!
     const corps = new URLSearchParams(String(echange.init?.body))
@@ -123,7 +123,7 @@ describe('GET /api/email-agent/callback/microsoft', () => {
       provider: 'microsoft',
       access_token: 'eyJ-acces',
       refresh_token: 'M.R3-refresh',
-      email_compte: 'gestion@exemple.fr',
+      email_compte: 'gestion@example.com',
       scope: 'Mail.Read User.Read',
       oauth_nonce: null,
       oauth_nonce_expires_at: null,
@@ -208,8 +208,8 @@ describe('GET /api/email-agent/callback (Google, inchangé)', () => {
   it('écrit la ligne provider « gmail » et lance la première relève', async () => {
     stubFetch({ body: { access_token: 'ya29', refresh_token: '1//r', expires_in: 3599, scope: 'gmail.readonly' } })
     const res = await retourGoogle(`code=code-g&state=${CABINET}:${NONCE}`)
-    expect(parametresRedirection(res)).toEqual({ email_connected: 'true', email: 'frederic@gmail.com', email_provider: 'gmail' })
-    expect(etat.upserts[0].valeur).toMatchObject({ syndic_id: CABINET, provider: 'gmail', access_token: 'ya29', refresh_token: '1//r', email_compte: 'frederic@gmail.com', oauth_nonce: null })
+    expect(parametresRedirection(res)).toEqual({ email_connected: 'true', email: 'frederic@example.com', email_provider: 'gmail' })
+    expect(etat.upserts[0].valeur).toMatchObject({ syndic_id: CABINET, provider: 'gmail', access_token: 'ya29', refresh_token: '1//r', email_compte: 'frederic@example.com', oauth_nonce: null })
     const echange = appels.find(a => a.url === 'https://oauth2.googleapis.com/token')!
     expect(new URLSearchParams(String(echange.init?.body)).get('redirect_uri')).toBe('https://vitfix.io/api/email-agent/callback')
     expect(mockAfter).toHaveBeenCalledTimes(1)

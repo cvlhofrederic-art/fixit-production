@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({ base: null as unknown as BaseMemoire, loggerWarn: 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), withScope: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ logger: { error: h.loggerError, warn: h.loggerWarn, info: vi.fn(), debug: vi.fn() } }))
 vi.mock('@/lib/auth-helpers', () => ({
-  getAuthUser: vi.fn(async () => ({ id: CAB, email: 'syndic@example.fr', app_metadata: { role: 'syndic' }, user_metadata: { full_name: 'Cabinet VitFix' } })),
+  getAuthUser: vi.fn(async () => ({ id: CAB, email: 'syndic@example.com', app_metadata: { role: 'syndic' }, user_metadata: { full_name: 'Cabinet VitFix' } })),
   isSyndicRole: vi.fn(() => true),
   isSuperAdmin: vi.fn(() => false),
   resolveCabinetId: vi.fn(async () => CAB),
@@ -34,7 +34,7 @@ const { GET } = await import('@/app/api/syndic/signalements/route')
 const lire = () => GET(new NextRequest('https://vitfix.io/api/syndic/signalements', { headers: { Authorization: 'Bearer tok' } }))
 
 const ligne = (id: string, created_at: string, extra: Record<string, unknown> = {}) => ({
-  id, cabinet_id: CAB, immeuble_nom: 'Le Prado', demandeur_nom: 'Marie Coste', demandeur_email: 'marie@example.fr',
+  id, cabinet_id: CAB, immeuble_nom: 'Le Prado', demandeur_nom: 'Marie Coste', demandeur_email: 'marie@example.com',
   type_intervention: 'Plomberie', statut: 'en_attente', created_at, ...extra,
 })
 

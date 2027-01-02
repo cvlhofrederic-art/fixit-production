@@ -68,7 +68,7 @@ describe('construirePromptCopro — français, espace de démonstration', () => 
   })
 
   it('syndic : nom, adresse, téléphone et e-mail du cabinet (c’est l’interlocuteur)', () => {
-    expect(prompt).toContain('=== SYNDIC (écran « Mes informations ») ===\n- Cabinet Dupont — 45 avenue du Prado, 13008 Marseille\n- Téléphone : 04 91 00 00 00 — E-mail : contact@cabinet-dupont.fr')
+    expect(prompt).toContain('=== SYNDIC (écran « Mes informations ») ===\n- Cabinet Dupont — 45 avenue du Prado, 13008 Marseille\n- Téléphone : 04 91 00 00 00 — E-mail : contact@cabinet-dupont.example')
   })
 
   it('charges : solde, appels avec période, montant, réglé, reste, échéance et statut en mots ; factures ; retards', () => {
@@ -181,7 +181,7 @@ describe('construirePromptCopro — espace réel incomplet', () => {
     return {
       ...d,
       source: 'reel',
-      profil: { ...d.profil, id: 'f1', prenom: 'Marc', nom: 'Durand', role: 'locataire', numLot: '7', batiment: '', etage: '2', tantiemes: 0, quotePart: 0, solde: 0, email: 'marc.durand@exemple.fr', telephone: '07 00 00 00 07' },
+      profil: { ...d.profil, id: 'f1', prenom: 'Marc', nom: 'Durand', role: 'locataire', numLot: '7', batiment: '', etage: '2', tantiemes: 0, quotePart: 0, solde: 0, email: 'marc.durand@example.com', telephone: '07 00 00 00 07' },
       autresLots: [],
       immeuble: { ...d.immeuble, id: null, adresse: '', ville: '', codePostal: '', nbLots: 0, anneeConstruction: null, typeImmeuble: '', gestionnaire: '', budgetAnnuel: 0, depensesAnnee: 0, reglement: null },
       syndic: { nom: '', adresse: '', ville: '', codePostal: '', telephone: '', email: '' },
@@ -206,7 +206,7 @@ describe('construirePromptCopro — espace réel incomplet', () => {
     expect(prompt).toContain('=== MES DEMANDES AU SYNDIC (écran « Mes demandes ») ===\n- Aucune')
     expect(prompt).toContain('Aucune assemblée programmée dans ces données.')
     expect(prompt).toContain('=== ANNONCES DU SYNDIC (écran « Annonces ») ===\n- Aucune')
-    expect(prompt).not.toContain('marc.durand@exemple.fr')
+    expect(prompt).not.toContain('marc.durand@example.com')
     expect(prompt).not.toContain('07 00 00 00 07')
     expect(prompt).not.toMatch(/undefined|NaN|\[object Object\]|null/)
   })

@@ -30,7 +30,7 @@ vi.mock('@/lib/rate-limit', () => ({
 }))
 vi.mock('@/lib/auth-helpers', async (orig) => ({
   ...(await orig<object>()),
-  getAuthUser: vi.fn(async () => ({ id: PRESTATAIRE, email: 'contact@plomberie-des-quais.exemple', app_metadata: { role: 'artisan' }, user_metadata: {} })),
+  getAuthUser: vi.fn(async () => ({ id: PRESTATAIRE, email: 'contact@plomberie-des-quais.example', app_metadata: { role: 'artisan' }, user_metadata: {} })),
   getUserRole: vi.fn(() => 'artisan'),
 }))
 vi.mock('@/lib/supabase-server', () => ({

@@ -29,7 +29,7 @@ const h = vi.hoisted(() => {
     return requete
   }
   const secretsParDefaut = async (cle: string) => (cle === 'GROQ_API_KEY' ? 'valeur-factice-test' : '')
-  const utilisateur = { id: 'u-test', email: 'gestion@exemple.fr', user_metadata: { role: 'syndic', full_name: 'Gestion Test' } }
+  const utilisateur = { id: 'u-test', email: 'gestion@example.com', user_metadata: { role: 'syndic', full_name: 'Gestion Test' } }
   return {
     utilisateur,
     chaine,

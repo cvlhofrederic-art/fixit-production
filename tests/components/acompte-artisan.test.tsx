@@ -49,7 +49,7 @@ import { computeDocumentTotalHT } from '@/lib/devis-totals'
 import { fetchNextDocNumber } from '@/lib/doc-number'
 
 const ARTISAN = {
-  id: 'art-1', user_id: 'u-1', company_name: 'PLOMBERIE DURAND', email: 'd@test.fr', phone: '', bio: '',
+  id: 'art-1', user_id: 'u-1', company_name: 'PLOMBERIE DURAND', email: 'd@example.com', phone: '', bio: '',
 } as Parameters<typeof FacturesSection>[0]['artisan']
 
 // Facture artisan en franchise 293 B (tvaEnabled=false, tvaRate 0).

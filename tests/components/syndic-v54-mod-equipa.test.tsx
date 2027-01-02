@@ -9,7 +9,7 @@ import type { TeamMember } from '@/components/syndic-dashboard/types'
 afterEach(cleanup)
 
 const member = (over: Partial<TeamMember>): TeamMember => ({
-  id: 't1', email: 'real@gab.pt', full_name: 'Real Membro', role: 'syndic_tech',
+  id: 't1', email: 'real@gab.example', full_name: 'Real Membro', role: 'syndic_tech',
   invite_token: null, invite_sent_at: null, accepted_at: null, is_active: true,
   created_at: '', custom_modules: null,
   ...over,
@@ -39,7 +39,7 @@ describe('ModEquipa (Phase 2)', () => {
       </SyndicDataContext.Provider>,
     )
     expect(screen.getByText('Real Membro')).toBeInTheDocument()
-    expect(screen.getByText('real@gab.pt')).toBeInTheDocument()
+    expect(screen.getByText('real@gab.example')).toBeInTheDocument()
     expect(screen.queryByText('Helena Carvalho')).toBeNull()
     cleanup()
   })
@@ -103,11 +103,11 @@ describe('ModEquipa (Phase 2)', () => {
     render(<SyndicDataContext.Provider value={inviteData}><ModEquipa /></SyndicDataContext.Provider>)
     fireEvent.click(screen.getByRole('button', { name: /Convidar um membro/ }))
     fireEvent.change(screen.getByPlaceholderText('Nome do membro'), { target: { value: 'Nova Secretária' } })
-    fireEvent.change(screen.getByPlaceholderText('nome@gabinete.pt'), { target: { value: 'nova@gab.pt' } })
+    fireEvent.change(screen.getByPlaceholderText('nome@gabinete.example'), { target: { value: 'nova@gab.example' } })
     fireEvent.click(screen.getByRole('button', { name: 'Enviar convite' }))
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/syndic/team', expect.objectContaining({ method: 'POST' })))
     const body = JSON.parse((fetchSpy.mock.calls.find(c => c[0] !== '/api/user-storage' && (c[1] as RequestInit)?.body)![1] as RequestInit).body as string)
-    expect(body).toMatchObject({ full_name: 'Nova Secretária', email: 'nova@gab.pt', memberRole: 'syndic_tech' })
+    expect(body).toMatchObject({ full_name: 'Nova Secretária', email: 'nova@gab.example', memberRole: 'syndic_tech' })
     await waitFor(() => expect(refresh).toHaveBeenCalled())
     vi.restoreAllMocks()
     cleanup()

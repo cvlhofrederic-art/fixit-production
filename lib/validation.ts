@@ -23,7 +23,7 @@ import { estMarqueReservee } from './syndic/ordres-module-judiciaire'
 // Zod .email() accepte des formats comme test@localhost → on ajoute un .refine()
 export const strictEmail = z.string().email().refine(
   (val) => /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(val),
-  { message: 'Email invalide : un domaine avec TLD est requis (ex: nom@domaine.fr)' }
+  { message: 'Email invalide : un domaine avec TLD est requis (ex: nom@example.com)' }
 )
 
 // ── Booking schemas ──────────────────────────────────────────────────────────

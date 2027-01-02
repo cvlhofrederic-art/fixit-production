@@ -34,7 +34,7 @@ vi.mock('@/components/dashboard/btp/ChantierSelect', () => ({
 import { SousTraitanceDC4Section } from '@/components/dashboard/btp/SousTraitanceDC4Section'
 
 const contrat = (id: string, plus: Record<string, unknown> = {}) => ({
-  id, entreprise: 'Plomberie  Exemple', siret: '00000000000000', responsable: 'Responsable Exemple', email: 'contact@exemple.fr', telephone: '0100000000',
+  id, entreprise: 'Plomberie  Exemple', siret: '00000000000000', responsable: 'Responsable Exemple', email: 'contact@example.com', telephone: '0100000000',
   adresse: '1 rue Exemple', chantier: 'Villa Exemple', lot: 'Plomberie', montantMarche: 12500.5, tauxTVA: 10, statut: 'agréé', dateAgrement: '2030-02-03',
   dc4Genere: false, ...plus,
 })
@@ -88,13 +88,13 @@ describe('les sous-traitants', () => {
     ouvrir()
     await appuyer('+ Nouveau DC4')
     for (const [libelle, valeur] of [
-      ['Entreprise', 'Exemple SARL'], ['SIRET / NIF', '123'], ['Responsable', 'R'], ['Email', 'a@exemple.fr'], ['Téléphone', '01'], ['Adresse', 'ici'], ['Lot', 'Peinture'],
+      ['Entreprise', 'Exemple SARL'], ['SIRET / NIF', '123'], ['Responsable', 'R'], ['Email', 'a@example.com'], ['Téléphone', '01'], ['Adresse', 'ici'], ['Lot', 'Peinture'],
       ['Montant HT (€)', '1500.5'], ['TVA', '5.5'],
     ]) ecrire(libelle, valeur)
     fireEvent.click(screen.getByTestId('chantier'))
     await appuyer('Ajouter')
     expect(etat.add.mock.calls).toEqual([['dc4', {
-      chantier_id: 'obra-1', entreprise: 'Exemple SARL', siret: '123', responsable: 'R', email: 'a@exemple.fr', telephone: '01', adresse: 'ici', chantier: 'Villa Exemple',
+      chantier_id: 'obra-1', entreprise: 'Exemple SARL', siret: '123', responsable: 'R', email: 'a@example.com', telephone: '01', adresse: 'ici', chantier: 'Villa Exemple',
       lot: 'Peinture', montantMarche: 1500.5, tauxTVA: 5.5, statut: 'en_attente', dc4Genere: false,
     }]])
     expect(screen.queryByText('Entreprise', { selector: 'label' })).toBeNull()
@@ -135,7 +135,7 @@ describe('la fiche exportée', () => {
       trait, '         DC4 — ACTE SPÉCIAL DE SOUS-TRAITANCE', '        (Art. 114 du Code de la commande publique)', trait,
       '', `Date : ${jour}`, '', '── IDENTIFICATION DU MARCHÉ ──', 'Chantier : Villa Exemple', 'Lot concerné : Plomberie',
       '', '── SOUS-TRAITANT DÉSIGNÉ ──', 'Entreprise : Plomberie  Exemple', 'SIRET : 00000000000000', 'Représentant : Responsable Exemple', 'Adresse : 1 rue Exemple',
-      'Contact : contact@exemple.fr | 0100000000', '', '── CONDITIONS FINANCIÈRES ──', `Montant HT : ${montant} €`, 'TVA (10%) : 1 250,05 €'.replace('1 250', locale === 'pt' ? '1250' : '1 250'),
+      'Contact : contact@example.com | 0100000000', '', '── CONDITIONS FINANCIÈRES ──', `Montant HT : ${montant} €`, 'TVA (10%) : 1 250,05 €'.replace('1 250', locale === 'pt' ? '1250' : '1 250'),
       `Montant TTC : 13 750,55 €`, 'Date agrément : —', '', '── PAIEMENT DIRECT ──', 'Le sous-traitant bénéficie du paiement direct.',
       'Caution personnelle et solidaire : ☐ OUI  ☐ NON', '', '── SIGNATURES ──', '', "Le maître d'ouvrage : _________________________", '',
       "L'entreprise principale : _________________________", '', 'Le sous-traitant : _________________________', '', trait,
@@ -155,7 +155,7 @@ describe('la fiche exportée', () => {
     expect(lignes).toEqual([
       trait, '                FICHA DE SUBEMPREITADA', trait, '', 'Data: 10/05/2030', '', '── IDENTIFICAÇÃO DA OBRA ──', 'Obra: Villa Exemple', 'Lote: Plomberie',
       '', '── SUBEMPREITEIRO ──', 'Empresa: Plomberie  Exemple', 'NIF: 00000000000000', 'Representante: Responsable Exemple', 'Morada: 1 rue Exemple',
-      'Contacto: contact@exemple.fr | 0100000000', '', '── CONDIÇÕES FINANCEIRAS ──', 'Montante s/ IVA: 12 500,5 €', 'IVA (10%): 1250,05 €', 'Montante c/ IVA: 13 750,55 €',
+      'Contacto: contact@example.com | 0100000000', '', '── CONDIÇÕES FINANCEIRAS ──', 'Montante s/ IVA: 12 500,5 €', 'IVA (10%): 1250,05 €', 'Montante c/ IVA: 13 750,55 €',
       'Data de aprovação: 2030-02-03', '', '── PAGAMENTO ──', 'Pagamento direto ao subempreiteiro: ☐ SIM  ☐ NÃO', 'Fiança pessoal e solidária: ☐ SIM  ☐ NÃO',
       '', '── ASSINATURAS ──', '', 'O dono de obra: _________________________', '', 'O empreiteiro principal: _________________________', '',
       'O subempreiteiro: _________________________', '', trait,

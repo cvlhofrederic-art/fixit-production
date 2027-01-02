@@ -35,7 +35,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), loading: v
 import FacturesSection from '@/components/dashboard/FacturesSection'
 
 const ARTISAN = {
-  id: 'art-1', user_id: 'u-1', company_name: 'SUD TRAVAUX', email: 's@test.fr', phone: '', bio: '',
+  id: 'art-1', user_id: 'u-1', company_name: 'SUD TRAVAUX', email: 's@example.com', phone: '', bio: '',
 } as Parameters<typeof FacturesSection>[0]['artisan']
 
 // FACT-2026-017 émise le 04/06 ; AC-2026-002 émis le 05/06 (plus récent).

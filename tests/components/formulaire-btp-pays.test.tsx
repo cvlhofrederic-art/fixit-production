@@ -27,7 +27,7 @@ vi.mock('@/lib/pdf/devis-pdf-v3', () => ({
 import DevisFactureFormBTP from '@/components/DevisFactureFormBTP'
 
 // Documents en portugais (fiche en langue « pt ») et en français, quelle que soit la langue de l'écran.
-const SOCIETE_PT = { id: 'btp-pays-pt', company_name: 'CONSTRUCOES EXEMPLO LDA', email: 'geral@exemplo.pt', language: 'pt' } as unknown as ArtisanBasic
+const SOCIETE_PT = { id: 'btp-pays-pt', company_name: 'CONSTRUCOES EXEMPLO LDA', email: 'geral@example.com', language: 'pt' } as unknown as ArtisanBasic
 const SOCIETE_FR = { id: 'btp-pays-fr', company_name: 'BATIR EXEMPLE SAS', email: 'contact@batir.test', language: 'fr' } as unknown as ArtisanBasic
 
 const monter = (artisan: ArtisanBasic, initialData: unknown) => render(

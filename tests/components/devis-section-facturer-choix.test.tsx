@@ -64,7 +64,7 @@ import { fetchNextDocNumber } from '@/lib/doc-number'
 import { chargerRibProfil } from '@/lib/rib-profil'
 
 const ARTISAN = {
-  id: 'art-1', user_id: 'u-1', company_name: 'SUD TRAVAUX', email: 's@test.fr', phone: '', bio: '',
+  id: 'art-1', user_id: 'u-1', company_name: 'SUD TRAVAUX', email: 's@example.com', phone: '', bio: '',
 } as Parameters<typeof DevisSection>[0]['artisan']
 
 const DEVIS = {

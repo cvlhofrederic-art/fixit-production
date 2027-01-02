@@ -35,7 +35,7 @@ const CHAMPS_LOCATAIRE: (ChampFormModal & { cle: keyof LocataireDemo })[] = [
   { cle: 'nom', name: 'locNom', label: 'Nom du locataire', hint: 'Vide si le lot n’est pas loué.' },
   { cle: 'prenom', name: 'locPrenom', label: 'Prénom du locataire' },
   { cle: 'tel', name: 'locTel', label: 'Téléphone du locataire', type: 'tel', placeholder: 'ex. 06 12 34 56 78' },
-  { cle: 'mail', name: 'locMail', label: 'Courriel du locataire', type: 'email', placeholder: 'nom@email.fr' },
+  { cle: 'mail', name: 'locMail', label: 'Courriel du locataire', type: 'email', placeholder: 'nom@example.com' },
 ]
 
 /** Champs modifiables de la fiche lot (situation, caractéristiques, assurance PNO). */
@@ -305,7 +305,7 @@ function LotsCoproprietairesDemo() {
           {
             label: 'Courriel',
             type: 'email',
-            placeholder: 'nom@email.fr',
+            placeholder: 'nom@example.com',
           },
           ...CHAMPS_LOCATAIRE.map(({ cle: _cle, ...champ }) => champ),
         ]}

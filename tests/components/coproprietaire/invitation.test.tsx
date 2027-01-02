@@ -19,7 +19,7 @@ vi.mock('@/lib/i18n/context', () => ({ useLocale: () => h.langue }))
 const { default: InvitationResident } = await import('@/app/(commun)/coproprietaire/invite/page')
 
 const SESSION = { access_token: 'jeton-acces', refresh_token: 'jeton-renouvellement', expires_in: 3600 }
-const INVITATION = { email: 'so***@example.fr', nom: 'Sophie Martin', cabinet: 'Cabinet Durand', immeuble: 'Résidence Le Prado', compteExistant: false }
+const INVITATION = { email: 'so***@example.com', nom: 'Sophie Martin', cabinet: 'Cabinet Durand', immeuble: 'Résidence Le Prado', compteExistant: false }
 
 type Reponse = { statut: number; corps: Record<string, unknown> } | 'coupure'
 

@@ -50,7 +50,7 @@ vi.mock('@/lib/ai/sanitize-context', async (original) => {
 vi.mock('@/lib/supabase-server', () => ({ supabaseAdmin: { from: (t: string) => clientMemoire(h.base).from(t) } }))
 
 // isSuperAdmin lit la liste ADMIN_EMAIL au chargement de lib/auth-helpers : posée avant l'import de la route.
-vi.stubEnv('ADMIN_EMAIL', 'admin@exemple.fr')
+vi.stubEnv('ADMIN_EMAIL', 'admin@example.com')
 vi.stubEnv('ADMIN_EMAIL_2', '')
 
 const { POST } = await import('@/app/api/administrateur-judiciaire/agent/route')
@@ -66,7 +66,7 @@ const CONTEXTE = {
   dateDuJour: '2026-06-04',
   coproprieteSelectionnee: 'Le Clos des Vignes',
   coproprietes: [{ code: 'CV', nom: 'Le Clos des Vignes', lots: 48 }],
-  coproprietairesDebiteurs: [{ nom: 'Copropriétaire 1', solde: -9200, note: 'joignable au 06 12 34 56 78 ou durand@exemple.fr' }],
+  coproprietairesDebiteurs: [{ nom: 'Copropriétaire 1', solde: -9200, note: 'joignable au 06 12 34 56 78 ou durand@example.com' }],
 }
 
 describe('/api/administrateur-judiciaire/agent', () => {
@@ -85,7 +85,7 @@ describe('/api/administrateur-judiciaire/agent', () => {
   it('refuse un visiteur non connecté ou sans rôle syndic', async () => {
     h.utilisateur = null
     expect((await POST(requete({ agent: 'fixy', message: 'Bonjour' }))).status).toBe(401)
-    h.utilisateur = { id: 'u-x', email: 'client@exemple.fr', app_metadata: { role: 'client' } }
+    h.utilisateur = { id: 'u-x', email: 'client@example.com', app_metadata: { role: 'client' } }
     expect((await POST(requete({ agent: 'fixy', message: 'Bonjour' }))).status).toBe(401)
     expect(h.claude).not.toHaveBeenCalled()
   })
@@ -135,7 +135,7 @@ describe('/api/administrateur-judiciaire/agent', () => {
     expect(systeme.content).toContain('Léa — Comptable')
     expect(systeme.content).toContain('Le Clos des Vignes')
     expect(systeme.content).toContain('2026-06-04')
-    expect(systeme.content).not.toContain('durand@exemple.fr')
+    expect(systeme.content).not.toContain('durand@example.com')
     expect(systeme.content).not.toContain('06 12 34 56 78')
     expect(opts.messages.slice(1).map(m => m.role)).toEqual(['user', 'assistant', 'user'])
     expect(opts.messages[3].content).toBe('Qui sont les débiteurs ?')
@@ -162,11 +162,11 @@ describe('/api/administrateur-judiciaire/agent', () => {
       return { choices: [{ message: { content: `Écrire à ${jeton}` } }], model: 'claude-sonnet-5-5' }
     })
     const res = await POST(requete({ agent: 'fixy', message: 'Comment joindre M. Durand ?', contexte: CONTEXTE }))
-    expect((await res.json()).text).toBe('Écrire à durand@exemple.fr')
+    expect((await res.json()).text).toBe('Écrire à durand@example.com')
   })
 
   it('trace Langfuse sans contenu : ni la question, ni l’historique, ni le contexte, seulement des métadonnées', async () => {
-    const message = 'Le RIB de M. Durand : FR76 3000 6000 0112 3456 7890 189, il doit 9 200 €. Écrire à durand@exemple.fr'
+    const message = 'Le RIB de M. Durand : FR76 3000 6000 0112 3456 7890 189, il doit 9 200 €. Écrire à durand@example.com'
     const historique = [{ role: 'user', content: 'Bonjour, M. Durand a appelé' }, { role: 'assistant', content: 'Bonjour !' }]
     const res = await POST(requete({ agent: 'lea', message, historique, contexte: CONTEXTE }))
 
@@ -175,7 +175,7 @@ describe('/api/administrateur-judiciaire/agent', () => {
     const question = h.claude.mock.calls[0][0].messages[3].content
     expect(question).toContain('M. Durand')
     expect(question).toMatch(/<iban:[0-9a-f]{8}>/)
-    expect(question).not.toContain('durand@exemple.fr')
+    expect(question).not.toContain('durand@example.com')
 
     expect(h.traceAgent).toHaveBeenCalledTimes(1)
     const [params] = h.traceAgent.mock.calls[0]
@@ -300,7 +300,7 @@ describe('/api/administrateur-judiciaire/agent', () => {
       // Sans session : 401, avant le niveau d'IA.
       expect((await POST(requete(invalide))).status).toBe(401)
       // Cabinet hors de la liste du module mais présent dans la liste d'IA : acces_refuse, la liste d'IA n'ouvre rien.
-      h.utilisateur = { id: AUTRE_CAB, email: 'titulaire@exemple.fr', app_metadata: { role: 'syndic' } }
+      h.utilisateur = { id: AUTRE_CAB, email: 'titulaire@example.com', app_metadata: { role: 'syndic' } }
       h.getSecret.mockImplementation(secretsAvecIA({ texte: AUTRE_CAB, pieces: AUTRE_CAB }))
       const refuse = await POST(requete(invalide))
       expect(refuse.status).toBe(403)

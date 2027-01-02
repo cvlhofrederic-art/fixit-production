@@ -863,7 +863,7 @@ export default function AssinaturaCMDSection({ user, userRole }: Props) {
                 <label style={S.label}>Email para Notificações</label>
                 <input
                   type="email"
-                  placeholder="Ex: gestor@condominio.pt"
+                  placeholder="Ex: gestor@condominio.example"
                   value={config.emailNotificacao}
                   onChange={e => setConfig(prev => ({ ...prev, emailNotificacao: e.target.value }))}
                   style={S.input}

@@ -25,8 +25,8 @@ export default function DemandeAccesSyndicPage() {
 
   const messageEchec = (statut: number) => {
     if (statut === 400) return dire(
-      'Votre demande n’est pas partie : vérifiez votre nom et votre adresse e-mail (exemple : nom@domaine.fr).',
-      'O seu pedido não foi enviado: verifique o seu nome e o seu endereço de e-mail (exemplo: nome@dominio.pt).',
+      'Votre demande n’est pas partie : vérifiez votre nom et votre adresse e-mail (exemple : nom@example.com).',
+      'O seu pedido não foi enviado: verifique o seu nome e o seu endereço de e-mail (exemplo: nome@example.com).',
     )
     if (statut === 429) return dire(
       'Votre demande n’est pas partie : trop d’essais à la suite. Attendez une minute, puis renvoyez-la.',

@@ -18,18 +18,18 @@ vi.mock('@/lib/pdf/pdfa3-wrap', async () => (await import('../helpers/mocks-form
 import DevisFactureForm from '@/components/DevisFactureForm'
 
 const ARTISAN = {
-  id: 'art-coordonnees', company_name: 'Plomberie Exemple EI', email: 'contact@plomberie-exemple.fr', phone: '01 00 00 00 05',
+  id: 'art-coordonnees', company_name: 'Plomberie Exemple EI', email: 'contact@plomberie-exemple.example', phone: '01 00 00 00 05',
 } as unknown as ArtisanBasic
 
 // Réponse de /api/artisan-company : coordonnées actuelles du profil, et un nom qui prouve que la réponse a été lue.
-const PROFIL = { name: 'Plomberie Exemple Renommée', email: 'nouveau@exemple.fr', phone: '01 00 00 00 04' }
+const PROFIL = { name: 'Plomberie Exemple Renommée', email: 'nouveau@example.com', phone: '01 00 00 00 04' }
 
 const LIGNE = { id: 1, description: 'Remplacement chauffe-eau', qty: 1, unit: 'u', priceHT: 1000, tvaRate: 10, totalHT: 1000 }
 // Devis déjà émis, avec les coordonnées qu'il portait à son émission.
 const EMIS = {
   id: '6f1c2a34-0000-4000-8000-00000000d001', docType: 'devis', docNumber: 'DEV-2026-042', status: 'envoye',
   docTitle: 'Chauffe-eau', clientName: 'M. Client', tvaEnabled: true, lines: [LIGNE], materialLines: [], fraisAnnexes: [],
-  acomptesEnabled: false, acomptes: [], companyEmail: 'ancien@exemple.fr', companyPhone: '01 00 00 00 03',
+  acomptesEnabled: false, acomptes: [], companyEmail: 'ancien@example.com', companyPhone: '01 00 00 00 03',
   savedAt: '2026-10-02T10:00:00.000Z',
 }
 const { docNumber: _numero, status: _statut, savedAt: _date, ...EMIS_SANS_NUMERO } = EMIS
@@ -62,7 +62,7 @@ describe('formulaire artisan — coordonnées de l’émetteur d’un document r
     monter(EMIS)
     await reponseAppliquee()
 
-    expect(screen.getByDisplayValue('ancien@exemple.fr')).toBeTruthy()
+    expect(screen.getByDisplayValue('ancien@example.com')).toBeTruthy()
     expect(screen.getByDisplayValue('01 00 00 00 03')).toBeTruthy()
     expect(screen.queryByDisplayValue(PROFIL.email)).toBeNull()
     expect(screen.queryByDisplayValue(PROFIL.phone)).toBeNull()

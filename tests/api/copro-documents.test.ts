@@ -120,7 +120,7 @@ function fiche(surcharge: Ligne = {}): Ligne {
   return {
     id: ID_FICHE_1, cabinet_id: CABINET, immeuble: 'Résidence Le Prado', batiment: 'D', etage: 4, numero_porte: '12',
     nom_proprietaire: 'Xavier', prenom_proprietaire: 'Géraldine', email_proprietaire: 'Geraldine.Xavier@Email.com',
-    tel_proprietaire: null, nom_locataire: 'Durand', prenom_locataire: 'Paul', email_locataire: 'paul.durand@exemple.fr',
+    tel_proprietaire: null, nom_locataire: 'Durand', prenom_locataire: 'Paul', email_locataire: 'paul.durand@example.com',
     tel_locataire: null, est_occupe: true, tantieme: 450, solde: 0, acces_portail: true, acces_portail_locataire: true,
     ...surcharge,
   }
@@ -180,12 +180,12 @@ describe('GET /api/coproprietaire/documents/[id] — refus', () => {
   })
 
   it('rôle artisan → 403', async () => {
-    h.etat.user = utilisateur('artisan', 'artisan@exemple.fr')
+    h.etat.user = utilisateur('artisan', 'artisan@example.com')
     expect((await ouvrirDocument(DOC_ID)).status).toBe(403)
   })
 
   it('locataire → 403 role_interdit, aucun document lu, aucune URL signée', async () => {
-    h.etat.user = utilisateur('locataire', 'paul.durand@exemple.fr')
+    h.etat.user = utilisateur('locataire', 'paul.durand@example.com')
     const res = await ouvrirDocument(DOC_ID)
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: 'role_interdit' })
@@ -323,7 +323,7 @@ describe('GET /api/coproprietaire/factures/[id]/pdf', () => {
   it('sans utilisateur → 401 ; locataire → 403 ; id mal formé → 400', async () => {
     h.etat.user = null
     expect((await ouvrirFacture(FACTURE_ID)).status).toBe(401)
-    h.etat.user = utilisateur('locataire', 'paul.durand@exemple.fr')
+    h.etat.user = utilisateur('locataire', 'paul.durand@example.com')
     expect((await ouvrirFacture(FACTURE_ID)).status).toBe(403)
     h.etat.user = utilisateur('coproprio')
     expect((await ouvrirFacture('123')).status).toBe(400)

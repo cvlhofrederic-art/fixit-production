@@ -654,15 +654,15 @@ describe('dossier', () => {
   }
 
   it.each([
-    ['fr', ` (expiré le 01/01/2026) : ${url('b.pdf').replace('velho', 'fresco')}\n\nCes liens s'ouvrent pendant 7 jours.\n\nCordialement`, 'E-mail préparé pour cliente@exemple.pt avec 2 documents : envoyez-le depuis votre messagerie'],
-    ['pt', ` (expirou a 01/01/2026): ${url('b.pdf').replace('velho', 'fresco')}\n\nEstes links abrem durante 7 dias.\n\nCom os melhores cumprimentos`, 'E-mail preparado para cliente@exemple.pt com 2 documentos: envie-o a partir do seu programa de e-mail'],
+    ['fr', ` (expiré le 01/01/2026) : ${url('b.pdf').replace('velho', 'fresco')}\n\nCes liens s'ouvrent pendant 7 jours.\n\nCordialement`, 'E-mail préparé pour cliente@example.com avec 2 documents : envoyez-le depuis votre messagerie'],
+    ['pt', ` (expirou a 01/01/2026): ${url('b.pdf').replace('velho', 'fresco')}\n\nEstes links abrem durante 7 dias.\n\nCom os melhores cumprimentos`, 'E-mail preparado para cliente@example.com com 2 documentos: envie-o a partir do seu programa de e-mail'],
   ] as const)('en %s : tous les documents déposés, liens frais, les expirés dits', async (langue, extrait, message) => {
     ranger({ kbis: depose('a.pdf'), rc_pro: depose('b.pdf', { expiryDate: '2026-01-01' }) })
     ouvrir(langue)
-    await preparer(langue, 'cliente@exemple.pt')
+    await preparer(langue, 'cliente@example.com')
     expect(adresses).toHaveLength(1)
     const texte = decodeURIComponent(adresses[0])
-    expect(texte).toMatch(/^mailto:cliente@exemple\.pt\?subject=/)
+    expect(texte).toMatch(/^mailto:cliente@example\.com\?subject=/)
     expect(texte).toContain(extrait)
     expect(texte).toContain(url('a.pdf').replace('velho', 'fresco'))
     expect(texte).not.toContain('velho')
@@ -684,7 +684,7 @@ describe('dossier', () => {
     liens.mockImplementation(() => Response.json({}, { status: 500 }))
     ranger({ kbis: depose('a.pdf') })
     ouvrir()
-    await preparer('fr', 'cliente@exemple.pt')
+    await preparer('fr', 'cliente@example.com')
     expect(adresses).toEqual([])
     expect(etat.erreur).toHaveBeenCalledWith("Les liens des documents n'ont pas pu être préparés. Réessayez.")
   })
@@ -697,7 +697,7 @@ describe('dossier', () => {
     liens.mockImplementation((valeurs) => Response.json({ liens: rendus(valeurs) }))
     ranger({ kbis: depose('a.pdf'), rc_pro: depose('b.pdf') })
     ouvrir('pt')
-    await preparer('pt', 'cliente@exemple.pt')
+    await preparer('pt', 'cliente@example.com')
     expect(adresses).toEqual([])
     expect(etat.erreur).toHaveBeenCalledWith(message)
   })

@@ -38,7 +38,7 @@ import { computeDocumentTotalHT } from '@/lib/devis-totals'
 
 const ARTISAN = {
   id: 'art-sudtravaux', user_id: 'user-sudtravaux', company_name: 'SUD TRAVAUX',
-  email: 'sudtravaux@test.fr', phone: '', bio: '',
+  email: 'sudtravaux@example.com', phone: '', bio: '',
 } as Parameters<typeof FacturesSection>[0]['artisan']
 
 // Facture standard émise : lines 5 250 € + customTables 40 437 € = 45 687 €.

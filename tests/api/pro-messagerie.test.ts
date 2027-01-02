@@ -74,7 +74,7 @@ const MISSION_SYNDIC = '77777777-7777-4777-8777-777777777777'
 const SIGNALEMENT = '88888888-8888-4888-8888-888888888888'
 
 const impersonne = (role: string) => {
-  h.etat.user = { id: MOI, email: 'frederic@exemple.fr', app_metadata: { role, _admin_override: true, _original_role: 'super_admin' } }
+  h.etat.user = { id: MOI, email: 'frederic@example.com', app_metadata: { role, _admin_override: true, _original_role: 'super_admin' } }
 }
 
 const requete = (method: 'GET' | 'POST' | 'PATCH', corps?: unknown, url = 'https://vitfix.io/api/pro/messagerie') =>
@@ -355,7 +355,7 @@ describe('PATCH /api/pro/messagerie — ordre de mission', () => {
   it('corps invalide → 400 ; super admin non impersonné → 403 (rôle pro requis)', async () => {
     expect((await PATCH(requete('PATCH', { message_id: 'pas-un-uuid', action: 'accepte' }))).status).toBe(400)
     expect((await PATCH(requete('PATCH', { message_id: MSG, action: 'valider' }))).status).toBe(400)
-    h.etat.user = { id: MOI, email: 'frederic@exemple.fr', app_metadata: { role: 'super_admin' } }
+    h.etat.user = { id: MOI, email: 'frederic@example.com', app_metadata: { role: 'super_admin' } }
     expect((await PATCH(requete('PATCH', { message_id: MSG, action: 'accepte' }))).status).toBe(403)
   })
 })

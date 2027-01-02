@@ -1154,7 +1154,7 @@ export default function PublierMarcheClient({ isPt }: { isPt: boolean }) {
                   <label htmlFor="publisher_email" className="text-[0.72rem] font-bold text-[#5C5C5C] uppercase tracking-[0.08em]">
                     Email <span aria-hidden="true" className="text-[#FFD600]">*</span>
                   </label>
-                  <input type="email" id="publisher_email" required aria-required="true" aria-invalid={!!errors.publisher_email} aria-describedby={errors.publisher_email ? "publisher_email-error" : undefined} className={inputCls('publisher_email')} placeholder={t('nom@exemple.com', 'nome@exemplo.com')} value={form.publisher_email} onChange={e => update('publisher_email', e.target.value)} />
+                  <input type="email" id="publisher_email" required aria-required="true" aria-invalid={!!errors.publisher_email} aria-describedby={errors.publisher_email ? "publisher_email-error" : undefined} className={inputCls('publisher_email')} placeholder={t('nom@example.com', 'nome@example.com')} value={form.publisher_email} onChange={e => update('publisher_email', e.target.value)} />
                   {errors.publisher_email && <p id="publisher_email-error" role="alert" className="text-xs text-red-500">{errors.publisher_email}</p>}
                 </div>
                 <div className="flex flex-col gap-1.5">

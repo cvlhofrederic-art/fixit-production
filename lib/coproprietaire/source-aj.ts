@@ -26,7 +26,7 @@ import type {
 } from '@/lib/coproprietaire/types'
 
 /** Cabinet de démonstration de l'AJ (tel que ses écrans le nomment). */
-export const CABINET_AJ = { nom: 'Cabinet Delaunay', email: 'direction@cabinet-delaunay.fr' } as const
+export const CABINET_AJ = { nom: 'Cabinet Delaunay', email: 'direction@cabinet-delaunay.example' } as const
 
 /** IBAN fictif (clé de contrôle fantaisiste) du compte séparé du syndicat, affiché sur les appels de démonstration. */
 export const IBAN_SYNDICAT_AJ_DEMO = 'FR76 3000 4000 0312 3456 7890 143'

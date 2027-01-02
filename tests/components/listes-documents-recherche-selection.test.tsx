@@ -44,7 +44,7 @@ import FacturesSection from '@/components/dashboard/FacturesSection'
 import { telechargerDocumentsGroupes } from '@/lib/pdf/telechargement-groupe'
 import { toast } from 'sonner'
 
-const ARTISAN = { id: 'art-1', user_id: 'u-1', company_name: 'SUD TRAVAUX', email: 's@test.fr', phone: '', bio: '' }
+const ARTISAN = { id: 'art-1', user_id: 'u-1', company_name: 'SUD TRAVAUX', email: 's@example.com', phone: '', bio: '' }
 const ligne = (description: string, totalHT = 1000) => ({ id: 1, description, qty: 1, priceHT: totalHT, tvaRate: 20, totalHT })
 
 // Trois devis, numéros croissants (la liste les affiche du plus récent au plus ancien : 003, 002, 001).
@@ -369,7 +369,7 @@ describe('Liste Devis V5 — filtre par statut, montant, annulation', () => {
     ['artisan', 'sans numéro', 'envoye', '', 'Client Email'],
   ] as const)('%s : « Email » sur un devis %s → e-mail ouvert, statut « %s »', (r, _cas, attendu, numero, repere) => {
     role.orgRole = r
-    const devis = { ...DEVIS_3, id: 'd8', docNumber: numero, clientName: 'Client Email', clientEmail: 'client@exemple.fr' }
+    const devis = { ...DEVIS_3, id: 'd8', docNumber: numero, clientName: 'Client Email', clientEmail: 'client@example.com' }
     localStorage.setItem('fixit_documents_art-1', JSON.stringify([devis]))
     const props = propsDevis([devis])
     const ouvrir = vi.spyOn(window, 'open').mockReturnValue(null)

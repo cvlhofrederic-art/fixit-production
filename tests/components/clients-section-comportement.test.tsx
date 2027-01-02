@@ -251,7 +251,7 @@ describe('base clients : fenêtre et enregistrement', () => {
     saisir('Jean Dupont', '  ')
     expect(screen.getByRole('button', { name: 'Créer le client' })).toBeDisabled()
     saisir('Jean Dupont', ' Carla Exemple ')
-    saisir('contact@exemple.fr', 'carla@example.com')
+    saisir('contact@example.com', 'carla@example.com')
     saisir('12 rue de la Paix, 75001 Paris', '4 rue du Test')
     choisir('Domicile', 'Maison')
     cliquer('Créer le client')

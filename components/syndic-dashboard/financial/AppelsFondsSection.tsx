@@ -85,16 +85,16 @@ const formatDate = (d: string) => {
 
 function generateDemoData(uid: string) {
   const copros: Coproprietaire[] = [
-    { id: 'c1', nom: 'Dupont', prenom: 'Marie', email: 'marie.dupont@email.fr', lots: [{ id: 'l1', numero: 'A-101', etage: '1er', type: 'appartement' }], tantiemes: 85, tantièmesAscenseur: 90, tantièmesChauffage: 80 },
-    { id: 'c2', nom: 'Martin', prenom: 'Jean', email: 'j.martin@email.fr', lots: [{ id: 'l2', numero: 'A-202', etage: '2e', type: 'appartement' }, { id: 'l3', numero: 'P-03', etage: 'SS', type: 'parking' }], tantiemes: 120, tantièmesAscenseur: 110, tantièmesChauffage: 115 },
-    { id: 'c3', nom: 'Bernard', prenom: 'Sophie', email: 's.bernard@email.fr', lots: [{ id: 'l4', numero: 'B-301', etage: '3e', type: 'appartement' }], tantiemes: 95, tantièmesAscenseur: 100, tantièmesChauffage: 90 },
-    { id: 'c4', nom: 'Petit', prenom: 'Luc', email: 'luc.petit@email.fr', lots: [{ id: 'l5', numero: 'A-102', etage: '1er', type: 'appartement' }], tantiemes: 80, tantièmesAscenseur: 85, tantièmesChauffage: 75 },
-    { id: 'c5', nom: 'Leroy', prenom: 'Claire', email: 'c.leroy@email.fr', lots: [{ id: 'l6', numero: 'B-401', etage: '4e', type: 'appartement' }, { id: 'l7', numero: 'C-01', etage: 'RDC', type: 'cave' }], tantiemes: 110, tantièmesAscenseur: 120, tantièmesChauffage: 105 },
-    { id: 'c6', nom: 'Moreau', prenom: 'Pierre', email: 'p.moreau@email.fr', lots: [{ id: 'l8', numero: 'A-501', etage: '5e', type: 'appartement' }], tantiemes: 100, tantièmesAscenseur: 105, tantièmesChauffage: 95 },
-    { id: 'c7', nom: 'Laurent', prenom: 'Anne', email: 'a.laurent@email.fr', lots: [{ id: 'l9', numero: 'B-201', etage: '2e', type: 'appartement' }], tantiemes: 90, tantièmesAscenseur: 95, tantièmesChauffage: 85 },
-    { id: 'c8', nom: 'Garcia', prenom: 'Carlos', email: 'c.garcia@email.fr', lots: [{ id: 'l10', numero: 'RDC-01', etage: 'RDC', type: 'commerce' }], tantiemes: 150, tantièmesAscenseur: 0, tantièmesChauffage: 140 },
-    { id: 'c9', nom: 'Roux', prenom: 'Isabelle', email: 'i.roux@email.fr', lots: [{ id: 'l11', numero: 'A-302', etage: '3e', type: 'appartement' }], tantiemes: 85, tantièmesAscenseur: 90, tantièmesChauffage: 80 },
-    { id: 'c10', nom: 'Fournier', prenom: 'Thomas', email: 't.fournier@email.fr', lots: [{ id: 'l12', numero: 'B-102', etage: '1er', type: 'appartement' }, { id: 'l13', numero: 'P-07', etage: 'SS', type: 'parking' }], tantiemes: 105, tantièmesAscenseur: 100, tantièmesChauffage: 100 },
+    { id: 'c1', nom: 'Dupont', prenom: 'Marie', email: 'marie.dupont@example.com', lots: [{ id: 'l1', numero: 'A-101', etage: '1er', type: 'appartement' }], tantiemes: 85, tantièmesAscenseur: 90, tantièmesChauffage: 80 },
+    { id: 'c2', nom: 'Martin', prenom: 'Jean', email: 'j.martin@example.com', lots: [{ id: 'l2', numero: 'A-202', etage: '2e', type: 'appartement' }, { id: 'l3', numero: 'P-03', etage: 'SS', type: 'parking' }], tantiemes: 120, tantièmesAscenseur: 110, tantièmesChauffage: 115 },
+    { id: 'c3', nom: 'Bernard', prenom: 'Sophie', email: 's.bernard@example.com', lots: [{ id: 'l4', numero: 'B-301', etage: '3e', type: 'appartement' }], tantiemes: 95, tantièmesAscenseur: 100, tantièmesChauffage: 90 },
+    { id: 'c4', nom: 'Petit', prenom: 'Luc', email: 'luc.petit@example.com', lots: [{ id: 'l5', numero: 'A-102', etage: '1er', type: 'appartement' }], tantiemes: 80, tantièmesAscenseur: 85, tantièmesChauffage: 75 },
+    { id: 'c5', nom: 'Leroy', prenom: 'Claire', email: 'c.leroy@example.com', lots: [{ id: 'l6', numero: 'B-401', etage: '4e', type: 'appartement' }, { id: 'l7', numero: 'C-01', etage: 'RDC', type: 'cave' }], tantiemes: 110, tantièmesAscenseur: 120, tantièmesChauffage: 105 },
+    { id: 'c6', nom: 'Moreau', prenom: 'Pierre', email: 'p.moreau@example.com', lots: [{ id: 'l8', numero: 'A-501', etage: '5e', type: 'appartement' }], tantiemes: 100, tantièmesAscenseur: 105, tantièmesChauffage: 95 },
+    { id: 'c7', nom: 'Laurent', prenom: 'Anne', email: 'a.laurent@example.com', lots: [{ id: 'l9', numero: 'B-201', etage: '2e', type: 'appartement' }], tantiemes: 90, tantièmesAscenseur: 95, tantièmesChauffage: 85 },
+    { id: 'c8', nom: 'Garcia', prenom: 'Carlos', email: 'c.garcia@example.com', lots: [{ id: 'l10', numero: 'RDC-01', etage: 'RDC', type: 'commerce' }], tantiemes: 150, tantièmesAscenseur: 0, tantièmesChauffage: 140 },
+    { id: 'c9', nom: 'Roux', prenom: 'Isabelle', email: 'i.roux@example.com', lots: [{ id: 'l11', numero: 'A-302', etage: '3e', type: 'appartement' }], tantiemes: 85, tantièmesAscenseur: 90, tantièmesChauffage: 80 },
+    { id: 'c10', nom: 'Fournier', prenom: 'Thomas', email: 't.fournier@example.com', lots: [{ id: 'l12', numero: 'B-102', etage: '1er', type: 'appartement' }, { id: 'l13', numero: 'P-07', etage: 'SS', type: 'parking' }], tantiemes: 105, tantièmesAscenseur: 100, tantièmesChauffage: 100 },
   ]
 
   const totalTantiemes = copros.reduce((s, c) => s + c.tantiemes, 0)

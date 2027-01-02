@@ -750,7 +750,7 @@ describe('Estimativa de materiais (EstimationMateriauxSection)', () => {
 
 type ProprietesPerfil = React.ComponentProps<typeof SettingsSection>
 const FORMULAIRE_PERFIL: ProprietesPerfil['settingsForm'] = {
-  company_name: 'Construções Ribeiro, Lda', email: 'geral@ribeiro.pt', phone: '912 000 000', bio: '', auto_block_duration_minutes: 240,
+  company_name: 'Construções Ribeiro, Lda', email: 'geral@ribeiro.example', phone: '912 000 000', bio: '', auto_block_duration_minutes: 240,
   auto_reply_message: '', zone_radius_km: 30, rcs_number: '', ape_code: '', share_capital: '', tva_intra: '', insurance_name: '',
   insurance_number: '', insurance_coverage: '', insurance_type: '', insurance_expiry: '', mediator_name: '', mediator_url: '',
 }
@@ -960,7 +960,7 @@ type ProprietesDetalhe = React.ComponentProps<typeof DetailModalView>
 const OPORTUNIDADE_DETALHE = {
   id: 'mk1', title: 'Fuga na coluna montante', category: 'canalizacao', urgency: 'emergency', publisher_type: 'syndic', city: 'Porto',
   deadline: daqui(1), candidatures_count: 1, budget_min: 1000, budget_max: 2000, description: 'Fuga na coluna montante do prédio.',
-  photos: ['https://exemplo.pt/f1.jpg'], my_candidature_id: 'c1',
+  photos: ['https://example.com/f1.jpg'], my_candidature_id: 'c1',
 }
 function proprietesDetalhe(isSociete: boolean, modifs: Partial<ProprietesDetalhe> = {}): ProprietesDetalhe {
   return {

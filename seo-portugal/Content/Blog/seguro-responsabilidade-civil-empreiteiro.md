@@ -145,7 +145,7 @@ Cobertura Anual: €1.000.000
 
 Responsável na Seguradora:
 Telefone: +351 21 1234 5678
-Email: sinistros@xyzseguros.pt
+Email: sinistros@xyzseguros.example
 ```
 
 ---

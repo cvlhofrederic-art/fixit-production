@@ -10,7 +10,7 @@ import { NextRequest } from 'next/server'
 const h = vi.hoisted(() => ({
   bookings: [] as Array<Record<string, unknown>>,
   sendEmail: vi.fn(async () => ({ success: true })),
-  getUserById: vi.fn(async (id: string) => ({ data: { user: { id, email: `${id}@exemple.fr`, user_metadata: { full_name: 'Client' } } } })),
+  getUserById: vi.fn(async (id: string) => ({ data: { user: { id, email: `${id}@example.com`, user_metadata: { full_name: 'Client' } } } })),
 }))
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), withScope: vi.fn() }))
@@ -53,7 +53,7 @@ describe('GET /api/cron/booking-reminder — missions syndic exclues', () => {
     expect((await res.json()).results).toEqual({ sent: 2, errors: 0, skipped: 1 })
     expect(h.sendEmail).toHaveBeenCalledTimes(2)
     expect(h.getUserById).not.toHaveBeenCalledWith('client-mission')
-    expect(h.sendEmail).not.toHaveBeenCalledWith(expect.objectContaining({ to: 'client-mission@exemple.fr' }))
+    expect(h.sendEmail).not.toHaveBeenCalledWith(expect.objectContaining({ to: 'client-mission@example.com' }))
   })
 
   it('401 sans le secret du cron', async () => {

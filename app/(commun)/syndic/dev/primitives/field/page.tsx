@@ -31,7 +31,7 @@ export default function FieldShowcasePage() {
           <input type="number" inputMode="decimal" placeholder="0,00" />
         </Field>
         <Field label="Email do gestor" name="cond-email" required error="Endereço de email inválido.">
-          <input type="email" placeholder="gestor@exemplo.pt" />
+          <input type="email" placeholder="gestor@example.com" />
         </Field>
       </div>
 

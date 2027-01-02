@@ -16,7 +16,7 @@ import {
 } from '../helpers/jeu-ordres-module'
 
 const h = vi.hoisted(() => ({ base: null as FauxPostgrest | null }))
-const UTILISATEUR = { id: 'u-gestion', email: 'gestionnaire@exemple.fr', app_metadata: { role: 'syndic' }, user_metadata: { full_name: 'Gestion Essai' } }
+const UTILISATEUR = { id: 'u-gestion', email: 'gestionnaire@example.com', app_metadata: { role: 'syndic' }, user_metadata: { full_name: 'Gestion Essai' } }
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi.fn(), addBreadcrumb: vi.fn(), withScope: vi.fn() }))
 vi.mock('@/lib/env', () => ({

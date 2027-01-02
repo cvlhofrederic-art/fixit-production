@@ -28,7 +28,7 @@ describe('ModExtranet', () => {
     const realData: SyndicData = {
       authenticated: true, loading: false, missions: [], immeubles: [], artisans: [], team: [],
       coproprios: [
-        { id: 'c1', immeuble: 'Edifício Aurora', batiment: 'A', etage: 2, numeroPorte: '2B', proprietario: 'Condómino Real', email: 'cr@x.pt', telefone: '910', ocupado: true, acessoPortal: true, solde: -50 } as Coprop,
+        { id: 'c1', immeuble: 'Edifício Aurora', batiment: 'A', etage: 2, numeroPorte: '2B', proprietario: 'Condómino Real', email: 'cr@x.example', telefone: '910', ocupado: true, acessoPortal: true, solde: -50 } as Coprop,
       ],
     }
     render(
@@ -71,16 +71,16 @@ describe('ModExtranet', () => {
     const { rerender } = render(ecran(cabinet([])))
     fireEvent.click(screen.getAllByRole('button', { name: /Condómino/ })[0])
     fireEvent.change(screen.getByPlaceholderText('Nome completo'), { target: { value: 'Rita Exemplo' } })
-    fireEvent.change(screen.getByPlaceholderText('condomino@exemplo.pt'), { target: { value: 'rita@exemplo.pt' } })
+    fireEvent.change(screen.getByPlaceholderText('condomino@example.com'), { target: { value: 'rita@example.com' } })
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }))
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1))
     const { coproprio } = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)) as { coproprio: Record<string, unknown> }
     vi.restoreAllMocks()
-    expect(coproprio).toMatchObject({ nomProprietaire: 'Rita Exemplo', emailProprietaire: 'rita@exemplo.pt' })
+    expect(coproprio).toMatchObject({ nomProprietaire: 'Rita Exemplo', emailProprietaire: 'rita@example.com' })
     expect(Object.keys(coproprio).filter((cle) => /acces/i.test(cle))).toEqual([])
 
     // Fiche telle que l'API la rend ensuite.
-    rerender(ecran(cabinet([{ id: 'c9', immeuble: '', batiment: '', etage: 0, numeroPorte: '', proprietario: 'Rita Exemplo', email: 'rita@exemplo.pt', telefone: '', ocupado: false, acessoPortal: false, solde: 0 } as Coprop])))
+    rerender(ecran(cabinet([{ id: 'c9', immeuble: '', batiment: '', etage: 0, numeroPorte: '', proprietario: 'Rita Exemplo', email: 'rita@example.com', telefone: '', ocupado: false, acessoPortal: false, solde: 0 } as Coprop])))
     expect(screen.getByRole('button', { name: 'Ativar acesso' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Acesso ativado' })).toBeNull()
   })

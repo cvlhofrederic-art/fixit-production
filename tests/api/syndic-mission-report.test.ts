@@ -64,8 +64,8 @@ const BOOKING_AUTRE_ARTISAN = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc2'
 
 type Ligne = Record<string, unknown>
 
-const artisan = (): Ligne => ({ id: ARTISAN, email: 'paul@exemple.fr', app_metadata: { role: 'artisan' } })
-const syndic = (id = CABINET): Ligne => ({ id, email: 'syndic@exemple.fr', app_metadata: { role: 'syndic' } })
+const artisan = (): Ligne => ({ id: ARTISAN, email: 'paul@example.com', app_metadata: { role: 'artisan' } })
+const syndic = (id = CABINET): Ligne => ({ id, email: 'syndic@example.com', app_metadata: { role: 'syndic' } })
 
 const corps = (surcharge: Ligne = {}): Ligne => ({
   syndic_id: CABINET,

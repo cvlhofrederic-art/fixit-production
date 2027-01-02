@@ -83,7 +83,7 @@ export const DEFINICOES_MESSAGES = defineMessages<DefinicoesTextes>({
       nomValeur: 'VitFix Admin',
       email: 'Email',
       // Adresse fictive de démonstration : aucune adresse réelle n'est montrée aux visiteurs.
-      emailValeur: 'contacto@exemplo.pt',
+      emailValeur: 'contacto@example.com',
       adresse: 'Morada do gabinete',
       adressePlaceholder: 'Ex: Rua das Flores 123, 1000-001 Lisboa',
       logo: 'Logo do gabinete',
@@ -137,7 +137,7 @@ export const DEFINICOES_MESSAGES = defineMessages<DefinicoesTextes>({
       nomValeur: 'Cabinet VitFix',
       email: 'E-mail',
       // Adresse fictive de démonstration : aucune adresse réelle n'est montrée aux visiteurs.
-      emailValeur: 'contact@exemple.fr',
+      emailValeur: 'contact@example.com',
       adresse: 'Adresse du cabinet',
       adressePlaceholder: 'Ex. : 42 rue de la République, 13002 Marseille',
       logo: 'Logo du cabinet',

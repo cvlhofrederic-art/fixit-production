@@ -80,7 +80,7 @@ async function deposer(lignes = LIGNES_ATTESTATION) {
 }
 
 function preparer(role: string, assurance: Ligne) {
-  h.etat.user = { id: COMPTE, email: 'compte@exemple.fr', app_metadata: { role } }
+  h.etat.user = { id: COMPTE, email: 'compte@example.com', app_metadata: { role } }
   h.etat.fiche = { id: FICHE, user_id: COMPTE, company_name: 'BATIMENT EXEMPLE', siret: null, siren: null, language: 'fr', ...assurance }
 }
 

@@ -51,7 +51,7 @@ const PHOTOS = Array.from({ length: 12 }, (_, i) => ({ id: `photo-${i + 1}`, url
 function rapport(surcharge: Partial<RapportPDFData> = {}): RapportPDFData {
   return {
     rapportNumber: 'RAP-2026-001', refDevisFact: '', artisanName: 'Entreprise Exemple', artisanAddress: '1 rue de l’Exemple, 13000 Marseille',
-    artisanPhone: '06 00 00 00 00', artisanEmail: 'contact@example.fr', artisanSiret: '00000000000000', artisanInsurance: '',
+    artisanPhone: '06 00 00 00 00', artisanEmail: 'contact@example.com', artisanSiret: '00000000000000', artisanInsurance: '',
     clientName: 'Client Exemple', clientPhone: '', clientEmail: '', clientAddress: '2 rue du Client, 13000 Marseille',
     interventionDate: '2026-11-25', startTime: '09:00', endTime: '11:00', siteAddress: '', motif: 'Reprise de fissures',
     travaux: ['Rebouchage'], materiaux: ['Enduit (2 sacs)'], observations: '', recommendations: '', status: 'termine',

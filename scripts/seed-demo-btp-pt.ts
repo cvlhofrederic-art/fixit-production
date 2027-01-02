@@ -218,7 +218,7 @@ async function seed() {
       charges_salariales_pct: 11, charges_patronales_pct: 23,
       heures_hebdo: 40, panier_repas_jour: 7.6, indemnite_trajet_jour: 5,
       prime_mensuelle: 150, actif: true,
-      telephone: '+351 912 111 222', email: 'miguel.f@demo-valho.pt',
+      telephone: '+351 912 111 222', email: 'miguel.f@demo-valho.example',
     },
     {
       owner_id: ownerId,
@@ -230,7 +230,7 @@ async function seed() {
       charges_salariales_pct: 11, charges_patronales_pct: 23,
       heures_hebdo: 40, panier_repas_jour: 7.6, indemnite_trajet_jour: 4,
       prime_mensuelle: 0, actif: true,
-      telephone: '+351 913 222 333', email: 'joao.s@demo-valho.pt',
+      telephone: '+351 913 222 333', email: 'joao.s@demo-valho.example',
     },
     {
       owner_id: ownerId,
@@ -242,7 +242,7 @@ async function seed() {
       charges_salariales_pct: 11, charges_patronales_pct: 23,
       heures_hebdo: 40, panier_repas_jour: 7.6, indemnite_trajet_jour: 4,
       prime_mensuelle: 0, actif: true,
-      telephone: '+351 914 333 444', email: 'andre.o@demo-valho.pt',
+      telephone: '+351 914 333 444', email: 'andre.o@demo-valho.example',
     },
     {
       owner_id: ownerId,
@@ -254,7 +254,7 @@ async function seed() {
       charges_salariales_pct: 11, charges_patronales_pct: 23,
       heures_hebdo: 40, panier_repas_jour: 5, indemnite_trajet_jour: 3,
       prime_mensuelle: 0, actif: true,
-      telephone: '+351 915 444 555', email: 'rui.c@demo-valho.pt',
+      telephone: '+351 915 444 555', email: 'rui.c@demo-valho.example',
     },
   ]
 
@@ -341,7 +341,7 @@ async function seed() {
     {
       artisan_id: artisanId, artisan_user_id: ownerId,
       numero: 'ORC-DEMO-PT-001',
-      client_name: 'Sra. Ana Rodrigues', client_email: 'ana.rodrigues@demo-pt.com',
+      client_name: 'Sra. Ana Rodrigues', client_email: 'ana.rodrigues@example.com',
       client_phone: '+351 961 111 222', client_address: 'Rua das Flores, 123, 4000-193 Porto',
       status: 'signed', currency: 'EUR', country: 'PT',
       tax_rate: 23, tax_label: 'IVA 23%',
@@ -363,7 +363,7 @@ async function seed() {
     {
       artisan_id: artisanId, artisan_user_id: ownerId,
       numero: 'ORC-DEMO-PT-002',
-      client_name: 'Condomínio Boavista Center', client_email: 'admin@boavista-center.pt',
+      client_name: 'Condomínio Boavista Center', client_email: 'admin@boavista-center.example',
       client_phone: '+351 222 000 001', client_address: 'Av. da Boavista, 1400, 4100-115 Porto',
       status: 'sent', currency: 'EUR', country: 'PT',
       tax_rate: 23, tax_label: 'IVA 23%',
@@ -381,7 +381,7 @@ async function seed() {
     {
       artisan_id: artisanId, artisan_user_id: ownerId,
       numero: 'ORC-DEMO-PT-003',
-      client_name: 'Sr. e Sra. Pereira', client_email: 'f.pereira@demo-pt.com',
+      client_name: 'Sr. e Sra. Pereira', client_email: 'f.pereira@example.com',
       client_phone: '+351 962 333 444', client_address: 'Rua do Souto, 45, 4470-214 Maia',
       status: 'signed', currency: 'EUR', country: 'PT',
       tax_rate: 23, tax_label: 'IVA 23%',
@@ -403,7 +403,7 @@ async function seed() {
     {
       artisan_id: artisanId, artisan_user_id: ownerId,
       numero: 'ORC-DEMO-PT-004',
-      client_name: 'Porto Tech Solutions, Lda', client_email: 'obras@portotechsolutions.pt',
+      client_name: 'Porto Tech Solutions, Lda', client_email: 'obras@portotechsolutions.example',
       client_phone: '+351 229 444 555', client_address: 'Rua Brito Capelo, 88, 4450-068 Matosinhos',
       status: 'signed', currency: 'EUR', country: 'PT',
       tax_rate: 23, tax_label: 'IVA 23%',
@@ -420,7 +420,7 @@ async function seed() {
     {
       artisan_id: artisanId, artisan_user_id: ownerId,
       numero: 'ORC-DEMO-PT-005',
-      client_name: 'Clínica Médica Cedofeita', client_email: 'admin@clinicacedofeita.pt',
+      client_name: 'Clínica Médica Cedofeita', client_email: 'admin@clinicacedofeita.example',
       client_phone: '+351 222 555 666', client_address: 'Rua de Cedofeita, 320, 4050-178 Porto',
       status: 'draft', currency: 'EUR', country: 'PT',
       tax_rate: 23, tax_label: 'IVA 23%',
@@ -586,7 +586,7 @@ async function seed() {
       entreprise: `${DEMO_TAG} Ferreira Eletricidade, Lda`,
       siret: '501 234 567',
       responsable: 'Paulo Ferreira',
-      email: 'geral@ferreira-eletricidade.pt',
+      email: 'geral@ferreira-eletricidade.example',
       telephone: '+351 222 111 333',
       adresse: 'Rua Álvares Cabral, 55, 4050-041 Porto',
       chantier: 'Remodelação T3 — Rua das Flores',
@@ -599,7 +599,7 @@ async function seed() {
       entreprise: `${DEMO_TAG} Santos & Pinto Canalizações, Unipessoal`,
       siret: '502 345 678',
       responsable: 'Nuno Pinto',
-      email: 'nuno@sp-canalizacoes.pt',
+      email: 'nuno@sp-canalizacoes.example',
       telephone: '+351 913 222 444',
       adresse: 'Rua Formosa, 120, 4000-249 Porto',
       chantier: 'Construção moradia V3 — Maia',
@@ -666,7 +666,7 @@ async function seed() {
   const teamMembers = [
     {
       company_id: ownerId, user_id: null,
-      email: 'miguel.ferreira@demo-valho.pt',
+      email: 'miguel.ferreira@demo-valho.example',
       full_name: `${DEMO_TAG} Miguel Ferreira`,
       phone: '+351 912 111 222',
       role: 'CHEF_CHANTIER',
@@ -678,7 +678,7 @@ async function seed() {
     },
     {
       company_id: ownerId, user_id: null,
-      email: 'joao.santos@demo-valho.pt',
+      email: 'joao.santos@demo-valho.example',
       full_name: `${DEMO_TAG} João Santos`,
       phone: '+351 913 222 333',
       role: 'OUVRIER',
@@ -690,7 +690,7 @@ async function seed() {
     },
     {
       company_id: ownerId, user_id: null,
-      email: 'ines.martins@demo-valho.pt',
+      email: 'ines.martins@demo-valho.example',
       full_name: `${DEMO_TAG} Inês Martins`,
       phone: '+351 916 555 666',
       role: 'SECRETAIRE',
@@ -702,7 +702,7 @@ async function seed() {
     },
     {
       company_id: ownerId, user_id: null,
-      email: 'andre.oliveira@demo-valho.pt',
+      email: 'andre.oliveira@demo-valho.example',
       full_name: `${DEMO_TAG} André Oliveira`,
       phone: '+351 914 333 444',
       role: 'OUVRIER',

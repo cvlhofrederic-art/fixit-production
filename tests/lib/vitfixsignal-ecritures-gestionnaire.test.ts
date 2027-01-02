@@ -56,7 +56,7 @@ describe('refusAdressesAjouteesQr', () => {
   it.each([
     ['domaine extérieur', 'conseil@externe.test'],
     ['sous-domaine', 'conseil@sous.exemple.test'],
-    ['domaine voisin', 'conseil@exemple.test.fr'],
+    ['domaine voisin', 'conseil@exemple.test.example'],
     ['adresse illisible', 'pas-une-adresse'],
   ])('%s : hors des domaines', (_cas, email) => {
     expect(refusAdressesAjouteesQr([email], ['exemple.test'], FICHES)).toBe(M.horsDomaine)

@@ -138,12 +138,12 @@ describe('chargerMesSignalements', () => {
   it('mémoire de 30 s : pas de second appel, sauf « forcer » (Actualiser, après un envoi)', async () => {
     const fetchMock = vi.fn(async () => reponse(liste))
     const f = fetchMock as unknown as typeof fetch
-    await chargerMesSignalements('a@b.fr', { fetchImpl: f, maintenant: 1_000 })
-    await chargerMesSignalements('a@b.fr', { fetchImpl: f, maintenant: 20_000 })
+    await chargerMesSignalements('a@b.example', { fetchImpl: f, maintenant: 1_000 })
+    await chargerMesSignalements('a@b.example', { fetchImpl: f, maintenant: 20_000 })
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    await chargerMesSignalements('a@b.fr', { fetchImpl: f, maintenant: 21_000, forcer: true })
+    await chargerMesSignalements('a@b.example', { fetchImpl: f, maintenant: 21_000, forcer: true })
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    await chargerMesSignalements('a@b.fr', { fetchImpl: f, maintenant: 60_000 })
+    await chargerMesSignalements('a@b.example', { fetchImpl: f, maintenant: 60_000 })
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
@@ -155,7 +155,7 @@ describe('chargerMesSignalements', () => {
 
   it('limite de la route atteinte (429) : « trop_de_demandes »', async () => {
     const fetchMock = vi.fn(async () => reponse({ error: 'rate' }, 429))
-    expect(await chargerMesSignalements('a@b.fr', { fetchImpl: fetchMock as unknown as typeof fetch })).toEqual({ ok: false, code: 'trop_de_demandes' })
+    expect(await chargerMesSignalements('a@b.example', { fetchImpl: fetchMock as unknown as typeof fetch })).toEqual({ ok: false, code: 'trop_de_demandes' })
   })
 })
 

@@ -39,7 +39,7 @@ describe('sauvegarde automatique — sans les ordres du module judiciaire', () =
   it('le JSON déposé ne contient pas l’ordre du module ; le compte des missions vaut 2, dans le fichier et dans le courriel', async () => {
     const { base, deposes, supabase } = clientDeSauvegarde()
     const resultat = await executeTaskHandler({
-      automation: { id: 'auto-1', cabinet_id: CABINET, task_type: 'backup_docs', params: { notify_email: 'gestionnaire@exemple.fr' }, locale: 'fr', name: 'Sauvegarde mensuelle' },
+      automation: { id: 'auto-1', cabinet_id: CABINET, task_type: 'backup_docs', params: { notify_email: 'gestionnaire@example.com' }, locale: 'fr', name: 'Sauvegarde mensuelle' },
       supabase: supabase as never,
       runId: 'run-1',
     })

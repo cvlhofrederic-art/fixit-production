@@ -362,7 +362,7 @@ Merci de confirmer la réception de cet ordre de mission en répondant dans ce c
             {/* Email locataire pour notification retour */}
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">📧 {isPt ? 'Email do residente / solicitante' : 'Email locataire / demandeur'} <span className="text-gray-500 font-normal">{isPt ? '(para a notificação de confirmação)' : '(pour la notification de confirmation)'}</span></label>
-              <input type="email" value={form.emailLocataire} onChange={e => setForm({ ...form, emailLocataire: e.target.value })} placeholder={isPt ? 'residente@email.pt' : 'locataire@email.fr'} className="w-full px-3 py-2 border-2 border-gray-200 rounded-lg focus:border-[#C9A84C] focus:outline-none text-sm" />
+              <input type="email" value={form.emailLocataire} onChange={e => setForm({ ...form, emailLocataire: e.target.value })} placeholder={isPt ? 'residente@example.com' : 'locataire@example.com'} className="w-full px-3 py-2 border-2 border-gray-200 rounded-lg focus:border-[#C9A84C] focus:outline-none text-sm" />
             </div>
 
             {/* Toggle notification demandeur */}

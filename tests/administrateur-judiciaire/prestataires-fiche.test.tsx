@@ -97,8 +97,8 @@ describe('Prestataires — fiche détaillée', () => {
     await monter()
     fireEvent.click(within(ouvrirFiche('Atlantic Plomberie SARL')).getByRole('button', { name: /Modifier la fiche/ }))
     const formulaire = screen.getByRole('dialog', { name: 'Modifier Atlantic Plomberie SARL' })
-    expect(within(formulaire).getByLabelText('Courriel')).toHaveValue('contact@atlantic-plomberie.fr')
-    fireEvent.change(within(formulaire).getByLabelText('Courriel'), { target: { value: 'compta@atlantic-plomberie.fr' } })
+    expect(within(formulaire).getByLabelText('Courriel')).toHaveValue('contact@atlantic-plomberie.example')
+    fireEvent.change(within(formulaire).getByLabelText('Courriel'), { target: { value: 'compta@atlantic-plomberie.example' } })
     fireEvent.change(within(formulaire).getByLabelText('Délai de paiement (jours)'), { target: { value: '45' } })
     fireEvent.change(within(formulaire).getByLabelText('Notes'), { target: { value: 'Relancer par courriel.' } })
     await act(async () => {
@@ -111,14 +111,14 @@ describe('Prestataires — fiche détaillée', () => {
     const enregistre = await repoPrestataires.get('F1')
     expect(enregistre?.fiche?.notes).toBe('Relancer par courriel.')
     expect(enregistre?.fiche?.telecoms.filter((telecom) => telecom.type === 'Courriel' && telecom.prefere)).toEqual([
-      { type: 'Courriel', nature: 'Général', prefere: true, valeur: 'compta@atlantic-plomberie.fr' },
+      { type: 'Courriel', nature: 'Général', prefere: true, valeur: 'compta@atlantic-plomberie.example' },
     ])
     // Les autres données de la fiche sont gardées.
     expect(enregistre?.fiche?.contacts).toEqual(FICHES_PRESTATAIRES_DEMO.F1.contacts)
 
     const fiche = ouvrirFiche('Atlantic Plomberie SARL')
     expect(valeurSous(fiche, 'Délai')).toBe('45 jours date de facture')
-    expect(within(fiche).getByText('compta@atlantic-plomberie.fr')).toBeInTheDocument()
+    expect(within(fiche).getByText('compta@atlantic-plomberie.example')).toBeInTheDocument()
   })
 
   it('un prestataire sans fiche détaillée garde une fiche lisible', async () => {

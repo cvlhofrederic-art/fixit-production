@@ -18,7 +18,7 @@ import type { Signalement } from '@/lib/syndic/v54/api'
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 const signalement = (id: string, demandeurNom: string, createdAt: string, over: Partial<Signalement> = {}): Signalement => ({
-  id, immeuble: 'Le Prado', demandeurNom, demandeurRole: 'coproprio', demandeurEmail: `${id}@example.fr`, typeIntervention: 'Plomberie',
+  id, immeuble: 'Le Prado', demandeurNom, demandeurRole: 'coproprio', demandeurEmail: `${id}@example.com`, typeIntervention: 'Plomberie',
   description: `Description ${id}`, priorite: 'normale', statut: 'en_attente', batiment: '', etage: '', numLot: '',
   createdAt, messages: [], ...over,
 })

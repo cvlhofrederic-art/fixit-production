@@ -50,7 +50,7 @@ describe('documentMessageProSchema', () => {
   })
 
   it('clé inconnue refusée (schéma strict)', () => {
-    expect(ok({ ...DEVIS, pdf_url: 'https://exemple.fr/devis.pdf' })).toBe(false)
+    expect(ok({ ...DEVIS, pdf_url: 'https://example.com/devis.pdf' })).toBe(false)
   })
 })
 

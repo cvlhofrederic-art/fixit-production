@@ -114,7 +114,7 @@ function generateCondominoViews(immeubles: Immeuble[]): CondominoView[] {
         immeubleId: imm.id,
         immeubleNom: imm.nom,
         permilagem,
-        email: `${nome.toLowerCase().replace(/\s/g, '.')}@email.pt`,
+        email: `${nome.toLowerCase().replace(/\s/g, '.')}@example.com`,
         telefone: `+351 9${Math.floor(10000000 + Math.random() * 90000000)}`,
         quotasMensais: Math.round(50 + Math.random() * 200),
         quotasEmAtraso: emAtraso,

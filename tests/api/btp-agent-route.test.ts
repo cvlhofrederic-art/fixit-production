@@ -82,7 +82,7 @@ import { AGENTS_BTP } from '@/lib/btp/agents/agents'
 import { GROQ_MODEL_PRIMARY } from '@/lib/constants'
 import { LEMBRETE_OBRAS_COM_TAXA_PT } from '@/lib/droit-travaux-pt'
 
-const titulaire: PerimetreBtp = { societeId: 'societe-1', titulaire: true, roleEquipe: null, permissions: {}, email: 'gerant@exemple.fr' }
+const titulaire: PerimetreBtp = { societeId: 'societe-1', titulaire: true, roleEquipe: null, permissions: {}, email: 'gerant@example.com' }
 
 function requete(corps: unknown): NextRequest {
   return new NextRequest('https://vitfix.io/api/btp/agent', {
@@ -97,7 +97,7 @@ const appeler = async (corps: unknown) => {
 }
 
 beforeEach(() => {
-  h.user = { id: 'societe-1', email: 'gerant@exemple.fr', app_metadata: { role: 'pro_societe' }, user_metadata: { full_name: 'Jean Gérant' } }
+  h.user = { id: 'societe-1', email: 'gerant@example.com', app_metadata: { role: 'pro_societe' }, user_metadata: { full_name: 'Jean Gérant' } }
   h.perimetre = titulaire
   h.peutCreer = true
   h.reponseIA = 'Bonjour.'
@@ -230,7 +230,7 @@ describe('POST /api/btp/agent — réponse', () => {
   })
 
   it('question en portugais : adresse e-mail masquée, même derrière le rappel', async () => {
-    await appeler({ agent: 'lea', message: 'Que IVA ponho na fatura de cliente@exemple.fr?', locale: 'pt' })
+    await appeler({ agent: 'lea', message: 'Que IVA ponho na fatura de cliente@example.com?', locale: 'pt' })
     const [rappel, question] = h.appels[0].messages.at(-1)!.content.split('\n\n')
     expect(rappel).toBe(LEMBRETE_OBRAS_COM_TAXA_PT)
     expect(question).toMatch(/^Que IVA ponho na fatura de <email:[a-f0-9]{8}>\?$/)

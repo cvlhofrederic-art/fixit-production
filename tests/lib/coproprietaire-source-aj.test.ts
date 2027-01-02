@@ -60,7 +60,7 @@ describe('espace d’un copropriétaire de l’AJ', () => {
     expect(e.vueSuperAdmin).toBe(true)
     expect(e.dateDuJour).toBe(JOUR)
     expect(e.profil).toMatchObject({
-      id: 'P1', prenom: 'Laurent', nom: 'Mercier', email: 'l.mercier@email.fr', immeuble: 'Résidence Le Méridien',
+      id: 'P1', prenom: 'Laurent', nom: 'Mercier', email: 'l.mercier@example.com', immeuble: 'Résidence Le Méridien',
       batiment: 'B', etage: '3', numLot: '12', tantiemes: 412, totalTantiemes: 10000, quotePart: 4.12, solde: 0, estOccupe: true,
     })
     expect(e.immeuble).toMatchObject({ nom: 'Résidence Le Méridien', adresse: '14 rue de Verdun', codePostal: '92000', ville: 'Nanterre', nbLots: 36, budgetAnnuel: 142000 })

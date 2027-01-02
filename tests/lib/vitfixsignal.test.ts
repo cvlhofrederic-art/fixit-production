@@ -217,8 +217,8 @@ describe('tableau de bord : libellés et calculs', () => {
   })
 
   it('e-mails saisis : séparateurs, minuscules, doublons, invalides à part', () => {
-    expect(analyserEmailsQr('A@b.fr, c@d.com ; a@B.FR pas-un-email\n e@f.org')).toEqual({
-      emails: ['a@b.fr', 'c@d.com', 'e@f.org'], invalides: ['pas-un-email'],
+    expect(analyserEmailsQr('A@b.example, c@d.example ; a@b.example pas-un-email\n e@f.example')).toEqual({
+      emails: ['a@b.example', 'c@d.example', 'e@f.example'], invalides: ['pas-un-email'],
     })
     expect(analyserEmailsQr('')).toEqual({ emails: [], invalides: [] })
   })

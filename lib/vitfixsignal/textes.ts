@@ -205,8 +205,8 @@ export const TEXTES_SIGNALEMENT_QR: Record<LangueSignalementQr, TextesSignalemen
   autreSignalement: { fr: 'Faire un autre signalement', pt: 'Reportar outro problema' },
   champObligatoire: { fr: 'Ce champ est obligatoire.', pt: 'Este campo é obrigatório.' },
   emailInvalide: {
-    fr: 'Indiquez une adresse e-mail valide (ex. nom@domaine.fr).',
-    pt: 'Indique um endereço de e-mail válido (ex. nome@dominio.pt).',
+    fr: 'Indiquez une adresse e-mail valide (ex. nom@example.com).',
+    pt: 'Indique um endereço de e-mail válido (ex. nome@example.com).',
   },
   telephoneInvalide: { fr: 'Indiquez un numéro de téléphone valide.', pt: 'Indique um número de telefone válido.' },
   erreurs: parLangue({

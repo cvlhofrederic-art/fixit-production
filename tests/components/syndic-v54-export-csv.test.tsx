@@ -15,7 +15,7 @@ const mockedDownload = vi.mocked(downloadCsv)
 
 const authed = (over: Partial<SyndicData>): SyndicData => ({ authenticated: true, loading: false, missions: [], immeubles: [], artisans: [], team: [], coproprios: [], ...over })
 
-const coprop = (over: Partial<Coprop>): Coprop => ({ id: 'c1', immeuble: 'Edifício Aurora', batiment: 'A', etage: 2, numeroPorte: '21', proprietario: 'Ana Silva', email: 'ana@x.pt', telefone: '910000000', ocupado: true, tantieme: 70, solde: 0, ...over })
+const coprop = (over: Partial<Coprop>): Coprop => ({ id: 'c1', immeuble: 'Edifício Aurora', batiment: 'A', etage: 2, numeroPorte: '21', proprietario: 'Ana Silva', email: 'ana@x.example', telefone: '910000000', ocupado: true, tantieme: 70, solde: 0, ...over })
 
 describe('Export CSV v54', () => {
   it('Condóminos : exporte les données réelles du cabinet', () => {

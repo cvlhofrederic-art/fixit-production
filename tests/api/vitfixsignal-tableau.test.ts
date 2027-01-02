@@ -310,10 +310,10 @@ describe('PATCH coproprietes/[id]', () => {
   const contexte = (id: string) => ({ params: Promise.resolve({ id }) })
 
   it('modifie nom, adresse, destinataires et activation, puis renvoie la fiche avec ses compteurs', async () => {
-    h.etat.ligneMaj = { id: ID_COPRO, nom: 'Parc Bois Fictif (B)', adresse: 'Allée des Pins', jeton: JETON, emails_destinataires: ['a@b.fr'], actif: false, created_at: '2026-11-04T10:00:00.000Z' }
-    const res = await PATCH_COPRO(requete(`/api/vitfixsignal/coproprietes/${ID_COPRO}`, json({ nom: 'Parc Bois Fictif (B)', adresse: 'Allée des Pins', emailsDestinataires: ['A@b.fr'], actif: false }, 'PATCH')), contexte(ID_COPRO))
+    h.etat.ligneMaj = { id: ID_COPRO, nom: 'Parc Bois Fictif (B)', adresse: 'Allée des Pins', jeton: JETON, emails_destinataires: ['a@b.example'], actif: false, created_at: '2026-11-04T10:00:00.000Z' }
+    const res = await PATCH_COPRO(requete(`/api/vitfixsignal/coproprietes/${ID_COPRO}`, json({ nom: 'Parc Bois Fictif (B)', adresse: 'Allée des Pins', emailsDestinataires: ['A@b.example'], actif: false }, 'PATCH')), contexte(ID_COPRO))
     expect(res.status).toBe(200)
-    expect(h.etat.misesAJour[0]).toMatchObject({ table: 'signalements_qr_coproprietes', valeurs: { nom: 'Parc Bois Fictif (B)', adresse: 'Allée des Pins', emails_destinataires: ['a@b.fr'], actif: false }, filtres: [['id', ID_COPRO]] })
+    expect(h.etat.misesAJour[0]).toMatchObject({ table: 'signalements_qr_coproprietes', valeurs: { nom: 'Parc Bois Fictif (B)', adresse: 'Allée des Pins', emails_destinataires: ['a@b.example'], actif: false }, filtres: [['id', ID_COPRO]] })
     expect(h.etat.misesAJour[0].valeurs.jeton).toBeUndefined()
     const { copropriete } = await res.json()
     expect(copropriete).toMatchObject({ nom: 'Parc Bois Fictif (B)', actif: false, nbSignalements: 2, nbEnAttente: 1 })

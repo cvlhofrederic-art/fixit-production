@@ -106,7 +106,7 @@ const validDoc = {
   docNumber: 'DEV-2026-001',
   docType: 'devis',
   clientName: 'Client Test',
-  clientEmail: 'client@test.fr',
+  clientEmail: 'client@example.com',
   status: 'brouillon',
   lines: [{ description: 'Travaux', quantity: 1, unit_price_cents: 12345 }],
 }

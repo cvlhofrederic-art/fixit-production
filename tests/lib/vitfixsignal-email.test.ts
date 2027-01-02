@@ -301,8 +301,8 @@ describe('confirmation au déclarant', () => {
   })
 
   it('boîte canonique : sous-adresse « + » coupée partout ; points retirés et googlemail.com ramené à gmail.com pour Gmail', () => {
-    expect(boiteCanoniqueConfirmationQr(' X+1@D.fr ')).toBe('x@d.fr')
-    expect(boiteCanoniqueConfirmationQr('x+a+b@d.fr')).toBe('x@d.fr')
+    expect(boiteCanoniqueConfirmationQr(' X+1@d.example ')).toBe('x@d.example')
+    expect(boiteCanoniqueConfirmationQr('x+a+b@d.example')).toBe('x@d.example')
     expect(boiteCanoniqueConfirmationQr('V.Ictime+promo@GoogleMail.com')).toBe('victime@gmail.com')
     expect(boiteCanoniqueConfirmationQr('v.i.c.t.i.m.e@gmail.com')).toBe('victime@gmail.com')
     // Hors Gmail, les points distinguent des boîtes différentes : ils restent.
@@ -315,10 +315,10 @@ describe('confirmation au déclarant', () => {
     for (const variante of ['victime+1@gmail.com', 'v.ictime@gmail.com', 'victime@googlemail.com', 'Vic.Time+2@GoogleMail.com']) {
       expect(await cleLimiteConfirmationQr(variante), variante).toBe(cleGmail)
     }
-    const cleX = await cleLimiteConfirmationQr('x@d.fr')
-    expect(await cleLimiteConfirmationQr('x+1@d.fr')).toBe(cleX)
-    expect(await cleLimiteConfirmationQr('x+2@d.fr')).toBe(cleX)
-    expect(await cleLimiteConfirmationQr('x.y@d.fr')).not.toBe(await cleLimiteConfirmationQr('xy@d.fr'))
+    const cleX = await cleLimiteConfirmationQr('x@d.example')
+    expect(await cleLimiteConfirmationQr('x+1@d.example')).toBe(cleX)
+    expect(await cleLimiteConfirmationQr('x+2@d.example')).toBe(cleX)
+    expect(await cleLimiteConfirmationQr('x.y@d.example')).not.toBe(await cleLimiteConfirmationQr('xy@d.example'))
     expect(await cleLimiteConfirmationQr('victime@outlook.fr')).not.toBe(cleGmail)
   })
 })
@@ -382,7 +382,7 @@ describe('adresses masquées dans le journal de la route (masquerEmailsQr, retou
     ['', ''],
     ['aucune adresse', 'aucune adresse'],
     ['Invalid `to` field: marie.durand@example.com.', 'Invalid `to` field: [e-mail]'],
-    ['<marie@example.com>, "paul@ex.fr"', '<[e-mail]>, "[e-mail]"'],
+    ['<marie@example.com>, "paul@ex.example"', '<[e-mail]>, "[e-mail]"'],
     ['a@b@c', '[e-mail]@c'],
     ['a@@b', 'a@@b'],
     ['@a@b', '@[e-mail]'],
@@ -417,7 +417,7 @@ describe('adresses masquées dans le journal de la route (masquerEmailsQr, retou
       expect(performance.now() - debut).toBeLessThan(500)
       expect(sortie).toBe(piege)
     }
-    const adresses = Array.from({ length: 20_000 }, (_, i) => `u${i}@exemple.fr`).join(' ')
+    const adresses = Array.from({ length: 20_000 }, (_, i) => `u${i}@example.com`).join(' ')
     expect(masquerEmailsQr(adresses)).toBe(Array.from({ length: 20_000 }, () => '[e-mail]').join(' '))
   })
 })
