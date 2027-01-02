@@ -553,7 +553,10 @@ describe.each(LANGUES)('page publique de suppression du compte (%s)', (langue) =
     const [equipes, contas, chantiers] = ['equipes', 'contas', 'chantiers']
       .map((id) => result.current.ALL_MODULES.find((m) => m.id === id)?.label ?? `(module ${id} absent du menu)`)
     unmount()
-    expect(societe).toContain(langue === 'fr' ? `(écrans ${equipes}, ${contas} et ${chantiers})` : `(ecrãs ${equipes}, ${contas} e ${chantiers})`)
+    const ecrans = langue === 'fr' ? `(écrans ${equipes}, ${contas} et ${chantiers})` : `(ecrãs ${equipes}, ${contas} e ${chantiers})`
+    expect(societe).toContain(ecrans)
+    // « Mes données » les nomme aussi, juste au-dessus de « Supprimer mon compte ».
+    expect((langue === 'fr' ? fr : pt).rgpd.deleteCompanyDocs).toContain(ecrans)
   })
 
   // Les documents de sa fiche restent à la société, mais le salarié qui supprime son compte ne les ouvre plus

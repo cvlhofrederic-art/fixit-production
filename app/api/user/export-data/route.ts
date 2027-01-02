@@ -48,6 +48,11 @@ const TABLES_BTP_PAR_PROPRIETAIRE: ReadonlyArray<readonly [section: string, tabl
   // avec cet export et, pour les photos, l'archive ZIP du mois de l'écran Contas.
   ['contas', 'contas_btp'],
   ['justificatifs_contas', 'contas_btp_fichiers'],
+  // Documents des salariés et de l'entreprise (migration 20261204), documents pour l'équipe des chantiers (migration
+  // 20261218) : leur liste, les fichiers restant dans leurs seaux. Même règle que les contas pour un salarié (étendue à
+  // ces documents le 19/12/2026).
+  ['documents_salaries', 'documents_salaries_btp'],
+  ['documents_obra', 'documents_obra_btp'],
 ]
 
 /** Équipe de la société (ou fiche d'équipe d'un sous-compte), sans le jeton d'invitation, qui n'est jamais exporté. */
