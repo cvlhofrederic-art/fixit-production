@@ -10,14 +10,18 @@
 // compterait deux fois. C'est la règle de Statistiques, de Revenus et de l'appli téléphone. Les factures sont celles du
 // nouveau design (lib/btp/contabilidade.ts) : ni brouillon, ni annulée, et un acompte pris sur une facture ne s'ajoute pas à
 // elle. Un avoir se retire.
+//
+// LA TVA D'UN ARTISAN
+// Une société la facture toujours, un artisan pas toujours : ce sont ses factures qui le disent (`regimeDeTva`). L'écran disait
+// « Exonéré de TVA » à celui qui la facture, et comptait un crédit de TVA à celui qui n'y a pas droit.
 
 import { compte, ventesDe, type Vente } from '@/lib/btp/contabilidade'
 import { documentsLisibles, type Facture } from '@/lib/btp/factures'
 import { facturationDuPainel, type Facturation } from '@/lib/btp/painel'
 import type { Country } from '@/lib/config/companyTypes'
 import { coordonneesDeLaNote } from '@/lib/coordonnees-client'
-import { montantHorsTaxe } from '@/lib/prix-client'
-import { lignesTvaCompletes } from '@/lib/totaux-artisan'
+import { montantHorsTaxe, tauxTvaCatalogue } from '@/lib/prix-client'
+import { lignesTvaCompletes, regimeTvaDocument } from '@/lib/totaux-artisan'
 import type { Artisan, Booking } from '@/lib/types'
 import { renduComplet } from '@/lib/version-rendu'
 import { numeroDe, parentDe, sousTypeDe } from './liste-effective'
@@ -38,6 +42,8 @@ export interface VenteComptable {
   ht: number
   ttc: number
   etat: EtatVente
+  /** Faite au régime de la TVA, même si elle n'en porte pas : autoliquidation, taux zéro. */
+  avecTva: boolean
   /** La facture n'a que son total hors taxe : aucune TVA n'est comptée pour elle. */
   tvaInconnue: boolean
   /** Reste à encaisser, hors taxe, d'une facture qu'un acompte a déjà payée en partie ; absent pour les autres. */
@@ -59,6 +65,9 @@ function montantsDe({ doc, ht, ttc }: Vente, estSociete: boolean): Pick<VenteCom
   return { ht: totalHT, ttc: totalTTC, tvaInconnue: false }
 }
 
+const auRegimeDeLaTva = (doc: Facture, { ht, ttc }: Pick<VenteComptable, 'ht' | 'ttc'>): boolean =>
+  ttc !== ht || doc.tvaEnabled === true || regimeTvaDocument({ ...doc }) === 'autoliquidation_btp'
+
 /** Reste dû des factures entamées. L'acompte émis sur une facture n'a pas de ligne à lui : sans ce reste, rien ne dirait qu'il est payé. */
 function restesDus({ ouvertes, paiements }: Facturation): Map<object, number> {
   const acomptes = paiements.filter(({ document }) => sousTypeDe(document) === 'acompte')
@@ -77,10 +86,13 @@ export function ventesDesFactures(documents: readonly object[], pays: Country, e
   const restes = restesDus(facturation)
   return ventesDe(lisibles, facturation, pays)
     .filter(compte)
-    .map((vente, rang) => ({
-      cle: `f${rang}`, jour: vente.jour ?? '', piece: numeroDe(vente.doc), client: vente.client, travaux: (vente.doc.docTitle ?? '').trim(),
-      ...montantsDe(vente, estSociete), etat: vente.etat, reste: restes.get(vente.doc),
-    }))
+    .map((vente, rang) => {
+      const montants = montantsDe(vente, estSociete)
+      return {
+        cle: `f${rang}`, jour: vente.jour ?? '', piece: numeroDe(vente.doc), client: vente.client, travaux: (vente.doc.docTitle ?? '').trim(),
+        ...montants, avecTva: auRegimeDeLaTva(vente.doc, montants), etat: vente.etat, reste: restes.get(vente.doc),
+      }
+    })
     .sort(recentesDAbord)
 }
 
@@ -90,7 +102,37 @@ export function ventesDesRendezVous(bookings: readonly Booking[], fiche: Artisan
     .filter(({ status, booking_date }) => status === 'completed' && booking_date)
     .map((rdv) => ({
       cle: rdv.id, jour: rdv.booking_date ?? '', piece: '', client: coordonneesDeLaNote(rdv.notes).nom, travaux: rdv.services?.name ?? '',
-      ht: montantHorsTaxe(rdv, fiche), ttc: rdv.price_ttc || 0, etat: 'encaissee' as const, tvaInconnue: false,
+      ht: montantHorsTaxe(rdv, fiche), ttc: rdv.price_ttc || 0, avecTva: tauxTvaCatalogue(fiche) > 0, etat: 'encaissee' as const, tvaInconnue: false,
     }))
     .sort(recentesDAbord)
+}
+
+/**
+ * Un artisan facture-t-il la TVA ce jour-là ? Ses factures le disent. Une seule de l'année avec TVA, et il la facture depuis
+ * le 1er janvier ; s'il a commencé l'année sans elle, depuis la dernière facture sans TVA d'avant. Une année sans facture suit
+ * celle d'avant ; sans aucune facture, `parDefaut`.
+ */
+export function regimeDeTva(factures: readonly VenteComptable[], parDefaut: boolean): (jour: string) => boolean {
+  // Ne disent rien : une facture annulée par un avoir, cet avoir, et une facture sans détail.
+  const parDate = factures
+    .filter(({ jour, etat, avecTva, tvaInconnue }) => jour !== '' && etat !== 'deduite' && etat !== 'soldee' && (avecTva || !tvaInconnue))
+    .sort((a, b) => a.jour.localeCompare(b.jour))
+
+  /** Dernier jour sans TVA de cette année : '' s'il n'y en a aucun, `null` si elle est sans TVA jusqu'au bout. */
+  const dernierJourSans = (annee: string): string | null => {
+    const avant = parDate.filter(({ jour }) => jour < annee).at(-1)?.avecTva
+    const deLAnnee = parDate.filter(({ jour }) => jour.startsWith(annee))
+    if (deLAnnee.length === 0) return (avant ?? parDefaut) ? '' : null
+    const premiere = deLAnnee.findIndex(({ avecTva }) => avecTva)
+    if (premiere === -1) return null
+    return premiere === 0 || avant ? '' : deLAnnee[premiere - 1].jour
+  }
+
+  const parAnnee = new Map<string, string | null>()
+  return (jour) => {
+    const annee = jour.slice(0, 4)
+    if (!parAnnee.has(annee)) parAnnee.set(annee, dernierJourSans(annee))
+    const limite = parAnnee.get(annee) ?? null
+    return limite !== null && jour > limite
+  }
 }

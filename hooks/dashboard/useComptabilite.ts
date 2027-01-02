@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { cleDate, lireDateLocale } from '@/lib/agenda/dates'
 import type { Country } from '@/lib/config/companyTypes'
 import { documentsPourSynthese, type DocumentLisible } from '@/lib/documents/liste-effective'
-import { ventesDesFactures, ventesDesRendezVous, type VenteComptable } from '@/lib/documents/ventes-comptables'
+import { regimeDeTva, ventesDesFactures, ventesDesRendezVous, type VenteComptable } from '@/lib/documents/ventes-comptables'
 import { estimerIrc, PLAFOND_TAUX_REDUIT_IRC, tauxIrc } from '@/lib/fiscalite-pt'
 import { auCentime } from '@/lib/money'
+import { nouveauDocumentAvecTva, tauxTvaCatalogue } from '@/lib/prix-client'
 import { supabase } from '@/lib/supabase'
 import type { TvaCountry } from '@/lib/tva-thresholds'
 import type { Artisan, Booking } from '@/lib/types'
@@ -52,12 +53,17 @@ export function impotDeLaSociete(resultat: number, annee: number, pays: Country)
   return Math.min(Math.max(resultat, 0), plafond) * reduit + Math.max(resultat - plafond, 0) * general
 }
 
-/** Cotisations sociales et impôt estimés sur l'année ouverte ; celles d'une société dépendent des salaires, pas du chiffre d'affaires. */
-function chargesEstimees(isEntreprise: boolean, isPt: boolean, impotSociete: number, annualHT: number) {
+/**
+ * Cotisations sociales et impôt estimés d'une année, les mêmes dans tous les onglets ; celles d'une société dépendent des
+ * salaires, pas du chiffre d'affaires. Une année qui n'a que des avoirs n'a pas de cotisations à rendre.
+ */
+export function chargesEstimees(isEntreprise: boolean, isPt: boolean, impotSociete: number, annualHT: number) {
   if (isEntreprise) return { cotisationsSociales: 0, impotRevenu: impotSociete }
-  if (isPt) return { cotisationsSociales: annualHT * 0.70 * 0.214, impotRevenu: annualHT * 0.25 }
+  const recettes = Math.max(annualHT, 0)
+  // Portugal : 21,4 % du rendimento relevante, 70 % des prestations de services.
+  if (isPt) return { cotisationsSociales: recettes * 0.70 * 0.214, impotRevenu: recettes * 0.25 }
   // Versement libératoire de l'impôt, prestations de services (art. 151-0 CGI).
-  return { cotisationsSociales: annualHT * 0.212, impotRevenu: annualHT * 0.017 }
+  return { cotisationsSociales: recettes * 0.212, impotRevenu: recettes * 0.017 }
 }
 
 // ── Fichier de la TVA ────────────────────────────────────────────────────────
@@ -218,6 +224,7 @@ interface EntreeComptabilite extends DocumentsDeLaPage {
 const contient = (texte: string | undefined, recherche: string): boolean => (texte || '').toLowerCase().includes(recherche.toLowerCase())
 
 const rienARelire = () => {}
+const AUCUNE_VENTE: readonly VenteComptable[] = []
 
 /** Ventes de l'écran : les factures émises, et les rendez-vous terminés seulement quand on sait qu'il n'y a aucune facture. */
 function useVentes(
@@ -235,6 +242,14 @@ function useVentes(
 
 const totalDe = (ventes: readonly VenteComptable[], montant: 'ht' | 'ttc'): number => sansPoussiere(ventes.reduce((s, vente) => s + vente[montant], 0))
 
+/** La TVA est-elle facturée ce jour-là ? Une société, toujours. Un artisan : ses factures le disent ; sans facture, le réglage de ses documents. */
+function useRegimeDeTva(isEntreprise: boolean, artisan: Artisan, factures: readonly VenteComptable[]): (jour: string) => boolean {
+  return useMemo(
+    () => (isEntreprise ? () => true : regimeDeTva(factures, nouveauDocumentAvecTva(artisan) || tauxTvaCatalogue(artisan) > 0)),
+    [isEntreprise, artisan, factures],
+  )
+}
+
 /** Chiffres, dépenses et réglages de l'écran Comptabilité & Fiscalité, d'après les factures émises (lib/documents/ventes-comptables.ts). */
 export function useComptabilite({ isPt, ...entree }: EntreeComptabilite) {
   const { artisan, orgRole, pays } = entree
@@ -247,7 +262,6 @@ export function useComptabilite({ isPt, ...entree }: EntreeComptabilite) {
   const isEntreprise = orgRole === 'pro_societe'
   // Textes qui citent le droit : ceux du pays pour une société, dans la langue de l'écran ; l'artisan garde ceux de sa langue.
   const paysFiscal: Country = isEntreprise ? tvaCountry : paysDeLaLangue
-  const diviseurTtc = fiscalitePt ? 1.23 : 1.2
 
   const [selectedYear, setSelectedYear] = useState(currentYear)
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodeComptable>('mois')
@@ -262,6 +276,7 @@ export function useComptabilite({ isPt, ...entree }: EntreeComptabilite) {
     trimestre: [`T${getQuarter() + 1} ${selectedYear}`, `${selectedYear}-T${getQuarter() + 1}`],
     annee: [`${selectedYear}`, `${selectedYear}`],
   }[selectedPeriod]
+  const dernierMois = { mois: selectedMonth, trimestre: getQuarter() * 3 + 2, annee: 11 }[selectedPeriod]
   /** Ce jour est dans la période choisie. */
   const dansLaPeriode = (jour: Date): boolean => {
     if (jour.getFullYear() !== selectedYear) return false
@@ -275,8 +290,17 @@ export function useComptabilite({ isPt, ...entree }: EntreeComptabilite) {
   const chiffreAffairesHT = totalDe(ventesDeLaPeriode, 'ht')
   const tvaCollectee = chiffreAffaires - chiffreAffairesHT
 
+  const factureLaTva = useRegimeDeTva(isEntreprise, artisan, parFactures ? ventes : AUCUNE_VENTE)
+  /**
+   * Ce qu'une dépense coûte : son prix hors taxe à qui récupère la TVA, compté comme dans le nouveau design
+   * (lib/btp/contabilidade.ts) ; le prix payé à un artisan qui ne la facture pas ce jour-là. Sans date, c'est aujourd'hui.
+   */
+  const coutDe = (e: Expense): number =>
+    (factureLaTva(e.date || cleDate(new Date())) ? auCentime(montantDe(e) / (1 + tauxNormal(tvaCountry))) : montantDe(e))
+  const chargesDes = (depensesVoulues: readonly Expense[]): number => totalDes(depensesVoulues.map((e) => ({ amount: coutDe(e) })))
+
   const filteredExpenses = expenses.filter((e) => dansLaPeriode(lireDateLocale(e.date ?? '')))
-  const totalExpenses = totalDes(filteredExpenses)
+  const totalExpenses = chargesDes(filteredExpenses)
   const resultatNet = chiffreAffairesHT - totalExpenses
 
   const ventesDeLAnnee = (annee: number) => ventes.filter(({ jour }) => lireDateLocale(jour).getFullYear() === annee)
@@ -292,20 +316,25 @@ export function useComptabilite({ isPt, ...entree }: EntreeComptabilite) {
   const totalDeLaCategorie = (categorie: string): number => totalDes(depensesDe(selectedYear).filter((e) => e.category === categorie))
 
   /** Résultat de toute l'année choisie, celui de l'impôt estimé, quelle que soit la période ouverte. */
-  const resultatFiscal = annualHT - totalDes(depensesDe(selectedYear))
-  // Une année qui n'a encore que des avoirs n'a pas de cotisations à rendre.
-  const { cotisationsSociales, impotRevenu } = chargesEstimees(isEntreprise, isPt, impotDeLaSociete(resultatFiscal, selectedYear, tvaCountry), Math.max(annualHT, 0))
+  const resultatFiscal = annualHT - chargesDes(depensesDe(selectedYear))
+  const { cotisationsSociales, impotRevenu } = chargesEstimees(isEntreprise, isPt, impotDeLaSociete(resultatFiscal, selectedYear, tvaCountry), annualHT)
 
   // Année en cours, quelle que soit celle choisie : ce que Léa reçoit, l'année que sa route écrit à l'IA, et celle du seuil de TVA.
   const trimestresDeLAnnee = [0, 1, 2, 3].map((q) => totalDe(ventesEn(currentYear, q, trimestreDe), 'ht'))
   const annualHTDeLAnnee = totalDe(ventesDeLAnnee(currentYear), 'ht')
   const annualCA = totalDe(ventesDeLAnnee(currentYear), 'ttc')
-  const depensesDeLAnnee = totalDes(depensesDe(currentYear))
+  const depensesDeLAnnee = chargesDes(depensesDe(currentYear))
+  const horsTvaCetteAnnee = depensesDeLAnnee < totalDes(depensesDe(currentYear))
+  /** Dépenses que Léa reçoit : ce qu'elles coûtent, comme dans les totaux ; hors taxe, sa note le dit. */
+  const depensesPourLea = expenses.map((e) => {
+    const cout = coutDe(e)
+    return cout === montantDe(e) ? e : { ...e, amount: cout, notes: [isPt ? 'valor sem IVA' : 'montant hors taxe', e.notes].filter(Boolean).join(' · ') }
+  })
 
   // Société portugaise : régime normal d'IVA, le seuil de l'art. 53.º ne la concerne pas, aucune alerte à créer. Ni société, ni
-  // factures qui portent déjà la TVA : « vous devez facturer la TVA » y serait faux. L'alerte reste enregistrée : elle attend
+  // artisan qui facture déjà la TVA : « vous devez facturer la TVA » y serait faux. L'alerte reste enregistrée : elle attend
   // que toutes les factures soient lues.
-  const dejaAssujetti = parFactures && (isEntreprise || annualCA > annualHTDeLAnnee)
+  const dejaAssujetti = isEntreprise ? parFactures : factureLaTva(cleDate(new Date()))
   const tva = useTvaDuCompte(annualHTDeLAnnee, tvaCountry, lecture !== 'faite' || dejaAssujetti || (isEntreprise && fiscalitePt))
 
   const [revenusSearch, setRevenusSearch] = useState('')
@@ -322,11 +351,8 @@ export function useComptabilite({ isPt, ...entree }: EntreeComptabilite) {
     return matchSearch && (depensesFilter === 'all' || e.category === depensesFilter)
   })
 
-  // TVA deductible from expenses
-  const tvaDeductible = filteredExpenses.reduce((s, e) => {
-    const amount = montantDe(e)
-    return s + (amount - amount / diviseurTtc)
-  }, 0)
+  /** TVA des dépenses que l'on récupère. */
+  const tvaDeductible = sansPoussiere(totalDes(filteredExpenses) - totalExpenses)
   const tvaCreditDebit = sansPoussiere(tvaCollectee - tvaDeductible)
 
   const telechargerLaTva = () => telechargerCsv(
@@ -344,6 +370,9 @@ export function useComptabilite({ isPt, ...entree }: EntreeComptabilite) {
     ...tva,
     revenusSearch, setRevenusSearch, revenusFilter, setRevenusFilter, filteredRevenus,
     depensesSearch, setDepensesSearch, depensesFilter, setDepensesFilter, searchedExpenses,
-    annualHTDeLAnnee, annualCA, depensesDeLAnnee, trimestresDeLAnnee,
+    annualHTDeLAnnee, annualCA, depensesDeLAnnee, horsTvaCetteAnnee, depensesPourLea, trimestresDeLAnnee,
+    // À la fin de l'année choisie, puis de la période : un artisan passe à la TVA en cours d'année.
+    tvaFacturee: factureLaTva(`${selectedYear}-12-31`),
+    tvaFactureeSurLaPeriode: factureLaTva(`${selectedYear}-${String(dernierMois + 1).padStart(2, '0')}-31`),
   }
 }

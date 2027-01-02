@@ -4,7 +4,7 @@ import { totalDesVentes, ventesDe } from '@/lib/btp/contabilidade'
 import { documentsLisibles } from '@/lib/btp/factures'
 import { facturationDuPainel } from '@/lib/btp/painel'
 import { fichierFec } from '@/lib/documents/export-fec'
-import { ventesDesFactures, ventesDesRendezVous, type VenteComptable } from '@/lib/documents/ventes-comptables'
+import { regimeDeTva, ventesDesFactures, ventesDesRendezVous, type VenteComptable } from '@/lib/documents/ventes-comptables'
 import type { Artisan, Booking } from '@/lib/types'
 
 type Doc = Record<string, unknown>
@@ -117,6 +117,67 @@ describe('facture en partie payée', () => {
   })
 })
 
+describe('un artisan facture-t-il la TVA ce jour-là ?', () => {
+  const AVEC = (jour: string) => facture(`F-${jour}`, jour, 'paid', [ligne(100)], { tvaEnabled: true })
+  const SANS = (jour: string) => facture(`F-${jour}`, jour, 'paid', [ligne(100)], { tvaEnabled: false })
+  const jours = (documents: readonly Doc[], parDefaut: boolean, ...voulus: string[]) => {
+    const factureLaTva = regimeDeTva(ventes(documents), parDefaut)
+    return voulus.map(factureLaTva)
+  }
+
+  it.each([true, false])('sans aucune facture : le réglage de ses documents (%s)', (parDefaut) => {
+    expect(jours([], parDefaut, '2031-05-06', '2020-01-01')).toEqual([parDefaut, parDefaut])
+  })
+
+  it.each([true, false])('ses factures passent avant ce réglage (%s)', (parDefaut) => {
+    expect(jours([AVEC('2031-05-06')], parDefaut, '2031-01-01', '2031-12-31')).toEqual([true, true])
+    expect(jours([SANS('2031-05-06')], parDefaut, '2031-01-01', '2031-12-31')).toEqual([false, false])
+  })
+
+  it('une année sans facture suit celle d’avant, pas celle d’après', () => {
+    expect(jours([AVEC('2030-05-06')], false, '2029-12-31', '2031-03-01', '2033-03-01')).toEqual([false, true, true])
+    expect(jours([SANS('2030-05-06'), AVEC('2032-02-01')], true, '2029-12-31', '2031-03-01', '2032-01-15')).toEqual([true, false, true])
+  })
+
+  it('passé à la TVA en cours d’année : après sa dernière facture sans TVA, pas avant', () => {
+    const documents = [SANS('2031-02-03'), SANS('2031-04-20'), AVEC('2031-06-02'), AVEC('2031-09-01')]
+    expect(jours(documents, false, '2031-01-01', '2031-04-20', '2031-04-21', '2031-06-02', '2031-12-31')).toEqual([false, false, true, true, true])
+    // Dans n'importe quel ordre.
+    expect(jours([...documents].reverse(), true, '2031-04-20', '2031-04-21')).toEqual([false, true])
+  })
+
+  it('déjà à la TVA l’année d’avant : une facture sans TVA en début d’année n’y change rien', () => {
+    expect(jours([AVEC('2030-11-02'), SANS('2031-01-10'), AVEC('2031-03-01')], false, '2031-01-05', '2031-01-20')).toEqual([true, true])
+    // Revenu à la franchise : aucune facture de l'année n'en porte.
+    expect(jours([AVEC('2030-11-02'), SANS('2031-01-10')], true, '2030-12-31', '2031-01-05')).toEqual([true, false])
+  })
+
+  it('l’année d’avant est la plus récente, même quand la plus vieille dit autre chose', () => {
+    expect(jours([SANS('2028-05-06'), AVEC('2030-05-06')], false, '2031-05-06')).toEqual([true])
+    expect(jours([AVEC('2028-05-06'), SANS('2030-05-06')], true, '2031-05-06')).toEqual([false])
+  })
+
+  it('ni une facture annulée par un avoir, ni l’avoir, ni une facture sans détail, ni une facture sans date ne le disent', () => {
+    const erreur = [{ ...AVEC('2031-02-01'), status: 'envoye' }, facture('AV-1', '2031-02-02', 'envoye', [ligne(-100)], { factureSubType: 'avoir', parentInvoiceNumber: 'F-2031-02-01' })]
+    expect(ventes(erreur).map(({ etat }) => etat)).toEqual(['deduite', 'soldee'])
+    expect(jours([...erreur, SANS('2031-03-01')], true, '2031-06-01')).toEqual([false])
+    const sommaire: Doc = { id: 'x', docType: 'facture', docNumber: 'F-9', docDate: '2031-02-01', status: 'paid', totalHT: 300 }
+    expect(jours([sommaire], true, '2031-06-01')).toEqual([true])
+    expect(jours([sommaire, AVEC('2031-03-01')], false, '2031-01-15')).toEqual([true])
+    expect(jours([{ ...AVEC(''), docNumber: 'F-10' }], false, '2031-06-01')).toEqual([false])
+  })
+
+  it('une facture au régime de la TVA qui n’en porte pas compte quand même : autoliquidation, taux zéro', () => {
+    const zero = facture('F-1', '2031-05-06', 'paid', [ligne(100, 0)], { tvaEnabled: true })
+    const soustraitance = facture('F-2', '2031-05-06', 'paid', [ligne(100, 0)], { autoliquidationBTP: true })
+    for (const doc of [zero, soustraitance]) {
+      expect(ventes([doc])).toMatchObject([{ ht: 100, ttc: 100, avecTva: true }])
+      expect(jours([doc], false, '2031-06-01')).toEqual([true])
+    }
+    expect(ventes([SANS('2031-05-06')])[0].avecTva).toBe(false)
+  })
+})
+
 describe('mêmes chiffres que les autres écrans', () => {
   it('société : ceux du nouveau design', () => {
     const lisibles = documentsLisibles(COMPTE)
@@ -146,5 +207,7 @@ describe('rendez-vous terminés', () => {
     ], FICHE)
     expect(lus.map(resume)).toEqual([['2031-05-09', '', 0, 0, 'encaissee'], ['2031-05-06', '', 100, 120, 'encaissee']])
     expect(lus.map(({ client, travaux }) => [client, travaux])).toEqual([['', ''], ['M. Alpha Essai', 'Pose']])
+    expect(lus.map(({ avecTva }) => avecTva)).toEqual([true, true])
+    expect(ventesDesRendezVous([rdv('a', {})], { ...FICHE, legal_form: 'Auto-entrepreneur' })).toMatchObject([{ ht: 120, ttc: 120, avecTva: false }])
   })
 })

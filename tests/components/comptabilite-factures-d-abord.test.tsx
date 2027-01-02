@@ -39,6 +39,7 @@ const FACTURES = [
 ]
 // Sans TVA : l'artisan en franchise, le seul que le seuil concerne.
 const FRANCHISE = FACTURES.map((doc) => ({ ...doc, tvaEnabled: false }))
+const ENTREPRISE_INDIVIDUELLE = { id: 'fiche-essai', legal_form: 'Auto-entrepreneur', language: 'fr', country: 'FR' }
 const SANS_FACTURE = [{ ...facture('D-1', '2031-05-06', 'envoye', 800, 20), docType: 'devis' }, { ...facture('BR-1', '2031-05-06', 'brouillon', 600, 20) }]
 // Terminé le même mois : s'il s'ajoutait aux factures, le même travail compterait deux fois.
 const RDV = [{ id: 'r1', booking_date: '2031-05-06', status: 'completed', price_ttc: 2400, notes: 'Client: Alpha Essai | porte', services: { name: 'Pose' } }]
@@ -103,7 +104,8 @@ describe('un compte qui a des factures', () => {
     await ouvrir(role)
     expect(indicateurs()).toEqual([
       "Chiffre d'affaires TTC1 510,00 €2 facture(s), 1 avoir(s)", 'CA Hors Taxes1 300,00 €TVA : 210,00 €',
-      'Charges déductibles120,00 €1 dépense(s)', 'Résultat net1 180,00 €avant impôts',
+      // 120 € payés : 100 € hors taxe, les 20 € de TVA se récupèrent.
+      'Charges déductibles100,00 €1 dépense(s), hors TVA', 'Résultat net1 200,00 €avant impôts',
     ])
     presser('Année')
     expect(indicateurs().slice(0, 2)).toEqual(["Chiffre d'affaires TTC5 110,00 €3 facture(s), 1 avoir(s)", 'CA Hors Taxes4 300,00 €TVA : 810,00 €'])
@@ -154,8 +156,8 @@ describe('un compte qui a des factures', () => {
   })
 
   it.each([
-    // 4 300 HT de l'année moins 1 300 de dépenses de l'année : 3 000 à 15 %. Avant : 1 180, le résultat du seul mois ouvert.
-    ['pro_societe', '450,00 €'],
+    // 4 300 HT de l'année moins 1 300 payés, soit 1 083,33 hors taxe : 3 216,67 à 15 %.
+    ['pro_societe', '482,50 €'],
     // 21,2 % du chiffre d'affaires de l'année.
     ['artisan', '911,60 €'],
   ] as const)('%s : l’impôt et le résultat fiscal sont ceux de toute l’année', async (role, impot) => {
@@ -164,11 +166,11 @@ describe('un compte qui a des factures', () => {
     presser('Déclaration')
     expect(ecrit()).toContain('Ces montants comprennent toutes les factures émises, payées ou non.')
     const tuiles = [...document.querySelectorAll('.tuile-chiffre')].map((tuile) => propre(tuile.textContent))
-    expect(tuiles).toContain('Résultat fiscal3 000,00 €')
+    expect(tuiles).toContain('Résultat fiscal3 216,67 €')
     expect(ecrit()).toContain(impot)
     expect(ecrit()).toContain('210,00 €')
     presser('Trimestre')
-    expect([...document.querySelectorAll('.tuile-chiffre')].map((tuile) => propre(tuile.textContent))).toContain('Résultat fiscal3 000,00 €')
+    expect([...document.querySelectorAll('.tuile-chiffre')].map((tuile) => propre(tuile.textContent))).toContain('Résultat fiscal3 216,67 €')
   })
 
   it('sans TVA (franchise) : aucune TVA collectée', async () => {
@@ -191,8 +193,8 @@ describe('un compte qui a des factures', () => {
   })
 
   it.each(ROLES)('%s : des dépenses égales aux ventes font zéro, jamais « -0,00 € »', async (role) => {
-    // En binaire, ces trois dépenses font 243,45000000000002.
-    const depenses = [89.9, 120.45, 33.1].map((amount, i) => ({ id: `d${i}`, label: 'Essai', amount, category: 'autre', date: '2031-05-03', notes: '' }))
+    // Hors taxe : 89,90, 120,45 et 33,10, qui font 243,45000000000002 en binaire.
+    const depenses = [107.88, 144.54, 39.72].map((amount, i) => ({ id: `d${i}`, label: 'Essai', amount, category: 'autre', date: '2031-05-03', notes: '' }))
     localStorage.setItem('fixit_expenses_fiche-essai', JSON.stringify(depenses))
     await ouvrir(role, 'fr', [facture('F-1', '2031-05-02', 'paid', 243.45, 20)])
     expect(indicateurs()[3]).toBe('Résultat net0,00 €avant impôts')
@@ -228,7 +230,7 @@ describe('un compte qui a des factures', () => {
     expect(ecrit()).toContain('chaque facture, chaque dépense')
     const financialContext = await demanderALea(/Envoyer/)
     expect(financialContext).toMatchObject({
-      annualCA: 5110, annualCAHT: 4300, completedCount: 4, tvaCollectee: 810, totalExpenses: 1300, quarterData: [3000, 1300, 0, 0],
+      annualCA: 5110, annualCAHT: 4300, completedCount: 4, tvaCollectee: 810, totalExpenses: 1083.33, quarterData: [3000, 1300, 0, 0],
     })
     const ligne = (serviceName: string, booking_date: string, price_ht: number, price_ttc: number, clientName: string) =>
       ({ status: 'completed', serviceName, booking_date, price_ht, price_ttc, clientName })
@@ -260,9 +262,9 @@ describe('un compte qui a des factures', () => {
   })
 
   it.each([
-    // Impôt de l'onglet Déclaration : 15 % des 3 000 € de résultat. Jamais les cotisations d'un artisan.
-    ['pro_societe', 'fr', ['CA TTC annuel 5 110,00 €', 'Charges déduites 1 300,00 €', 'IS estimé 450,00 €', 'Net estimé 2 550,00 €']],
-    ['artisan', 'fr', ['CA TTC annuel 5 110,00 €', 'Charges déduites 1 300,00 €', 'URSSAF estimé 911,60 €', 'Net estimé 2 015,30 €']],
+    // Impôt de l'onglet Déclaration : 15 % des 3 216,67 € de résultat. Jamais les cotisations d'un artisan.
+    ['pro_societe', 'fr', ['CA TTC annuel 5 110,00 €', 'Charges déduites HT 1 083,33 €', 'IS estimé 482,50 €', 'Net estimé 2 734,17 €']],
+    ['artisan', 'fr', ['CA TTC annuel 5 110,00 €', 'Charges déduites HT 1 083,33 €', 'URSSAF estimé 911,60 €', 'Net estimé 2 231,97 €']],
   ] as const)('%s, %s : les tuiles de Léa', async (role, langue, tuiles) => {
     await ouvrir(role, langue)
     presser('Assistant IA')
@@ -383,7 +385,8 @@ describe('alerte de seuil de TVA', () => {
   })
 
   it('un chiffre d’affaires négatif (un avoir seul) ne donne ni alerte, ni cotisation', async () => {
-    await ouvrir('artisan', 'fr', [facture('AV-7', '2031-05-06', 'envoye', -500, 20, { factureSubType: 'avoir', tvaEnabled: false })])
+    const avoir = facture('AV-7', '2031-05-06', 'envoye', -500, 20, { factureSubType: 'avoir', tvaEnabled: false })
+    await ouvrir('artisan', 'fr', [avoir], { artisan: ENTREPRISE_INDIVIDUELLE as unknown as Props['artisan'] })
     expect(seuils()).toEqual([])
     expect(indicateurs()[1]).toBe('CA Hors Taxes-500,00 €TVA : 0,00 €')
     expect(ecrit()).toContain('Cotisations estimées0,00 €')
@@ -391,6 +394,166 @@ describe('alerte de seuil de TVA', () => {
     // 500 € rendus et 1 300 € de dépenses : aucune cotisation n'en est retirée.
     expect(tuilesDeLea().slice(2)).toEqual(['URSSAF estimé 0,00 €', 'Net estimé -1 800,00 €'])
   })
+})
+
+describe('TVA d’un artisan', () => {
+  const tuiles = () => [...document.querySelectorAll('.tuile-chiffre')].map((tuile) => propre(tuile.textContent))
+  const solde = () => propre(document.querySelector('.compta-tva-solde')?.textContent)
+  const bandeau = () => propre(document.querySelector('.cpta-tva-banner')?.textContent)
+  const statut = () => propre(document.querySelector('.cpta-stat-card')?.textContent)
+  const PAS_FACTUREE = { fr: 'celle de vos achats ne se récupère pas', pt: 'o das suas compras não se recupera' }
+
+  it('sans elle : ses achats comptent au prix payé, ni TVA à récupérer, ni crédit', async () => {
+    await ouvrir('artisan', 'fr', FRANCHISE)
+    expect(indicateurs().slice(2)).toEqual(['Charges déductibles120,00 €1 dépense(s)', 'Résultat net1 180,00 €avant impôts'])
+    expect(bandeau()).toContain('% du seuil')
+    expect(statut()).toBe('✅Statut fiscalMicro-entrepreneurFranchise en base TVA')
+    presser('Déclaration')
+    expect(tuiles().slice(0, 3)).toEqual(['TVA collectée0,00 €', 'TVA déductible0,00 €', 'Résultat fiscal3 000,00 €'])
+    expect(solde()).toBe('TVA à payerMontant à reverser0,00 €')
+    expect(ecrit()).toContain(PAS_FACTUREE.fr)
+    presser('Assistant IA')
+    expect(tuilesDeLea().slice(1)).toEqual(['Charges déduites 1 300,00 €', 'URSSAF estimé 911,60 €', 'Net estimé 2 015,30 €'])
+    expect(await demanderALea(/Envoyer/)).toMatchObject({ totalExpenses: 1300, allExpenses: DEPENSES })
+  })
+
+  it('avec elle : l’écran ne le dit plus exonéré, et ses achats comptent hors taxe', async () => {
+    await ouvrir('artisan')
+    expect(bandeau()).toMatch(/Assujetti à la TVA ?ASSUJETTI TVA/)
+    expect(bandeau()).toContain('vous récupérez celle de vos achats professionnels')
+    expect(ecrit()).not.toMatch(/exonéré|non applicable|du seuil|293/i)
+    expect(document.querySelector('.cpta-tva-prog')).toBeNull()
+    expect(statut()).toBe('✅Statut fiscalMicro-entrepreneurAssujetti à la TVA')
+    presser('Déclaration')
+    expect(tuiles().slice(0, 2)).toEqual(['TVA collectée210,00 €', 'TVA déductible20,00 €'])
+    expect(solde()).toBe('TVA à payerMontant à reverser190,00 €')
+    expect(ecrit()).not.toContain(PAS_FACTUREE.fr)
+    presser('Assistant IA')
+    const { allExpenses } = await demanderALea(/Envoyer/)
+    expect(allExpenses.map(({ amount, notes }: { amount: number; notes: string }) => [amount, notes]))
+      .toEqual([[100, 'montant hors taxe'], [983.33, 'montant hors taxe'], [33.33, 'montant hors taxe']])
+  })
+
+  it('en portugais, avec et sans', async () => {
+    const enPt = (tvaEnabled: boolean) => [facture('FT 1', '2031-05-06', 'paid', 1000, 23, { tvaEnabled })]
+    await ouvrir('artisan', 'pt', enPt(true))
+    expect(bandeau()).toMatch(/Sujeito a IVA \(regime normal\) ?SUJEITO A IVA/)
+    expect(ecrit()).not.toMatch(/isen[çt]|53\.º|do limite/i)
+    expect(indicateurs()[2]).toBe('Despesas dedutíveis97,56 €1 despesa(s), sem IVA')
+    presser('Declaração')
+    expect(tuiles().slice(0, 2)).toEqual(['IVA cobrado230,00 €', 'IVA dedutível22,44 €'])
+    expect(ecrit()).not.toContain(PAS_FACTUREE.pt)
+    presser('Assistente IA')
+    expect(tuilesDeLea()[1]).toBe('Despesas deduzidas s/IVA 1056,91 €')
+    cleanup()
+    await ouvrir('artisan', 'pt', enPt(false))
+    expect(bandeau()).toContain('do limite')
+    expect(indicateurs()[2]).toBe('Despesas dedutíveis120,00 €1 despesa(s)')
+    presser('Declaração')
+    expect(tuiles().slice(0, 2)).toEqual(['IVA cobrado0,00 €', 'IVA dedutível0,00 €'])
+    expect(ecrit()).toContain(PAS_FACTUREE.pt)
+    presser('Assistente IA')
+    expect(tuilesDeLea()[1]).toBe('Despesas deduzidas 1300,00 €')
+  })
+
+  it('passé à la TVA en mai : les achats de janvier restent au prix payé, l’avis suit la période', async () => {
+    await ouvrir('artisan', 'fr', [facture('F-1', '2031-02-03', 'paid', 3000, 20, { tvaEnabled: false }), facture('F-2', '2031-05-06', 'paid', 1000, 20)])
+    presser('Déclaration')
+    expect(ecrit()).not.toContain(PAS_FACTUREE.fr)
+    presser('Janv')
+    expect(tuiles().slice(0, 2)).toEqual(['TVA collectée0,00 €', 'TVA déductible0,00 €'])
+    expect(ecrit()).toContain(PAS_FACTUREE.fr)
+    // Mars fait déjà partie d'un trimestre où la TVA commence : le 4 février.
+    presser('Trimestre')
+    presser('T1 (Jan-Mars)')
+    expect(ecrit()).not.toContain(PAS_FACTUREE.fr)
+    presser('Tableau de bord')
+    expect(bandeau()).toContain('Assujetti à la TVA')
+    presser('Année')
+    // 1 180 € de janvier, et 120 € de mai hors taxe.
+    expect(indicateurs()[2]).toBe('Charges déductibles1 280,00 €2 dépense(s), hors TVA')
+  })
+
+  it.each([['Auto-entrepreneur', false], ['SARL', true]])('sans facture, %s : sa forme juridique le dit', async (legal_form, avec) => {
+    await ouvrir('artisan', 'fr', [], { artisan: { ...ENTREPRISE_INDIVIDUELLE, legal_form } as unknown as Props['artisan'] })
+    expect(bandeau().includes('Assujetti à la TVA')).toBe(avec)
+    expect(indicateurs()[2]).toBe(avec ? 'Charges déductibles100,00 €1 dépense(s), hors TVA' : 'Charges déductibles120,00 €1 dépense(s)')
+  })
+
+  it.each([
+    ['Auto-entrepreneur', true], // Il a coché la TVA sur ses documents.
+    ['SARL', false], // Ses rendez-vous comptent une TVA, quoi que dise son dernier document.
+  ])('sans facture, %s, documents avec TVA : %s ; il la facture', async (legal_form, tvaEnabled) => {
+    localStorage.setItem('fixit_devis_template_fiche-essai', JSON.stringify({ tvaEnabled }))
+    await ouvrir('artisan', 'fr', [], { artisan: { ...ENTREPRISE_INDIVIDUELLE, legal_form } as unknown as Props['artisan'] })
+    expect(bandeau()).toContain('Assujetti à la TVA')
+  })
+
+  it('une dépense sans date suit le régime d’aujourd’hui', async () => {
+    localStorage.setItem('fixit_expenses_fiche-essai', JSON.stringify([{ ...DEPENSES[0], date: '', notes: 'reçu' }]))
+    await ouvrir('artisan')
+    presser('Assistant IA')
+    expect((await demanderALea(/Envoyer/)).allExpenses).toEqual([{ ...DEPENSES[0], date: '', amount: 100, notes: 'montant hors taxe · reçu' }])
+  })
+
+  it('société : l’encadré et sa barre ne changent pas', async () => {
+    await ouvrir('pro_societe', 'fr', FRANCHISE)
+    expect(bandeau()).toMatch(/ASSUJETTI TVA.*100% du seuil/)
+    presser('Déclaration')
+    expect(ecrit()).not.toContain(PAS_FACTUREE.fr)
+    expect(tuiles()[1]).toBe('TVA déductible20,00 €')
+  })
+})
+
+describe('cotisations d’un artisan', () => {
+  it.each([
+    // Portugal : 21,4 % de 70 % de 4 300 €. L'onglet de Léa prenait 21,4 % du tout : 920,20 €.
+    // Le net : 4 300 € moins 1 300 € de dépenses et elles ; en France, moins l'impôt payé avec elles (1,7 %).
+    ['pt', '644,14', 'Seg. Social est. (21,4% de 70%)', 'Resultado est. 2355,86 €', 'Declaração', 'Painel', 'Assistente IA'],
+    ['fr', '911,60', 'URSSAF estimé', 'Net estimé 2 015,30 €', 'Déclaration', 'Tableau de bord', 'Assistant IA'],
+  ] as const)('%s : les mêmes dans tous les onglets', async (langue, montant, nom, net, declaration, painel, lea) => {
+    await ouvrir('artisan', langue, FRANCHISE)
+    presser(painel)
+    expect(ecrit()).toMatch(new RegExp(`(Contrib\\. estimadas|Cotisations estimées)${montant} €`))
+    presser(declaration)
+    expect(ecrit()).toMatch(new RegExp(`(Contribuições est\\.|Cotisations est\\.)${montant} €`))
+    presser(lea)
+    expect(tuilesDeLea().slice(2)).toEqual([`${nom} ${montant} €`, net])
+  })
+
+  it('le taux écrit est celui du calcul', async () => {
+    await ouvrir('artisan')
+    expect(ecrit()).toContain('Cotisations estimées911,60 €21,2% du CA HT annuel')
+  })
+})
+
+it('en portugais : aucun titre de colonne, champ ou état en français, dans aucun onglet', async () => {
+  await ouvrir('artisan', 'pt')
+  const mots: string[] = []
+  const relever = () => mots.push(...[...document.querySelectorAll('th, label, .cpta-kpi-lbl, .cpta-stat-title, .v22-stat-label, .badge')].map((el) => propre(el.textContent)).filter(Boolean))
+  for (const onglet of ['Painel', 'Receitas', 'Despesas', 'Declaração', 'Assistente IA']) {
+    presser(onglet)
+    if (onglet === 'Despesas') presser(/Adicionar despesa/)
+    relever()
+  }
+  expect(mots.length).toBeGreaterThan(30)
+  expect(mots.filter((mot) => /^(Date|Client|Notes|Statut|Montant|Libellé|Catégorie|Pièce|Facture)\b/.test(mot))).toEqual([])
+  expect(ecrit()).not.toContain('En ligne')
+  expect(ecrit()).toContain('Online')
+})
+
+it('graphique des mois : chaque colonne a la hauteur du cadre, sinon ses barres, en %, n’en ont aucune ; et son mois dessous', async () => {
+  await ouvrir('artisan')
+  const barres = [...document.querySelectorAll<HTMLElement>('.cpta-bars > .cpta-bar-col > .cpta-bar')]
+  expect(barres).toHaveLength(12)
+  expect(barres[1].style.height).toBe('100%')
+  const feuille = readFileSync(resolve(process.cwd(), 'app/globals.css'), 'utf8')
+  const regle = (nom: string) => new RegExp(`^\\.${nom} \\{([^}]*)\\}`, 'm').exec(feuille)?.[1] ?? ''
+  expect(regle('cpta-bars')).toMatch(/(^|[ ;])height: \d+px/)
+  expect(regle('cpta-bar-col')).toContain(' height: 100%;')
+  expect(regle('cpta-bar-col')).toContain('justify-content: flex-end;')
+  // Sans elle, les 44 px que l'écran tactile donne à tout bouton poussent les mois hors du cadre : la barre de mai tombe sur mars.
+  expect(regle('cpta-bar-lbl')).toContain(' min-width: 0;')
 })
 
 describe('factures incomplètes', () => {
