@@ -276,6 +276,14 @@
     },
     "interventions",
     "Interventions"
+   ],
+   [
+    {
+     "regex": "encaissement",
+     "flags": ""
+    },
+    "encaissements",
+    "Encaissements"
    ]
   ]
  },

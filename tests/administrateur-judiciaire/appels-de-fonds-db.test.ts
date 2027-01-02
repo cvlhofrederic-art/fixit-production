@@ -197,6 +197,19 @@ describe('« Ouvrir l’exercice »', () => {
     expect(await ouvrirExercice('C2', { ouverture: '2027-07-01', cloture: '2028-06-30' })).toMatchObject({ nom: '2027-2028', annee: 2027 })
     expect(await ajDb.exercices.count()).toBe(2)
   })
+
+  it('depuis l’écran des encaissements (#825, question 6 bis) : la date de l’encaissement ou le jour de la saisie à couvrir, chacun avec son message ; rien n’est écrit', async () => {
+    await expect(ouvrirExercice('C1', { ouverture: '2027-01-01', cloture: '2027-12-31', encaissement: { date: '2026-12-20', jour: 'encaissement' } })).rejects.toThrow(
+      "L'exercice du 01/01/2027 au 31/12/2027 ne comprend pas l'encaissement daté du 20/12/2026 : l'encaissement resterait refusé.",
+    )
+    await expect(ouvrirExercice('C1', { ouverture: '2027-01-01', cloture: '2027-12-31', encaissement: { date: '2028-01-05', jour: 'saisie' } })).rejects.toThrow(
+      "L'exercice du 01/01/2027 au 31/12/2027 ne comprend pas le jour de la saisie, le 05/01/2028 : la pièce d'annulation ou de correction datée de ce jour resterait refusée.",
+    )
+    expect(await ajDb.exercices.count()).toBe(0)
+    expect(await ouvrirExercice('C1', { ouverture: '2028-01-01', cloture: '2028-12-31', encaissement: { date: '2028-01-05', jour: 'saisie' } })).toMatchObject({ nom: '2028' })
+    await expect(ouvrirExercice('C1', { ouverture: '2028-07-01', cloture: '2029-06-30', encaissement: { date: '2029-01-10', jour: 'encaissement' } })).rejects.toThrow(/chevauche/i)
+    expect(await ajDb.exercices.count()).toBe(1)
+  })
 })
 
 describe('« Écrire l’appel » : pièce et statut « Appelé » ensemble', () => {
