@@ -129,7 +129,7 @@ Tous ces workflows doivent passer avant le merge :
 |----------|---------|------------------|
 | **Tests** | `tests.yml` | Vitest unitaires + Playwright E2E (3 navigateurs) + Axe-core WCAG |
 | **Build** | `ci.yml` | Build de production Next.js |
-| **Code Quality** | `code-quality.yml` | ESLint + `tsc --noEmit` + SonarCloud |
+| **Code Quality** | `code-quality.yml` | ESLint + `tsc --noEmit` (SonarCloud : analyse automatique, hors workflow) |
 | **Security** | `security.yml` | CodeQL + TruffleHog (secrets) + Semgrep (OWASP/JWT) + Giskard (prompts IA) |
 | **Lighthouse** | `lighthouse.yml` | Performance >= 80, Accessibilité >= 90, SEO >= 90, Bonnes pratiques >= 85 |
 | **AI Eval** | `ai-eval.yml` | Régression des prompts IA via DeepEval (déclenché uniquement si fichiers IA modifiés) |
