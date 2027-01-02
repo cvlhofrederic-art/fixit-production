@@ -36,9 +36,7 @@ GitHub > Settings > Secrets and variables > Actions
 
 ### Priorité 3 — Qualité de code
 
-| Secret | Service | Où le trouver |
-|--------|---------|---------------|
-| `SONAR_TOKEN` | SonarCloud | sonarcloud.io > Account > Security |
+Aucun secret : SonarCloud analyse le dépôt par son application GitHub (analyse automatique).
 
 ### Priorité 4 — Observabilité IA
 
@@ -60,7 +58,7 @@ GitHub > Settings > Secrets and variables > Actions
 
 1. **Supabase** — déjà configuré (copier les clés dans GitHub Secrets)
 2. **Sentry** — sentry.io > nouveau projet Next.js
-3. **SonarCloud** — sonarcloud.io > connecter le repo GitHub
+3. **SonarCloud** — sonarcloud.io > connecter le repo GitHub, garder « Automatic Analysis » active et ne pas lancer de scanner dans un workflow (il serait refusé)
 4. **Langfuse** — cloud.langfuse.com > créer un projet
 5. **Giskard** — app.giskard.ai > créer un projet (optionnel)
 
@@ -93,8 +91,8 @@ act push -W .github/workflows/security.yml
 act pull_request -W .github/workflows/code-quality.yml
 
 # Avec des secrets
-echo "SONAR_TOKEN=xxx" > .secrets
-act pull_request -W .github/workflows/code-quality.yml --secret-file .secrets
+echo "NEXT_PUBLIC_SUPABASE_URL=https://xxx.supabase.co" > .secrets
+act push -W .github/workflows/ci.yml --secret-file .secrets
 ```
 
 Limitations de `act` : CodeQL ne fonctionne pas en local, les commentaires PR non plus.

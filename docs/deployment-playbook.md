@@ -31,7 +31,7 @@ flowchart TD
     B --> C{Checks CI en parallèle}
     C --> C1[ci.yml — Build production]
     C --> C2[tests.yml — Vitest + Playwright + Axe]
-    C --> C3[code-quality.yml — ESLint + tsc + SonarCloud]
+    C --> C3[code-quality.yml — ESLint + tsc]
     C --> C4[security.yml — CodeQL + TruffleHog + Semgrep]
     C --> C5[lighthouse.yml — Perf / A11y / SEO]
     C --> C6[ai-eval.yml — Régression prompts IA]
@@ -54,7 +54,7 @@ flowchart TD
 |----------|---------|------------------|
 | Build production | `ci.yml` | `npm run build` compile sans erreur |
 | Tests | `tests.yml` | Vitest (10+ tests) + Playwright E2E (7 specs, 3 navigateurs) + Axe WCAG |
-| Qualité | `code-quality.yml` | ESLint + `tsc --noEmit` + SonarCloud |
+| Qualité | `code-quality.yml` | ESLint + `tsc --noEmit` |
 | Sécurité | `security.yml` | CodeQL, TruffleHog (secrets), Semgrep (OWASP+JWT), Giskard (prompts) |
 | Lighthouse | `lighthouse.yml` | Seuils : perf 80, a11y 90, SEO 90, best practices 85 |
 | IA eval | `ai-eval.yml` | DeepEval sur fichiers IA modifiés uniquement |
@@ -77,7 +77,7 @@ Avant de merger une PR dans `main`, vérifier :
 
 - [ ] Build production OK (`ci.yml` vert)
 - [ ] Tests unitaires et E2E passent (`tests.yml` vert)
-- [ ] Lint + TypeScript + SonarCloud OK (`code-quality.yml` vert)
+- [ ] Lint + TypeScript OK (`code-quality.yml` vert) et contrôle « SonarCloud Code Analysis » vert
 - [ ] Aucun secret exposé (`security.yml` vert)
 - [ ] Lighthouse au-dessus des seuils (`lighthouse.yml` vert)
 - [ ] Si fichiers IA modifiés : régression prompts OK (`ai-eval.yml` vert)
